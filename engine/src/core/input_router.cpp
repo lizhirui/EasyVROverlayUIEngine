@@ -1,0 +1,996 @@
+#include "input_router.h"
+#include "core/service_runtime.h"
+#include "common/error.h"
+#include "common/text_encoding.h"
+#include "serialization/error_encode.h"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <exception>
+#include <iterator>
+#include <string_view>
+#include <string>
+#include <utility>
+#include <vector>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <unordered_map>
+
+using namespace std;
+
+shared_ptr<bool> input_router::get_session_lifetime(uint64_t session) const
+{
+    auto found = session_lifetime_map.find(session);
+    return (found == session_lifetime_map.end()) ? nullptr : found->second;
+}
+
+bool input_router::is_session_live(uint64_t session) const
+{
+    auto found = session_lifetime_map.find(session);
+    return ((session != 0u) && (found != session_lifetime_map.end())) && (*found->second);
+}
+
+json input_router::create_event(event_type_key_t type) const
+{
+    return json{{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::event)}, {get_common_key(common_key_t::event_type), get_event_type_key(type)}};
+}
+
+void input_router::send_window_event(const shared_ptr<window_surface_t> &window, json event)
+{
+    if(window && is_session_live(window->session))
+    {
+        event[get_common_key(common_key_t::window)] = window->local_id;
+        runtime.send(window->session, event);
+    }
+}
+
+void input_router::publish_state(bool include_provider_list)
+{
+    if(draining || stopping)
+    {
+        return;
+    }
+
+    for(uint64_t session : runtime.provider.get_session_list())
+    {
+        if(!is_session_live(session))
+        {
+            continue;
+        }
+
+        json event = create_event(event_type_key_t::input_ui_state);
+        bool active = is_active_provider(session);
+        event[get_common_key(common_key_t::physical)] = physical;
+        event[get_common_key(common_key_t::active)] = active;
+        event[get_common_key(common_key_t::rectangle)] = active ? rectangle : json(nullptr);
+
+        if(include_provider_list)
+        {
+            event[get_common_key(common_key_t::provider_list)] = runtime.provider.get_provider_list();
+        }
+
+        runtime.send(session, event);
+    }
+
+    if(auto window = runtime.get_surface_by_id(get_current_window_id()))
+    {
+        json event = create_event(event_type_key_t::input_ui_state);
+        event[get_common_key(common_key_t::physical)] = physical;
+        event[get_common_key(common_key_t::rectangle)] = rectangle;
+        send_window_event(window, move(event));
+    }
+}
+
+void input_router::refresh_route()
+{
+    bool active = (get_current_window_id() != 0u) && !rectangle.is_null();
+    ime_session = active ? runtime.provider.get_active_session(provider_role_key_t::ime) : 0u;
+    layout_session = ((active && !physical) && (ime_session != 0u)) ? runtime.provider.get_active_session(provider_role_key_t::layout) : 0u;
+}
+
+void input_router::process_queue()
+{
+    if(((processing || draining) || finishing) || stopping)
+    {
+        return;
+    }
+
+    processing = true;
+
+    try
+    {
+        while(!draining)
+        {
+            task_t task;
+
+            if(!system_queue.empty())
+            {
+                task = move(system_queue.front());
+                system_queue.pop_front();
+            }
+            else
+            {
+                if(task_queue.empty())
+                {
+                    break;
+                }
+
+                auto position = task_queue.begin();
+                bool needs_input = (get_current_window_id() != 0u) && !rectangle.is_null();
+                bool ready = (runtime.provider.get_active_session(provider_role_key_t::ime) != 0u) && (physical || (runtime.provider.get_active_session(provider_role_key_t::layout) != 0u));
+
+                if((needs_input && !ready) && (position->type == task_type_t::input))
+                {
+                    if(recovery_queue.empty())
+                    {
+                        break;
+                    }
+
+                    position = recovery_queue.front();
+                }
+
+                if(position->type == task_type_t::recovery)
+                {
+                    recovery_queue.pop_front();
+                }
+
+                task = move(*position);
+                task_queue.erase(position);
+            }
+
+            task_session = task.session;
+
+            if(!task.lifetime || (*task.lifetime))
+            {
+                task.action();
+            }
+        }
+    }
+    catch(...)
+    {
+        task_session = 0u;
+        processing = false;
+        throw;
+    }
+
+    task_session = 0u;
+    processing = false;
+}
+
+void input_router::enqueue(uint64_t session, function<void()> action, task_type_t type, bool boundary)
+{
+    if(stopping)
+    {
+        return;
+    }
+
+    auto lifetime = (session == 0u) ? nullptr : get_session_lifetime(session);
+
+    if((session != 0u) && (!lifetime || !(*lifetime)))
+    {
+        return;
+    }
+
+    task_t task{session, move(action), type, move(lifetime)};
+
+    if(type == task_type_t::system)
+    {
+        system_queue.push_back(move(task));
+    }
+    else
+    {
+        task_queue.push_back(move(task));
+
+        if(type == task_type_t::recovery)
+        {
+            recovery_queue.push_back(prev(task_queue.end()));
+        }
+    }
+
+    if(boundary)
+    {
+        motion_cache.clear();
+    }
+
+    process_queue();
+}
+
+void input_router::finish_transition()
+{
+    waiting_session = 0u;
+    draining = false;
+    old_layout = 0u;
+    old_ime = 0u;
+    old_window.reset();
+    auto action = move(completion);
+    finishing = true;
+
+    try
+    {
+        if(action && !stopping)
+        {
+            action();
+        }
+    }
+    catch(...)
+    {
+        finishing = false;
+        throw;
+    }
+
+    finishing = false;
+    refresh_route();
+    publish_state(true);
+    process_queue();
+}
+
+void input_router::advance_drain()
+{
+    waiting_session = 0u;
+
+    if(draining_layout)
+    {
+        draining_layout = false;
+
+        if((old_ime != 0u) && is_session_live(old_ime))
+        {
+            waiting_session = old_ime;
+        }
+    }
+
+    if(waiting_session != 0u)
+    {
+        deadline = chrono::steady_clock::now() + DRAIN_TIMEOUT;
+        runtime.send(waiting_session, create_event(event_type_key_t::input_drain));
+        return;
+    }
+
+    finish_transition();
+}
+
+void input_router::begin_transition(function<void()> action)
+{
+    REQUIRE(!draining, error_key_t::control_focus_failed);
+    draining = true;
+    completion = move(action);
+    motion_cache.clear();
+    old_window = runtime.get_surface_by_id(current_window);
+    old_window_valid = selection_valid;
+    old_layout = layout_session;
+    old_ime = ime_session;
+
+    for(const auto &[key, event] : pressed_key_map)
+    {
+        json release = event;
+        release[get_common_key(common_key_t::event_type)] = get_event_type_key(event_type_key_t::key_up);
+        release.erase(get_common_key(common_key_t::text));
+
+        if((old_ime != 0u) && is_session_live(old_ime))
+        {
+            runtime.send(old_ime, release);
+        }
+        else if((old_window_valid && old_window) && (rectangle.is_null() && (get_current_window_id() != 0u)))
+        {
+            send_window_event(old_window, move(release));
+        }
+
+        suppressed_key_set.insert(key);
+    }
+
+    pressed_key_map.clear();
+    draining_layout = true;
+
+    if((old_layout != 0u) && is_session_live(old_layout))
+    {
+        waiting_session = old_layout;
+        deadline = chrono::steady_clock::now() + DRAIN_TIMEOUT;
+        runtime.send(waiting_session, create_event(event_type_key_t::input_drain));
+    }
+    else
+    {
+        advance_drain();
+    }
+}
+
+void input_router::change_window(uint64_t id)
+{
+    auto old = runtime.get_surface_by_id(current_window);
+
+    if(old)
+    {
+        json state = create_event(event_type_key_t::input_ui_state);
+        state[get_common_key(common_key_t::physical)] = physical;
+        state[get_common_key(common_key_t::rectangle)] = nullptr;
+        send_window_event(old, move(state));
+        send_window_event(old, create_event(event_type_key_t::focus_out));
+    }
+
+    current_window = id;
+    selection_valid = true;
+    rectangle = nullptr;
+    auto next = runtime.get_surface_by_id(get_current_window_id());
+
+    if(next)
+    {
+        send_window_event(next, create_event(event_type_key_t::focus_in));
+    }
+    else
+    {
+        current_window = 0u;
+    }
+}
+
+void input_router::finish_window_selection(uint64_t id)
+{
+    auto found = pending_selection_count_map.find(id);
+
+    if(found != pending_selection_count_map.end())
+    {
+        found->second--;
+
+        if(found->second == 0u)
+        {
+            pending_selection_count_map.erase(found);
+        }
+    }
+}
+
+void input_router::route_key(json event)
+{
+    auto target = runtime.get_surface_by_id(get_current_window_id());
+
+    if(!target || !physical)
+    {
+        return;
+    }
+
+    if(!rectangle.is_null())
+    {
+        if((ime_session != 0u) && is_session_live(ime_session))
+        {
+            runtime.send(ime_session, event);
+        }
+    }
+    else
+    {
+        send_window_event(target, move(event));
+    }
+}
+
+void input_router::send_failure(const function<void(const json &)> &respond, const exception &error) const
+{
+    respond(json{{"ok", false}, {"error", encode_error_payload(error)}});
+}
+
+input_router::input_router(service_runtime &runtime) : runtime(runtime)
+{
+}
+
+uint64_t input_router::get_current_window_id() const
+{
+    auto target = runtime.get_surface_by_id(current_window);
+
+    if((!selection_valid || !target) || ((!target->visible || !target->enabled) || target->auxiliary))
+    {
+        return 0u;
+    }
+
+    return runtime.get_world_pose(*target) ? current_window : 0u;
+}
+
+bool input_router::is_physical_mode() const
+{
+    return physical;
+}
+
+bool input_router::has_input_area(uint64_t session) const
+{
+    if(rectangle.is_null())
+    {
+        return false;
+    }
+
+    auto window = runtime.get_surface_by_id(current_window);
+    return (window && (window->session == session)) || (old_window && (old_window->session == session));
+}
+
+bool input_router::is_active_provider(uint64_t session) const
+{
+    return ((is_session_live(session) && ((session == ime_session) || (session == layout_session))) && (get_current_window_id() != 0u)) && !rectangle.is_null();
+}
+
+optional<pose_t> input_router::get_reference_pose(uint64_t session) const
+{
+    if(!is_active_provider(session))
+    {
+        return nullopt;
+    }
+
+    auto window = runtime.get_surface_by_id(current_window);
+    unordered_map<uint64_t, optional<pose_t>> cache;
+    auto anchor = runtime.resolve_pose(*window, cache);
+
+    if(!anchor)
+    {
+        return nullopt;
+    }
+
+    double scale = window->physical_scale / static_cast<double>(window->width);
+    double left = rectangle.at(get_common_key(common_key_t::left)).get<double>() * scale;
+    double top = (rectangle.at(get_common_key(common_key_t::top)).get<double>() + rectangle.at(get_common_key(common_key_t::height)).get<double>()) * scale;
+    pose_t reference = (*anchor) * pose_t{vec3_t{left, -top, 0.0}, quat_t{}};
+    return reference.is_finite() ? optional<pose_t>{reference} : nullopt;
+}
+
+bool input_router::handle_request(uint64_t session, const json &request, const function<void(const json &)> &respond, process_identity_t process)
+{
+    if(!session_lifetime_map.contains(session))
+    {
+        session_lifetime_map.emplace(session, make_shared<bool>(true));
+    }
+
+    string operation = request.at(get_request_key(request_key_t::op)).get<string>();
+
+    if(operation == get_operation_key(operation_key_t::input_provider_drained))
+    {
+        try
+        {
+            REQUIRE(draining && (waiting_session == session), error_key_t::control_focus_failed);
+            respond(json{{"ok", true}, {"value", nullptr}});
+            advance_drain();
+        }
+        catch(const exception &error)
+        {
+            send_failure(respond, error);
+        }
+
+        return true;
+    }
+
+    bool management = ((operation == get_operation_key(operation_key_t::input_provider_register)) || (operation == get_operation_key(operation_key_t::input_provider_start))) || (operation == get_operation_key(operation_key_t::input_provider_select));
+    bool recovery = (operation == get_operation_key(operation_key_t::input_provider_register)) || (operation == get_operation_key(operation_key_t::input_provider_start));
+
+    if((!management && (operation != get_operation_key(operation_key_t::show_input_ui))) && (operation != get_operation_key(operation_key_t::hide_input_ui)))
+    {
+        return false;
+    }
+
+    enqueue(session, [this, session, request, respond, operation, management, process]()
+    {
+        try
+        {
+            if(management)
+            {
+                auto value = runtime.dispatch(session, request, process);
+                respond(json{{get_response_key(response_key_t::ok), true}, {get_response_key(response_key_t::value), move(value)}});
+                return;
+            }
+
+            if(operation == get_operation_key(operation_key_t::show_input_ui))
+            {
+                REQUIRE(!runtime.provider.get_role(session), error_key_t::invalid_input_provider_role);
+                uint64_t id = runtime.find_surface(session, read_unsigned(request.at(get_common_key(common_key_t::window)), get_common_key(common_key_t::window)));
+                REQUIRE(id == get_current_window_id(), error_key_t::control_focus_failed);
+                const json &value = request.at(get_common_key(common_key_t::rectangle));
+                REQUIRE(value.is_object(), error_key_t::object_required);
+                json next = json::object();
+
+                for(string_view name : {get_common_key(common_key_t::left), get_common_key(common_key_t::top), get_common_key(common_key_t::width), get_common_key(common_key_t::height)})
+                {
+                    next[name] = read_number(value.at(name), name);
+                }
+
+                REQUIRE((next.at(get_common_key(common_key_t::width)).get<double>() > 0.0) && (next.at(get_common_key(common_key_t::height)).get<double>() > 0.0), error_key_t::positive_rect_required);
+                REQUIRE(runtime.provider.get_active_session(provider_role_key_t::ime) != 0u, error_key_t::control_focus_failed);
+                REQUIRE(physical || (runtime.provider.get_active_session(provider_role_key_t::layout) != 0u), error_key_t::control_focus_failed);
+
+                auto apply = [this, session, id, next, respond]()
+                {
+                    if(!is_session_live(session))
+                    {
+                        return;
+                    }
+
+                    if(get_current_window_id() != id)
+                    {
+                        engine_error error(error_key_t::control_focus_failed);
+                        send_failure(respond, error);
+                        return;
+                    }
+
+                    rectangle = next;
+                    refresh_route();
+                    publish_state();
+                    respond(json{{"ok", true}, {"value", nullptr}});
+                };
+
+                if(rectangle.is_null())
+                {
+                    begin_transition(move(apply));
+                }
+                else
+                {
+                    apply();
+                }
+            }
+            else
+            {
+                auto window = runtime.get_surface_by_id(current_window);
+
+                if(rectangle.is_null())
+                {
+                    respond(json{{"ok", true}, {"value", nullptr}});
+                    return;
+                }
+
+                REQUIRE((window && (window->session == session)) || is_active_provider(session), error_key_t::control_focus_failed);
+
+                begin_transition([this, session, respond]()
+                {
+                    rectangle = nullptr;
+                    refresh_route();
+                    publish_state();
+
+                    if(is_session_live(session))
+                    {
+                        respond(json{{"ok", true}, {"value", nullptr}});
+                    }
+                });
+            }
+        }
+        catch(const exception &error)
+        {
+            send_failure(respond, error);
+        }
+    },
+    recovery ? task_type_t::recovery : task_type_t::control);
+    return true;
+}
+
+void input_router::forward_provider_event(uint64_t session, const json &event)
+{
+    REQUIRE(event.is_object(), error_key_t::object_required);
+    REQUIRE(event.at(get_common_key(common_key_t::event_type)).is_string(), error_key_t::unknown_protocol_operation);
+    string type = event.at(get_common_key(common_key_t::event_type)).get<string>();
+    bool layout = draining ? ((session == old_layout) && draining_layout) : (session == layout_session);
+    bool ime = draining ? (session == old_ime) : (session == ime_session);
+    REQUIRE((session != 0u) && (layout || ime), error_key_t::control_focus_failed);
+    REQUIRE(is_session_live(session), error_key_t::invalid_session);
+    REQUIRE(((type == get_event_type_key(event_type_key_t::key_down)) || (type == get_event_type_key(event_type_key_t::key_up))) || ((type == get_event_type_key(event_type_key_t::ime_submit)) && ime), error_key_t::unknown_protocol_operation);
+    json message = event;
+    message[get_common_key(common_key_t::message_type)] = get_message_type_key(message_type_key_t::event);
+    message.erase(get_common_key(common_key_t::session_id));
+    message.erase(get_common_key(common_key_t::session_token));
+    message.erase(get_common_key(common_key_t::window));
+
+    if(type == get_event_type_key(event_type_key_t::ime_submit))
+    {
+        REQUIRE(message.at(get_common_key(common_key_t::text)).is_string(), error_key_t::control_focus_failed);
+        convert_str_to_u32str(message.at(get_common_key(common_key_t::text)).get_ref<const string &>());
+    }
+    else
+    {
+        REQUIRE(message.at(get_common_key(common_key_t::key)).is_string(), error_key_t::control_focus_failed);
+        convert_str_to_u32str(message.at(get_common_key(common_key_t::key)).get_ref<const string &>());
+
+        if(message.contains(get_common_key(common_key_t::text)))
+        {
+            REQUIRE(message.at(get_common_key(common_key_t::text)).is_string(), error_key_t::control_focus_failed);
+            convert_str_to_u32str(message.at(get_common_key(common_key_t::text)).get_ref<const string &>());
+        }
+
+        for(string_view name : {get_common_key(common_key_t::shift), get_common_key(common_key_t::ctrl), get_common_key(common_key_t::alt), get_common_key(common_key_t::meta)})
+        {
+            REQUIRE(!message.contains(name) || message.at(name).is_boolean(), error_key_t::control_focus_failed);
+        }
+    }
+
+    auto window = draining ? old_window : runtime.get_surface_by_id(get_current_window_id());
+    REQUIRE(draining || (window && !rectangle.is_null()), error_key_t::control_focus_failed);
+
+    if(layout)
+    {
+        REQUIRE(draining || !physical, error_key_t::control_focus_failed);
+        uint64_t target = draining ? old_ime : ime_session;
+
+        if((target != 0u) && is_session_live(target))
+        {
+            runtime.send(target, message);
+        }
+    }
+    else if(window)
+    {
+        auto live = runtime.get_surface_by_id(window->id);
+
+        if((((((!draining || old_window_valid) && live) && live->visible) && live->enabled) && !live->auxiliary) && runtime.get_world_pose(*live))
+        {
+            send_window_event(live, move(message));
+        }
+    }
+}
+
+bool input_router::prepare_activation(provider_role_key_t role, uint64_t previous, uint64_t next)
+{
+    if((next != 0u) && !is_session_live(next))
+    {
+        return false;
+    }
+
+    if((((stopping || (next == 0u)) || (previous == next)) || rectangle.is_null()) || (physical && (role == provider_role_key_t::layout)))
+    {
+        return true;
+    }
+
+    auto lifetime = (task_session == 0u) ? nullptr : get_session_lifetime(task_session);
+
+    auto action = [this, role, next, lifetime]()
+    {
+        if(!is_session_live(next) || (lifetime && !(*lifetime)))
+        {
+            runtime.provider.cancel_activation(role, next);
+            return;
+        }
+
+        begin_transition([this, role, next, lifetime]()
+        {
+            if(is_session_live(next) && (!lifetime || (*lifetime)))
+            {
+                runtime.provider.activate_session(role, next);
+            }
+            else
+            {
+                runtime.provider.cancel_activation(role, next);
+            }
+        });
+    };
+
+    if((processing && !draining) && !finishing)
+    {
+        action();
+    }
+    else
+    {
+        enqueue(task_session, move(action), task_type_t::system);
+    }
+
+    return false;
+}
+
+void input_router::handle_provider_changed()
+{
+    if((stopping || finishing) || draining)
+    {
+        return;
+    }
+
+    if((!draining && !rectangle.is_null()) && ((ime_session != runtime.provider.get_active_session(provider_role_key_t::ime)) || (!physical && (layout_session != runtime.provider.get_active_session(provider_role_key_t::layout)))))
+    {
+        enqueue(0u, [this]()
+        {
+            begin_transition([]()
+            {
+            });
+        },
+        task_type_t::system);
+    }
+    else
+    {
+        refresh_route();
+        publish_state(true);
+    }
+}
+
+void input_router::select_window(uint64_t id)
+{
+    auto [found, inserted] = pointer_lifetime_map.try_emplace(id);
+
+    if(inserted)
+    {
+        found->second = make_shared<bool>(true);
+    }
+
+    auto lifetime = found->second;
+    pending_selection_count_map[id]++;
+
+    enqueue(0u, [this, id, lifetime]()
+    {
+        auto target = runtime.get_surface_by_id(id);
+
+        if(((!(*lifetime) || !target) || target->auxiliary) || (id == get_current_window_id()))
+        {
+            finish_window_selection(id);
+            return;
+        }
+
+        begin_transition([this, id, lifetime]()
+        {
+            if(*lifetime)
+            {
+                change_window(id);
+            }
+
+            finish_window_selection(id);
+        });
+    });
+}
+
+void input_router::invalidate_window(uint64_t id)
+{
+    if(pending_selection_count_map.contains(id))
+    {
+        cancel_pointer(id);
+    }
+
+    if(current_window != id)
+    {
+        return;
+    }
+
+    selection_valid = false;
+
+    if(old_window && (old_window->id == id))
+    {
+        old_window_valid = false;
+    }
+
+    if(invalidation_pending)
+    {
+        return;
+    }
+
+    invalidation_pending = true;
+
+    enqueue(0u, [this, id]()
+    {
+        invalidation_pending = false;
+
+        if(current_window == id)
+        {
+            begin_transition([this, id]()
+            {
+                if(current_window == id)
+                {
+                    change_window(0u);
+                }
+            });
+        }
+    },
+    task_type_t::system);
+}
+
+void input_router::cancel_pointer(uint64_t id)
+{
+    if(auto found = pointer_lifetime_map.find(id); found != pointer_lifetime_map.end())
+    {
+        *found->second = false;
+        pointer_lifetime_map.erase(found);
+    }
+
+    motion_cache.clear();
+}
+
+void input_router::deliver_pointer(uint64_t id, const json &event)
+{
+    auto target = runtime.get_surface_by_id(id);
+
+    if(!target)
+    {
+        return;
+    }
+
+    u32string hand = convert_str_to_u32str(event.at(get_common_key(common_key_t::hand)).get<string>());
+    bool lost = event.value(get_common_key(common_key_t::lost), false);
+    pointer_state_t state{id, get_controller_button_state(event)};
+    auto previous = pointer_state_map.find(hand);
+    bool movement = (!lost && (previous != pointer_state_map.end())) && (previous->second == state);
+
+    if(movement)
+    {
+        auto found = motion_cache.find(hand);
+
+        if(found != motion_cache.end())
+        {
+            if(auto value = found->second.lock())
+            {
+                *value = event;
+                return;
+            }
+        }
+    }
+
+    pointer_state_map.insert_or_assign(hand, state);
+    auto [found, inserted] = pointer_lifetime_map.try_emplace(id);
+
+    if(inserted)
+    {
+        found->second = make_shared<bool>(true);
+    }
+
+    auto pointer_lifetime = found->second;
+    auto value = make_shared<json>(event);
+
+    enqueue(target->session, [this, id, value, pointer_lifetime]()
+    {
+        auto surface = runtime.get_surface_by_id(id);
+
+        if(((*pointer_lifetime) && surface) && (value->value(get_common_key(common_key_t::lost), false) || (surface->visible && surface->enabled)))
+        {
+            send_window_event(surface, *value);
+        }
+    },
+    task_type_t::input, !movement);
+
+    if(movement)
+    {
+        motion_cache.insert_or_assign(hand, value);
+    }
+
+    if(lost)
+    {
+        pointer_state_map.erase(hand);
+    }
+}
+
+void input_router::set_physical_mode(bool enabled)
+{
+    enqueue(0u, [this, enabled]()
+    {
+        if(physical != enabled)
+        {
+            begin_transition([this, enabled]()
+            {
+                physical = enabled;
+            });
+        }
+    });
+}
+
+void input_router::release_key_state(const u32string &key)
+{
+    suppressed_key_set.erase(key);
+    pressed_key_map.erase(key);
+}
+
+void input_router::handle_key(const u32string &key, bool down, bool shift, bool ctrl, const u32string &text, bool alt, bool meta)
+{
+    json event = create_event(down ? event_type_key_t::key_down : event_type_key_t::key_up);
+    event[get_common_key(common_key_t::key)] = convert_u32str_to_str(key);
+    event[get_common_key(common_key_t::shift)] = shift;
+    event[get_common_key(common_key_t::ctrl)] = ctrl;
+    event[get_common_key(common_key_t::alt)] = alt;
+    event[get_common_key(common_key_t::meta)] = meta;
+
+    if(down && !text.empty())
+    {
+        event[get_common_key(common_key_t::text)] = convert_u32str_to_str(text);
+    }
+
+    enqueue(0u, [this, key, down, event]()
+    {
+        if(suppressed_key_set.contains(key))
+        {
+            if(!down)
+            {
+                suppressed_key_set.erase(key);
+            }
+
+            return;
+        }
+
+        if(down)
+        {
+            pressed_key_map.insert_or_assign(key, event);
+        }
+        else
+        {
+            pressed_key_map.erase(key);
+        }
+
+        route_key(event);
+    },
+    task_type_t::input);
+}
+
+void input_router::update(chrono::steady_clock::time_point now)
+{
+    for(const auto &[id, count] : pending_selection_count_map)
+    {
+        auto target = runtime.get_surface_by_id(id);
+
+        if((((!target || !target->visible) || !target->enabled) || target->auxiliary) || !runtime.get_world_pose(*target))
+        {
+            cancel_pointer(id);
+        }
+    }
+
+    if((draining && (waiting_session != 0u)) && (now >= deadline))
+    {
+        uint64_t expired = waiting_session;
+
+        if(auto found = session_lifetime_map.find(expired); found != session_lifetime_map.end())
+        {
+            *found->second = false;
+            session_lifetime_map.erase(found);
+        }
+
+        if(runtime.provider.close_session)
+        {
+            runtime.provider.close_session(expired);
+        }
+
+        runtime.provider.disconnect(expired);
+        advance_drain();
+    }
+
+    if((current_window != 0u) && (get_current_window_id() == 0u))
+    {
+        invalidate_window(current_window);
+    }
+
+    process_queue();
+}
+
+void input_router::disconnect(uint64_t session)
+{
+    if(auto found = session_lifetime_map.find(session); found != session_lifetime_map.end())
+    {
+        *found->second = false;
+        session_lifetime_map.erase(found);
+    }
+
+    runtime.provider.cancel_selection(session);
+
+    erase_if(task_queue, [session](const task_t &task)
+    {
+        return task.session == session;
+    });
+
+    erase_if(system_queue, [session](const task_t &task)
+    {
+        return task.session == session;
+    });
+
+    recovery_queue.clear();
+
+    for(auto iterator = task_queue.begin();iterator != task_queue.end();iterator++)
+    {
+        if(iterator->type == task_type_t::recovery)
+        {
+            recovery_queue.push_back(iterator);
+        }
+    }
+
+    motion_cache.clear();
+
+    if(auto target = runtime.get_surface_by_id(current_window); target && (target->session == session))
+    {
+        invalidate_window(current_window);
+    }
+
+    if(draining && (waiting_session == session))
+    {
+        advance_drain();
+    }
+}
+
+void input_router::shutdown()
+{
+    stopping = true;
+    task_queue.clear();
+    recovery_queue.clear();
+    system_queue.clear();
+    session_lifetime_map.clear();
+    motion_cache.clear();
+    pointer_state_map.clear();
+    pointer_lifetime_map.clear();
+    pending_selection_count_map.clear();
+    completion = {};
+    waiting_session = 0u;
+    draining = false;
+    current_window = 0u;
+    rectangle = nullptr;
+    pressed_key_map.clear();
+    suppressed_key_set.clear();
+}

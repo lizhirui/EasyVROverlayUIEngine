@@ -1,0 +1,87 @@
+#pragma once
+
+#include "ui_runtime.h"
+#include "client/connection.h"
+#include "render/command_renderer.h"
+#include "text_engine.h"
+#include <chrono>
+#include <cstdint>
+#include <deque>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace easyvr
+{
+    class ui_runtime::implementation
+    {
+        public:
+            struct controller_input_state_t
+            {
+                static constexpr int64_t JOYSTICK_NEUTRAL = 128;
+                static constexpr int64_t JOYSTICK_MAXIMUM = 255;
+                bool trigger = false;
+                bool grip = false;
+                uint64_t joystick_x = static_cast<uint64_t>(JOYSTICK_NEUTRAL);
+                uint64_t joystick_y = static_cast<uint64_t>(JOYSTICK_NEUTRAL);
+                bool joystick_pressed = false;
+                bool primary = false;
+                bool secondary = false;
+
+                bool operator==(const controller_input_state_t &) const = default;
+            };
+
+            struct surface_record_t
+            {
+                uint64_t revision = std::numeric_limits<uint64_t>::max();
+                uint64_t failed_revision = std::numeric_limits<uint64_t>::max();
+                bool active = false;
+                bool blocked = false;
+                bool blink = false;
+                json metadata;
+                json failed_metadata;
+                std::vector<uint64_t> order;
+                std::unordered_map<uint64_t, json> node_map;
+            };
+
+            struct pointer_scroll_state_t
+            {
+                uint64_t target = 0u;
+                double remainder = 0.0;
+                std::chrono::steady_clock::time_point updated;
+            };
+
+            struct window_rotation_state_t
+            {
+                quat_t orientation;
+                vec3_t axis;
+                vec3_t center;
+                double angle = 0.0;
+                std::optional<double> phase;
+            };
+
+            connection service;
+            std::unordered_map<u32string, controller_input_state_t> controller_input_map;
+            std::unordered_map<u32string, pointer_scroll_state_t> pointer_scroll_map;
+            std::unordered_map<uint64_t, window_rotation_state_t> window_rotation_map;
+            std::unique_ptr<::text_engine> text;
+            std::unordered_map<uint64_t, surface_record_t> surface_map;
+            bool present_inflight = false;
+            std::deque<uint64_t> present_retry_list;
+            json input_rectangle;
+            std::deque<std::function<void()>> deferred_event_list;
+            bool dispatching_deferred_event = false;
+            uint64_t route_window = 0u;
+            uint64_t dispatch_window = 0u;
+            bool pending_focus_select_global = false;
+            std::unordered_map<uint64_t, uint64_t> window_focus_map;
+            std::unordered_map<uint64_t, uint64_t> pending_window_focus_map;
+            std::unordered_set<uint64_t> window_focus_barrier_set;
+            std::vector<std::function<void(const json &)>> hide_callback_list;
+            std::function<void(const json &)> provider_registration_callback;
+    };
+}

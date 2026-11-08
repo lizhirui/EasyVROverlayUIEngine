@@ -1,0 +1,104 @@
+{
+    "version": 1,
+    "minimum_required_version": 1,
+    "default_bindings":
+    [
+        {
+            "controller_type": "oculus_touch",
+            "binding_url": "binding_oculus_touch.json"
+        },
+        {
+            "controller_type": "vive_controller",
+            "binding_url": "binding_vive_controller.json"
+        },
+        {
+            "controller_type": "knuckles",
+            "binding_url": "binding_knuckles.json"
+        },
+        {
+            "controller_type": "vive_cosmos_controller",
+            "binding_url": "binding_vive_cosmos_controller.json"
+        },
+        {
+            "controller_type": "holographic_controller",
+            "binding_url": "binding_holographic_controller.json"
+        },
+        {
+            "controller_type": "hpmotioncontroller",
+            "binding_url": "binding_hpmotioncontroller.json"
+        }
+    ],
+    "actions":
+    [
+        {
+            "name": "/actions/easyvr/in/trigger",
+            "requirement": "mandatory",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvr/in/grip",
+            "requirement": "mandatory",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvr/in/joystick",
+            "requirement": "optional",
+            "type": "vector2"
+        },
+        {
+            "name": "/actions/easyvr/in/joystick_pressed",
+            "requirement": "optional",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvr/in/primary",
+            "requirement": "optional",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvr/in/secondary",
+            "requirement": "optional",
+            "type": "boolean"
+        }
+    ],
+    "action_sets":
+    [
+        {
+            "name": "/actions/easyvr",
+            "usage": "leftright"
+        }
+    ],
+    "localization":
+    [
+        {
+            "language_tag": "en_us",
+            "/actions/easyvr": "EasyVR UI",
+            "/actions/easyvr/in/trigger": "UI trigger",
+            "/actions/easyvr/in/grip": "UI grip",
+            "/actions/easyvr/in/joystick": "UI joystick",
+            "/actions/easyvr/in/joystick_pressed": "UI joystick press",
+            "/actions/easyvr/in/primary": "UI primary button (X/A)",
+            "/actions/easyvr/in/secondary": "UI secondary button (Y/B)"
+        },
+        {
+            "language_tag": "zh_cn",
+            "/actions/easyvr": "EasyVR 界面",
+            "/actions/easyvr/in/trigger": "界面扳机",
+            "/actions/easyvr/in/grip": "界面侧握",
+            "/actions/easyvr/in/joystick": "界面摇杆",
+            "/actions/easyvr/in/joystick_pressed": "界面摇杆按压",
+            "/actions/easyvr/in/primary": "界面主按钮（X/A）",
+            "/actions/easyvr/in/secondary": "界面副按钮（Y/B）"
+        },
+        {
+            "language_tag": "ja_jp",
+            "/actions/easyvr": "EasyVR UI",
+            "/actions/easyvr/in/trigger": "UIトリガー",
+            "/actions/easyvr/in/grip": "UIグリップ",
+            "/actions/easyvr/in/joystick": "UIジョイスティック",
+            "/actions/easyvr/in/joystick_pressed": "UIジョイスティック押下",
+            "/actions/easyvr/in/primary": "UIプライマリボタン（X/A）",
+            "/actions/easyvr/in/secondary": "UIセカンダリボタン（Y/B）"
+        }
+    ]
+}

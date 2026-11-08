@@ -1,0 +1,25 @@
+#pragma once
+
+#include "easyvr/control/control_base.h"
+#include "easyvr/event/event_container.h"
+#include <pybind11/pybind11.h>
+#include <cstdint>
+#include <memory>
+#include <string>
+
+class python_event_binding
+{
+    private:
+        class signal_binding;
+
+        static std::shared_ptr<PyObject> retain_object(pybind11::handle value);
+        static pybind11::list get_callback_list(pybind11::object signal);
+        static bool remove_callback(pybind11::object signal, pybind11::handle callback, uint64_t &token);
+
+    public:
+        static pybind11::object copy_event(easyvr::event_data_t &event);
+        static void sync_event(easyvr::event_data_t &event, pybind11::handle copy);
+        static pybind11::object get_signal(pybind11::object source, const std::string &name, pybind11::object signal);
+        static pybind11::object get_event(easyvr::control_base &source, const std::string &name, easyvr::event_container<easyvr::event_data_t &> &event);
+        static void bind_type_list(pybind11::module_ &module);
+};

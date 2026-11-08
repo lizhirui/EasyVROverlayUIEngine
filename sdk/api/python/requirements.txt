@@ -1,0 +1,2 @@
+# Python 3.11 or newer; the runtime uses only the standard library.
+# engine_interface_native.pyd must be built for the selected Python and architecture.

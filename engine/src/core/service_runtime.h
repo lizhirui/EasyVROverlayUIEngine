@@ -1,0 +1,141 @@
+#pragma once
+
+#include "common/protocol_key.h"
+#include "core/input_provider_manager.h"
+#include "common/value.h"
+#include "geometry/pose.h"
+#include "render/command/drawing_command.h"
+#include <cstdint>
+#include <exception>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+struct window_surface_t
+{
+    uint64_t id = 0u;
+    uint64_t session = 0u;
+    uint64_t local_id = 0u;
+    uint64_t revision = 0u;
+    uint64_t width = 1u;
+    uint64_t height = 1u;
+    double physical_scale = 1.0;
+    bool visible = true;
+    bool enabled = true;
+    bool auxiliary = false;
+    std::u32string name;
+    std::u32string reference = U"world";
+    uint64_t reference_window = 0u;
+    vec3_t position;
+    vec3_t rotation;
+    std::vector<uint64_t> order;
+    std::unordered_map<uint64_t, std::shared_ptr<const drawing_command_list>> node_map;
+};
+
+struct surface_hit_t
+{
+    uint64_t window = 0u;
+    double distance = 0.0;
+    double left = 0.0;
+    double top = 0.0;
+};
+
+struct surface_pointer_t
+{
+    controller_input_t controller;
+    bool needs_release = true;
+    bool grip_needs_release = true;
+    vec3_t origin;
+    vec3_t direction{0.0, 0.0, -1.0};
+    quat_t rotation;
+    std::optional<surface_hit_t> hover;
+    std::optional<surface_hit_t> capture;
+    json previous;
+};
+
+struct surface_frame_t
+{
+    std::shared_ptr<const window_surface_t> surface;
+    pose_t transform;
+};
+
+struct service_frame_t
+{
+    std::vector<surface_frame_t> window_list;
+    std::unordered_map<std::u32string, surface_pointer_t> pointer_map;
+    std::optional<pose_t> head;
+};
+
+class input_router;
+
+class service_runtime
+{
+    private:
+        static constexpr char32_t LEFT_REFERENCE[] = U"left";
+        static constexpr char32_t INPUT_UI_REFERENCE[] = U"input_ui";
+        static constexpr char32_t WINDOW_REFERENCE[] = U"window";
+        static constexpr char32_t WORLD_REFERENCE[] = U"world";
+        static constexpr char32_t BODY_REFERENCE[] = U"body";
+        static constexpr char32_t RIGHT_REFERENCE[] = U"right";
+        static constexpr char32_t HEAD_REFERENCE[] = U"head";
+        std::unique_ptr<input_router> input;
+        uint64_t next_id = 1u;
+        std::unordered_map<uint64_t, std::unordered_map<uint64_t, uint64_t>> session_map;
+        std::unordered_map<uint64_t, std::shared_ptr<window_surface_t>> surface_map;
+        std::unordered_map<uint64_t, json> tracking_message_cache;
+        std::optional<quat_t> body_reference_rotation;
+
+        bool is_active_input_provider(uint64_t session) const;
+        uint64_t find_surface(uint64_t session, uint64_t local_id) const;
+        std::optional<pose_t> resolve_pose(const window_surface_t &surface, std::unordered_map<uint64_t, std::optional<pose_t>> &pose_cache) const;
+        std::optional<pose_t> get_center_pose(const window_surface_t &surface, std::unordered_map<uint64_t, std::optional<pose_t>> &pose_cache) const;
+        bool is_eligible(const window_surface_t &surface, const std::u32string &hand, std::unordered_map<uint64_t, bool> &eligibility_cache) const;
+        std::optional<surface_hit_t> intersect(const window_surface_t &surface, vec3_t origin, vec3_t direction, bool outside, std::unordered_map<uint64_t, std::optional<pose_t>> &pose_cache) const;
+        void release_surface_pointer(uint64_t id);
+        void close_surface(uint64_t id);
+        void present(uint64_t session, const json &request);
+        json dispatch(uint64_t session, const json &request, process_identity_t process);
+        friend class input_router;
+
+    public:
+        static constexpr vec3_t BODY_HEAD_TO_NECK_OFFSET{0.0, -0.075, 0.08};
+        input_provider_manager provider;
+        std::function<void(uint64_t, const json &)> send;
+        std::function<std::optional<std::u32string>()> get_clipboard;
+        std::function<bool(const std::u32string &)> set_clipboard;
+        std::vector<uint64_t> window_list;
+        std::unordered_map<std::u32string, std::optional<pose_t>> frame_map;
+        std::unordered_map<std::u32string, surface_pointer_t> pointer_map;
+        pose_t world_origin;
+        bool calibrated = false;
+        vec3_t laser_position_offset;
+        vec3_t laser_rotation_offset;
+
+        service_runtime();
+        ~service_runtime();
+        service_runtime(const service_runtime &) = delete;
+        service_runtime &operator=(const service_runtime &) = delete;
+        std::optional<pose_t> get_body_pose() const;
+        bool reset_body_center();
+        void update_head_pose(const std::optional<pose_t> &value);
+        std::shared_ptr<window_surface_t> get_surface_by_id(uint64_t id) const;
+        std::optional<pose_t> get_world_pose(const window_surface_t &surface) const;
+        void execute(uint64_t session, const json &request, std::function<void(const json &)> respond, process_identity_t process = {});
+        void disconnect(uint64_t session);
+        void shutdown();
+        service_frame_t get_frame_snapshot() const;
+        void publish_tracking();
+        void handle_pointer_lost(const std::u32string &hand);
+        void update_pointer(const std::u32string &hand, vec3_t origin, vec3_t direction, const controller_input_t &controller, quat_t rotation);
+        uint64_t get_current_window_id() const;
+        bool is_physical_mode() const;
+        void update_input();
+        void set_physical_mode(bool enabled);
+        void release_key_state(const std::u32string &key);
+        void handle_key_input(const std::u32string &key, bool shift, bool ctrl, const std::u32string &text, bool alt, bool meta);
+        void handle_key_up(const std::u32string &key, bool shift, bool ctrl, bool alt, bool meta);
+        void report_render_error(const window_surface_t &surface, const std::exception &error);
+};

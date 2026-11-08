@@ -1,0 +1,192 @@
+#pragma once
+
+#include "engine_interface_api.h"
+#include <string_view>
+
+namespace easyvr
+{
+    enum class request_key_t
+    {
+        client_nonce,
+        command_list,
+        default_provider,
+        event,
+        metadata,
+        node,
+        node_list,
+        op,
+        order,
+        proof,
+        role,
+        window_list
+    };
+
+    ENGINE_INTERFACE_API std::string_view get_request_key(request_key_t value);
+
+    enum class response_key_t
+    {
+        access_credential,
+        error,
+        ok,
+        port,
+        public_key_fingerprint,
+        value,
+        window_count
+    };
+
+    ENGINE_INTERFACE_API std::string_view get_response_key(response_key_t value);
+
+    enum class common_key_t
+    {
+        active,
+        alt,
+        argument_list,
+        auxiliary,
+        ctrl,
+        direction,
+        trigger,
+        grip,
+        joystick,
+        x,
+        y,
+        pressed,
+        primary,
+        secondary,
+        enabled,
+        frame_map,
+        hand,
+        height,
+        id,
+        ipc_service_port,
+        key,
+        language_key,
+        left,
+        lost,
+        message,
+        message_type,
+        event_type,
+        rectangle,
+        meta,
+        name,
+        origin,
+        owner_created,
+        owner_process_id,
+        physical,
+        physical_scale,
+        position,
+        process_id,
+        reference,
+        reference_map,
+        reference_window,
+        rotation,
+        server_nonce,
+        session_id,
+        session_token,
+        shift,
+        text,
+        top,
+        version,
+        visible,
+        width,
+        window,
+        world_origin,
+        world_position,
+        world_rotation,
+        column,
+        condition,
+        diagnostic,
+        file,
+        function,
+        line,
+        provider_list,
+        state,
+        configured,
+        executable,
+        provider_id
+    };
+
+    ENGINE_INTERFACE_API std::string_view get_common_key(common_key_t value);
+
+    enum class operation_key_t
+    {
+        body_reset,
+        clipboard_get,
+        clipboard_set,
+        show_input_ui,
+        hide_input_ui,
+        input_provider_drained,
+        input_provider_register,
+        input_provider_send,
+        ping,
+        pointer_capture,
+        pointer_release,
+        present,
+        settings_get,
+        settings_set,
+        surface_close,
+        input_provider_list,
+        input_provider_start,
+        input_provider_select
+    };
+
+    ENGINE_INTERFACE_API std::string_view get_operation_key(operation_key_t value);
+
+    enum class message_type_key_t
+    {
+        authenticate,
+        challenge,
+        client_hello,
+        heartbeat,
+        event,
+        request,
+        response,
+        welcome
+    };
+
+    ENGINE_INTERFACE_API std::string_view get_message_type_key(message_type_key_t value);
+
+    enum class event_type_key_t
+    {
+        focus_in,
+        focus_out,
+        key_down,
+        key_up,
+        ime_submit,
+        input_drain,
+        input_ui_state,
+        pointer,
+        tracking,
+        render_error
+    };
+
+    ENGINE_INTERFACE_API std::string_view get_event_type_key(event_type_key_t value);
+
+    enum class provider_role_key_t
+    {
+        ime,
+        layout
+    };
+
+    ENGINE_INTERFACE_API std::string_view get_provider_role_key(provider_role_key_t value);
+
+    enum class reference_type_key_t
+    {
+        body,
+        head,
+        input_ui,
+        left,
+        right,
+        window,
+        world
+    };
+
+    ENGINE_INTERFACE_API std::string_view get_reference_type_key(reference_type_key_t value);
+
+    enum class setting_key_t
+    {
+        laser_position_offset,
+        laser_rotation_offset
+    };
+
+    ENGINE_INTERFACE_API std::string_view get_setting_key(setting_key_t value);
+}

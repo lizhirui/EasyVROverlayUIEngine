@@ -1,0 +1,2 @@
+from easyvr.driver.ipc.native_module import engine_interface_native
+event_hook = engine_interface_native.event_hook

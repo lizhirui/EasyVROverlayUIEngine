@@ -1,0 +1,103 @@
+{
+    "action_manifest_version": 1,
+    "bindings":
+    {
+        "/actions/easyvr":
+        {
+            "sources":
+            [
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/trigger"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/trigger"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/grip"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/grip"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/grip"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/grip"
+                },
+                {
+                    "inputs":
+                    {
+                        "position":
+                        {
+                            "output": "/actions/easyvr/in/joystick"
+                        }
+                    },
+                    "mode": "trackpad",
+                    "path": "/user/hand/left/input/trackpad"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/joystick_pressed"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/trackpad"
+                },
+                {
+                    "inputs":
+                    {
+                        "position":
+                        {
+                            "output": "/actions/easyvr/in/joystick"
+                        }
+                    },
+                    "mode": "trackpad",
+                    "path": "/user/hand/right/input/trackpad"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/joystick_pressed"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/trackpad"
+                }
+            ]
+        }
+    },
+    "controller_type": "vive_controller",
+    "description": "EasyVR controller bindings for Vive controllers",
+    "name": "EasyVR Vive controller bindings"
+}

@@ -1,0 +1,147 @@
+{
+    "action_manifest_version": 1,
+    "bindings":
+    {
+        "/actions/easyvr":
+        {
+            "sources":
+            [
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/trigger"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/trigger"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/grip"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/grip"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/grip"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/grip"
+                },
+                {
+                    "inputs":
+                    {
+                        "position":
+                        {
+                            "output": "/actions/easyvr/in/joystick"
+                        }
+                    },
+                    "mode": "joystick",
+                    "path": "/user/hand/left/input/joystick"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/joystick_pressed"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/joystick"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/primary"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/x"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/secondary"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/y"
+                },
+                {
+                    "inputs":
+                    {
+                        "position":
+                        {
+                            "output": "/actions/easyvr/in/joystick"
+                        }
+                    },
+                    "mode": "joystick",
+                    "path": "/user/hand/right/input/joystick"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/joystick_pressed"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/joystick"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/primary"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/a"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/secondary"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/b"
+                }
+            ]
+        }
+    },
+    "controller_type": "hpmotioncontroller",
+    "description": "EasyVR controller bindings for HP motion controllers",
+    "name": "EasyVR HP motion controller bindings"
+}

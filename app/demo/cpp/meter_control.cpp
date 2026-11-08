@@ -1,0 +1,74 @@
+#include "meter_control.h"
+#include "easyvr/common/error.h"
+#include "easyvr/common/text_encoding.h"
+#include "easyvr/control/property.h"
+#include "easyvr/render/render_context.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <string>
+
+using namespace std;
+using namespace easyvr;
+
+meter_control::meter_control(const u32string &name) : control(name)
+{
+}
+
+double meter_control::get_value() const
+{
+    return value;
+}
+
+void meter_control::set_value(double new_value)
+{
+    REQUIRE(isfinite(new_value), error_key_t::finite_number_required, "value");
+    double normalized = clamp(new_value, 0.0, 1.0);
+
+    if(normalized != value)
+    {
+        value = normalized;
+        invalidate();
+    }
+}
+
+bool meter_control::is_focusable() const
+{
+    return true;
+}
+
+void meter_control::render(render_context &context) const
+{
+    control::render(context);
+    auto rectangle = context.get_rectangle(*this);
+    double filled_width = max(0.0, rectangle.width - (CONTENT_INSET * 2.0)) * value;
+    context.fill(render_rectangle_t{rectangle.left + CONTENT_INSET, rectangle.top + CONTENT_INSET, filled_width, max(0.0, rectangle.height - (CONTENT_INSET * 2.0))}, FILL_COLOR);
+    auto percentage = static_cast<uint64_t>(nearbyint(value * PERCENTAGE_SCALE));
+    auto text = U"Native custom control: " + convert_str_to_u32str(to_string(percentage));
+    context.draw_text(text + U"%", font, rectangle, TEXT_COLOR, true);
+}
+
+void meter_control::process_input(event_data_t &event)
+{
+    control::process_input(event);
+    bool captured = event.data.contains(U"captured") && event.data.get_property<bool>(U"captured");
+
+    if((event.name == U"pointer_down") || ((event.name == U"pointer_move") && captured))
+    {
+        double width = max(1.0, static_cast<double>(get_rect().width) - (CONTENT_INSET * 2.0));
+        set_value((event.data.get_property<double>(U"x") - CONTENT_INSET) / width);
+        event.data.remove(U"handled");
+        event.data.insert(U"handled", true);
+    }
+    else if((event.name == U"key_down") && event.data.contains(U"key"))
+    {
+        const auto &key = event.data.get_property<u32string>(U"key");
+
+        if((key == U"left") || (key == U"right"))
+        {
+            set_value(value + ((key == U"left") ? -KEYBOARD_STEP : KEYBOARD_STEP));
+            event.data.remove(U"handled");
+            event.data.insert(U"handled", true);
+        }
+    }
+}

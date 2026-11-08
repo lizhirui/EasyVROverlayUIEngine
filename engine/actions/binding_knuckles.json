@@ -1,0 +1,157 @@
+{
+    "action_manifest_version": 1,
+    "bindings":
+    {
+        "/actions/easyvr":
+        {
+            "sources":
+            [
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/trigger"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/trigger"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "grab":
+                        {
+                            "output": "/actions/easyvr/in/grip"
+                        }
+                    },
+                    "mode": "grab",
+                    "parameters":
+                    {
+                        "force_hold_threshold": "0.02",
+                        "force_release_threshold": "0.01"
+                    },
+                    "path": "/user/hand/left/input/grip"
+                },
+                {
+                    "inputs":
+                    {
+                        "grab":
+                        {
+                            "output": "/actions/easyvr/in/grip"
+                        }
+                    },
+                    "mode": "grab",
+                    "parameters":
+                    {
+                        "force_hold_threshold": "0.02",
+                        "force_release_threshold": "0.01"
+                    },
+                    "path": "/user/hand/right/input/grip"
+                },
+                {
+                    "inputs":
+                    {
+                        "position":
+                        {
+                            "output": "/actions/easyvr/in/joystick"
+                        }
+                    },
+                    "mode": "joystick",
+                    "path": "/user/hand/left/input/thumbstick"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/joystick_pressed"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/thumbstick"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/primary"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/a"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/secondary"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/b"
+                },
+                {
+                    "inputs":
+                    {
+                        "position":
+                        {
+                            "output": "/actions/easyvr/in/joystick"
+                        }
+                    },
+                    "mode": "joystick",
+                    "path": "/user/hand/right/input/thumbstick"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/joystick_pressed"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/thumbstick"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/primary"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/a"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvr/in/secondary"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/b"
+                }
+            ]
+        }
+    },
+    "controller_type": "knuckles",
+    "description": "EasyVR controller bindings for Valve Index controllers",
+    "name": "EasyVR Valve Index bindings"
+}

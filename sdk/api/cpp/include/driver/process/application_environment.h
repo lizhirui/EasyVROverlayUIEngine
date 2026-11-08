@@ -1,0 +1,15 @@
+#pragma once
+
+#include "engine_interface_api.h"
+#include <filesystem>
+#include <string>
+#include <vector>
+
+ENGINE_INTERFACE_API std::string get_preferred_ui_language();
+
+namespace easyvr
+{
+    ENGINE_INTERFACE_API std::vector<std::wstring> get_command_argument_list();
+    ENGINE_INTERFACE_API std::filesystem::path get_application_directory();
+    ENGINE_INTERFACE_API std::filesystem::path get_framework_resource_directory();
+}

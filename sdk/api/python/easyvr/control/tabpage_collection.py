@@ -1,0 +1,2 @@
+from easyvr.driver.ipc.native_module import engine_interface_native
+tabpage_collection = engine_interface_native.tabpage_collection

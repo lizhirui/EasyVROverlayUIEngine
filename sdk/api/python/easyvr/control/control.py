@@ -1,0 +1,2 @@
+from easyvr.driver.ipc.native_module import engine_interface_native
+control = engine_interface_native.control

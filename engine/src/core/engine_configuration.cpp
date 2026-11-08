@@ -1,0 +1,133 @@
+#include "engine_configuration.h"
+#include "common/error.h"
+#include "common/text_encoding.h"
+#include "driver/ipc/ipc_security.h"
+#include "serialization/json_encode.h"
+#include <json.hpp>
+#include <exception>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <string>
+#include <utility>
+#include <vector>
+#include <system_error>
+
+using namespace std;
+
+engine_configuration::engine_configuration(const filesystem::path &path)
+{
+    nlohmann::json configuration = nlohmann::json::object();
+    error_code filesystem_error;
+    bool exists = filesystem::exists(path, filesystem_error);
+    REQUIRE(!filesystem_error, error_key_t::configuration_read_failed, path.string());
+
+    if(exists)
+    {
+        ifstream input(path, ios::binary);
+        REQUIRE(input.is_open(), error_key_t::configuration_read_failed, path.string());
+
+        try
+        {
+            configuration = nlohmann::json::parse(input);
+        }
+        catch(const nlohmann::json::exception &)
+        {
+            fail(error_key_t::configuration_invalid, path.string());
+        }
+
+        REQUIRE(configuration.is_object(), error_key_t::configuration_invalid, path.string());
+    }
+
+    bool changed = !exists;
+
+    if(!configuration.contains(get_common_key(common_key_t::ipc_service_port)))
+    {
+        configuration[get_common_key(common_key_t::ipc_service_port)] = DEFAULT_IPC_SERVICE_PORT;
+        changed = true;
+    }
+
+    const auto &port_value = configuration.at(get_common_key(common_key_t::ipc_service_port));
+    REQUIRE(port_value.is_number_unsigned(), error_key_t::ipc_service_port_invalid);
+    uint64_t port = port_value.get<uint64_t>();
+    REQUIRE((port >= MINIMUM_IPC_SERVICE_PORT) && (port <= static_cast<uint64_t>(numeric_limits<uint16_t>::max())), error_key_t::ipc_service_port_invalid);
+    ipc_service_port = static_cast<uint16_t>(port);
+
+    if(!configuration.contains(get_response_key(response_key_t::access_credential)))
+    {
+        configuration[get_response_key(response_key_t::access_credential)] = generate_random_hex(ACCESS_CREDENTIAL_BYTE_COUNT);
+        changed = true;
+    }
+
+    const auto &credential_value = configuration.at(get_response_key(response_key_t::access_credential));
+    REQUIRE(credential_value.is_string(), error_key_t::access_credential_invalid);
+    access_credential = credential_value.get<string>();
+    REQUIRE(!access_credential.empty(), error_key_t::access_credential_invalid);
+
+    if(!configuration.contains(get_common_key(common_key_t::provider_list)))
+    {
+        configuration[get_common_key(common_key_t::provider_list)] = nlohmann::json::array({{{get_common_key(common_key_t::name), DEFAULT_LAYOUT_NAME}, {get_request_key(request_key_t::role), get_provider_role_key(provider_role_key_t::layout)}, {get_common_key(common_key_t::executable), DEFAULT_LAYOUT_EXECUTABLE}, {get_common_key(common_key_t::argument_list), nlohmann::json::array()}}, {{get_common_key(common_key_t::name), DEFAULT_IME_NAME}, {get_request_key(request_key_t::role), get_provider_role_key(provider_role_key_t::ime)}, {get_common_key(common_key_t::executable), DEFAULT_IME_EXECUTABLE}, {get_common_key(common_key_t::argument_list), nlohmann::json::array()}}});
+        changed = true;
+    }
+
+    const auto &description_list = configuration.at(get_common_key(common_key_t::provider_list));
+    REQUIRE(description_list.is_array(), error_key_t::input_provider_configuration_invalid, path.string());
+
+    for(const auto &description : description_list)
+    {
+        REQUIRE(description.is_object(), error_key_t::input_provider_configuration_invalid, path.string());
+        auto name = description.find(get_common_key(common_key_t::name));
+        auto role = description.find(get_request_key(request_key_t::role));
+        auto executable = description.find(get_common_key(common_key_t::executable));
+        REQUIRE((((((name != description.end()) && name->is_string()) && (role != description.end())) && role->is_string()) && (executable != description.end())) && executable->is_string(), error_key_t::input_provider_configuration_invalid, path.string());
+        string role_name = role->get<string>();
+        REQUIRE((role_name == get_provider_role_key(provider_role_key_t::layout)) || (role_name == get_provider_role_key(provider_role_key_t::ime)), error_key_t::invalid_input_provider_role);
+        input_provider_configuration_t definition;
+        definition.name = convert_str_to_u32str(name->get<string>());
+        definition.role = (role_name == get_provider_role_key(provider_role_key_t::layout)) ? provider_role_key_t::layout : provider_role_key_t::ime;
+        definition.executable = filesystem::path(convert_str_to_u32str(executable->get<string>()));
+        REQUIRE(!definition.name.empty() && !definition.executable.empty(), error_key_t::input_provider_configuration_invalid, path.string());
+
+        if(definition.executable.is_relative())
+        {
+            definition.executable = filesystem::absolute(path.parent_path() / definition.executable);
+        }
+
+        auto argument_list = description.value(get_common_key(common_key_t::argument_list), nlohmann::json::array());
+        REQUIRE(argument_list.is_array(), error_key_t::input_provider_configuration_invalid, path.string());
+
+        for(const auto &argument : argument_list)
+        {
+            REQUIRE(argument.is_string(), error_key_t::input_provider_configuration_invalid, path.string());
+            definition.argument_list.push_back(convert_str_to_u32str(argument.get<string>()));
+        }
+
+        provider_list.push_back(move(definition));
+    }
+
+    if(changed)
+    {
+        ofstream output(path, ios::binary | ios::trunc);
+        REQUIRE(output.is_open(), error_key_t::configuration_write_failed, path.string());
+        output << encode_json(configuration);
+        output.flush();
+        REQUIRE(output.good(), error_key_t::configuration_write_failed, path.string());
+    }
+}
+
+uint16_t engine_configuration::get_ipc_service_port() const
+{
+    return ipc_service_port;
+}
+
+const string &engine_configuration::get_access_credential() const
+{
+    return access_credential;
+}
+
+const vector<input_provider_configuration_t> &engine_configuration::get_input_provider_list() const
+{
+    return provider_list;
+}

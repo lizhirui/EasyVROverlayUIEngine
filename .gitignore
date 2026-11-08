@@ -1,0 +1,33 @@
+# Python bytecode and package output
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ruff_cache/
+dist/
+
+# CMake and compiler output
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+*.obj
+*.lib
+*.dll
+*.pyd
+*.a
+*.so
+*.exp
+*.ilk
+*.pdb
+*.exe
+
+# Editors and operating systems
+.vs/
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db
+Desktop.ini

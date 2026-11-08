@@ -1,0 +1,2055 @@
+# Engine
+
+该程序是整个UI框架的引擎，运行宿主称为`engine_host`，可执行文件为`easyvr_engine.exe`。Engine负责VR跟踪、激光命中、窗口表面、图形资源及输入路由，SDK负责控件、绘图指令和应用事件处理。
+
+示例中尖括号包裹的字符串为占位符，接入时替换为实际配置及握手数据。
+
+Engine使用以下通信与进程协调入口：
+
+* IPv4/IPv6 TCP/TLS接口：监听`0.0.0.0:<port>`和`[::]:<port>`，承载主要数据流。按IPv4、IPv6顺序初始化监听，IPv6设置`v6_only=true`；两路监听均须初始化成功。
+* Windows命名管道：`\\.\pipe\EasyVROverlayUIEngine.Bootstrap`，用于本机发现，通知SDK端口号、接入凭据、公钥指纹等。
+* Windows命名互斥体：`Local\EasyVROverlayUIEngine.Engine`，用于判断Engine是否已有实例，防止二次启动。
+
+## IPv4/IPv6 TCP/TLS接口
+
+### 连接与启动参数
+
+#### Engine配置
+
+端口和共享接入凭据保存在Engine可执行文件同目录的`config.json`中。默认端口为`49537`；接入凭据允许任意长度的非空字符串，仅在配置项不存在时生成随机初始值。下面是相关配置项示例，实际文件还可包含输入组件配置：
+
+Engine配置片段：
+
+```json
+{
+    "ipc_service_port": 49537,
+    "access_credential": "<自行设置的共享接入凭据>"
+}
+```
+
+#### 本机SDK连接
+
+SDK默认通过本机命名管道发现Engine，取得实际端口、接入凭据、公钥指纹和PID，随后连接本机TCP/TLS服务。
+
+#### 远程SDK连接
+
+远程连接参数传入使用SDK的应用进程，应用自身的参数直接追加到同一命令行。
+
+* `--easyvr-host`：远程主机名或IPv4/IPv6地址，必填；IPv6使用裸地址，例如`::1`。
+* `--easyvr-port`：十进制端口，省略时为`49537`；有效范围为`1`至`65535`。
+* `--easyvr-access-credential`：接入凭据，必填。
+* `--easyvr-public-key-fingerprint`：服务端公钥指纹，必填；应使用发现信息中的SHA-256十六进制字符串。
+
+只支持`--name=value`格式，按第一个`=`分隔参数名和值，值保留原始内容；含空格的值使用CMD引号。一旦出现这四个参数中的任何一个，就按远程模式校验；host、凭据或指纹缺项，任何已出现参数重复、值为空，以及端口非十进制数字、为零或溢出，均报错。
+
+C++和Python共用同一个原生库，由原生库读取Windows当前进程命令行。应用如果使用自己的`argparse`或其它参数解析器，应声明并接受这些参数，或保留未知参数交由SDK读取。
+
+以下均为Windows CMD单行示例，指纹中的64个零仅为占位，连接时请替换为实际指纹：
+
+```cmd
+my_vr_app.exe --easyvr-host=192.0.2.10 --easyvr-port=49537 --easyvr-access-credential="demo credential with spaces" --easyvr-public-key-fingerprint=0000000000000000000000000000000000000000000000000000000000000000
+```
+
+```cmd
+python my_vr_app.py --easyvr-host=::1 --easyvr-access-credential="demo credential with spaces" --easyvr-public-key-fingerprint=0000000000000000000000000000000000000000000000000000000000000000
+```
+
+### TLS
+
+TLS使用自签名ECC P-256证书，通过固定公钥指纹建立服务器信任。公钥指纹为证书SubjectPublicKeyInfo的DER编码经SHA-256计算得到的64个十六进制字符，由本机管道提供；远程SDK预先取得该值用于验证服务器。证书与持久私钥保存在当前Windows用户的证书和密钥存储中，启动时校验算法、证书有效性及密钥配对，合格资源继续复用。生成证书的有效期至9999年12月31日23:59:59；重新生成私钥后，远程SDK使用新的公钥指纹。
+
+代码禁用SSL 2/3、TLS 1.0/1.1，实际TLS版本由Schannel与系统配置协商。TLS握手超时为5秒。完成TLS后进行应用层鉴权，下面的长度头与JSON均在TLS加密通道内传输。
+
+### 应用层帧格式
+
+#### 长度头与消息体
+
+所有自定义应用层帧，包括鉴权前消息、鉴权后请求、响应、心跳和推送，以及本机命名管道发现消息，统一为：
+
+```text
+8字节小端uint64长度头 | UTF-8 JSON消息体
+```
+
+长度为JSON完成序列化后的UTF-8消息体字节数。消息体为使用无BOM UTF-8编码的完整JSON对象，帧长包含实际发送的格式空白。接收方先精确读取8字节长度头，再按长度精确读取消息体，以此划分协议消息边界。
+
+例如消息体`{"a":1}`为7个UTF-8字节，完整明文字节为：
+
+```text
+07 00 00 00 00 00 00 00 7B 22 61 22 3A 31 7D
+```
+
+长度必须大于零，且能被接收进程的内存尺寸类型表示。帧长受内存、操作系统及相关资源的实际容量约束。
+
+#### JSON与二进制字段
+
+全部业务消息统一为JSON。图片像素等二进制字段使用标准RFC 4648 Base64连续字符串，采用`A-Z a-z 0-9 + /`字母表及必要的`=`填充。先编码二进制字段，再序列化整个JSON，最后计算帧长。空二进制序列编码为`""`。
+
+Base64可以直接放入JSON，其文本长度为`4 × ceil(原始字节数 / 3)`，大数据约增加三分之一，并增加编解码操作。
+
+### 应用层鉴权
+
+TLS完成后，应用层鉴权另有5秒总期限。下面四个JSON对象分别独立成帧，均使用8字节小端长度头。鉴权失败、超时或握手消息非法时，服务端关闭连接。
+
+#### 客户端问候：`client_hello`
+
+客户端声明协议版本、本次随机nonce和自己的PID：
+
+客户端 → Engine：
+
+```json
+{
+    "message_type": "client_hello",
+    "version": 1,
+    "client_nonce": "0000000000000000000000000000000000000000000000000000000000000000",
+    "process_id": 23456
+}
+```
+
+`version`固定为整数`1`。标准SDK用32个随机字节生成`client_nonce`，再编码为十六进制字符串；当前服务端检查该字段为字符串。`process_id`是uint32 PID。Engine取得真实本机连接进程后，会校验申报PID一致；远程PID作为客户端申报信息记录。
+
+#### 服务端挑战：`challenge`
+
+Engine → 客户端：
+
+```json
+{
+    "message_type": "challenge",
+    "version": 1,
+    "server_nonce": "1111111111111111111111111111111111111111111111111111111111111111"
+}
+```
+
+`server_nonce`由32个随机字节生成，再编码为十六进制字符串。客户端必须检查版本。
+
+#### 客户端证明：`authenticate`
+
+`proof`为HMAC-SHA256的十六进制结果。key是接入凭据的UTF-8字节；data是下列字符串的UTF-8字节，行间使用LF连接，最后一行为`server_nonce`：
+
+```text
+easyvr-ipc-auth-v1\n<client_nonce>\n<server_nonce>
+```
+
+等价计算方式为：
+
+```text
+proof = hex(HMAC-SHA256(access_credential, "easyvr-ipc-auth-v1\n" + client_nonce + "\n" + server_nonce))
+```
+
+nonce、proof、session_token及公钥指纹的标准输出使用小写十六进制。nonce按消息中的实际文本参与计算；接入凭据使用原始UTF-8字节，字符串中的空格也参与HMAC。证明消息如下：
+
+客户端 → Engine：
+
+```json
+{
+    "message_type": "authenticate",
+    "proof": "<上述HMAC结果的64个十六进制字符>"
+}
+```
+
+#### 会话确认：`welcome`
+
+Engine → 客户端：
+
+```json
+{
+    "message_type": "welcome",
+    "version": 1,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "process_id": 12345,
+    "owner_process_id": 23456,
+    "owner_created": 134000000000000000
+}
+```
+
+`process_id`是Engine的PID；`owner_process_id`是连接所属应用的PID，来自已验证的本机进程身份或客户端申报。`owner_created`是已验证Windows进程的创建时间原始值，用于区分PID重用；无法验证时为`0`。
+
+`session_token`由32个随机字节生成后转为十六进制字符串。每条已鉴权TCP连接拥有一个`session_id`和token，同一个PID可以建立多个独立会话。关闭后重连会创建新会话。
+
+## 会话建立后的通信协议
+
+### 公共字段
+
+#### 请求公共结构
+
+下面的`ping`是可以实际发送的完整公共请求示例，其它操作在此基础上更换`op`并添加专用字段：
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 1,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "ping"
+}
+```
+
+`message_type`固定为`request`，`id`为uint64请求序号，由客户端用于对应响应；SDK自动递增并填写。每条请求都必须带当前连接自己的`session_id`和`session_token`。窗口ID和组件ID分别标识相应资源。
+
+JSON中uint32/uint64均使用非负整数字面量。uint32的取值范围为`0`至`2^32-1`，uint64的取值范围为`0`至`2^64-1`。自行接入的语言需使用能精确保留相应完整范围的整数解析方式。
+
+字段名、操作名、事件名及枚举字符串按大小写精确匹配。同一JSON对象的字段名保持唯一。整数、布尔值、字符串和数组按各自的JSON类型校验；显式`null`仅用于接口标明可空的字段。可选字段省略时采用该接口定义的初始值或保留规则。
+
+请求、窗口属性和绘图命令按已定义字段执行业务，额外字段忽略；事件扩展字段由SDK约定。`op`、`event_type`和绘图`type`的取值须属于对应接口的定义集合。
+
+同一连接中尚未完成请求的`id`保持唯一。响应和事件可以交错，长操作异步完成；调用方按`id`接收对应结果。发生超时后，调用方结合操作状态决定重试，连接重建按新会话处理。
+
+#### 成功响应公共结构
+
+响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 1,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value":
+    {
+        "window_count": 0
+    }
+}
+```
+
+`id`回送对应请求序号，`ok`为`true`，`value`的类型由具体操作决定，可以为`null`、布尔值、整数、字符串、数组或对象。请求响应与事件可以交错，客户端通过`message_type`区分消息，以`id`对应响应，以`event_type`分发事件。
+
+#### 失败响应公共结构
+
+业务操作失败示例：
+
+```json
+{
+    "message_type": "response",
+    "id": 2,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": false,
+    "error":
+    {
+        "language_key": "unknown_object",
+        "message": "<文件:行号:列号: error: 条件 [unknown_object] 本地化说明>",
+        "argument_list": [],
+        "diagnostic":
+        {
+            "file": "<源码文件>",
+            "line": 1,
+            "column": 1,
+            "function": "<函数>",
+            "condition": "<未满足的条件>"
+        }
+    }
+}
+```
+
+`language_key`用于查找语言包，`argument_list`为格式参数，`diagnostic`保留源文件、行列、函数与条件。`message`为单行本地化诊断；实际内容、位置和错误键取决于失败原因。未知标准异常可能只能保留捕获边界位置。
+
+后面每种操作给出成功响应；请求处理过程中抛出的业务异常统一采用此失败结构。通过`ok`判断操作是否成功，`value`中的`false`或`null`可能是正常结果。无效JSON、错误会话/token、鉴权失败、读写失败、超时等问题可能直接导致连接关闭。
+
+### 心跳与存活检测
+
+#### 客户端心跳
+
+心跳使用独立的`message_type`，结构如下：
+
+客户端 → Engine：
+
+```json
+{
+    "message_type": "heartbeat",
+    "session_id": 1,
+    "session_token": "<会话令牌>"
+}
+```
+
+#### 服务端心跳
+
+Engine → 客户端：
+
+```json
+{
+    "message_type": "heartbeat",
+    "session_id": 1,
+    "session_token": "<会话令牌>"
+}
+```
+
+两端每秒独立发送心跳。收到完整消息都会刷新存活时间，正常业务消息同样有效；服务端验证收到的心跳所属会话后完成处理。
+
+超过10秒仍未收到完整消息，在定时检查时断开；单次写入同样有10秒期限。存活检测以完整消息的接收时间为准，标准SDK自动管理心跳，`ping`用于普通业务查询。
+
+### 窗口表面与绘图提交
+
+#### 提交窗口和绘图节点：`present`
+
+一次提交可包含多个窗口，每项通过本会话局部窗口ID标识目标，并携带本次更新的窗口属性和绘图节点。下面的`command_list`包含一条覆盖640 × 360逻辑区域的矩形填充指令，颜色为`0x202020FF`，对应JSON整数`538976511`。
+
+`window_list`是本次更新集合，省略的窗口继续存在。窗口首次出现时创建，已存在时更新；Engine分配全局窗口ID。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 10,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "present",
+    "window_list":
+    [
+        {
+            "window": 100,
+            "metadata":
+            {
+                "width": 640,
+                "height": 360,
+                "physical_scale": 0.64,
+                "position":
+                [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation":
+                [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "visible": true,
+                "enabled": true,
+                "auxiliary": false,
+                "name": "main",
+                "reference": "world",
+                "reference_window": 0
+            },
+            "order":
+            [
+                1
+            ],
+            "node_list":
+            [
+                {
+                    "node": 1,
+                    "command_list":
+                    [
+                        {
+                            "type": "fill_rectangle",
+                            "rectangle":
+                            {
+                                "left": 0.0,
+                                "top": 0.0,
+                                "width": 640.0,
+                                "height": 360.0
+                            },
+                            "color": 538976511
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 10,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+`metadata`的类型、初始值及提供规则见下表。`auxiliary`标记辅助表面，当前窗口从普通表面中选择。
+
+窗口更新项的字段如下：
+
+| 字段 | 类型 | 提供规则 |
+|---|---|---|
+| `window` | uint64 | 必填，本会话内的窗口局部ID |
+| `metadata` | 对象 | 首次创建必填，后续更新可省略 |
+| `node_list` | 对象数组 | 可省略，默认为`[]`，仅列本次更新节点 |
+| `order` | uint64数组 | 可省略，保留已有顺序；提供时描述完整保留集合及绘制顺序 |
+
+`metadata`字段的初始值及类型如下，后续提交按字段合并：
+
+| 字段 | 类型 | 初始值或约束 |
+|---|---|---|
+| `width`、`height` | uint64 | 首次创建必填，均大于零 |
+| `physical_scale` | 有限数值 | 首次创建必填，大于零，表示窗口实际宽度，单位米 |
+| `position`、`rotation` | 长度为3的有限数值数组 | 均默认为`[0.0,0.0,0.0]`，单位分别为米和度 |
+| `visible`、`enabled` | 布尔值 | 均默认为`true` |
+| `auxiliary` | 布尔值 | 默认为`false` |
+| `name` | 字符串 | 默认为`""`，保存SDK窗口名称 |
+| `reference` | 字符串 | 默认为`world`，取值见空间参考对象章节 |
+| `reference_window` | uint64 | 默认为`0`，使用`window`参考对象时解析为同会话窗口局部ID |
+
+`window_list`须为数组，`[]`表示空更新。窗口ID在所属会话内解析，节点ID在所属窗口内解析；关闭后重新创建的窗口使用独立资源生命周期。窗口实例存活期间保留其局部ID。
+
+`node_list`是本次更新的绘图节点列表，省略等同`[]`；每项包含uint64类型的`node`和绘图命令对象数组`command_list`。每条命令通过字符串`type`标明用途，其余字段描述绘制参数。同一次提交中的窗口ID、同一窗口内的节点ID分别保持唯一。
+
+`order`是窗口保留的全部绘图节点ID及其绘制顺序，每个ID须对应已缓存或本次提交的节点，数组元素保持唯一。Engine按数组从前到后的顺序绘制，后绘制的内容叠在前面。例如背景节点为10、按钮为20、文本框为30时，`order`为`[10,20,30]`。`node_list`负责更新节点内容，`order`负责排列和保留节点。
+
+#### 增量、节点删除与空内容
+
+已有窗口采用增量更新：省略`metadata`或提供`metadata: {}`时沿用已有属性；提供字段时，仅更新明确提交的字段，其余字段保留当前值。默认值仅在首次创建时应用。每个已提交字段都按其类型和取值范围校验，位置与旋转数组按完整字段替换。显式`false`、零及空字符串按相应字段规则处理。
+
+`metadata`提供时须为对象。首次创建按初始默认值补齐属性，后续更新在已有状态上合并字段，再校验最终窗口状态。组件会话的最终窗口状态须满足`auxiliary=true`，创建时提供该值，后续更新保持辅助表面属性；普通应用会话按各窗口的`auxiliary`属性创建表面。
+
+`order`可以省略，此时沿用窗口原来的顺序；新窗口提交绘图节点时，需提供引用这些节点的`order`。`node_list`仅列本次变更的节点，其余仍在`order`中的缓存节点继续复用。只更新绘图内容时省略`metadata`；只更新窗口属性时提交对应字段，省略`node_list`以复用绘图缓存。
+
+服务端按最终`order`保留节点缓存并确定显示顺序。删除节点时，从新`order`中移除对应ID；`order: []`清空窗口全部节点。
+
+`command_list: []`表示零条绘图指令，可以保留节点ID和绘制位置并清除其内容。下面清空节点1：
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 11,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "present",
+    "window_list":
+    [
+        {
+            "window": 100,
+            "node_list":
+            [
+                {
+                    "node": 1,
+                    "command_list": []
+                }
+            ]
+        }
+    ]
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 11,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+仅移动窗口时，`window_list`中的更新项可以写为：
+
+```json
+{
+    "window": 100,
+    "metadata":
+    {
+        "position":
+        [
+            0.1,
+            0.0,
+            0.0
+        ]
+    }
+}
+```
+
+Engine先准备本次各窗口的数据，通过处理后再写入表面状态。`ok:true`表示运行时已接受更新，后续绘制或提交纹理时仍可能异步推送`render_error`。
+
+#### 关闭窗口表面：`surface_close`
+
+查找当前会话中的`window`，关闭时释放表面和激光捕获。目标为当前窗口时，清空当前窗口并关闭关联输入界面。引用该窗口的其它表面可能因参考对象失效而无法定位。查找失败时返回业务错误。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 12,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "surface_close",
+    "window": 100
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 12,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+### 激光捕获
+
+#### 捕获激光：`pointer_capture`
+
+`hand`为`left`或`right`，`window`须为本会话已存在的窗口局部ID。只有当前手的扳机或侧握键处于有效按下状态、不需要先释放、且命中指定窗口时才捕获。捕获后离开窗口边界仍可继续收到坐标，坐标可能超出逻辑矩形。合法目标未满足捕获条件时返回`false`；手别非法、窗口不存在或属于其它会话时返回业务错误。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 20,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "pointer_capture",
+    "hand": "right",
+    "window": 100
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 20,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+捕获条件不满足时的成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 20,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": false
+}
+```
+
+#### 释放激光：`pointer_release`
+
+`hand`取`left`或`right`。释放本会话拥有的该手捕获，合法手别没有本会话捕获时同样返回`null`；手别非法时返回业务错误。扳机与侧握键都松开时，Engine自动解除捕获；SDK根据发起交互的按键主动释放捕获，例如松开侧握键即结束窗口移动。窗口关闭、提交隐藏状态或清理所属会话时，Engine立即清除该窗口的捕获；对仍连接的SDK发送`event_type="pointer"`且`lost=true`的事件，由SDK取消当前交互。仍按住的扳机或侧握键须先松开，再接受新的按下交互。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 21,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "pointer_release",
+    "hand": "right"
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 21,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+### 当前窗口与键盘路由
+
+Engine维护一个全局当前窗口，启动时为空。窗口隐藏或关闭后的再次显示由新的激光按下重新选中。激光在可交互的普通窗口上按下时发起窗口选择，完成相关排空后将它设为当前窗口；悬停移动保持当前选择。Engine向原窗口SDK发送失焦事件，再向新窗口SDK发送获焦事件，随后投递触发选择的按下事件。
+
+SDK的本地窗口激活与控件焦点维护应用状态。Engine的当前窗口通过激光选择及失效清理维护，输入事件中的`window`指定接收输入的目标窗口。
+
+激光事件按当前命中或捕获的窗口路由。输入区关闭时，Engine将按键直接送至当前窗口所属SDK；输入区开启时，按键先经活动IME处理，最终文本以`ime_submit`提交给SDK。SDK负责窗口内的控件焦点、按键分发、文字编辑、选区、字符限制和Tab导航。`tab_index`为SDK本地属性，默认`0`：非零项按升序优先，零值项按`top/left`排列；Shift+Tab反向，跳过隐藏、禁用及label等不可聚焦项。
+
+启动时采用虚拟键盘模式，单独按下Pause切换实体键盘拦截。当前窗口失效时解除拦截，Pause选定的键盘模式保留；后续选中有效窗口时按该模式恢复路由。实体模式下，Engine按输入区开关选择直接送SDK或先送IME。按钮等非文本控件通过当前窗口SDK接收按键。
+
+Ctrl+Pause执行全局body reset，在虚拟或实体键盘模式、窗口已选中或未选中时均生效，并保留当前键盘模式。Windows将该组合报告为Ctrl+Break时采用相同处理。头显暂时失去跟踪时，快捷键请求保留到有效姿态恢复后执行。
+
+当前窗口切换时，Engine先完成原输入路径的事件排空，再关闭原输入区与IME/layout界面并切换当前窗口。窗口关闭、隐藏、禁用、转为辅助表面、参考姿态失效或所属会话断开时，立即清理其当前窗口资格与键盘拦截；可交互状态失效时取消相应激光捕获，并完成旧输入路径清理。控件间的焦点变化由SDK处理。
+
+layout与IME的界面使用`auxiliary=true`的辅助表面。点击这些表面时，激光事件交给组件SDK，当前应用窗口保持选中。
+
+#### 输入状态转换
+
+| 操作 | 当前窗口 | 输入区 | 后续路由 |
+|---|---|---|---|
+| 激光选择另一个普通窗口 | 切换为新窗口 | 关闭旧输入区 | 先按关闭输入区的路径处理，新窗口SDK按需唤起 |
+| 再次选择当前窗口 | 保持 | 保持 | 保持原路径 |
+| `show_input_ui` | 保持关联窗口 | 开启，或更新已开启输入区的矩形 | 经过活动IME |
+| `hide_input_ui` | 保持 | 排空后关闭 | 直接送窗口SDK |
+| Pause切换键盘模式 | 保持 | 保留开启状态及矩形 | 按新模式选用layout或实体键盘来源 |
+| 选择另一个layout或IME | 保持 | 保留开启状态及矩形 | 排空旧组件后启用新组件 |
+| 重复选择已活动组件 | 保持 | 保持 | 保持原路径 |
+| 活动输入组件断线 | 保留有效当前窗口 | 保留关联矩形，进入恢复阶段 | 输入区开启时暂存新输入，组件恢复后重建路径 |
+| 当前窗口关闭、隐藏、禁用或转为辅助表面 | 清空 | 关闭 | 解除对应实体键盘拦截 |
+| 当前窗口参考姿态失效 | 清空 | 关闭 | 解除对应实体键盘拦截，取消失效捕获 |
+
+只有改变旧输入路径的操作执行排空。更新同一输入区的几何信息、重复选择当前窗口或已活动组件时保留原处理状态。重复`show_input_ui`更新现有输入区的几何信息；切换控件时，SDK使用隐藏完成后再唤起的顺序。重复点击同一文本框时，SDK根据输入区是否开启决定唤起界面。
+
+### IME与Layout界面
+
+#### 唤起输入界面：`show_input_ui`
+
+请求仅包含关联`window`和输入区`rectangle`，以及公共请求字段。`rectangle`包含有限数值`left`、`top`、`width`、`height`，相对于关联窗口左上角，使用窗口逻辑单位，宽高大于零。Engine按关联窗口的尺寸与空间姿态定位输入界面。
+
+请求会话须为普通应用角色，关联窗口须属于该会话，并且是Engine当前选中的、可见并启用的普通窗口。虚拟键盘模式显示活动layout和IME界面；实体键盘模式显示IME界面。组件可按自身功能提供界面，英文直通IME可以保持空壳。
+
+唤起要求活动IME可用；虚拟模式还要求活动layout可用。组件暂未就绪时返回业务失败，调用方可查询组件状态并在就绪后重试。成功响应表示输入区关联已建立、相应状态已推送，具体界面由组件异步绘制。
+
+唤起时开启输入区，启用IME处理路径；同一已开启输入区重复唤起时更新矩形。文本、选区、可编辑性及字符限制由SDK维护。同一窗口切换到新的文本输入目标时，SDK先请求结束原输入区，保留旧控件为输入目标并处理其收尾事件；隐藏完成后再切换本地控件焦点，为新目标唤起输入区。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 30,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "show_input_ui",
+    "window": 100,
+    "rectangle":
+    {
+        "left": 24.0,
+        "top": 124.0,
+        "width": 590.0,
+        "height": 42.0
+    }
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 30,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+#### 关闭输入界面：`hide_input_ui`
+
+输入区已关闭时直接成功返回。输入区开启时，关联窗口所属会话或当前活动输入组件可以请求关闭。完成排空、清除输入区关联并推送关闭状态后返回成功，后续按键由Engine直接送给当前窗口SDK，当前窗口保持选中。组件收到状态后异步收起各自界面。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 31,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "hide_input_ui"
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 31,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+激光切换当前窗口时，Engine自动关闭原输入界面。新窗口的SDK按需唤起自己的输入界面。同一输入区移动或调整尺寸时，SDK重复调用`show_input_ui`更新矩形；切换输入控件时，先等待`hide_input_ui`排空完成，再为新控件调用`show_input_ui`。
+
+### Layout与IME组件
+
+#### 注册输入组件：`input_provider_register`
+
+layout、IME都是普通独立应用，通过自己的已鉴权会话注册。`role`必填且只能为`layout`或`ime`；`name`可省略，动态组件会获得生成名称；`default_provider`可省略，默认`false`。
+
+会话初始为普通应用角色。注册成功后固定为layout或IME角色，直至连接关闭；同角色重复注册沿用已有组件身份，改为其它角色返回业务错误。注册前须关闭本会话全部普通表面及关联输入区，存在此类资源时注册返回业务错误并保持原角色。组件会话仅创建辅助表面，输入区由普通应用会话开启。配置启动的组件通过已验证的进程身份匹配已有记录。`default_provider=true`表示优先沿用已有活动组件；注册时该角色暂无活动组件、当前组件被明确选中，或`default_provider=false`时，新组件可成为活动组件。涉及替换时先完成旧路径排空；注册成功表示会话登记完成，活动选择通过组件列表确认。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 40,
+    "session_id": 2,
+    "session_token": "<layout会话令牌>",
+    "op": "input_provider_register",
+    "role": "layout",
+    "name": "standard_104",
+    "default_provider": true
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 40,
+    "session_id": 2,
+    "session_token": "<layout会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+#### IME注册示例
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 41,
+    "session_id": 3,
+    "session_token": "<IME会话令牌>",
+    "op": "input_provider_register",
+    "role": "ime",
+    "name": "english",
+    "default_provider": true
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 41,
+    "session_id": 3,
+    "session_token": "<IME会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+#### 查询输入组件：`input_provider_list`
+
+返回全局组件列表。每项`id`标识组件，`state`为`stopped`、`starting`或`running`。`configured`表示来自持久配置，`active`表示该角色当前被选中。`process_id`为已关联的本机进程PID，缺省为`0`；`error`是失败说明字符串，正常为空。配置条目ID在本轮Engine运行期间保持稳定，动态条目退出后移除。SDK按实际返回的当前组件ID发起后续操作。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 42,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "input_provider_list"
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 42,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value":
+    [
+        {
+            "id": 1,
+            "name": "standard_104",
+            "role": "layout",
+            "state": "running",
+            "configured": true,
+            "active": true,
+            "process_id": 23457,
+            "error": ""
+        },
+        {
+            "id": 2,
+            "name": "english",
+            "role": "ime",
+            "state": "running",
+            "configured": true,
+            "active": true,
+            "process_id": 23458,
+            "error": ""
+        },
+        {
+            "id": 3,
+            "name": "custom_layout",
+            "role": "layout",
+            "state": "running",
+            "configured": false,
+            "active": false,
+            "process_id": 23459,
+            "error": ""
+        }
+    ]
+}
+```
+
+#### 启动输入组件：`input_provider_start`
+
+按已有`provider_id`启动配置程序，组件已启动时也可成功返回。`true`表示已接受请求或启动流程已开始，注册完成后列表状态变为`running`。未知ID、启动失败等使用公共失败响应。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 43,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "input_provider_start",
+    "provider_id": 1
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 43,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": true
+}
+```
+
+#### 选择输入组件：`input_provider_select`
+
+选择相应角色的全局活动组件。目标已运行时按排空流程切换；尚未启动时先尝试启动，待完成注册和旧路径排空后切换，等待期间保持原活动组件。调用方通过`input_provider_list`查询目标`state="running"`且`active=true`，确认切换完成，也可消费收到的组件列表快照。目标启动或注册失败时，列表记录错误并保留原活动组件。layout与IME各自有一个全局活动项。
+
+成功响应表示选择请求已受理。每个角色按受理顺序维护选择队列，后续目标即使先完成注册，也等待同角色前面的选择完成或失败。等待启动期间保留原输入路径，其它窗口操作仍按输入事件队列处理。调用方会话断开时取消其尚未完成的选择。
+
+显式选择优先于组件注册引发的未提交自动接管。选择当前活动项可以取消这类自动接管；已经发出的排空请求仍完成收尾，活动组件保持原选择。多个显式选择继续按各自角色的队列顺序处理。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 44,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "input_provider_select",
+    "provider_id": 2
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 44,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": true
+}
+```
+
+#### 发送输入事件：`input_provider_send`
+
+输入区开启时，活动layout与IME通过此操作提交事件。Engine检查发送者角色、当前窗口、输入区及排空阶段，再按固定路线转发。
+
+请求先通过当前连接的`session_id/session_token`校验。组件角色来自Engine保存的注册记录，事件目的端由当前路由确定：
+
+| 发送者 | 允许事件 | 目的端 |
+|---|---|---|
+| 当前活动layout | `key_down`、`key_up` | 当前活动IME |
+| 当前活动IME | `key_down`、`key_up`、`ime_submit` | 当前窗口所属session |
+
+Engine通过事件排空握手串行化输入路径切换。排空期间固定原窗口及session作为旧事件目的端，完成后启用新的路由。
+
+正常输入按当前活动组件和窗口校验；排空期间按被冻结的旧窗口、组件连接和阶段校验。窗口已关闭或隐藏时，旧路径仍可完成排空确认；结果仅在原目标仍有效时投递，资源已失效时结束该旧目标的投递。
+
+* layout发送`key_down/key_up`给活动IME。新的按下事件来自可见的虚拟键盘；按键释放用于结束当前输入路径中此前的按下状态。
+* IME消费自己使用的按键，转发其余`key_down/key_up`给当前窗口SDK。IME负责配对维护按下与释放状态。
+* IME使用`ime_submit`提交最终文本，`text`为JSON字符串；Engine将文本转发给当前窗口所属session，再由SDK应用到本地输入控件。
+
+`key_down/key_up`须提供字符串`key`，可选`text`为字符串，`shift/ctrl/alt/meta`为布尔值，省略时为`false`；`ime_submit`须提供字符串`text`。Engine按注册角色校验允许的事件类型，并生成`message_type`、`session_id/session_token`、目标`window`等路由字段。
+
+`key`表示按键身份，字母使用小写`a`至`z`，数字使用`0`至`9`。功能键使用`Backspace`、`Tab`、`Enter`、`Escape`、`Space`、`Left`、`Right`、`Up`、`Down`、`Home`、`End`、`PageUp`、`PageDown`、`Insert`、`Delete`、`Shift`、`Ctrl`、`Alt`、`Meta`、`CapsLock`、`NumLock`、`ScrollLock`、`Pause`、`PrintScreen`及`F1`至`F24`。实体键盘其它按键使用`vk_`加Windows虚拟键码的十进制数字。左右同类修饰键使用相同名称，`meta`表示Win键状态。
+
+`text`保存布局转换后的字符，包含大小写、标点及所选键盘布局的转换结果；同一个`key`可以产生不同的`text`。组件通过`text`提供可打印字符，IME据此提交最终文本。自动重复使用连续`key_down`，一次真实释放以`key_up`结束按住状态。IME决定消费或转发整个按住状态，并为已转发的按下配对释放。
+
+提交的`event`对象使用`event_type`及对应参数。Engine根据已注册角色确定目的端，转发时统一封装为`message_type="event"`。
+
+layout发送按键：
+
+```json
+{
+    "message_type": "request",
+    "id": 45,
+    "session_id": 2,
+    "session_token": "<layout会话令牌>",
+    "op": "input_provider_send",
+    "event":
+    {
+        "event_type": "key_down",
+        "key": "a",
+        "text": "a",
+        "shift": false,
+        "ctrl": false,
+        "alt": false,
+        "meta": false
+    }
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 45,
+    "session_id": 2,
+    "session_token": "<layout会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+#### IME提交文本事件：`ime_submit`
+
+IME将最终提交的文本放入`event.event_type="ime_submit"`的事件。输入法的预编辑文本、候选项、选词操作和候选窗口由IME应用维护。候选窗口使用普通辅助表面及标准绘图、激光事件接口实现。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 46,
+    "session_id": 3,
+    "session_token": "<IME会话令牌>",
+    "op": "input_provider_send",
+    "event":
+    {
+        "event_type": "ime_submit",
+        "text": "hello"
+    }
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 46,
+    "session_id": 3,
+    "session_token": "<IME会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+#### IME转发按键
+
+例如Tab由应用SDK处理，IME直接转发该按键事件：
+
+```json
+{
+    "message_type": "request",
+    "id": 47,
+    "session_id": 3,
+    "session_token": "<IME会话令牌>",
+    "op": "input_provider_send",
+    "event":
+    {
+        "event_type": "key_down",
+        "key": "Tab",
+        "shift": false,
+        "ctrl": false,
+        "alt": false,
+        "meta": false
+    }
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 47,
+    "session_id": 3,
+    "session_token": "<IME会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+文字输入通过`ime_submit`交给SDK；转发的按键用于快捷键、导航等按键处理。IME维护自己的组合和候选状态，SDK维护应用文本与选区。
+
+#### 按键路由
+
+| 输入区状态 | 键盘模式 | 路由 |
+|---|---|---|
+| 关闭 | 实体键盘拦截开启 | 实体键盘 → Engine → 当前窗口SDK |
+| 开启 | 虚拟键盘 | layout → Engine → IME → Engine → 当前窗口SDK |
+| 开启 | 实体键盘 | 实体键盘 → Engine → IME → Engine → 当前窗口SDK |
+
+输入区关闭时，按键由Engine直接推送到当前窗口所属session；该路径按Pause控制实体键盘拦截。输入区开启时，IME决定消费按键、转发按键或提交文本。应用SDK按窗口内的控件焦点分发收到的事件。
+
+Engine负责窗口级路由、输入区矩形、键盘模式、组件会话和事件转发。IME负责输入算法、组合缓冲、候选窗口及选词交互。切换窗口或关闭输入区时，先完成layout与IME的事件排空，再清理原按键状态并启用新的路径。
+
+#### 输入路径切换与事件排空
+
+隐藏输入界面、切换当前窗口、改变键盘模式或替换输入组件时，Engine按以下顺序完成旧路径的排空。同一时刻串行处理一次输入路径切换。
+
+1. 暂停向旧路径投递新按键，将切换期间的新输入暂存到内部队列。排空Engine已进入旧路径的事件，固定旧窗口及session作为这些事件的目的端。
+2. 向旧layout发送`input_drain`。layout暂停产生新按键，处理完已有操作，将待发事件及配对的释放事件按连接顺序发出，然后提交`input_provider_drained`。
+3. Engine收到layout确认后，先将此前的layout事件全部转入旧IME连接的发送队列，再向旧IME发送`input_drain`。
+4. IME处理完排队按键及其已经启动的异步任务，发送已产生的按键、文本提交和释放事件，清理临时输入状态，然后提交`input_provider_drained`。
+5. Engine按序转发IME的旧结果。收到IME确认时，此前结果已经排入原窗口连接的发送队列，随后完成本次输入路径切换，并推送新的状态。
+6. 恢复按键投递，将暂存的新输入交给新的路径。
+
+仅参与旧路径的组件需要排空。每条组件连接同时只处理一个排空请求，确认按连接身份与当前排空阶段匹配，组件对每个请求恰好提交一次确认。当前没有待确认阶段或确认连接不匹配时返回业务错误。确认消息通过连接身份匹配，组件负责避免将前次确认重复发送到后续排空阶段。layout确认后停止旧layout事件的发送资格；IME确认后结束旧IME事件的发送资格。组件在收到新激活状态后开始处理新输入。
+
+所有旧事件及其确认按同一连接的FIFO顺序发送。排空确认表示组件已经结束本次全部异步工作，并将其全部结果排入确认之前的发送队列。Engine按串行事件队列处理消息，并按连接顺序推送应用事件。
+
+排空采用异步握手，Engine与SDK继续处理消息和心跳。发起隐藏操作的组件同样需要处理排空请求，SDK通过异步等待保持该通路可运行。排空等待覆盖旧输入数据任务，管理操作的等待由控制流程处理。输入处理回调先完成本次数据输出，再将隐藏或组件选择操作调度到控制队列。隐藏请求在排空完成、输入区关联清除及关闭状态推送后返回成功。
+
+SDK将隐藏请求的完成通知作为本地处理屏障：先按连接顺序执行此前旧输入事件的框架分发及文本编辑，再通知业务代码该请求完成。等待采用异步方式，保持输入分发可运行；完成后才修改本地输入控件并开启新输入区。
+
+每个组件排空请求发出后，确认期限为10秒，心跳检测独立进行。超时或断线时，关闭旧连接、撤销发送资格并清理队列，再按组件故障策略继续切换。排空结果绑定旧窗口身份，目标已失效时清理旧路径及相关资源。
+
+窗口选择、显示或关闭输入区、模式切换和组件替换按Engine事件队列顺序执行；排空确认、心跳及旧路径完成消息继续处理。触发窗口切换的按下及后续同手事件暂存，在新窗口获焦后按顺序投递。切换期间的新按键按其在队列中的位置交给对应的新路径，连续切换依次完成。
+
+组件故障导致输入等待恢复时，Engine继续处理恢复所需的组件注册与启动，使新连接能够建立输入路径。已排队的窗口选择、输入区变化和模式切换保持与输入事件的先后顺序；恢复后，先前输入仍沿其对应路径投递，再执行后续切换。
+
+窗口SDK按连接内顺序先接收旧结果，再处理失焦、获焦及新路由事件。
+
+旧路径中已投递的按住状态在排空期间通过释放事件结束。仍被实体按住的按键等待真实释放后，再向新路径接受下一次按下；自动重复属于原按住状态。SDK在窗口失焦时清理本地按键状态，避免将旧按下对应的释放解释为新窗口的操作。
+
+#### 确认事件排空：`input_provider_drained`
+
+Engine仅接受当前等待确认的那条组件连接提交此操作。组件先将全部旧事件排入发送队列，再按顺序发送确认。请求只包含公共字段：
+
+```json
+{
+    "message_type": "request",
+    "id": 48,
+    "session_id": 2,
+    "session_token": "<layout会话令牌>",
+    "op": "input_provider_drained"
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 48,
+    "session_id": 2,
+    "session_token": "<layout会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+### 剪贴板、全局设置与跟踪中心
+
+#### 读取剪贴板：`clipboard_get`
+
+读取Engine所在Windows会话的系统剪贴板文本。文本格式或底层接口不可用时返回`null`，可读取的空文本返回`""`。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 50,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "clipboard_get"
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 50,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": "hello"
+}
+```
+
+无可读取文本时：
+
+```json
+{
+    "message_type": "response",
+    "id": 50,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": null
+}
+```
+
+#### 写入剪贴板：`clipboard_set`
+
+`text`为UTF-8 JSON字符串，写入Engine所在Windows会话的剪贴板。包含U+0000的文本返回`value:false`，剪贴板保持原内容。底层操作失败时，成功响应中的`value`为`false`；业务异常采用`ok:false`响应。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 51,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "clipboard_set",
+    "text": "hello"
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 51,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": true
+}
+```
+
+#### 读取全局设置：`settings_get`
+
+`name`接受`laser_position_offset`与`laser_rotation_offset`。前者为控制器局部空间位置偏移，单位米；后者为三轴欧拉角偏移，单位度。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 52,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "settings_get",
+    "name": "laser_position_offset"
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 52,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value":
+    [
+        0.0,
+        0.0,
+        0.0
+    ]
+}
+```
+
+#### 修改全局设置：`settings_set`
+
+`value`必须是三个有限数值。返回设置后的值，作用于整个Engine的运行时激光配置；两种偏移的初始值均为零，表示设计基准姿态。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 53,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "settings_set",
+    "name": "laser_rotation_offset",
+    "value":
+    [
+        0.0,
+        0.0,
+        0.0
+    ]
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 53,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value":
+    [
+        0.0,
+        0.0,
+        0.0
+    ]
+}
+```
+
+#### 重置body跟踪中心：`body_reset`
+
+以当前头显位置和完整四元数记录新的body参考中心与朝向；之后body跟踪经颈部枢轴补偿的XYZ平移，保持该参考朝向。校准瞬间body中心位于头显位置，转头产生的枢轴位移依据名义颈部模型补偿，行走或空间平移继续传递给body。当前头显姿态不可用时返回`false`。重置作用于全局body参考系，并在成功后发布跟踪更新；实体键盘Ctrl+Pause调用相同的重置操作。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 54,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "body_reset"
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 54,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value": true
+}
+```
+
+#### 查询本会话窗口数：`ping`
+
+返回当前连接会话拥有的窗口数，包括隐藏窗口及辅助表面，缺省为零。此操作用于业务查询，自动心跳按前述规则独立发送。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 55,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "ping"
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 55,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value":
+    {
+        "window_count": 1
+    }
+}
+```
+
+### Engine主动推送
+
+所有事件统一使用`message_type="event"`，通过`event_type`区分具体类型，并包含接收连接的`session_id/session_token`。事件与响应共用帧流，心跳结构见前述章节。
+
+| event_type | 用途 |
+|---|---|
+| `pointer` | 激光命中、移动与按压状态 |
+| `tracking` | 空间跟踪状态 |
+| `input_drain` | 要求输入组件排空事件 |
+| `input_ui_state` | 输入界面及路由状态 |
+| `key_down`、`key_up` | 按键按下与释放 |
+| `ime_submit` | IME提交最终文本 |
+| `focus_in`、`focus_out` | 窗口获焦与失焦 |
+| `render_error` | 异步绘图错误 |
+
+连续移动和跟踪快照可以在尚未发送的同一合并区间内替换为最新值。按下、释放、目标丢失、窗口焦点变化、排空通知及排空确认构成顺序边界；边界两侧的事件各自保持所属区间。按键和文本提交按入队顺序投递。
+
+#### 激光消息：`pointer`
+
+发送给当前命中或捕获窗口的所属会话。`left/top`是窗口逻辑坐标；`origin/direction/rotation`是世界射线及手柄激光姿态。`world_position/world_rotation`在窗口世界姿态可解析时附带，表示窗口几何中心姿态，其中旋转使用四元数。
+
+命中检测使用窗口的完整逻辑矩形，透明像素也参与命中。多个窗口与射线相交时选择距离最近的窗口，距离相同时选择后创建的窗口。隐藏、禁用、空间姿态失效或手别不符合参考对象限制的窗口跳过检测。捕获后按捕获规则继续投递。
+
+示例窗口左上角的世界位置为`[0,1.6,-1]`，每逻辑单位对应0.001米。`left=120`、`top=80`的世界交点为`[0.12,1.52,-1]`，与示例射线相交。
+
+`hand`取`left`或`right`，`window`为接收会话的窗口局部ID。有效更新包含`left/top`、`trigger/grip`、`joystick`、`primary/secondary`、三维`origin/direction`及四元数`rotation`；`origin`使用米，`direction`为方向向量。`world_position/world_rotation`成对提供。
+
+`trigger`表示扳机，`grip`表示侧握键，`true`表示按下，`false`表示松开。SDK使用扳机操作控件，使用侧握键抓取窗口并调整三维位置与旋转。`primary`对应左手X或右手A，`secondary`对应左手Y或右手B，同样使用布尔状态。`joystick.x/y`为0～255整数，中立值为128；X从左到右递增，Y从下到上递增。`joystick.pressed`表示摇杆垂直按压。缺少对应硬件或绑定时，按钮状态为`false`，摇杆坐标为128。
+
+命中或捕获更新：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "pointer",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "window": 100,
+    "hand": "right",
+    "left": 120.0,
+    "top": 80.0,
+    "trigger": true,
+    "grip": false,
+    "joystick":
+    {
+        "x": 128,
+        "y": 128,
+        "pressed": false
+    },
+    "primary": false,
+    "secondary": false,
+    "origin":
+    [
+        0.12,
+        1.52,
+        0.0
+    ],
+    "direction":
+    [
+        0.0,
+        0.0,
+        -1.0
+    ],
+    "rotation":
+    [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+    ],
+    "world_position":
+    [
+        0.32,
+        1.42,
+        -1.0
+    ],
+    "world_rotation":
+    [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+    ]
+}
+```
+
+离开或丢失跟踪：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "pointer",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "window": 100,
+    "hand": "right",
+    "lost": true
+}
+```
+
+`lost:true`表示目标丢失，此时坐标和控制器状态为可选字段。扳机、侧握键、摇杆按压、面键的按下与释放以及离开消息保序，普通连续移动和摇杆坐标更新可合并为最新值。
+
+#### 跟踪消息：`tracking`
+
+发送给拥有可见窗口的会话，窗口首次可见或重新可见时发送完整快照，之后在状态变化时发布。`frame_map`和`reference_map`均为该次完整快照；SDK整体替换相应缓存，移除已省略的窗口项。队列可合并尚未发送的旧跟踪快照。`world_origin`是Engine world原点姿态；`frame_map`包含head、left、right、body，失去跟踪的项目为`null`。`reference_map`列出本会话当前可见窗口，键是窗口局部ID的十进制字符串，值为参考对象的世界姿态；窗口自身的position/rotation作为相对偏移另行应用。可见窗口的参考姿态不可解析时值为`null`；隐藏或关闭的窗口项从快照中移除。
+
+推送：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "tracking",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "world_origin":
+    {
+        "position":
+        [
+            0.0,
+            1.6,
+            -1.0
+        ],
+        "rotation":
+        [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+        ]
+    },
+    "frame_map":
+    {
+        "head":
+        {
+            "position":
+            [
+                0.0,
+                1.6,
+                0.0
+            ],
+            "rotation":
+            [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+            ]
+        },
+        "left": null,
+        "right":
+        {
+            "position":
+            [
+                0.12,
+                1.52,
+                0.0
+            ],
+            "rotation":
+            [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+            ]
+        },
+        "body":
+        {
+            "position":
+            [
+                0.0,
+                1.6,
+                0.0
+            ],
+            "rotation":
+            [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+            ]
+        }
+    },
+    "reference_map":
+    {
+        "100":
+        {
+            "position":
+            [
+                0.0,
+                1.6,
+                -1.0
+            ],
+            "rotation":
+            [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+            ]
+        }
+    }
+}
+```
+
+#### 组件排空事件：`input_drain`
+
+Engine按旧layout、旧IME的顺序向参与切换的组件发送此消息。组件根据自己的连接身份处理请求，并在全部旧事件及异步工作完成后提交`input_provider_drained`。
+
+Engine → layout：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "input_drain",
+    "session_id": 2,
+    "session_token": "<layout会话令牌>"
+}
+```
+
+Engine收到layout排空确认并转发完其已有事件后，向IME发送：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "input_drain",
+    "session_id": 3,
+    "session_token": "<IME会话令牌>"
+}
+```
+
+#### 输入界面状态：`input_ui_state`
+
+发送给已注册输入组件。当前窗口、界面显示或键盘模式变化时，通知活动layout和IME；组件列表变化时通知全部已注册组件，并附带`provider_list`。省略列表字段表示沿用原列表，显式`[]`表示空列表。
+
+`active`表示组件实际参与当前输入路径：IME需要处于被选中、输入区开启且当前窗口有效的状态；layout还须处于虚拟键盘模式并存在活动IME。具体候选窗口的显示与内容由IME控制。`rectangle`在组件参与该路径时保存窗口局部输入矩形，其余情况为`null`。组件表面通过`input_ui`参考对象定位。
+
+`input_ui_state`中的`active`描述组件是否参与当前输入路径；`provider_list`各项的`active`描述该角色被选中的组件。实体模式下，被选中的layout在组件列表中仍为`active=true`，其输入状态为`active=false`、`rectangle=null`。
+
+输入界面显示时：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "input_ui_state",
+    "session_id": 2,
+    "session_token": "<layout会话令牌>",
+    "physical": false,
+    "active": true,
+    "rectangle":
+    {
+        "left": 24.0,
+        "top": 124.0,
+        "width": 590.0,
+        "height": 42.0
+    },
+    "provider_list":
+    [
+        {
+            "id": 1,
+            "name": "standard_104",
+            "role": "layout",
+            "state": "running",
+            "configured": true,
+            "active": true,
+            "process_id": 23457,
+            "error": ""
+        },
+        {
+            "id": 2,
+            "name": "english",
+            "role": "ime",
+            "state": "running",
+            "configured": true,
+            "active": true,
+            "process_id": 23458,
+            "error": ""
+        },
+        {
+            "id": 3,
+            "name": "custom_layout",
+            "role": "layout",
+            "state": "running",
+            "configured": false,
+            "active": false,
+            "process_id": 23459,
+            "error": ""
+        }
+    ]
+}
+```
+
+输入区关闭但当前窗口保留时：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "input_ui_state",
+    "session_id": 2,
+    "session_token": "<layout会话令牌>",
+    "physical": false,
+    "active": false,
+    "rectangle": null
+}
+```
+
+当前窗口失效或组件被替换时：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "input_ui_state",
+    "session_id": 2,
+    "session_token": "<layout会话令牌>",
+    "physical": false,
+    "active": false,
+    "rectangle": null
+}
+```
+
+Engine在事件排空完成并切换输入路径后，向相关组件和窗口SDK推送新的路由状态，再恢复按键投递。
+
+组件会话接收包含`active`的组件状态；普通应用会话接收包含`window`的窗口路由状态。两种会话角色互斥，各自的`rectangle`按所属状态解释。
+
+应用SDK在当前窗口的路由状态变化时接收同类消息，字段为`window`、`physical`及`rectangle`，据此更新本地输入路由状态。例如关闭输入区后：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "input_ui_state",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "window": 100,
+    "physical": true,
+    "rectangle": null
+}
+```
+
+#### 按键、文本提交与窗口焦点事件
+
+输入区关闭时，Engine将按键直接发给当前窗口所属SDK；输入区开启时，Engine先将layout或实体键盘的按键发给IME，再将IME转发的按键或`ime_submit`文本发给当前窗口SDK。发给应用SDK的事件包含该会话局部`window`，按连接内顺序交给对应窗口。
+
+输入区关闭，Engine → 当前窗口SDK：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "key_down",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "window": 100,
+    "key": "Tab",
+    "shift": false,
+    "ctrl": false,
+    "alt": false,
+    "meta": false
+}
+```
+
+输入区开启，实体按键按下，Engine → IME：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "key_down",
+    "session_id": 3,
+    "session_token": "<IME会话令牌>",
+    "key": "a",
+    "text": "a",
+    "shift": false,
+    "ctrl": false,
+    "alt": false,
+    "meta": false
+}
+```
+
+按键释放，Engine → IME：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "key_up",
+    "session_id": 3,
+    "session_token": "<IME会话令牌>",
+    "key": "a",
+    "shift": false,
+    "ctrl": false,
+    "alt": false,
+    "meta": false
+}
+```
+
+IME转发未消费的按键，Engine → 当前窗口SDK：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "key_down",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "window": 100,
+    "key": "Tab",
+    "shift": false,
+    "ctrl": false,
+    "alt": false,
+    "meta": false
+}
+```
+
+IME提交最终文本，Engine → 当前窗口SDK：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "ime_submit",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "window": 100,
+    "text": "hello"
+}
+```
+
+当前窗口失焦，Engine → 原窗口SDK：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "focus_out",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "window": 100
+}
+```
+
+当前窗口获焦，Engine → 新窗口SDK：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "focus_in",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "window": 101
+}
+```
+
+`focus_out/focus_in`由Engine直接发给对应窗口SDK。失焦通知携带原窗口，获焦通知携带新窗口。SDK据此管理窗口状态，再处理本地控件焦点。
+
+`key_down/key_up`用于按键分发，原始字符信息可通过可选`text`提供给IME。输入区开启时，文字由`ime_submit.text`一次性提交给SDK，SDK按本地选区与字符约束应用文本。
+
+接收方根据目标`window`和已同步的输入区状态分发按键。`ime_submit`须来自当前活动IME，并符合已开启输入区及当前排空阶段的发送规则。
+
+#### 异步绘制错误：`render_error`
+
+发送给出错表面所属会话，错误字段直接放在推送顶层，结构如下：
+
+推送：
+
+```json
+{
+    "message_type": "event",
+    "event_type": "render_error",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "window": 100,
+    "language_key": "unknown_object",
+    "message": "<文件:行号:列号: error: 条件 [unknown_object] 本地化说明>",
+    "argument_list": [],
+    "diagnostic":
+    {
+        "file": "<源码文件>",
+        "line": 1,
+        "column": 1,
+        "function": "<函数>",
+        "condition": "<未满足的条件>"
+    }
+}
+```
+
+成功接收`present`后仍可能出现异步图形错误，通过该推送报告。可重试的纹理提交或GPU恢复由引擎处理。
+
+### 空间参考对象与坐标
+
+`present.metadata`表达SDK提交的表面空间属性。窗口局部左上角是定位基准，二维绘图与激光坐标从左上角向右、向下递增。
+
+#### 位置、角度与方向
+
+`position`为相对参考对象的`[x,y,z]`，单位米。VR世界采用右手坐标：X向右、Y向上，默认朝前为负Z。窗口逻辑坐标的top向下，因此转换到窗口三维局部空间时对应负Y。
+
+`metadata.rotation`和`laser_rotation_offset`是`[x,y,z]`三轴欧拉角，单位度；当前转换组合为`qz × qy × qx`，作用于向量时先X再Y再Z。SDK用它提供可编辑角度属性。
+
+跟踪消息中pose的`rotation`、激光`rotation`和`world_rotation`使用`[x,y,z,w]`四元数，单位四元数`[0,0,0,1]`表示无旋转。`direction`是三维射线方向向量。各字段按所属消息规定的编码解释。
+
+`physical_scale`是窗口实际宽度，实际高度为`physical_scale × height / width`。Engine的Overlay变换以几何中心定位，窗口metadata以左上角定位，转换时需计入半宽、半高偏移。
+
+#### reference取值
+
+* `world`：相对Engine的world_origin固定。初始零位置、零旋转使窗口左上角位于初始正前方中心，朝向保持初始值。
+* `head`：跟随头显位置和旋转。
+* `left`：跟随左手位置和旋转；自动只允许右手激光与其交互。
+* `right`：跟随右手位置和旋转；自动只允许左手激光与其交互。
+* `body`：以SteamVR头显姿态估算颈部枢轴，补偿转头产生的轻微位移，并跟随身体XYZ平移；旋转保持为初次建立或最近`body_reset`时的完整头显旋转。Ctrl+Pause可重新将中心和朝向对准当前头部姿态。
+* `window`：相对`reference_window`指定的同会话窗口左上角坐标系，可形成引用链。
+* `input_ui`：供实际参与当前输入路径的layout/IME使用，相对输入区左下角定位，方向继承关联窗口。Engine根据关联窗口姿态、逻辑尺寸与输入区矩形计算参考姿态，输入区关闭或组件退出当前路径时，该参考对象失效。
+
+窗口参考关系用于姿态计算，各表面的`visible/enabled`和生命周期分别维护。引用目标被销毁或其姿态失效时，依赖表面的世界姿态暂时失效；检测到失效时结束对应捕获和输入路由，后续有效引用使表面恢复定位。
+
+输入区的米制换算比例为`physical_scale / width`。`input_ui`参考原点相对关联窗口左上角的偏移为`[rectangle.left × 比例, -(rectangle.top + rectangle.height) × 比例, 0]`，再通过关联窗口姿态转换到世界空间。
+
+world、head、body可供双手激光交互；window与input_ui引用链继承最终参考对象的手别限制。丢失头显/手柄跟踪、引用窗口不存在或引用链成环时可能无法解析世界姿态；待参考姿态恢复后继续按既定模式定位。
+
+空间运算的结果须能用有限浮点数表示。引用链组合或尺寸换算超出可表示范围时，相应姿态按不可解析处理，跟踪快照使用`null`，并按空间参考失效规则清理交互。
+
+SDK中的拖动、六自由度移动旋转、标题栏、跟踪模式按钮及其可选列表通过更新表面metadata实现。
+
+### 绘图命令对象
+
+SDK在本地批量记录绘图指令，提交时将每个节点的指令放入`command_list`数组。Engine按数组顺序解析、缓存并执行命令。每项为JSON对象，以字符串`type`选择命令类型，其余字段保存该命令的参数。一次节点更新替换该节点的整份命令列表；`[]`表示空列表。
+
+#### 参数类型与校验
+
+* 坐标、尺寸、半径、描边宽度、旋转和透明度使用有限JSON数值，Engine按double处理；坐标与几何尺寸使用窗口逻辑单位。
+* `rectangle`为对象，包含`left`、`top`、`width`、`height`，宽高均大于或等于零。
+* `ellipse`为对象，包含`center_x`、`center_y`、`radius_x`、`radius_y`，半径均大于或等于零。SDK的圆接口使用相等的X/Y半径生成椭圆命令。
+* `color`为uint32无符号整数，位布局为`0xRRGGBBAA`，即24位RGB与8位alpha；JSON数值采用十进制形式。
+* `font`为对象，包含系统字体名称`family`、uint64类型且大于零的`size`，以及布尔值`bold`、`italic`。`family`须为非空、无NUL的字符串。
+* `text`为JSON字符串；`center`、`clockwise`、`large_arc`等开关使用JSON布尔值。
+* `thickness`大于零，圆角半径大于或等于零，`opacity`取值为`[0,1]`。
+
+下表列出的字段均须提供。Engine检查命令类型、字段类型、数值范围及组合约束；未知命令或非法参数通过业务失败响应报告。
+
+#### 命令类型
+
+| type | 参数字段 | 用途 |
+|---|---|---|
+| `fill_rectangle` | `rectangle`、`color` | 填充矩形 |
+| `outline_rectangle` | `rectangle`、`color`、`thickness` | 矩形描边 |
+| `draw_line` | `x1`、`y1`、`x2`、`y2`、`color`、`thickness` | 绘制直线 |
+| `draw_text` | `rectangle`、`text`、`font`、`color`、`center` | 在矩形区域绘制文字 |
+| `push_clip` | `rectangle` | 压入矩形裁剪区域 |
+| `pop_clip` | 仅`type` | 弹出当前裁剪区域 |
+| `fill_ellipse` | `ellipse`、`color` | 填充椭圆或圆 |
+| `outline_ellipse` | `ellipse`、`color`、`thickness` | 椭圆或圆描边 |
+| `fill_rounded_rectangle` | `rectangle`、`radius_x`、`radius_y`、`color` | 填充圆角矩形 |
+| `outline_rounded_rectangle` | `rectangle`、`radius_x`、`radius_y`、`color`、`thickness` | 圆角矩形描边 |
+| `draw_image` | `rectangle`、`image_width`、`image_height`、`pixel_data`、`opacity` | 绘制RGBA像素图片 |
+| `fill_path` | `path`、`color` | 填充路径 |
+| `outline_path` | `path`、`color`、`thickness` | 路径描边 |
+
+每个节点独立维护裁剪栈。`push_clip`影响后续命令，嵌套裁剪取交集；`pop_clip`执行时须有待恢复的裁剪层，命令列表结束时裁剪栈须平衡。
+
+`font.size`使用窗口逻辑单位。`draw_text.center=true`表示水平居中，`false`表示起始边对齐；垂直方向均居中。文字按显式换行符分行，关闭自动折行，最终裁剪在`rectangle`区域内。
+
+#### 文字命令示例
+
+```json
+{
+    "type": "draw_text",
+    "rectangle":
+    {
+        "left": 24.0,
+        "top": 24.0,
+        "width": 240.0,
+        "height": 40.0
+    },
+    "text": "Hello VR",
+    "font":
+    {
+        "family": "Segoe UI",
+        "size": 24,
+        "bold": false,
+        "italic": false
+    },
+    "color": 4294967295,
+    "center": true
+}
+```
+
+#### 图片命令
+
+`image_width/image_height`为大于零的uint64像素尺寸。`pixel_data`为原始RGBA像素字节的标准Base64字符串；像素从左上角开始，按从左到右、从上到下的行顺序紧密排列，每像素依次为R/G/B/A四个字节；RGB保存原始通道值，Engine在图形接口边界执行alpha预乘转换。解码后的字节数须等于`image_width × image_height × 4`，尺寸乘法须能被接收进程的内存尺寸类型表示。`rectangle`指定目标绘制区域，`opacity`控制整体透明度。
+
+下面绘制一张1 × 1像素的红色图片：
+
+```json
+{
+    "type": "draw_image",
+    "rectangle":
+    {
+        "left": 24.0,
+        "top": 80.0,
+        "width": 32.0,
+        "height": 32.0
+    },
+    "image_width": 1,
+    "image_height": 1,
+    "pixel_data": "/wAA/w==",
+    "opacity": 1.0
+}
+```
+
+#### 路径命令
+
+`path`为对象，包含字符串`fill_rule`和数组`segment_list`。`fill_rule`取`even_odd`或`non_zero`，分别表示奇偶填充规则与非零环绕填充规则。每段为JSON对象，使用字符串`type`选择段类型：
+
+| type | 参数字段 | 用途 |
+|---|---|---|
+| `move` | `x`、`y` | 在指定点建立图形 |
+| `line` | `x`、`y` | 连接到指定终点 |
+| `quadratic` | `control_x`、`control_y`、`x`、`y` | 二次贝塞尔曲线 |
+| `cubic` | `control_x1`、`control_y1`、`control_x2`、`control_y2`、`x`、`y` | 三次贝塞尔曲线 |
+| `arc` | `x`、`y`、`radius_x`、`radius_y`、`rotation`、`clockwise`、`large_arc` | 椭圆弧 |
+| `close` | 仅`type` | 闭合当前图形 |
+
+各坐标为有限数值，弧半径大于或等于零，弧旋转单位为度。路径先通过`move`建立图形，再添加其它段；`close`后通过新的`move`建立后续图形。数组顺序就是路径段顺序，空数组表示空路径。
+
+下面填充一个三角形：
+
+```json
+{
+    "type": "fill_path",
+    "path":
+    {
+        "fill_rule": "non_zero",
+        "segment_list":
+        [
+            {
+                "type": "move",
+                "x": 20.0,
+                "y": 20.0
+            },
+            {
+                "type": "line",
+                "x": 80.0,
+                "y": 20.0
+            },
+            {
+                "type": "line",
+                "x": 50.0,
+                "y": 70.0
+            },
+            {
+                "type": "close"
+            }
+        ]
+    },
+    "color": 4294967295
+}
+```
+
+## Windows命名管道
+
+### 发现接口
+
+管道名为`\\.\pipe\EasyVROverlayUIEngine.Bootstrap`，用于本机发现，支持多个客户端并行读取。每个连接使用独立管道实例，服务端在连接建立后主动发送一次发现消息：
+
+Engine → 本机SDK：
+
+```json
+{
+    "version": 1,
+    "port": 49537,
+    "access_credential": "<接入凭据>",
+    "public_key_fingerprint": "<公钥指纹>",
+    "process_id": 12345
+}
+```
+
+发现消息使用8字节小端uint64长度头，消息体为UTF-8 JSON，长度为消息体字节数。`version`为`1`，`port`为实际TCP端口，`process_id`为Engine PID。客户端随后完成TCP/TLS鉴权，取得session ID/token。
+
+### 生命周期与访问边界
+
+连接建立后的处理期限约为5秒。管道可并行处理多个客户端，发送发现信息后等待客户端断开或期限到期，再关闭连接。
+
+管道通过`PIPE_REJECT_REMOTE_CLIENTS`限制为本机访问，使用Windows默认安全描述符。能读取管道的本机进程可以取得接入凭据及公钥指纹。TCP监听地址按前述配置独立设置。
+
+窗口操作、输入组件注册、剪贴板、设置等业务统一通过TCP/TLS完成。
+
+## Windows命名互斥体
+
+### 单实例协调
+
+互斥体名为`Local\EasyVROverlayUIEngine.Engine`，用于Windows当前登录会话内的单实例协调。不同登录会话使用各自的Local命名空间，固定TCP端口等资源仍可能跨会话冲突。
+
+互斥体使用Windows默认安全属性。
+
+## 生命周期与审计边界
+
+### 会话与进程归属
+
+#### 普通应用
+
+每条已鉴权TCP连接是独立会话，窗口局部ID在该会话内隔离。同一应用PID可以建立多个会话；关闭连接时，清理该会话的窗口、输入归属、捕获及注册资源。
+
+Engine对本机回环连接尽力查询真实进程：IPv4使用`GetExtendedTcpTable(AF_INET)`，IPv6使用`GetExtendedTcpTable(AF_INET6)`，匹配客户端反向端点，IPv6还处理相关scope与映射地址。取得进程句柄后，使用PID与创建时间区分进程，发现其退出会关闭关联连接并清理资源。
+
+进程身份查询适用于loopback连接。查询成功并能打开进程时，Engine绑定进程身份并监视退出；其余连接通过socket关闭及心跳超时清理资源。
+
+SDK重连后重新建立会话并提交窗口。已成功执行的业务操作保留执行结果；发生超时时，请求可能处于已执行但响应尚未收到的状态。
+
+会话断开时，取消该会话尚未执行的窗口、输入区及组件切换请求，并清理其待发送结果和事件队列。断开前已执行的操作按原执行结果处理；旧会话排队任务在执行前再次校验窗口及会话生命周期。
+
+SDK建立新会话后重建窗口和绘图缓存，当前窗口与输入界面从初始状态开始，用户重新选中窗口后再按需唤起。输入组件使用新session重新注册；配置条目按合法进程身份匹配，动态组件获得新的运行时ID。
+
+#### 持久与动态输入组件
+
+配置中的组件启动后进入`starting`，须在10秒内连接、鉴权并注册，才进入`running`；启动失败、提前退出、注册超时则回到`stopped`并记录错误。配置示例：
+
+config.json中相关配置片段：
+
+```json
+{
+    "provider_list":
+    [
+        {
+            "name": "standard_104",
+            "role": "layout",
+            "executable": "easyvr_layout.exe",
+            "argument_list": []
+        },
+        {
+            "name": "english",
+            "role": "ime",
+            "executable": "easyvr_ime_english.exe",
+            "argument_list": []
+        }
+    ]
+}
+```
+
+每项配置的`name`、`role`和`executable`必填且为字符串，名称和可执行路径须为非空；同一角色中的名称保持唯一。`role`取`layout`或`ime`，`argument_list`为字符串数组，省略时为`[]`。可执行文件相对路径以config.json所在目录为基准。省略`provider_list`时创建默认的standard_104布局和english输入法配置；显式`provider_list: []`表示空配置列表。
+
+Engine启动时加载配置列表并尝试启动全部配置程序。列表ID在每次运行时分配；配置组件退出后保留条目并切换为未启动状态，引擎仍运行时可再次调用start/select。
+
+启动后动态注册的非配置组件标记为`configured=false`，断线或退出后移除条目。Engine管理自己启动并拥有的子进程生命周期，对外部SDK应用监视退出并清理所属资源。
+
+某个角色具有配置条目或成功注册过组件后，该角色成为本轮Engine运行期间的必需角色。活动组件失效时，先尝试选用同角色已运行的候选，再等待正在启动的候选，或启动本轮尚未失败的配置候选。必需角色的候选全部耗尽时，报告错误并退出引擎。动态组件退出并移除条目后，该角色的必需状态仍保留。空配置启动且从未注册过组件的角色可以保持缺席。引擎仍运行时，人工重试可通过组件start/select发起。
+
+输入区开启时，故障恢复作为串行输入路径切换：先撤销失效连接的资格，排空其余旧参与组件，保留有效当前窗口与输入矩形，并暂存此后的新输入。替代组件就绪后发送新的状态并恢复投递。旧路径中已经成功提交的文本保留，未完成的旧处理随失效路径清理。
+
+输入区关闭时，窗口直达SDK的路径继续运行，组件管理独立执行恢复。调用方通过最新组件列表查询运行及活动状态；普通应用可主动调用`input_provider_list`，已收到完整列表快照时整体更新本地组件列表。
+
+### 权限与资源约束
+
+#### 会话与资源隔离
+
+* TLS公钥指纹验证服务器身份，HMAC通过共享接入凭据验证客户端的接入资格。
+* 会话token必须与当前连接匹配，资源操作按所属会话执行。
+* 普通窗口操作按本会话局部ID查找；window参考对象也在同会话内查找。跨会话输入界面定位由Engine对活动输入组件解析。
+* provider输入要求发送者为当前活动组件、存在有效当前窗口、输入区及活动IME，符合当前排空阶段；layout新的按下事件还要求虚拟模式且该组件实际参与输入路径。layout按其界面交互产生按键，具体表面的显示状态由组件维护。`ime_submit`由活动IME提交最终文本。
+
+#### 共享接入凭据授予的能力
+
+通过共享凭据鉴权后，客户端具有以下能力：
+
+* 本机和远程客户端均可读写宿主剪贴板、修改全局激光偏移、重置body中心，以及查询、启动和选择输入组件。
+* 本机和远程客户端均可注册输入组件。`default_provider=false`的注册可能接管当前角色。
+* 当前窗口所属的普通应用会话可以凭窗口和输入区矩形唤起输入界面，并维护窗口内的控件焦点与编辑规则。layout/IME会话只创建辅助表面，接收组件输入与激光事件。可聚焦的应用控件可以接收键盘。
+* `input_provider_send.event`由Engine校验对象类型、事件类型、注册角色、按键字段及排空阶段；SDK和输入组件按自身约定处理扩展字段。
+* 窗口、节点、字符串、帧体及普通发送队列受内存尺寸、整数范围、绘图合法性、系统和GPU容量约束。接收帧的内存分配也可能发生在应用层鉴权完成前。
+* 连续tracking和普通pointer更新采用合并策略；其它响应和事件保留各自的发送规则。
+* 输入组件候选耗尽等故障可导致Engine退出，影响全局可用性。
+* 凭据通过命令行传入，有权查询进程命令行的本机程序可以读取。所有客户端使用同一个接入凭据。
+
+### 其它系统接口
+
+Engine调用Windows键盘hook/热键、剪贴板、进程与TLS接口，以及SteamVR/OpenVR和Direct3D/Direct2D/DirectWrite。
+
+keyboard模块与Engine同进程，通过内部队列及共享状态通信。layout与IME是独立普通应用，通过TCP/TLS协议注册和通信。配置文件、语言包和TLS密钥由对应本机模块管理。

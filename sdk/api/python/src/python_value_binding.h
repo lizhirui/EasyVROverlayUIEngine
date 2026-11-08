@@ -1,0 +1,19 @@
+#pragma once
+
+#include "easyvr/common/color.h"
+#include <pybind11/pybind11.h>
+#include <cstddef>
+
+class python_value_binding
+{
+    private:
+        static constexpr std::size_t RED_INDEX = 0u;
+        static constexpr std::size_t GREEN_INDEX = 1u;
+        static constexpr std::size_t BLUE_INDEX = 2u;
+        static constexpr std::size_t ALPHA_INDEX = 3u;
+
+        static easyvr::color_t parse_color(pybind11::handle value);
+
+    public:
+        static void bind_type_list(pybind11::module_ &module);
+};

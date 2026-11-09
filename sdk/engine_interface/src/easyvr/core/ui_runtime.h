@@ -174,6 +174,19 @@ namespace easyvr
             void apply_focus(uint64_t id);
             void set_window_focus(uint64_t window, uint64_t id);
             void reset_input_session(const json &error);
+            static u32string get_input_language_name(const u32string &code);
+            bool is_input_bar_available() const;
+            void release_input_bar(bool clear_provider_list = false);
+            void show_input_selector();
+            void refresh_input_selector_list();
+            void refresh_input_selector();
+            u32string get_input_selector_error(const json &error) const;
+            void confirm_input_selector();
+            void select_input_provider();
+            void finish_input_selector();
+            void sync_input_selector();
+            void sync_input_bar();
+            void update_input_bar_provider_list(const json &provider_list);
 
         public:
             function<double(const u32string &, const font_t &)> measure;

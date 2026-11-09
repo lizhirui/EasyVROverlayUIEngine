@@ -78,15 +78,15 @@ class client_session::implementation
 
                     auto message = wire::decode_json(*payload);
                     easyvr::REQUIRE_TRANSPORT((wire::read_json_unsigned(message.at(easyvr::get_common_key(easyvr::common_key_t::session_id))) == link.session_id) && (message.value(easyvr::get_common_key(easyvr::common_key_t::session_token), string{}) == link.session_token), easyvr::language_key_t::invalid_session);
-                    string type = message.at(easyvr::get_common_key(easyvr::common_key_t::message_type)).get<string>();
-                    easyvr::REQUIRE_TRANSPORT(((type == "heartbeat") || (type == "response")) || (type == "event"), easyvr::language_key_t::invalid_session);
+                    auto type = easyvr::parse_message_type_key(message.at(easyvr::get_common_key(easyvr::common_key_t::message_type)).get_ref<const string &>());
+                    easyvr::REQUIRE_TRANSPORT(((type == easyvr::message_type_key_t::heartbeat) || (type == easyvr::message_type_key_t::response)) || (type == easyvr::message_type_key_t::event), easyvr::language_key_t::invalid_session);
 
-                    if(type == "response")
+                    if(type == easyvr::message_type_key_t::response)
                     {
                         wire::read_json_unsigned(message.at("id"));
                         easyvr::REQUIRE_TRANSPORT(message.at("ok").is_boolean(), easyvr::language_key_t::invalid_session);
                     }
-                    else if(type == "event")
+                    else if(type == easyvr::message_type_key_t::event)
                     {
                         easyvr::REQUIRE_TRANSPORT(message.at("event_type").is_string(), easyvr::language_key_t::invalid_session);
                     }
@@ -100,7 +100,7 @@ class client_session::implementation
 
                         last_received = chrono::steady_clock::now();
 
-                        if(message.value(easyvr::get_common_key(easyvr::common_key_t::message_type), string{}) != easyvr::get_message_type_key(easyvr::message_type_key_t::heartbeat))
+                        if(type != easyvr::message_type_key_t::heartbeat)
                         {
                             incoming.push_back(move(*payload));
                         }

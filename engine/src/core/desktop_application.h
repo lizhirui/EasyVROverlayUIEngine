@@ -1,0 +1,44 @@
+#pragma once
+
+#include "driver/process/process_watch.h"
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+class service_runtime;
+struct window_surface_t;
+
+class desktop_application
+{
+    private:
+        static constexpr std::chrono::seconds START_TIMEOUT{10};
+        static constexpr char32_t HEAD_REFERENCE[] = U"head";
+        std::filesystem::path executable;
+        std::vector<std::u32string> argument_list;
+        std::unique_ptr<process_watch> process;
+        uint64_t session = 0u;
+        uint64_t command_window = 0u;
+        bool pending = false;
+        bool queued_toggle = false;
+        std::optional<bool> target_visible;
+        std::chrono::steady_clock::time_point deadline;
+
+        void clear_request();
+        std::shared_ptr<window_surface_t> find_surface(const service_runtime &runtime) const;
+        bool has_tracking(const service_runtime &runtime, const window_surface_t &surface) const;
+        void send_visibility(service_runtime &runtime, const window_surface_t &surface);
+
+    public:
+        desktop_application(std::filesystem::path executable, std::vector<std::u32string> argument_list);
+        ~desktop_application();
+        desktop_application(const desktop_application &) = delete;
+        desktop_application &operator=(const desktop_application &) = delete;
+        void request_toggle();
+        void observe_session(uint64_t id, const process_identity_t &identity);
+        void disconnect_session(uint64_t id);
+        void update(service_runtime &runtime);
+};

@@ -4,6 +4,7 @@
 #include "control/property.h"
 #include "event/event_signal.h"
 #include "render/render_context.h"
+#include "serialization/protocol_key.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -30,6 +31,7 @@ namespace easyvr
     {
         uint64_t id = 0u;
         std::u32string name;
+        std::u32string language = U"en";
         input_role_t role = input_role_t::ime;
         input_provider_state_t state = input_provider_state_t::stopped;
         bool configured = false;
@@ -63,6 +65,7 @@ namespace easyvr
     class input_provider
     {
         private:
+            friend class ui_runtime;
             bool registered = false;
             bool registering = false;
             bool draining = false;
@@ -77,6 +80,7 @@ namespace easyvr
 
             static input_provider *&get_current_provider();
             static json get_wire_event(const input_event_t &event, json wire_event);
+            static bool dispatch_event(const json &message, event_type_key_t type);
             void finish_drain();
 
         protected:
@@ -96,7 +100,7 @@ namespace easyvr
             ENGINE_INTERFACE_API input_role_t get_role() const;
             ENGINE_INTERFACE_API bool get_draining() const;
             ENGINE_INTERFACE_API const std::vector<provider_info_t> &get_provider_list() const;
-            ENGINE_INTERFACE_API void register_provider(input_role_t role = input_role_t::ime, bool default_provider = false, const std::u32string &name = U"");
+            ENGINE_INTERFACE_API void register_provider(input_role_t role = input_role_t::ime, bool default_provider = false, const std::u32string &name = U"", const std::u32string &language = U"en");
             ENGINE_INTERFACE_API void begin_input_task();
             ENGINE_INTERFACE_API void finish_input_task();
             ENGINE_INTERFACE_API void send_event(const input_event_t &event);

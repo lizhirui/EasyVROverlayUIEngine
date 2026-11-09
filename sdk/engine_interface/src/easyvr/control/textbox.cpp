@@ -22,7 +22,8 @@ namespace easyvr
     [this](const u32string &value)
     {
         set_text(value);
-    }),
+    },
+    -render_style::TEXT_HORIZONTAL_PADDING),
 
     on_text_input(editor.on_text_input), on_composition_changed(editor.on_composition_changed)
     {
@@ -186,7 +187,7 @@ namespace easyvr
             foreground = render_style::get_disabled_color(foreground);
         }
 
-        auto inside = context.get_inset_rectangle(*this, render_style::TEXT_HORIZONTAL_PADDING, render_style::TEXT_HORIZONTAL_PADDING);
+        auto inside = context.get_inset_rectangle(*this, render_style::TEXT_HORIZONTAL_PADDING, editor.get_trailing_width() + render_style::TEXT_HORIZONTAL_PADDING);
         editor.render_text(context, inside, foreground);
         bool focus = context.is_focused(*this);
         context.outline(rectangle, focus ? render_style::FOCUSED_OUTLINE_COLOR : (hover ? render_style::HOVERED_OUTLINE_COLOR : render_style::NORMAL_OUTLINE_COLOR), focus ? render_style::FOCUSED_OUTLINE_THICKNESS : render_style::NORMAL_OUTLINE_THICKNESS);

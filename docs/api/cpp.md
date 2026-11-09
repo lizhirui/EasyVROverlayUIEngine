@@ -89,6 +89,8 @@ control_base
 
 Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面的控件。正数tab_index先按数值升序排列；0排在其后。同组按窗口绝对top升序、再按left升序排列，位置相同保留遍历顺序。Tab向前、Shift+Tab向后，首尾循环。Pause切换实体键盘拦截模式；文本焦点控制IME/layout的显示，其他可聚焦控件仍可接收按键。
 
+仅激活输入界面的编辑控件显示右端输入方式按钮。点击后先排空并收起输入界面，再打开模态对话框；layout独立选择，语言列表决定IME列表的过滤范围。各语言暂选在点击“确定”后应用，取消时丢弃；关闭后返回原编辑控件。Alt+Shift切换语言并恢复该语言上次使用的IME，Ctrl+Shift切换当前语言内的IME。
+
 ### 事件数据
 
 |事件组|常见data字段|
@@ -137,6 +139,7 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 |文字与环境工具|`easyvr/common/text_encoding.h`、`easyvr/common/grapheme_map.h`、`easyvr/common/u32string_hash.h`、`easyvr/common/optional_type.h`、`driver/text/text_engine.h`、`driver/process/application_environment.h`|
 |错误与语言|`easyvr/common/error_diagnostic.h`、`easyvr/common/error.h`、`easyvr/localization/error.h`、`easyvr/localization/request_error.h`、`easyvr/localization/language_pack.h`|
 |编码与协议配套|`easyvr/common/drawing_validation.h`、`easyvr/serialization/property_encode.h`、`easyvr/serialization/error_encode.h`、`easyvr/serialization/protocol_key.h`|
+|特殊按键解析|`easyvr/common/keyboard_key.h`|
 |C调用约定与链接宏|`engine_interface.h`、`engine_interface_api.h`|
 
 ## 应用入口
@@ -168,7 +171,7 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 
 声明：`class engine_configuration`。
 
-get_current()提供配置入口，默认构造函数也公开。偏移getter/setter作用于当前服务配置；select_input_provider通过异步完成回调交付结果。Body中心也可由全局Ctrl+Pause重置。
+get_current()提供配置入口，默认构造函数也公开。偏移getter/setter作用于当前服务配置；select_input_provider通过异步完成回调交付结果。Body中心也可由全局Ctrl+Alt+Pause重置，系统报告为Ctrl+Alt+Break时作用相同。Ctrl+Pause唤出引擎配置中的Desktop应用，Pause切换实体键盘模式。
 
 |声明|用途与调用语义|
 |---|---|
@@ -1683,10 +1686,11 @@ render_context的具体记录器及绘图节点类型。
 |---|---|
 |`uint64_t id = 0u`|对象或输入组件编号。|
 |`std::u32string name`|组件显示名称，使用UTF-32。|
+|`std::u32string language = U"en"`|IME语言代码，常用zh/en/ja；支持其它非空代码。layout沿用记录默认值，协议中的layout项省略language。|
 |`input_role_t role = input_role_t::ime`|layout或IME角色。|
 |`input_provider_state_t state = input_provider_state_t::stopped`|组件stopped、starting或running状态。|
 |`bool configured = false`|是否来自引擎固定配置。|
-|`bool active = false`|组件是否被当前选择，或输入区是否处于活动状态。|
+|`bool active = false`|组件是否为相应角色当前选择的全局活动项；输入路径是否启用由input_ui_state_t::active表示。|
 |`uint32_t process_id = 0u`|组件进程编号。|
 |`std::string error`|组件最近的错误说明。|
 |`bool operator==(const provider_info_t &other) const = default`|按对应成员值比较是否相等，返回bool。|
@@ -1737,7 +1741,7 @@ on_input的回调签名为void(input_provider &source, input_event_t &event)。p
 |`input_role_t get_role() const`|读取输入组件角色。|
 |`bool get_draining() const`|读取组件是否正在排空输入。|
 |`const std::vector<provider_info_t> &get_provider_list() const`|读取已知输入组件列表。|
-|`void register_provider(input_role_t role = input_role_t::ime, bool default_provider = false, const std::u32string &name = U"")`|注册当前独立程序为layout或IME；default_provider表示默认选择意向，name为显示名称。一个会话角色固定且互斥。|
+|`void register_provider(input_role_t role = input_role_t::ime, bool default_provider = false, const std::u32string &name = U"", const std::u32string &language = U"en")`|注册当前独立程序为layout或IME；default_provider表示默认选择意向，name为显示名称。language仅用于IME，须为非空代码，省略时为en。一个会话角色固定且互斥。|
 |`void begin_input_task()`|登记尚未完成的异步输入任务；用于延迟排空完成确认。|
 |`void finish_input_task()`|完成一次begin_input_task登记；每个登记应对应一次完成。|
 |`void send_event(const input_event_t &event)`|发送组件输出的按键事件；typed重载使用input_event_t，JSON重载使用事件对象。|
@@ -2346,6 +2350,17 @@ Unicode、Base64、十六进制和占位文本格式转换。
 |`error_diagnostic decode_error_diagnostic(const nlohmann::json &value, const std::source_location &location = std::source_location::current())`|从JSON还原诊断对象；缺失信息使用指定调用位置。|
 |`nlohmann::json encode_error_payload(const std::exception &error, const std::source_location &location = std::source_location::current())`|将异常转换为包含语言键、参数、说明和诊断的JSON错误对象。|
 
+### `easyvr/common/keyboard_key.h`
+
+特殊按键枚举及文本键名解析。`keyboard_key_t`包含`unknown`、`backquote`、`backspace`、`tab`、`enter`、`escape`、`space`、方向键`left/right/up/down`、`home/end/page_up/page_down/insert/delete_key`、`caps_lock/num_lock/scroll_lock/menu/pause`、`f1`至`f24`，以及`control/shift/alt/meta`各自的通用、左侧和右侧枚举项，例如`control/left_control/right_control`。
+
+|声明|用途与返回值|
+|---|---|
+|`keyboard_key_t parse_keyboard_key(std::string_view text)`|解析UTF-8特殊键名，未识别时返回unknown。|
+|`keyboard_key_t parse_keyboard_key(std::u32string_view text)`|解析UTF-32特殊键名，未识别时返回unknown。|
+
+键名按大小写匹配，支持`Ctrl/Control`、`Enter/Return`、`Meta/Win`及相应左右修饰键别名。普通字符通过事件的key/text读取；unknown仅表示未匹配特殊键。
+
 ### `easyvr/serialization/protocol_key.h`
 
 JSON字段、操作和事件名称枚举及字符串转换。
@@ -2363,6 +2378,13 @@ JSON字段、操作和事件名称枚举及字符串转换。
 |`std::string_view get_provider_role_key(provider_role_key_t value)`|将provider_role_key_t转换为输入组件角色名称。|
 |`std::string_view get_reference_type_key(reference_type_key_t value)`|将reference_type_key_t转换为参考目标名称。|
 |`std::string_view get_setting_key(setting_key_t value)`|将setting_key_t转换为设置字段名称。|
+|`std::optional<operation_key_t> parse_operation_key(std::string_view value)`|将协议操作名称解析为枚举。|
+|`std::optional<message_type_key_t> parse_message_type_key(std::string_view value)`|将消息类型名称解析为枚举。|
+|`std::optional<event_type_key_t> parse_event_type_key(std::string_view value)`|将事件类型名称解析为枚举。|
+|`std::optional<provider_role_key_t> parse_provider_role_key(std::string_view value)`|将layout/ime角色名称解析为枚举。|
+|`std::optional<reference_type_key_t> parse_reference_type_key(std::string_view value)`|将参考对象名称解析为枚举。|
+
+这五个parse函数精确匹配完整名称，区分大小写；未知名称、额外空白或多余字符返回std::nullopt。解析成功后可直接比较枚举，发送协议消息时用对应get函数取得字符串。
 
 #### `request_key_t`
 
@@ -2468,6 +2490,8 @@ JSON字段、操作和事件名称枚举及字符串转换。
 |`configured`|固定配置标记字段。|
 |`executable`|组件可执行文件字段。|
 |`provider_id`|输入组件编号字段。|
+|`language`|IME语言代码字段。|
+|`desktop`|引擎配置中的Desktop应用字段。|
 
 #### `operation_key_t`
 

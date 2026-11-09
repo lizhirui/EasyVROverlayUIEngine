@@ -154,6 +154,7 @@ namespace easyvr
     void ui_runtime::reset_input_session(const json &error)
     {
         state->service.close();
+        release_input_bar(true);
         state->route_window = 0u;
         state->dispatch_window = 0u;
         state->pending_focus_select_global = false;
@@ -178,6 +179,14 @@ namespace easyvr
         state->pointer_scroll_map.clear();
         state->window_rotation_map.clear();
         reference_pose_map.clear();
+        auto selector = state->input_selector.surface;
+        state->input_selector = {};
+
+        if(selector && !selector->get_closed())
+        {
+            close(selector, "cancel", U"service_disconnected", true);
+        }
+
         auto registration_callback = move(state->provider_registration_callback);
         component_session = false;
         component_registration_pending = false;
@@ -341,6 +350,7 @@ namespace easyvr
     void ui_runtime::hide_input_ui(reply completion)
     {
         input_ui_requested = false;
+        sync_input_bar();
 
         if(completion)
         {
@@ -449,7 +459,7 @@ namespace easyvr
 
     void ui_runtime::show_input_ui(window &item, const rectangle_t &rectangle, reply completion)
     {
-        REQUIRE(!component_session && !item.get_auxiliary(), error_key_t::invalid_input_provider_role);
+        REQUIRE((!component_session && !item.get_auxiliary()) && (state->input_selector.surface.get() != &item), error_key_t::invalid_input_provider_role);
         uint64_t id = get_id(item);
         REQUIRE((state->route_window == id) && is_interactable(item), error_key_t::window_activation_failed);
 
@@ -501,7 +511,7 @@ namespace easyvr
 
     void ui_runtime::sync_input_ui()
     {
-        if(!state->service.get_connected() || ((component_session || input_hide_pending) || input_show_pending))
+        if(state->input_selector.surface || (!state->service.get_connected() || ((component_session || input_hide_pending) || input_show_pending)))
         {
             return;
         }
@@ -524,7 +534,7 @@ namespace easyvr
         auto rectangle = get_absolute_rect(*input);
         json area{{get_common_key(common_key_t::left), rectangle.left}, {get_common_key(common_key_t::top), rectangle.top}, {get_common_key(common_key_t::width), rectangle.width}, {get_common_key(common_key_t::height), rectangle.height}};
 
-        if(input_ui_requested && (!input_ui_open || (state->input_rectangle != area)))
+        if(input_ui_requested && ((!input_ui_open || (state->input_rectangle != area)) || (input_control != get_id(*input))))
         {
             show_input_ui(*owner, rectangle);
         }
@@ -617,19 +627,19 @@ namespace easyvr
 
     void ui_runtime::dispatch_message(const json &message)
     {
-        if(message.value(get_common_key(common_key_t::message_type), string()) != get_message_type_key(message_type_key_t::event))
+        if(parse_message_type_key(message.value(get_common_key(common_key_t::message_type), string())) != message_type_key_t::event)
         {
             return;
         }
 
-        string type = message.value(get_common_key(common_key_t::event_type), string());
+        auto type = parse_event_type_key(message.value(get_common_key(common_key_t::event_type), string()));
 
-        if(input_provider::dispatch_message(message))
+        if(!type || input_provider::dispatch_event(message, *type))
         {
             return;
         }
 
-        if(type == get_event_type_key(event_type_key_t::tracking))
+        if(type == event_type_key_t::tracking)
         {
             auto decode_pose = [](const json &value)
             {
@@ -715,7 +725,7 @@ namespace easyvr
             return;
         }
 
-        if(type == get_event_type_key(event_type_key_t::render_error))
+        if(type == event_type_key_t::render_error)
         {
             uint64_t id = message.value(get_common_key(common_key_t::window), uint64_t{});
             auto item = get_window_by_id(id);
@@ -730,14 +740,16 @@ namespace easyvr
             return;
         }
 
-        if(type == get_event_type_key(event_type_key_t::pointer))
+        if(type == event_type_key_t::pointer)
         {
-            auto hand = convert_str_to_u32str(message.value(get_common_key(common_key_t::hand), string(get_reference_type_key(reference_type_key_t::right))));
+            auto hand_type = parse_reference_type_key(message.value(get_common_key(common_key_t::hand), string(get_reference_type_key(reference_type_key_t::right))));
 
-            if(!pointer_map.contains(hand))
+            if((hand_type != reference_type_key_t::left) && (hand_type != reference_type_key_t::right))
             {
                 return;
             }
+
+            const auto &hand = (hand_type == reference_type_key_t::left) ? LEFT_HAND_NAME : RIGHT_HAND_NAME;
 
             if(message.value(get_common_key(common_key_t::lost), false))
             {
@@ -810,7 +822,7 @@ namespace easyvr
             return;
         }
 
-        if(type == get_event_type_key(event_type_key_t::input_ui_state))
+        if(type == event_type_key_t::input_ui_state)
         {
             uint64_t id = message.value(get_common_key(common_key_t::window), uint64_t{});
 
@@ -819,7 +831,15 @@ namespace easyvr
                 input_ui_open = message.contains(get_common_key(common_key_t::rectangle)) && !message.at(get_common_key(common_key_t::rectangle)).is_null();
                 input_ui_requested = input_ui_open;
                 input_window = input_ui_open ? id : uint64_t{};
+                input_control = input_ui_open ? state->window_focus_map[id] : uint64_t{};
                 state->input_rectangle = message.value(get_common_key(common_key_t::rectangle), json(nullptr));
+
+                if(message.contains(get_common_key(common_key_t::provider_list)))
+                {
+                    update_input_bar_provider_list(message.at(get_common_key(common_key_t::provider_list)));
+                }
+
+                sync_input_bar();
             }
 
             return;
@@ -828,12 +848,18 @@ namespace easyvr
         uint64_t id = message.value(get_common_key(common_key_t::window), uint64_t{});
         auto owner = get_window_by_id(id);
 
-        if(!owner || owner->get_auxiliary())
+        if((!owner || owner->get_auxiliary()) || (owner->get_closed() || owner->get_disposed()))
         {
             return;
         }
 
-        if(type == get_event_type_key(event_type_key_t::focus_out))
+        if(type == event_type_key_t::window_visibility)
+        {
+            owner->set_visible(message.at(get_common_key(common_key_t::visible)).get<bool>());
+            return;
+        }
+
+        if(type == event_type_key_t::focus_out)
         {
             if(state->route_window == id)
             {
@@ -841,6 +867,7 @@ namespace easyvr
                 input_ui_open = false;
                 input_show_pending = false;
                 input_ui_requested = false;
+                sync_input_bar();
                 input_control = 0u;
                 input_window = 0u;
                 pending_focus.reset();
@@ -859,13 +886,14 @@ namespace easyvr
             return;
         }
 
-        if(type == get_event_type_key(event_type_key_t::focus_in))
+        if(type == event_type_key_t::focus_in)
         {
             if(state->route_window != id)
             {
                 input_ui_open = false;
                 input_show_pending = false;
                 input_ui_requested = false;
+                sync_input_bar();
                 input_control = 0u;
                 input_window = 0u;
                 pending_focus.reset();
@@ -903,15 +931,15 @@ namespace easyvr
 
         try
         {
-            if(type == get_event_type_key(event_type_key_t::key_down))
+            if(type == event_type_key_t::key_down)
             {
                 handle_key_input(key, shift, ctrl, input_ui_open ? u32string{} : text, alt, meta);
             }
-            else if(type == get_event_type_key(event_type_key_t::key_up))
+            else if(type == event_type_key_t::key_up)
             {
                 handle_key_up(key, shift, ctrl, alt, meta);
             }
-            else if((type == get_event_type_key(event_type_key_t::ime_submit)) && input)
+            else if((type == event_type_key_t::ime_submit) && input)
             {
                 input_text(text);
             }
@@ -956,6 +984,32 @@ namespace easyvr
         item.dialog = true;
         item.dialog_result = nullptr;
         item.pending_dialog = completion;
+        auto reference = item.get_reference_object();
+
+        if(((reference.type == reference_object_type_t::world) || reference.is_window()) && (owner.get_rect().width != 0u))
+        {
+            static constexpr double DIALOG_DEPTH_OFFSET = 0.02;
+            double pixel_scale = owner.get_physical_scale() / static_cast<double>(owner.get_rect().width);
+            double width = (item.get_rect().width == owner.get_rect().width) ? owner.get_physical_scale() : (static_cast<double>(item.get_rect().width) * pixel_scale);
+            double height = static_cast<double>(item.get_rect().height) * pixel_scale;
+            double depth = DIALOG_DEPTH_OFFSET;
+            auto head = frame_map.find(HEAD_FRAME_NAME);
+            auto pose = get_world_pose(owner);
+
+            if((pose && (head != frame_map.end())) && head->second)
+            {
+                if(pose->get_inverse().transform_point(head->second->position).z < 0.0)
+                {
+                    depth = -depth;
+                }
+            }
+
+            item.set_reference_object({reference_object_type_t::window, get_id(owner)});
+            item.set_physical_scale(width);
+            item.set_rotation({});
+            item.set_position({(owner.get_physical_scale() - width) * 0.5, -(owner.get_physical_height() - height) * 0.5, depth});
+        }
+
         show(item);
 
         for(auto id : window_list)
@@ -967,6 +1021,7 @@ namespace easyvr
             }
         }
 
+        activate(dialog_id);
         return completion;
     }
 
@@ -1013,7 +1068,7 @@ namespace easyvr
             {
                 auto item = get_window_by_id(id);
 
-                if((!item || item->get_closed()) || (!item->get_visible() && !state->surface_map.contains(id)))
+                if((!item || item->get_closed()) || ((!item->get_visible() && !item->loaded) && !state->surface_map.contains(id)))
                 {
                     continue;
                 }

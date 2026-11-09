@@ -13,6 +13,7 @@ using std::exception_ptr;
 using std::mutex;
 using std::unique_ptr;
 class graphics_renderer;
+class desktop_application;
 class bootstrap_server;
 class ipc_server;
 class keyboard_broker;
@@ -39,6 +40,7 @@ class engine_host
         bool shutdown_complete = false;
         unique_ptr<bootstrap_server> bootstrap;
         unique_ptr<keyboard_broker> physical_keyboard;
+        unique_ptr<desktop_application> desktop;
         unique_ptr<openvr_runtime> vr;
         unique_ptr<steamvr_input> input;
         unique_ptr<graphics_renderer> graphics;
@@ -60,6 +62,7 @@ class engine_host
         void handle_input_provider();
         bool handle_tracking();
         void handle_keyboard();
+        void handle_desktop();
         void handle_rendering(const service_frame_t &frame);
         bool handle_frame();
         void shutdown();

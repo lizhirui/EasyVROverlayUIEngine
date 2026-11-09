@@ -8,10 +8,12 @@
 #include <stop_token>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <exception>
+#include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -54,6 +56,7 @@ class keyboard_broker::implementation
         HHOOK hook = nullptr;
         bool registered = false;
         bool body_reset_pending = false;
+        atomic<bool> desktop_requested = false;
         jthread worker;
         inline static implementation *current = nullptr;
         friend class keyboard_broker;
@@ -79,8 +82,10 @@ class keyboard_broker::implementation
 
             bool was_down = (key_state[key] & KEY_DOWN_MASK) != 0;
             uint8_t toggle = static_cast<uint8_t>(key_state[key] & KEY_TOGGLE_MASK);
+            auto modifier_state = (((key_state[VK_SHIFT] | key_state[VK_CONTROL]) | key_state[VK_MENU]) | key_state[VK_LWIN]) | key_state[VK_RWIN];
+            bool caps_shortcut = ((key == static_cast<uint32_t>(VK_CAPITAL)) && policy.is_active(GetTickCount64())) && ((modifier_state & KEY_DOWN_MASK) != 0);
 
-            if((down && !was_down) && ((key == VK_CAPITAL) || (key == VK_NUMLOCK)))
+            if(((down && !was_down) && ((key == VK_CAPITAL) || (key == VK_NUMLOCK))) && !caps_shortcut)
             {
                 toggle ^= KEY_TOGGLE_MASK;
             }
@@ -119,6 +124,11 @@ class keyboard_broker::implementation
                     auto packet = self->make_packet(event.vkCode, event.scanCode, (message == WM_KEYDOWN) || (message == WM_SYSKEYDOWN));
                     bool suppressed = self->policy.filter(packet, GetTickCount64(), enqueue, self);
 
+                    if(self->policy.consume_desktop_request())
+                    {
+                        self->desktop_requested.store(true, memory_order_relaxed);
+                    }
+
                     if(suppressed)
                     {
                         return SUPPRESSED_HOOK_RESULT;
@@ -144,7 +154,15 @@ class keyboard_broker::implementation
             {
                 bool down = (static_cast<uint32_t>(GetAsyncKeyState(static_cast<int32_t>(key))) & ASYNC_KEY_DOWN_MASK) != 0u;
                 key_state[key] = down ? KEY_DOWN_MASK : uint8_t{0u};
-                policy.seed(static_cast<uint32_t>(key), down);
+                uint32_t code = static_cast<uint32_t>(key);
+                bool physical_key = ((code == VK_PAUSE) || (code == VK_CANCEL)) || (MapVirtualKeyW(code, MAPVK_VK_TO_VSC) != 0u);
+
+                bool modifier_alias = any_of(MODIFIER_KEY_LIST.begin(), MODIFIER_KEY_LIST.end(), [code](const modifier_key_t &modifier)
+                {
+                    return code == modifier.generic;
+                });
+
+                policy.seed(code, down, physical_key && !modifier_alias);
             }
 
             key_state[VK_CAPITAL] |= GetKeyState(VK_CAPITAL) & KEY_TOGGLE_MASK;
@@ -216,7 +234,7 @@ class keyboard_broker::implementation
             release_hook();
         }
 
-        void update(service_runtime &runtime)
+        void update(service_runtime &runtime, const function<void()> &desktop_callback, const function<void()> &language_callback)
         {
             uint64_t next_window_id = runtime.get_current_window_id();
             bool runtime_physical = runtime.is_physical_mode();
@@ -225,12 +243,14 @@ class keyboard_broker::implementation
             bool physical_mode = false;
             optional<bool> requested_physical;
             bool reset_decoder = false;
+            bool open_desktop = false;
             uint64_t now = GetTickCount64();
             {
                 lock_guard lock(state_mutex);
                 requested_physical = policy.synchronize_mode(runtime_physical);
                 bool body_reset_requested = policy.consume_body_reset_request();
                 body_reset_pending = body_reset_pending || body_reset_requested;
+                open_desktop = desktop_requested.exchange(false, memory_order_relaxed);
 
                 if((next_window_id != window_id) || ((policy.focus.deadline != 0u) && (now >= policy.focus.deadline)))
                 {
@@ -265,6 +285,26 @@ class keyboard_broker::implementation
 
             for(const auto &packet : pending)
             {
+                if(packet.ime_switch)
+                {
+                    if(!packet.is_expired(now) && packet.owner.is_same_input_context(focus))
+                    {
+                        if(packet.language_switch)
+                        {
+                            if(language_callback)
+                            {
+                                language_callback();
+                            }
+                        }
+                        else
+                        {
+                            runtime.switch_ime();
+                        }
+                    }
+
+                    continue;
+                }
+
                 if((!physical_mode || packet.is_expired(now)) || !packet.owner.is_same_input_context(focus))
                 {
                     if(!packet.down)
@@ -286,6 +326,11 @@ class keyboard_broker::implementation
                 {
                     runtime.handle_key_up(keyboard_decoder::get_key_name(packet.key), packet.shift, packet.ctrl && !packet.alt_gr, packet.alt && !packet.alt_gr, packet.win);
                 }
+            }
+
+            if(open_desktop && desktop_callback)
+            {
+                desktop_callback();
             }
         }
 
@@ -316,5 +361,5 @@ keyboard_broker::~keyboard_broker() = default;
 
 void keyboard_broker::update(service_runtime &runtime)
 {
-    state->update(runtime);
+    state->update(runtime, on_desktop_requested, on_language_requested);
 }

@@ -68,7 +68,9 @@ engine_configuration::engine_configuration(const filesystem::path &path)
 
     if(!configuration.contains(get_common_key(common_key_t::provider_list)))
     {
-        configuration[get_common_key(common_key_t::provider_list)] = nlohmann::json::array({{{get_common_key(common_key_t::name), DEFAULT_LAYOUT_NAME}, {get_request_key(request_key_t::role), get_provider_role_key(provider_role_key_t::layout)}, {get_common_key(common_key_t::executable), DEFAULT_LAYOUT_EXECUTABLE}, {get_common_key(common_key_t::argument_list), nlohmann::json::array()}}, {{get_common_key(common_key_t::name), DEFAULT_IME_NAME}, {get_request_key(request_key_t::role), get_provider_role_key(provider_role_key_t::ime)}, {get_common_key(common_key_t::executable), DEFAULT_IME_EXECUTABLE}, {get_common_key(common_key_t::argument_list), nlohmann::json::array()}}});
+        configuration[get_common_key(common_key_t::provider_list)] = nlohmann::json::array({{{get_common_key(common_key_t::name), DEFAULT_LAYOUT_NAME}, {get_request_key(request_key_t::role), get_provider_role_key(provider_role_key_t::layout)}, {get_common_key(common_key_t::executable), DEFAULT_LAYOUT_EXECUTABLE}, {get_common_key(common_key_t::argument_list), nlohmann::json::array()}}, {{get_common_key(common_key_t::name), DEFAULT_IME_NAME}, {get_request_key(request_key_t::role), get_provider_role_key(provider_role_key_t::ime)}, {get_common_key(common_key_t::language), DEFAULT_IME_LANGUAGE}, {get_common_key(common_key_t::executable), DEFAULT_IME_EXECUTABLE}, {get_common_key(common_key_t::argument_list), nlohmann::json::array()}}});
+        configuration[get_common_key(common_key_t::provider_list)].push_back({{get_common_key(common_key_t::name), DEFAULT_CHINESE_IME_NAME}, {get_request_key(request_key_t::role), get_provider_role_key(provider_role_key_t::ime)}, {get_common_key(common_key_t::language), DEFAULT_CHINESE_IME_LANGUAGE}, {get_common_key(common_key_t::executable), DEFAULT_CHINESE_IME_EXECUTABLE}, {get_common_key(common_key_t::argument_list), nlohmann::json::array()}});
+        configuration[get_common_key(common_key_t::provider_list)].push_back({{get_common_key(common_key_t::name), DEFAULT_JAPANESE_IME_NAME}, {get_request_key(request_key_t::role), get_provider_role_key(provider_role_key_t::ime)}, {get_common_key(common_key_t::language), DEFAULT_JAPANESE_IME_LANGUAGE}, {get_common_key(common_key_t::executable), DEFAULT_JAPANESE_IME_EXECUTABLE}, {get_common_key(common_key_t::argument_list), nlohmann::json::array()}});
         changed = true;
     }
 
@@ -82,11 +84,21 @@ engine_configuration::engine_configuration(const filesystem::path &path)
         auto role = description.find(get_request_key(request_key_t::role));
         auto executable = description.find(get_common_key(common_key_t::executable));
         REQUIRE((((((name != description.end()) && name->is_string()) && (role != description.end())) && role->is_string()) && (executable != description.end())) && executable->is_string(), error_key_t::input_provider_configuration_invalid, path.string());
-        string role_name = role->get<string>();
-        REQUIRE((role_name == get_provider_role_key(provider_role_key_t::layout)) || (role_name == get_provider_role_key(provider_role_key_t::ime)), error_key_t::invalid_input_provider_role);
+        auto selected_role = parse_provider_role_key(role->get_ref<const string &>());
+        REQUIRE(selected_role.has_value(), error_key_t::invalid_input_provider_role);
         input_provider_configuration_t definition;
         definition.name = convert_str_to_u32str(name->get<string>());
-        definition.role = (role_name == get_provider_role_key(provider_role_key_t::layout)) ? provider_role_key_t::layout : provider_role_key_t::ime;
+        definition.role = *selected_role;
+
+        if(definition.role == provider_role_key_t::ime)
+        {
+            auto language = description.find(get_common_key(common_key_t::language));
+            REQUIRE((language == description.end()) || language->is_string(), error_key_t::input_provider_configuration_invalid, path.string());
+            definition.language = (language == description.end()) ? DEFAULT_IME_LANGUAGE : language->get<string>();
+            REQUIRE(!definition.language.empty(), error_key_t::input_provider_configuration_invalid, path.string());
+            convert_str_to_u32str(definition.language);
+        }
+
         definition.executable = filesystem::path(convert_str_to_u32str(executable->get<string>()));
         REQUIRE(!definition.name.empty() && !definition.executable.empty(), error_key_t::input_provider_configuration_invalid, path.string());
 
@@ -105,6 +117,33 @@ engine_configuration::engine_configuration(const filesystem::path &path)
         }
 
         provider_list.push_back(move(definition));
+    }
+
+    if(!configuration.contains(get_common_key(common_key_t::desktop)))
+    {
+        configuration[get_common_key(common_key_t::desktop)] = nlohmann::json{{get_common_key(common_key_t::executable), DEFAULT_DESKTOP_EXECUTABLE}, {get_common_key(common_key_t::argument_list), nlohmann::json::array()}};
+        changed = true;
+    }
+
+    const auto &desktop = configuration.at(get_common_key(common_key_t::desktop));
+    REQUIRE(desktop.is_object(), error_key_t::configuration_invalid, path.string());
+    auto desktop_path = desktop.find(get_common_key(common_key_t::executable));
+    REQUIRE((desktop_path != desktop.end()) && desktop_path->is_string(), error_key_t::configuration_invalid, path.string());
+    desktop_executable = filesystem::path(convert_str_to_u32str(desktop_path->get<string>()));
+    REQUIRE(!desktop_executable.empty(), error_key_t::configuration_invalid, path.string());
+
+    if(desktop_executable.is_relative())
+    {
+        desktop_executable = filesystem::absolute(path.parent_path() / desktop_executable);
+    }
+
+    auto desktop_argument = desktop.value(get_common_key(common_key_t::argument_list), nlohmann::json::array());
+    REQUIRE(desktop_argument.is_array(), error_key_t::configuration_invalid, path.string());
+
+    for(const auto &argument : desktop_argument)
+    {
+        REQUIRE(argument.is_string(), error_key_t::configuration_invalid, path.string());
+        desktop_argument_list.push_back(convert_str_to_u32str(argument.get<string>()));
     }
 
     if(changed)
@@ -130,4 +169,14 @@ const string &engine_configuration::get_access_credential() const
 const vector<input_provider_configuration_t> &engine_configuration::get_input_provider_list() const
 {
     return provider_list;
+}
+
+const filesystem::path &engine_configuration::get_desktop_executable() const
+{
+    return desktop_executable;
+}
+
+const vector<u32string> &engine_configuration::get_desktop_argument_list() const
+{
+    return desktop_argument_list;
 }

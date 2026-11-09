@@ -24,6 +24,8 @@ struct keyboard_packet_t
     uint32_t scan = 0u;
     bool down = false;
     bool repeat = false;
+    bool ime_switch = false;
+    bool language_switch = false;
     bool shift = false;
     bool ctrl = false;
     bool alt = false;
@@ -40,23 +42,44 @@ class keyboard_policy
     private:
         static constexpr uint32_t PHYSICAL_MODE_SHORTCUT_KEY = 0x13u;
         static constexpr uint32_t CONTROL_BREAK_KEY = 0x03u;
+        static constexpr uint32_t SHIFT_KEY = 0x10u;
+        static constexpr uint32_t CONTROL_KEY = 0x11u;
+        static constexpr uint32_t ALT_KEY = 0x12u;
+        static constexpr uint32_t LEFT_SHIFT_KEY = 0xa0u;
+        static constexpr uint32_t RIGHT_SHIFT_KEY = 0xa1u;
+        static constexpr uint32_t LEFT_CONTROL_KEY = 0xa2u;
+        static constexpr uint32_t RIGHT_CONTROL_KEY = 0xa3u;
+        static constexpr uint32_t LEFT_ALT_KEY = 0xa4u;
+        static constexpr uint32_t RIGHT_ALT_KEY = 0xa5u;
         static constexpr size_t KEYBOARD_KEY_COUNT = 256u;
         array<keyboard_lease_t, KEYBOARD_KEY_COUNT> captured;
         array<bool, KEYBOARD_KEY_COUNT> passed{};
-        bool pause_down = false;
+        array<bool, KEYBOARD_KEY_COUNT> held{};
+        array<bool, KEYBOARD_KEY_COUNT> shortcut_down{};
+        keyboard_lease_t ime_shortcut_owner;
+        bool ime_ctrl_down = false;
+        bool ime_shift_down = false;
+        bool ime_alt_down = false;
+        std::optional<bool> ime_shortcut_language;
+        bool ime_shortcut_blocked = false;
         bool acknowledged_physical = false;
         std::optional<bool> pending_physical;
-        std::optional<uint32_t> body_reset_key;
         bool body_reset_requested = false;
+        bool desktop_requested = false;
+
+        static bool is_ime_shortcut_key(uint32_t key);
+        bool process_global_shortcut(const keyboard_packet_t &packet, bool was_held);
+        bool process_ime_shortcut(keyboard_packet_t &packet, uint64_t now);
 
     public:
         bool physical = false;
         bool listening = false;
         keyboard_lease_t focus;
 
-        void seed(uint32_t key, bool down);
+        void seed(uint32_t key, bool down, bool physical_key = true);
         std::optional<bool> synchronize_mode(bool runtime_physical);
         bool is_active(uint64_t now) const;
         bool consume_body_reset_request();
+        bool consume_desktop_request();
         bool filter(keyboard_packet_t packet, uint64_t now, bool (*offer)(void *, const keyboard_packet_t &), void *context);
 };

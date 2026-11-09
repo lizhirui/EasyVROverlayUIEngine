@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string_view>
 
 enum class request_key_t
@@ -99,7 +100,9 @@ enum class common_key_t
     state,
     configured,
     executable,
-    provider_id
+    provider_id,
+    language,
+    desktop
 };
 
 std::string_view get_common_key(common_key_t value);
@@ -127,6 +130,7 @@ enum class operation_key_t
 };
 
 std::string_view get_operation_key(operation_key_t value);
+std::optional<operation_key_t> parse_operation_key(std::string_view value);
 
 enum class message_type_key_t
 {
@@ -141,6 +145,7 @@ enum class message_type_key_t
 };
 
 std::string_view get_message_type_key(message_type_key_t value);
+std::optional<message_type_key_t> parse_message_type_key(std::string_view value);
 
 enum class event_type_key_t
 {
@@ -153,10 +158,12 @@ enum class event_type_key_t
     input_ui_state,
     pointer,
     tracking,
+    window_visibility,
     render_error
 };
 
 std::string_view get_event_type_key(event_type_key_t value);
+std::optional<event_type_key_t> parse_event_type_key(std::string_view value);
 
 enum class provider_role_key_t
 {
@@ -165,6 +172,7 @@ enum class provider_role_key_t
 };
 
 std::string_view get_provider_role_key(provider_role_key_t value);
+std::optional<provider_role_key_t> parse_provider_role_key(std::string_view value);
 
 enum class reference_type_key_t
 {
@@ -178,6 +186,7 @@ enum class reference_type_key_t
 };
 
 std::string_view get_reference_type_key(reference_type_key_t value);
+std::optional<reference_type_key_t> parse_reference_type_key(std::string_view value);
 
 enum class setting_key_t
 {
@@ -186,3 +195,4 @@ enum class setting_key_t
 };
 
 std::string_view get_setting_key(setting_key_t value);
+std::optional<setting_key_t> parse_setting_key(std::string_view value);

@@ -1,6 +1,7 @@
 #include "ipc_event_queue.h"
 #include "common/protocol_key.h"
 #include <utility>
+#include <optional>
 #include <string>
 
 using namespace std;
@@ -19,12 +20,12 @@ bool ipc_event_queue::is_empty() const
 
 void ipc_event_queue::enqueue_message(nlohmann::json message)
 {
-    string type = message.value(get_common_key(common_key_t::message_type), string{});
-    string event_type = (type == get_message_type_key(message_type_key_t::event)) ? message.at(get_common_key(common_key_t::event_type)).get<string>() : string{};
+    auto type = parse_message_type_key(message.value(get_common_key(common_key_t::message_type), string{}));
+    auto event_type = (type == message_type_key_t::event) ? parse_event_type_key(message.at(get_common_key(common_key_t::event_type)).get<string>()) : nullopt;
     string stream;
-    bool replaceable = event_type == get_event_type_key(event_type_key_t::tracking);
+    bool replaceable = event_type == event_type_key_t::tracking;
 
-    if(event_type == get_event_type_key(event_type_key_t::pointer))
+    if(event_type == event_type_key_t::pointer)
     {
         string hand = message.at(get_common_key(common_key_t::hand)).get<string>();
 
@@ -44,7 +45,7 @@ void ipc_event_queue::enqueue_message(nlohmann::json message)
     }
     else if(replaceable)
     {
-        stream = event_type;
+        stream = get_event_type_key(event_type_key_t::tracking);
     }
 
     if(replaceable)

@@ -7,7 +7,6 @@
 class english_ime : public easyvr::input_provider
 {
     private:
-        static constexpr char32_t SPACE_KEY[] = U"Space";
         std::unordered_map<std::u32string, bool> key_consumption_map;
 
     protected:

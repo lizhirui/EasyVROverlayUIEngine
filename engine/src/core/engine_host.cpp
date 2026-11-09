@@ -3,6 +3,7 @@
 #include "common/protocol_key.h"
 #include "core/input_provider_manager.h"
 #include "core/engine_configuration.h"
+#include "core/desktop_application.h"
 #include "core/service_runtime.h"
 #include "driver/ipc/ipc_server.h"
 #include "driver/steamvr/openvr_runtime.h"
@@ -210,6 +211,21 @@ void engine_host::handle_keyboard()
     }
 }
 
+void engine_host::handle_desktop()
+{
+    if(desktop)
+    {
+        try
+        {
+            desktop->update(*runtime);
+        }
+        catch(...)
+        {
+            report_server_diagnostic(current_exception());
+        }
+    }
+}
+
 void engine_host::handle_rendering(const service_frame_t &frame)
 {
     overlay_manager_instance->render(*runtime, frame);
@@ -226,7 +242,6 @@ bool engine_host::handle_frame()
             return false;
         }
 
-        handle_keyboard();
         frame = runtime->get_frame_snapshot();
     }
 
@@ -252,6 +267,7 @@ void engine_host::shutdown()
     }
 
     physical_keyboard.reset();
+    desktop.reset();
 
     if(runtime)
     {
@@ -276,11 +292,29 @@ bool engine_host::initialize()
     }
 
     engine_configuration configuration(executable_directory / CONFIGURATION_FILE_NAME);
+    desktop = make_unique<desktop_application>(configuration.get_desktop_executable(), configuration.get_desktop_argument_list());
     stop_signal::get_instance();
 
     try
     {
         physical_keyboard = make_unique<keyboard_broker>();
+
+        physical_keyboard->on_desktop_requested = [this]()
+        {
+            try
+            {
+                desktop->request_toggle();
+            }
+            catch(...)
+            {
+                report_server_diagnostic(current_exception());
+            }
+        };
+
+        physical_keyboard->on_language_requested = [this]()
+        {
+            runtime->switch_language();
+        };
     }
     catch(...)
     {
@@ -302,12 +336,14 @@ bool engine_host::initialize()
     {
         lock_guard lock(runtime_mutex);
         runtime->execute(session, request, move(respond), process);
+        desktop->observe_session(session, process);
     };
 
     auto disconnected_handler = [this](uint64_t session)
     {
         lock_guard lock(runtime_mutex);
         runtime->disconnect(session);
+        desktop->disconnect_session(session);
     };
 
     auto diagnostic_handler = [this](exception_ptr error)
@@ -356,6 +392,11 @@ int32_t engine_host::run()
         throw_server_failure();
         handle_input_provider();
         throw_server_failure();
+        {
+            lock_guard lock(runtime_mutex);
+            handle_keyboard();
+            handle_desktop();
+        }
 
         if(!frame_ready)
         {

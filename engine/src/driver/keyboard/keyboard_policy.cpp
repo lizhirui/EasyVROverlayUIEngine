@@ -17,11 +17,31 @@ bool keyboard_packet_t::is_expired(uint64_t now) const
     return (now >= captured) && ((now - captured) > STALE_PACKET_MILLISECOND);
 }
 
-void keyboard_policy::seed(uint32_t key, bool down)
+void keyboard_policy::seed(uint32_t key, bool down, bool physical_key)
 {
     if(static_cast<size_t>(key) < passed.size())
     {
+        down = down && physical_key;
         passed[key] = down;
+        held[key] = down;
+
+        if(down && ((key == CONTROL_KEY) || ((key == LEFT_CONTROL_KEY) || (key == RIGHT_CONTROL_KEY))))
+        {
+            ime_ctrl_down = true;
+            ime_shortcut_blocked = true;
+        }
+
+        if(down && ((key == SHIFT_KEY) || ((key == LEFT_SHIFT_KEY) || (key == RIGHT_SHIFT_KEY))))
+        {
+            ime_shift_down = true;
+            ime_shortcut_blocked = true;
+        }
+
+        if(down && ((key == ALT_KEY) || ((key == LEFT_ALT_KEY) || (key == RIGHT_ALT_KEY))))
+        {
+            ime_alt_down = true;
+            ime_shortcut_blocked = true;
+        }
     }
 }
 
@@ -63,6 +83,130 @@ bool keyboard_policy::consume_body_reset_request()
     return exchange(body_reset_requested, false);
 }
 
+bool keyboard_policy::consume_desktop_request()
+{
+    return exchange(desktop_requested, false);
+}
+
+bool keyboard_policy::is_ime_shortcut_key(uint32_t key)
+{
+    return (((key == CONTROL_KEY) || ((key == LEFT_CONTROL_KEY) || (key == RIGHT_CONTROL_KEY))) || ((key == SHIFT_KEY) || ((key == LEFT_SHIFT_KEY) || (key == RIGHT_SHIFT_KEY)))) || ((key == ALT_KEY) || ((key == LEFT_ALT_KEY) || (key == RIGHT_ALT_KEY)));
+}
+
+bool keyboard_policy::process_global_shortcut(const keyboard_packet_t &packet, bool was_held)
+{
+    bool pause_key = packet.key == PHYSICAL_MODE_SHORTCUT_KEY;
+
+    if(!pause_key && (packet.key != CONTROL_BREAK_KEY))
+    {
+        return false;
+    }
+
+    if(shortcut_down[packet.key])
+    {
+        if(!packet.down)
+        {
+            shortcut_down[packet.key] = false;
+        }
+
+        return true;
+    }
+
+    if((((!packet.down || packet.repeat) || was_held) || passed[packet.key]) || (packet.shift || packet.win))
+    {
+        return false;
+    }
+
+    if(packet.ctrl && packet.alt)
+    {
+        body_reset_requested = true;
+    }
+    else if(packet.ctrl && !packet.alt)
+    {
+        desktop_requested = true;
+    }
+    else if(((pause_key && listening) && !packet.ctrl) && !packet.alt)
+    {
+        physical = !physical;
+        focus.epoch++;
+    }
+    else
+    {
+        return false;
+    }
+
+    shortcut_down[packet.key] = true;
+    return true;
+}
+
+bool keyboard_policy::process_ime_shortcut(keyboard_packet_t &packet, uint64_t now)
+{
+    bool was_held = (ime_ctrl_down || ime_shift_down) || ime_alt_down;
+    bool modifier = is_ime_shortcut_key(packet.key);
+    held[packet.key] = packet.down;
+    ime_ctrl_down = packet.ctrl;
+    ime_shift_down = packet.shift;
+    ime_alt_down = packet.alt;
+    bool modifier_held = (ime_ctrl_down || ime_shift_down) || ime_alt_down;
+    bool eligible = (listening && (focus.window_id != 0u)) && (focus.deadline > now);
+
+    if(!was_held && modifier_held)
+    {
+        ime_shortcut_owner = focus;
+        ime_shortcut_language.reset();
+        ime_shortcut_blocked = ((!eligible || !modifier) || (!packet.down || packet.repeat)) || (packet.alt_gr || packet.win);
+
+        for(size_t key = 0u;key < held.size();key++)
+        {
+            uint32_t code = static_cast<uint32_t>(key);
+
+            if(held[key] && !is_ime_shortcut_key(code))
+            {
+                ime_shortcut_blocked = true;
+                break;
+            }
+        }
+    }
+
+    bool invalid_modifier = (packet.win || packet.alt_gr) || ((ime_ctrl_down && ime_alt_down) && ime_shift_down);
+
+    if(((was_held || modifier_held) && ((!eligible || !modifier) || invalid_modifier)) || !ime_shortcut_owner.is_same_input_context(focus))
+    {
+        ime_shortcut_blocked = true;
+    }
+
+    if(modifier_held)
+    {
+        if((ime_shift_down && (ime_ctrl_down != ime_alt_down)) && !ime_shortcut_blocked)
+        {
+            if(ime_shortcut_language && ((*ime_shortcut_language) != ime_alt_down))
+            {
+                ime_shortcut_blocked = true;
+            }
+            else
+            {
+                ime_shortcut_language = ime_alt_down;
+            }
+        }
+
+        return false;
+    }
+
+    bool requested = ((was_held && ime_shortcut_language.has_value()) && !ime_shortcut_blocked) && (modifier && !packet.down);
+
+    if(requested)
+    {
+        packet.owner = ime_shortcut_owner;
+        packet.ime_switch = true;
+        packet.language_switch = *ime_shortcut_language;
+    }
+
+    ime_shortcut_owner = {};
+    ime_shortcut_language.reset();
+    ime_shortcut_blocked = false;
+    return requested;
+}
+
 bool keyboard_policy::filter(keyboard_packet_t packet, uint64_t now, bool (*offer)(void *, const keyboard_packet_t &), void *context)
 {
     packet.captured = now;
@@ -72,41 +216,35 @@ bool keyboard_policy::filter(keyboard_packet_t packet, uint64_t now, bool (*offe
         return false;
     }
 
-    if((packet.key == PHYSICAL_MODE_SHORTCUT_KEY) && pause_down)
+    bool was_held = held[packet.key];
+
+    if(process_ime_shortcut(packet, now))
     {
-        if(!packet.down)
+        bool suppressed = captured[packet.key].window_id != 0u;
+        bool released = true;
+
+        if(suppressed)
         {
-            pause_down = false;
+            auto release = packet;
+            release.owner = captured[packet.key];
+            release.ime_switch = false;
+            release.language_switch = false;
+            released = offer(context, release);
         }
 
-        return true;
-    }
-
-    if(body_reset_key && (packet.key == (*body_reset_key)))
-    {
-        if(!packet.down)
+        if(!released || !offer(context, packet))
         {
-            body_reset_key.reset();
+            physical = false;
+            focus.epoch++;
         }
 
-        return true;
+        captured[packet.key] = {};
+        passed[packet.key] = false;
+        return suppressed;
     }
 
-    bool body_shortcut_key = (packet.key == PHYSICAL_MODE_SHORTCUT_KEY) || (packet.key == CONTROL_BREAK_KEY);
-    bool body_shortcut_modifier = (packet.ctrl && !packet.shift) && (!packet.alt && !packet.win);
-
-    if((body_shortcut_key && body_shortcut_modifier) && ((packet.down && !packet.repeat) && !passed[packet.key]))
+    if(process_global_shortcut(packet, was_held))
     {
-        body_reset_key = packet.key;
-        body_reset_requested = true;
-        return true;
-    }
-
-    if(((((((((packet.key == PHYSICAL_MODE_SHORTCUT_KEY) && listening) && packet.down) && !packet.repeat) && !passed[packet.key]) && !packet.ctrl) && !packet.shift) && !packet.alt) && !packet.win)
-    {
-        physical = !physical;
-        focus.epoch++;
-        pause_down = true;
         return true;
     }
 

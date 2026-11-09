@@ -18,7 +18,7 @@ target_compile_definitions(easyvr_asio INTERFACE ASIO_STANDALONE ASIO_NO_DEPRECA
 add_library(easyvr_core STATIC src/common/error.cpp src/common/error_diagnostic.cpp src/common/value.cpp src/common/text_encoding.cpp src/localization/language_pack.cpp src/localization/error_language.cpp src/serialization/frame_encode.cpp src/serialization/json_encode.cpp src/serialization/error_encode.cpp src/serialization/geometry_encode.cpp src/core/service_runtime.cpp src/core/input_router.cpp src/geometry/vec3.cpp src/geometry/quat.cpp src/geometry/pose.cpp src/render/drawing_reader.cpp src/render/command/drawing_command.cpp src/render/command/fill_rectangle_command.cpp src/render/command/outline_rectangle_command.cpp src/render/command/draw_line_command.cpp src/render/command/draw_text_command.cpp src/render/command/push_clip_command.cpp src/render/command/pop_clip_command.cpp src/render/drawing_context.cpp src/render/command/fill_ellipse_command.cpp src/render/command/outline_ellipse_command.cpp src/render/command/fill_rounded_rectangle_command.cpp src/render/command/outline_rounded_rectangle_command.cpp src/render/command/draw_image_command.cpp src/render/command/fill_path_command.cpp src/render/command/outline_path_command.cpp)
 target_include_directories(easyvr_core PUBLIC src third_party/json third_party/openvr)
 
-target_sources(easyvr_core PRIVATE src/common/protocol_key.cpp src/core/input_provider_manager.cpp)
+target_sources(easyvr_core PRIVATE src/common/protocol_key.cpp src/common/keyboard_key.cpp src/core/input_provider_manager.cpp)
 target_include_directories(easyvr_core SYSTEM PRIVATE third_party/magic_enum/include)
 target_compile_options(easyvr_core PUBLIC /Zc:preprocessor PRIVATE /W4 /permissive- /utf-8 /EHsc)
 
@@ -57,7 +57,7 @@ target_include_directories(easyvr_clipboard PUBLIC src)
 target_link_libraries(easyvr_clipboard PUBLIC easyvr_core user32)
 target_compile_options(easyvr_clipboard PRIVATE /W4 /permissive- /utf-8 /EHsc)
 
-add_executable(easyvr_engine src/main.cpp src/core/engine_configuration.cpp src/core/engine_host.cpp)
+add_executable(easyvr_engine src/main.cpp src/core/engine_configuration.cpp src/core/engine_host.cpp src/core/desktop_application.cpp)
 add_dependencies(easyvr_engine easyvr_language_resource easyvr_action_resource)
 target_link_libraries(easyvr_engine PRIVATE easyvr_ipc easyvr_steamvr easyvr_input easyvr_clipboard)
 target_compile_options(easyvr_engine PRIVATE /W4 /permissive- /utf-8 /EHsc)

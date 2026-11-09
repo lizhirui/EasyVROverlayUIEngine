@@ -1,23 +1,15 @@
 #include "virtual_keyboard.h"
 #include "easyvr/common/text_encoding.h"
-#include "easyvr/client/connection.h"
 #include "easyvr/control/button.h"
-#include "easyvr/control/combobox.h"
-#include "easyvr/control/label.h"
 #include "easyvr/control/window.h"
-#include "easyvr/serialization/protocol_key.h"
 #include "easyvr/render/render_style.h"
 #include "easyvr/core/ui_runtime.h"
+#include "driver/process/application_environment.h"
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
-#include <exception>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <unordered_map>
-#include <vector>
-#include <cstddef>
 
 using namespace std;
 using namespace easyvr;
@@ -25,8 +17,6 @@ using namespace easyvr;
 class virtual_keyboard::implementation
 {
     public:
-        static constexpr u32string_view LANGUAGE_COMMAND_PREFIX = U"language_";
-
         struct keyboard_key_t
         {
             u32string command;
@@ -39,24 +29,13 @@ class virtual_keyboard::implementation
         };
 
         unordered_map<uint64_t, keyboard_key_t> key_map;
-        shared_ptr<label> layout_caption;
-        shared_ptr<label> ime_caption;
-        shared_ptr<combobox> layout_selector;
-        shared_ptr<combobox> ime_selector;
-        shared_ptr<button> layout_select;
-        shared_ptr<button> ime_select;
-        shared_ptr<label> provider_status;
-        vector<provider_info_t> provider_list;
-        vector<uint64_t> layout_id_list;
-        vector<uint64_t> ime_id_list;
-        uint64_t selection_revision = 0u;
-        bool refreshing_provider_list = false;
+        u32string system_language;
 };
 
 virtual_keyboard::virtual_keyboard() : state(make_shared<implementation>())
 {
     build_keyboard();
-    refresh_keyboard();
+    refresh_language();
 }
 
 virtual_keyboard::~virtual_keyboard() = default;
@@ -113,7 +92,7 @@ void virtual_keyboard::build_keyboard()
     panel = make_shared<window>(VIRTUAL_KEYBOARD_NAME);
     panel->set_tracking_mode_set({});
     panel->set_reference_object(reference_object_t{reference_object_type_t::input_ui, 0u});
-    panel->set_position(vec3_t{0.0, -VERTICAL_GAP, DEPTH_OFFSET});
+    panel->set_position(vec3_t{});
     panel->set_auxiliary(true);
     panel->set_title(translation_table.get_text(U"keyboard_title"));
     panel->set_rect(rectangle_t{0u, 0u, PANEL_LOGICAL_WIDTH, PANEL_LOGICAL_HEIGHT});
@@ -226,9 +205,6 @@ void virtual_keyboard::build_keyboard()
     add_command("key_delete", "Del", "Delete", 880, 160, 60);
     add_command("key_end", "End", "End", 944, 160, 60);
     add_command("key_page_down", "PgDn", "PageDown", 1008, 160, 60);
-    add_command("language_en", "EN", "language_en", 880u, 212u, 60u);
-    add_command("language_zh", "中文", "language_zh", 944u, 212u, 60u);
-    add_command("language_ja", "日本語", "language_ja", 1008u, 212u, 60u);
     add_command("key_up", "Up", "Up", 944, 264, 60);
     add_command("key_left", "Left", "Left", 880, 316, 60);
     add_command("key_down", "Down", "Down", 944, 316, 60);
@@ -250,162 +226,6 @@ void virtual_keyboard::build_keyboard()
     add_command("key_numpad_enter", "Enter", "Enter", 1284, 264, 64, 96);
     add_numpad("key_numpad_0", "0", "0", "Insert", 1080, 316, 132);
     add_numpad("key_numpad_decimal", ".", ".", "Delete", 1216, 316);
-    build_provider_selector();
-}
-
-void virtual_keyboard::build_provider_selector()
-{
-    state->layout_caption = make_shared<label>(U"provider_layout_caption");
-    state->ime_caption = make_shared<label>(U"provider_ime_caption");
-    state->layout_selector = make_shared<combobox>(U"provider_layout_selector");
-    state->ime_selector = make_shared<combobox>(U"provider_ime_selector");
-    state->layout_select = make_shared<button>(U"provider_layout_select");
-    state->ime_select = make_shared<button>(U"provider_ime_select");
-    state->provider_status = make_shared<label>(U"provider_status");
-    state->layout_caption->set_rect(rectangle_t{12u, 380u, 108u, 36u});
-    state->layout_selector->set_rect(rectangle_t{124u, 380u, 400u, 36u});
-    state->layout_select->set_rect(rectangle_t{528u, 380u, 120u, 36u});
-    state->ime_caption->set_rect(rectangle_t{684u, 380u, 108u, 36u});
-    state->ime_selector->set_rect(rectangle_t{796u, 380u, 400u, 36u});
-    state->ime_select->set_rect(rectangle_t{1200u, 380u, 148u, 36u});
-    state->provider_status->set_rect(rectangle_t{12u, 424u, 1336u, 36u});
-
-    for(const shared_ptr<control> &item : {static_pointer_cast<control>(state->layout_caption), static_pointer_cast<control>(state->ime_caption), static_pointer_cast<control>(state->layout_selector), static_pointer_cast<control>(state->ime_selector), static_pointer_cast<control>(state->layout_select), static_pointer_cast<control>(state->ime_select), static_pointer_cast<control>(state->provider_status)})
-    {
-        panel->get_control_list().add(item);
-    }
-
-    state->layout_selector->on_selection_changed += [this](control_base &, event_data_t &)
-    {
-        select_provider(input_role_t::layout);
-    };
-
-    state->ime_selector->on_selection_changed += [this](control_base &, event_data_t &)
-    {
-        select_provider(input_role_t::ime);
-    };
-
-    state->layout_select->on_click += [this](control_base &, event_data_t &)
-    {
-        select_provider(input_role_t::layout);
-    };
-
-    state->ime_select->on_click += [this](control_base &, event_data_t &)
-    {
-        select_provider(input_role_t::ime);
-    };
-
-    refresh_provider_list(true);
-}
-
-void virtual_keyboard::refresh_provider_list(bool force)
-{
-    if(!force && (state->provider_list == get_provider_list()))
-    {
-        return;
-    }
-
-    state->refreshing_provider_list = true;
-    state->provider_list = get_provider_list();
-    state->layout_caption->set_text(translation_table.get_text(U"keyboard_layout_provider"));
-    state->ime_caption->set_text(translation_table.get_text(U"keyboard_ime_provider"));
-    state->layout_select->set_text(translation_table.get_text(U"input_provider_select"));
-    state->ime_select->set_text(translation_table.get_text(U"input_provider_select"));
-
-    for(auto selected_role : {input_role_t::layout, input_role_t::ime})
-    {
-        auto &selector = (selected_role == input_role_t::layout) ? state->layout_selector : state->ime_selector;
-        auto &id_list = (selected_role == input_role_t::layout) ? state->layout_id_list : state->ime_id_list;
-        auto &select = (selected_role == input_role_t::layout) ? state->layout_select : state->ime_select;
-        uint64_t previous_id = 0u;
-        int64_t previous_index = selector->get_selected_index();
-
-        if((previous_index >= 0) && (static_cast<size_t>(previous_index) < id_list.size()))
-        {
-            previous_id = id_list[static_cast<size_t>(previous_index)];
-        }
-
-        vector<u32string> caption_list;
-        int64_t selected_index = -1;
-        id_list.clear();
-
-        for(const auto &provider : state->provider_list)
-        {
-            if(provider.role != selected_role)
-            {
-                continue;
-            }
-
-            const auto *status_key = (provider.state == input_provider_state_t::running) ? U"input_provider_running" : ((provider.state == input_provider_state_t::starting) ? U"input_provider_starting" : U"input_provider_stopped");
-            auto name = provider.name.empty() ? convert_str_to_u32str(to_string(provider.id)) : provider.name;
-            caption_list.push_back((name + U" · ") + translation_table.get_text(status_key));
-
-            if(provider.active || ((selected_index < 0) && (provider.id == previous_id)))
-            {
-                selected_index = static_cast<int64_t>(id_list.size());
-            }
-
-            id_list.push_back(provider.id);
-        }
-
-        bool available = !id_list.empty();
-
-        if(!available)
-        {
-            caption_list.push_back(translation_table.get_text(U"input_provider_empty"));
-        }
-
-        selector->set_item_list(caption_list);
-        selector->set_selected_index((selected_index < 0) ? int64_t{0} : selected_index);
-        selector->set_enabled(available);
-        select->set_enabled(available);
-    }
-
-    state->refreshing_provider_list = false;
-}
-
-void virtual_keyboard::select_provider(input_role_t selected_role)
-{
-    if((((state->refreshing_provider_list || !get_state().active) || get_draining()) || physical) || !panel->get_visible())
-    {
-        return;
-    }
-
-    const auto &selector = (selected_role == input_role_t::layout) ? state->layout_selector : state->ime_selector;
-    const auto &id_list = (selected_role == input_role_t::layout) ? state->layout_id_list : state->ime_id_list;
-    int64_t index = selector->get_selected_index();
-
-    if((index < 0) || (static_cast<size_t>(index) >= id_list.size()))
-    {
-        return;
-    }
-
-    uint64_t id = id_list[static_cast<size_t>(index)];
-    release_modifier_state();
-    state->provider_status->set_text(U"");
-    state->selection_revision++;
-    uint64_t selection_revision = state->selection_revision;
-    weak_ptr<implementation> weak_state = state;
-
-    try
-    {
-        ui_runtime::get_current().get_connection().send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::input_provider_select)}, {get_common_key(common_key_t::provider_id), id}}, [weak_state, selection_revision](const json &response)
-        {
-            auto current_state = weak_state.lock();
-
-            if((current_state == nullptr) || (current_state->selection_revision != selection_revision))
-            {
-                return;
-            }
-
-            bool selected = (response.value(get_response_key(response_key_t::ok), json(false)) == json(true)) && (response.value(get_response_key(response_key_t::value), json(nullptr)) == json(true));
-            current_state->provider_status->set_text(selected ? U"" : language_pack::get_current().get_text(U"input_provider_select_failed"));
-        });
-    }
-    catch(const exception &)
-    {
-        state->provider_status->set_text(translation_table.get_text(U"input_provider_select_failed"));
-    }
 }
 
 void virtual_keyboard::refresh_keyboard()
@@ -443,11 +263,6 @@ void virtual_keyboard::refresh_keyboard()
     auto face = get_keyboard_font();
     panel->set_title_font(face);
 
-    for(const shared_ptr<text_control> &item : {static_pointer_cast<text_control>(state->layout_caption), static_pointer_cast<text_control>(state->ime_caption), static_pointer_cast<text_control>(state->layout_selector), static_pointer_cast<text_control>(state->ime_selector), static_pointer_cast<text_control>(state->layout_select), static_pointer_cast<text_control>(state->ime_select), static_pointer_cast<text_control>(state->provider_status)})
-    {
-        item->set_font(face);
-    }
-
     for(const auto &entry : state->key_map)
     {
         const auto &key = entry.second;
@@ -473,19 +288,19 @@ void virtual_keyboard::refresh_keyboard()
     }
 }
 
-void virtual_keyboard::set_language(const u32string &code)
+void virtual_keyboard::refresh_language()
 {
-    u32string language = code.starts_with(U"zh") ? U"zh" : (code.starts_with(U"ja") ? U"ja" : U"en");
+    auto language = convert_str_to_u32str(get_preferred_ui_language());
 
-    if(convert_str_to_u32str(translation_table.get_code()) == language)
+    if(state->system_language == language)
     {
         return;
     }
 
     translation_table.select_language(language);
+    state->system_language = language;
     panel->set_title(translation_table.get_text(U"keyboard_title"));
     refresh_keyboard();
-    refresh_provider_list(true);
 }
 
 void virtual_keyboard::hide_keyboard()
@@ -556,12 +371,6 @@ void virtual_keyboard::activate_key(uint64_t control)
 
     const auto &key = found->second;
 
-    if(key.command.starts_with(implementation::LANGUAGE_COMMAND_PREFIX))
-    {
-        set_language(key.command.substr(implementation::LANGUAGE_COMMAND_PREFIX.size()));
-        return;
-    }
-
     if(key.command == U"Shift")
     {
         shift = !shift;
@@ -572,7 +381,11 @@ void virtual_keyboard::activate_key(uint64_t control)
 
     if(key.command == U"CapsLock")
     {
-        capital_lock = !capital_lock;
+        if(((!shift && !ctrl) && !alt) && !meta)
+        {
+            capital_lock = !capital_lock;
+        }
+
         send_key(U"CapsLock", shift, ctrl, U"", alt, meta);
         refresh_keyboard();
         return;
@@ -662,6 +475,7 @@ void virtual_keyboard::process_state(input_ui_state_t &input_state)
     bool was_active = active;
     active = input_state.active;
     physical = input_state.physical;
+    refresh_language();
 
     if(!active)
     {
@@ -676,11 +490,9 @@ void virtual_keyboard::process_state(input_ui_state_t &input_state)
         dismissed = false;
     }
 
-    refresh_provider_list();
-
     if(!dismissed)
     {
-        panel->set_position(vec3_t{0.0, -VERTICAL_GAP, DEPTH_OFFSET});
+        panel->set_position(vec3_t{});
         panel->show();
     }
 }

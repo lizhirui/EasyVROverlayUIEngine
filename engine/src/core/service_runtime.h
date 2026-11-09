@@ -27,7 +27,7 @@ struct window_surface_t
     bool enabled = true;
     bool auxiliary = false;
     std::u32string name;
-    std::u32string reference = U"world";
+    reference_type_key_t reference = reference_type_key_t::world;
     uint64_t reference_window = 0u;
     vec3_t position;
     vec3_t rotation;
@@ -60,6 +60,7 @@ struct surface_frame_t
 {
     std::shared_ptr<const window_surface_t> surface;
     pose_t transform;
+    double physical_scale = 1.0;
 };
 
 struct service_frame_t
@@ -75,9 +76,6 @@ class service_runtime
 {
     private:
         static constexpr char32_t LEFT_REFERENCE[] = U"left";
-        static constexpr char32_t INPUT_UI_REFERENCE[] = U"input_ui";
-        static constexpr char32_t WINDOW_REFERENCE[] = U"window";
-        static constexpr char32_t WORLD_REFERENCE[] = U"world";
         static constexpr char32_t BODY_REFERENCE[] = U"body";
         static constexpr char32_t RIGHT_REFERENCE[] = U"right";
         static constexpr char32_t HEAD_REFERENCE[] = U"head";
@@ -88,8 +86,8 @@ class service_runtime
         std::unordered_map<uint64_t, json> tracking_message_cache;
         std::optional<quat_t> body_reference_rotation;
 
-        bool is_active_input_provider(uint64_t session) const;
         uint64_t find_surface(uint64_t session, uint64_t local_id) const;
+        double get_physical_scale(const window_surface_t &surface) const;
         std::optional<pose_t> resolve_pose(const window_surface_t &surface, std::unordered_map<uint64_t, std::optional<pose_t>> &pose_cache) const;
         std::optional<pose_t> get_center_pose(const window_surface_t &surface, std::unordered_map<uint64_t, std::optional<pose_t>> &pose_cache) const;
         bool is_eligible(const window_surface_t &surface, const std::u32string &hand, std::unordered_map<uint64_t, bool> &eligibility_cache) const;
@@ -97,7 +95,7 @@ class service_runtime
         void release_surface_pointer(uint64_t id);
         void close_surface(uint64_t id);
         void present(uint64_t session, const json &request);
-        json dispatch(uint64_t session, const json &request, process_identity_t process);
+        json dispatch(uint64_t session, const json &request, process_identity_t process, std::optional<operation_key_t> operation);
         friend class input_router;
 
     public:
@@ -127,13 +125,16 @@ class service_runtime
         void disconnect(uint64_t session);
         void shutdown();
         service_frame_t get_frame_snapshot() const;
-        void publish_tracking();
+        void publish_tracking(uint64_t force_session = 0u);
         void handle_pointer_lost(const std::u32string &hand);
         void update_pointer(const std::u32string &hand, vec3_t origin, vec3_t direction, const controller_input_t &controller, quat_t rotation);
         uint64_t get_current_window_id() const;
+        void select_window(uint64_t id);
         bool is_physical_mode() const;
         void update_input();
         void set_physical_mode(bool enabled);
+        void switch_ime();
+        void switch_language();
         void release_key_state(const std::u32string &key);
         void handle_key_input(const std::u32string &key, bool shift, bool ctrl, const std::u32string &text, bool alt, bool meta);
         void handle_key_up(const std::u32string &key, bool shift, bool ctrl, bool alt, bool meta);

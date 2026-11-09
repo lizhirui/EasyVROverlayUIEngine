@@ -317,7 +317,7 @@ namespace easyvr
 
     double text_editor::get_trailing_width() const
     {
-        return trailing_width;
+        return max(0.0, trailing_width);
     }
 
     double text_editor::measure_text(const u32string &value) const
@@ -381,7 +381,7 @@ namespace easyvr
         const auto &rect = owner.get_rect();
         double width = static_cast<double>(rect.width);
         double height = static_cast<double>(rect.height);
-        double right = trailing_width + render_style::TEXT_HORIZONTAL_PADDING;
+        double right = get_trailing_width() + render_style::TEXT_HORIZONTAL_PADDING;
 
         if(vertical_scrollbar_visible)
         {
@@ -682,7 +682,7 @@ namespace easyvr
 
     text_editor::scrollbar_geometry_t text_editor::get_scrollbar_geometry(bool vertical) const
     {
-        double width = static_cast<double>(owner.get_rect().width);
+        double width = max(0.0, static_cast<double>(owner.get_rect().width) - (get_trailing_width() + render_style::TEXT_HORIZONTAL_PADDING));
         double height = static_cast<double>(owner.get_rect().height);
         double bar_width = min(render_style::SCROLLBAR_WIDTH, width);
         double bar_height = min(render_style::SCROLLBAR_WIDTH, height);

@@ -289,7 +289,8 @@ class ipc_connection::implementation : public enable_shared_from_this<implementa
             while(!stopping && !outgoing.is_empty())
             {
                 auto message = outgoing.take_front_message();
-                bool response = message.value(get_common_key(common_key_t::message_type), string{}) == get_message_type_key(message_type_key_t::response);
+                auto type = parse_message_type_key(message.value(get_common_key(common_key_t::message_type), string{}));
+                bool response = type == message_type_key_t::response;
                 uint64_t request_id = response ? read_json_unsigned(message.at(get_common_key(common_key_t::id))) : 0u;
                 co_await write_message(move(message), true);
 
@@ -321,7 +322,8 @@ class ipc_connection::implementation : public enable_shared_from_this<implementa
         asio::awaitable<void> authenticate()
         {
             nlohmann::json hello = co_await read_message();
-            REQUIRE(hello.value(get_common_key(common_key_t::message_type), string{}) == get_message_type_key(message_type_key_t::client_hello), error_key_t::authentication_failed);
+            auto hello_type = parse_message_type_key(hello.value(get_common_key(common_key_t::message_type), string{}));
+            REQUIRE(hello_type == message_type_key_t::client_hello, error_key_t::authentication_failed);
             REQUIRE(read_json_unsigned(hello.at(get_common_key(common_key_t::version))) == static_cast<uint64_t>(IPC_PROTOCOL_VERSION), error_key_t::authentication_failed);
             REQUIRE(hello.contains(get_request_key(request_key_t::client_nonce)) && hello[get_request_key(request_key_t::client_nonce)].is_string(), error_key_t::authentication_failed);
             REQUIRE(hello.contains(get_common_key(common_key_t::process_id)) && hello[get_common_key(common_key_t::process_id)].is_number_unsigned(), error_key_t::authentication_failed);
@@ -337,7 +339,8 @@ class ipc_connection::implementation : public enable_shared_from_this<implementa
             nlohmann::json challenge{{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::challenge)}, {get_common_key(common_key_t::version), IPC_PROTOCOL_VERSION}, {get_common_key(common_key_t::server_nonce), server_nonce}};
             co_await write_message(move(challenge), false);
             nlohmann::json authentication = co_await read_message();
-            REQUIRE(authentication.value(get_common_key(common_key_t::message_type), string{}) == get_message_type_key(message_type_key_t::authenticate), error_key_t::authentication_failed);
+            auto authentication_type = parse_message_type_key(authentication.value(get_common_key(common_key_t::message_type), string{}));
+            REQUIRE(authentication_type == message_type_key_t::authenticate, error_key_t::authentication_failed);
             REQUIRE(authentication.contains(get_request_key(request_key_t::proof)) && authentication[get_request_key(request_key_t::proof)].is_string(), error_key_t::authentication_failed);
             string expected = calculate_hmac_sha256_hex(access_credential, build_authentication_message(client_nonce, server_nonce));
             string received = authentication.at(get_request_key(request_key_t::proof)).get<string>();
@@ -353,13 +356,14 @@ class ipc_connection::implementation : public enable_shared_from_this<implementa
         {
             REQUIRE(read_json_unsigned(message.at(get_common_key(common_key_t::session_id))) == session_id, error_key_t::invalid_session);
             REQUIRE(message.value(get_common_key(common_key_t::session_token), string{}) == session_token, error_key_t::invalid_session);
+            auto type = parse_message_type_key(message.value(get_common_key(common_key_t::message_type), string{}));
 
-            if(message.value(get_common_key(common_key_t::message_type), string{}) == get_message_type_key(message_type_key_t::heartbeat))
+            if(type == message_type_key_t::heartbeat)
             {
                 return;
             }
 
-            REQUIRE(message.value(get_common_key(common_key_t::message_type), string{}) == get_message_type_key(message_type_key_t::request), error_key_t::unknown_protocol_operation);
+            REQUIRE(type == message_type_key_t::request, error_key_t::unknown_protocol_operation);
             REQUIRE(message.contains(get_common_key(common_key_t::id)) && message[get_common_key(common_key_t::id)].is_number_unsigned(), error_key_t::request_id_unsigned_required);
             REQUIRE(message.at(get_request_key(request_key_t::op)).is_string(), error_key_t::unknown_protocol_operation);
             uint64_t request_id = read_json_unsigned(message.at(get_common_key(common_key_t::id)));

@@ -2,6 +2,7 @@
 #include "ui_runtime_state.h"
 #include "easyvr/serialization/protocol_key.h"
 #include "common/grapheme_map.h"
+#include "common/keyboard_key.h"
 #include "control/button.h"
 #include "control/item_control.h"
 #include "control/listbox.h"
@@ -743,6 +744,11 @@ namespace easyvr
 
     void ui_runtime::cancel_window(uint64_t id, bool preserve_focus)
     {
+        if((state->input_bar.owner == id) && !preserve_focus)
+        {
+            release_input_bar();
+        }
+
         if(auto c = get_widget(focus); c && !preserve_focus)
         {
             auto owner = get_owning_window(*c);
@@ -1327,10 +1333,11 @@ namespace easyvr
 
     void ui_runtime::handle_key_input(const u32string &key, bool shift, bool ctrl, const u32string &text, bool alt, bool meta)
     {
+        auto key_type = parse_keyboard_key(key);
         auto c = get_widget(get_input_focus());
         auto source = c ? c : get_widget(get_input_window());
 
-        auto action = [this, c, key, shift, ctrl, text, alt, meta, initial_focus = get_input_focus(), initial_window = get_input_window()]()
+        auto action = [this, c, key, key_type, shift, ctrl, text, alt, meta, initial_focus = get_input_focus(), initial_window = get_input_window()]()
         {
             if((get_input_focus() != initial_focus) || (get_input_window() != initial_window))
             {
@@ -1342,7 +1349,7 @@ namespace easyvr
                 return;
             }
 
-            if(key == U"Tab")
+            if(key_type == keyboard_key_t::tab)
             {
                 if((!ctrl && !alt) && !meta)
                 {
@@ -1363,8 +1370,8 @@ namespace easyvr
 
                 if(!candidate_list.empty())
                 {
-                    bool previous = (key == U"Up") || (key == U"Left");
-                    bool next = (key == U"Down") || (key == U"Right");
+                    bool previous = (key_type == keyboard_key_t::up) || (key_type == keyboard_key_t::left);
+                    bool next = (key_type == keyboard_key_t::down) || (key_type == keyboard_key_t::right);
 
                     if(previous || next)
                     {
@@ -1375,7 +1382,7 @@ namespace easyvr
                         return;
                     }
 
-                    if(key == U"Enter")
+                    if(key_type == keyboard_key_t::enter)
                     {
                         auto value = candidate_list.at(static_cast<size_t>(editor->get_candidate_index()));
                         editor->set_composition(U"");
@@ -1384,7 +1391,7 @@ namespace easyvr
                     }
                 }
 
-                if((key == U"Escape") && (!editor->get_composition().empty() || !candidate_list.empty()))
+                if((key_type == keyboard_key_t::escape) && (!editor->get_composition().empty() || !candidate_list.empty()))
                 {
                     editor->set_composition(U"");
                     return;
@@ -1393,8 +1400,8 @@ namespace easyvr
 
             auto choice_control = dynamic_pointer_cast<item_control>(c);
             auto combo = dynamic_pointer_cast<combobox>(c);
-            bool item_navigation_key = ((key == U"Up") || (key == U"Down")) || ((key == U"Enter") || (key == U"Escape"));
-            bool popup_boundary_key = (combo && is_expanded(*combo)) && ((key == U"Home") || (key == U"End"));
+            bool item_navigation_key = ((key_type == keyboard_key_t::up) || (key_type == keyboard_key_t::down)) || ((key_type == keyboard_key_t::enter) || (key_type == keyboard_key_t::escape));
+            bool popup_boundary_key = (combo && is_expanded(*combo)) && ((key_type == keyboard_key_t::home) || (key_type == keyboard_key_t::end));
             bool navigate_item_list = (choice_control != nullptr) && (item_navigation_key || popup_boundary_key);
 
             if(auto input = c->get_editor(); input && !navigate_item_list)
@@ -1432,35 +1439,35 @@ namespace easyvr
                         replace_selection(*c, *value);
                     }
                 }
-                else if(((input->get_multiline() && ((key == U"Up") || (key == U"Down"))) && !ctrl) && (!alt && !meta))
+                else if(((input->get_multiline() && ((key_type == keyboard_key_t::up) || (key_type == keyboard_key_t::down))) && !ctrl) && (!alt && !meta))
                 {
-                    input->move_vertical_selection((key == U"Up") ? int32_t{-1} : int32_t{1}, shift);
+                    input->move_vertical_selection((key_type == keyboard_key_t::up) ? int32_t{-1} : int32_t{1}, shift);
                 }
-                else if(((input->get_multiline() && ((key == U"Home") || (key == U"End"))) && !ctrl) && (!alt && !meta))
+                else if(((input->get_multiline() && ((key_type == keyboard_key_t::home) || (key_type == keyboard_key_t::end))) && !ctrl) && (!alt && !meta))
                 {
-                    input->move_selection_line_boundary(key == U"End", shift);
+                    input->move_selection_line_boundary(key_type == keyboard_key_t::end, shift);
                 }
-                else if(((input->get_multiline() && (key == U"Enter")) && !ctrl) && (!alt && !meta))
+                else if(((input->get_multiline() && (key_type == keyboard_key_t::enter)) && !ctrl) && (!alt && !meta))
                 {
                     input_text(U"\n");
                 }
-                else if((((key == U"Left") || (key == U"Right")) || (key == U"Home")) || (key == U"End"))
+                else if((((key_type == keyboard_key_t::left) || (key_type == keyboard_key_t::right)) || (key_type == keyboard_key_t::home)) || (key_type == keyboard_key_t::end))
                 {
                     uint64_t position = caret_position;
 
-                    if(key == U"Home")
+                    if(key_type == keyboard_key_t::home)
                     {
                         position = 0u;
                     }
-                    else if(key == U"End")
+                    else if(key_type == keyboard_key_t::end)
                     {
                         position = size;
                     }
                     else if((length > 0u) && !shift)
                     {
-                        position = (key == U"Left") ? start : end;
+                        position = (key_type == keyboard_key_t::left) ? start : end;
                     }
-                    else if(key == U"Left")
+                    else if(key_type == keyboard_key_t::left)
                     {
                         position = grapheme_index.get_previous_boundary(caret_position);
                     }
@@ -1478,15 +1485,15 @@ namespace easyvr
                         change_text_selection(*c, position, position);
                     }
                 }
-                else if((key == U"Backspace") || (key == U"Delete"))
+                else if((key_type == keyboard_key_t::backspace) || (key_type == keyboard_key_t::delete_key))
                 {
                     if(length == 0u)
                     {
-                        if((key == U"Backspace") && (start > 0u))
+                        if((key_type == keyboard_key_t::backspace) && (start > 0u))
                         {
                             input->set_selection(grapheme_index.get_previous_boundary(start), start);
                         }
-                        else if((key == U"Delete") && (start < size))
+                        else if((key_type == keyboard_key_t::delete_key) && (start < size))
                         {
                             input->set_selection(start, grapheme_index.get_next_boundary(start));
                         }
@@ -1503,9 +1510,9 @@ namespace easyvr
             {
                 int64_t count = static_cast<int64_t>(choice_control->item_list.get_size());
 
-                if((((key == U"Up") || (key == U"Down")) || (key == U"Home")) || (key == U"End"))
+                if((((key_type == keyboard_key_t::up) || (key_type == keyboard_key_t::down)) || (key_type == keyboard_key_t::home)) || (key_type == keyboard_key_t::end))
                 {
-                    int64_t next = (key == U"Home") ? int64_t{0} : ((key == U"End") ? (count - int64_t{1}) : clamp(choice_control->get_selected_index() + ((key == U"Up") ? int64_t{-1} : int64_t{1}), int64_t{0}, count - int64_t{1}));
+                    int64_t next = (key_type == keyboard_key_t::home) ? int64_t{0} : ((key_type == keyboard_key_t::end) ? (count - int64_t{1}) : clamp(choice_control->get_selected_index() + ((key_type == keyboard_key_t::up) ? int64_t{-1} : int64_t{1}), int64_t{0}, count - int64_t{1}));
                     choice_control->set_selected_index(next);
                     uint64_t row_count = get_visible_row_count(*choice_control);
                     uint64_t offset = min(choice_control->get_scroll_offset(), static_cast<uint64_t>(count - int64_t{1}));
@@ -1522,18 +1529,18 @@ namespace easyvr
 
                     choice_control->set_scroll_offset(offset);
                 }
-                else if(combo && ((key == U"Enter") || (key == U"Space")))
+                else if(combo && ((key_type == keyboard_key_t::enter) || (key_type == keyboard_key_t::space)))
                 {
                     combo->expanded = !is_expanded(*combo);
                     notify_changed(*combo);
                 }
-                else if(combo && (key == U"Escape"))
+                else if(combo && (key_type == keyboard_key_t::escape))
                 {
                     combo->expanded = false;
                     notify_changed(*combo);
                 }
             }
-            else if(dynamic_pointer_cast<button>(c) && ((key == U"Enter") || (key == U"Space")))
+            else if(dynamic_pointer_cast<button>(c) && ((key_type == keyboard_key_t::enter) || (key_type == keyboard_key_t::space)))
             {
                 activate_control(get_id(*c), U"keyboard", 0.0, 0.0);
             }

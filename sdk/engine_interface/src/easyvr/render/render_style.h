@@ -37,6 +37,12 @@ namespace easyvr
             static constexpr double TEXT_HORIZONTAL_PADDING = 10.0;
             static constexpr double BUTTON_HORIZONTAL_PADDING = 6.0;
             static constexpr double COMBOBOX_BUTTON_WIDTH = 48.0;
+            static constexpr uint64_t INPUT_BAR_HEIGHT = 48u;
+            static constexpr uint64_t INPUT_BAR_MINIMUM_WIDTH = 480u;
+            static constexpr uint64_t INPUT_BAR_PADDING = 8u;
+            static constexpr uint64_t INPUT_BAR_COLUMN_GAP = 12u;
+            static constexpr uint64_t INPUT_BAR_FONT_SIZE = 20u;
+            static constexpr uint64_t INPUT_BAR_SWITCH_MINIMUM_WIDTH = 144u;
             static constexpr double COMBOBOX_ARROW_CENTER_OFFSET = 24.0;
             static constexpr double COMBOBOX_ARROW_HORIZONTAL_RADIUS = 8.0;
             static constexpr double COMBOBOX_ARROW_VERTICAL_RADIUS = 4.0;

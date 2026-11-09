@@ -1,0 +1,33 @@
+__include: jaroomaji.schema:/
+schema:
+    schema_id: easyvr_japanese
+    name: EasyVR日本語
+    version: "1.0"
+switches:
+    - name: ascii_mode
+      states: [日本語, English]
+      reset: 0
+    - name: full_shape
+      states: [半角, 全角]
+      reset: 0
+translator:
+    dictionary: easyvr_japanese
+    user_dict: easyvr_japanese
+    enable_user_dict: true
+menu:
+    page_size: 5
+ascii_composer:
+    good_old_caps_lock: true
+    switch_key:
+        Shift_L: commit_code
+        Shift_R: commit_code
+        Control_L: noop
+        Control_R: noop
+        Caps_Lock: noop
+__patch:
+    speller/algebra: []
+    translator/preedit_format: []
+    translator/enable_sentence: true
+    translator/enable_completion: false
+    translator/enable_correction: false
+    engine/translators: [script_translator]

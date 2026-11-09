@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine_interface_api.h"
+#include <optional>
 #include <string_view>
 
 namespace easyvr
@@ -102,7 +103,9 @@ namespace easyvr
         state,
         configured,
         executable,
-        provider_id
+        provider_id,
+        language,
+        desktop
     };
 
     ENGINE_INTERFACE_API std::string_view get_common_key(common_key_t value);
@@ -130,6 +133,7 @@ namespace easyvr
     };
 
     ENGINE_INTERFACE_API std::string_view get_operation_key(operation_key_t value);
+    ENGINE_INTERFACE_API std::optional<operation_key_t> parse_operation_key(std::string_view value);
 
     enum class message_type_key_t
     {
@@ -144,6 +148,7 @@ namespace easyvr
     };
 
     ENGINE_INTERFACE_API std::string_view get_message_type_key(message_type_key_t value);
+    ENGINE_INTERFACE_API std::optional<message_type_key_t> parse_message_type_key(std::string_view value);
 
     enum class event_type_key_t
     {
@@ -156,10 +161,12 @@ namespace easyvr
         input_ui_state,
         pointer,
         tracking,
+        window_visibility,
         render_error
     };
 
     ENGINE_INTERFACE_API std::string_view get_event_type_key(event_type_key_t value);
+    ENGINE_INTERFACE_API std::optional<event_type_key_t> parse_event_type_key(std::string_view value);
 
     enum class provider_role_key_t
     {
@@ -168,6 +175,7 @@ namespace easyvr
     };
 
     ENGINE_INTERFACE_API std::string_view get_provider_role_key(provider_role_key_t value);
+    ENGINE_INTERFACE_API std::optional<provider_role_key_t> parse_provider_role_key(std::string_view value);
 
     enum class reference_type_key_t
     {
@@ -181,6 +189,7 @@ namespace easyvr
     };
 
     ENGINE_INTERFACE_API std::string_view get_reference_type_key(reference_type_key_t value);
+    ENGINE_INTERFACE_API std::optional<reference_type_key_t> parse_reference_type_key(std::string_view value);
 
     enum class setting_key_t
     {

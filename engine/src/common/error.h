@@ -109,6 +109,7 @@ enum class error_key_t
     process_launch_failed,
     invalid_base64,
     base64_size_overflow,
+    desktop_open_failed,
     count
 };
 

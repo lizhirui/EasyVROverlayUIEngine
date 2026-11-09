@@ -24,11 +24,9 @@ class virtual_keyboard : public input_provider
         static constexpr uint64_t NUMPAD_KEY_WIDTH = 64u;
         static constexpr uint64_t DEFAULT_KEY_HEIGHT = 44u;
         static constexpr uint64_t PANEL_LOGICAL_WIDTH = 1360u;
-        static constexpr uint64_t PANEL_LOGICAL_HEIGHT = 472u;
+        static constexpr uint64_t PANEL_LOGICAL_HEIGHT = 372u;
         static constexpr uint64_t KEY_FONT_SIZE = uint64_t{14u};
         static constexpr double PANEL_PHYSICAL_SCALE = 1.05;
-        static constexpr double VERTICAL_GAP = 0.04;
-        static constexpr double DEPTH_OFFSET = 0.025;
         class implementation;
         shared_ptr<implementation> state;
         easyvr::language_pack &translation_table = easyvr::language_pack::get_current();
@@ -50,9 +48,7 @@ class virtual_keyboard : public input_provider
         void add_command(const char *name, const char *caption, const char *command, uint64_t left, uint64_t top, uint64_t width = DEFAULT_KEY_WIDTH, uint64_t height = DEFAULT_KEY_HEIGHT, const char *language_key = "");
         void add_numpad(const char *name, const char *caption, const char *text, const char *alternate, uint64_t left, uint64_t top, uint64_t width = NUMPAD_KEY_WIDTH, uint64_t height = DEFAULT_KEY_HEIGHT);
         void build_keyboard();
-        void build_provider_selector();
-        void refresh_provider_list(bool force = false);
-        void select_provider(easyvr::input_role_t selected_role);
+        void refresh_language();
         void refresh_keyboard();
         void release_modifier_state(bool send_release = true);
         void activate_key(uint64_t control);
@@ -67,5 +63,4 @@ class virtual_keyboard : public input_provider
         virtual_keyboard();
         ~virtual_keyboard();
         void hide_keyboard();
-        void set_language(const u32string &code);
 };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 
 using std::unique_ptr;
@@ -12,6 +13,9 @@ class keyboard_broker
         unique_ptr<implementation> state;
 
     public:
+        std::function<void()> on_desktop_requested;
+        std::function<void()> on_language_requested;
+
         keyboard_broker();
         keyboard_broker(const keyboard_broker &) = delete;
         ~keyboard_broker();

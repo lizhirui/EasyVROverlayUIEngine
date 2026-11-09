@@ -101,6 +101,7 @@ namespace easyvr
         language_key_unavailable,
         invalid_base64,
         base64_size_overflow,
+        desktop_open_failed,
         count
     };
 

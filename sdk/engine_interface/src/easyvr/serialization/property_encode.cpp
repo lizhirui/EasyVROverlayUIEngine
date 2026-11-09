@@ -2,6 +2,7 @@
 #include "control/tabcontrol.h"
 #include "serialization/protocol_key.h"
 #include <json.hpp>
+#include <magic_enum/magic_enum.hpp>
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -46,12 +47,13 @@ namespace easyvr
             provider_info_t info;
             info.id = decode_unsigned_property(item.at(get_common_key(common_key_t::id)), "id");
             info.name = convert_str_to_u32str(item.at(get_common_key(common_key_t::name)).get<string>());
-            auto role = item.at(get_request_key(request_key_t::role)).get<string>();
-            REQUIRE((role == get_provider_role_key(provider_role_key_t::layout)) || (role == get_provider_role_key(provider_role_key_t::ime)), error_key_t::invalid_input_provider_role);
-            info.role = (role == get_provider_role_key(provider_role_key_t::layout)) ? input_role_t::layout : input_role_t::ime;
-            auto state = item.at(get_common_key(common_key_t::state)).get<string>();
-            REQUIRE(((state == "stopped") || (state == "starting")) || (state == "running"), error_key_t::property_type_mismatch);
-            info.state = (state == "running") ? input_provider_state_t::running : ((state == "starting") ? input_provider_state_t::starting : input_provider_state_t::stopped);
+            auto role = parse_provider_role_key(item.at(get_request_key(request_key_t::role)).get_ref<const string &>());
+            REQUIRE(role.has_value(), error_key_t::invalid_input_provider_role);
+            info.role = (role == provider_role_key_t::layout) ? input_role_t::layout : input_role_t::ime;
+            info.language = (info.role == input_role_t::ime) ? convert_str_to_u32str(item.value(get_common_key(common_key_t::language), string("en"))) : u32string{};
+            auto state = magic_enum::enum_cast<input_provider_state_t>(item.at(get_common_key(common_key_t::state)).get_ref<const string &>());
+            REQUIRE(state.has_value(), error_key_t::property_type_mismatch);
+            info.state = *state;
             info.configured = item.at(get_common_key(common_key_t::configured)).get<bool>();
             info.active = item.at(get_common_key(common_key_t::active)).get<bool>();
             uint64_t process_id = decode_unsigned_property(item.at(get_common_key(common_key_t::process_id)), "process_id");

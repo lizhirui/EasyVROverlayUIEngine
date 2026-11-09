@@ -2,6 +2,7 @@
 #include "authentication.h"
 #include "discovery.h"
 #include "json_encode.h"
+#include "easyvr/serialization/protocol_key.h"
 #include "easyvr/localization/error.h"
 #include <json.hpp>
 #include <limits>
@@ -48,12 +49,12 @@ namespace wire
                     string client_nonce = generate_random_hex(NONCE_BYTE_COUNT);
                     candidate.write(nlohmann::json{{easyvr::get_common_key(easyvr::common_key_t::message_type), easyvr::get_message_type_key(easyvr::message_type_key_t::client_hello)}, {easyvr::get_common_key(easyvr::common_key_t::version), ENDPOINT_PROTOCOL_VERSION}, {easyvr::get_common_key(easyvr::common_key_t::process_id), process_id}, {easyvr::get_request_key(easyvr::request_key_t::client_nonce), client_nonce}});
                     auto challenge = candidate.read();
-                    easyvr::REQUIRE_TRANSPORT((challenge && (challenge->value(easyvr::get_common_key(easyvr::common_key_t::message_type), string{}) == easyvr::get_message_type_key(easyvr::message_type_key_t::challenge))) && (read_json_unsigned(challenge->at(easyvr::get_common_key(easyvr::common_key_t::version))) == static_cast<uint64_t>(ENDPOINT_PROTOCOL_VERSION)), easyvr::language_key_t::service_identity_mismatch);
+                    easyvr::REQUIRE_TRANSPORT((challenge && (easyvr::parse_message_type_key(challenge->value(easyvr::get_common_key(easyvr::common_key_t::message_type), string{})) == easyvr::message_type_key_t::challenge)) && (read_json_unsigned(challenge->at(easyvr::get_common_key(easyvr::common_key_t::version))) == static_cast<uint64_t>(ENDPOINT_PROTOCOL_VERSION)), easyvr::language_key_t::service_identity_mismatch);
                     string server_nonce = challenge->at(easyvr::get_common_key(easyvr::common_key_t::server_nonce)).get<string>();
                     string proof = calculate_hmac_sha256_hex(descriptor->access_credential, build_authentication_message(client_nonce, server_nonce));
                     candidate.write(nlohmann::json{{easyvr::get_common_key(easyvr::common_key_t::message_type), easyvr::get_message_type_key(easyvr::message_type_key_t::authenticate)}, {easyvr::get_request_key(easyvr::request_key_t::proof), proof}});
                     auto reply = candidate.read();
-                    easyvr::REQUIRE_TRANSPORT((reply && (reply->value(easyvr::get_common_key(easyvr::common_key_t::message_type), string{}) == easyvr::get_message_type_key(easyvr::message_type_key_t::welcome))) && (read_json_unsigned(reply->at(easyvr::get_common_key(easyvr::common_key_t::version))) == static_cast<uint64_t>(ENDPOINT_PROTOCOL_VERSION)), easyvr::language_key_t::service_identity_mismatch);
+                    easyvr::REQUIRE_TRANSPORT((reply && (easyvr::parse_message_type_key(reply->value(easyvr::get_common_key(easyvr::common_key_t::message_type), string{})) == easyvr::message_type_key_t::welcome)) && (read_json_unsigned(reply->at(easyvr::get_common_key(easyvr::common_key_t::version))) == static_cast<uint64_t>(ENDPOINT_PROTOCOL_VERSION)), easyvr::language_key_t::service_identity_mismatch);
                     easyvr::REQUIRE_TRANSPORT(!descriptor->local || ((reply->at(easyvr::get_common_key(easyvr::common_key_t::process_id)) == descriptor->process_id) && (reply->at(easyvr::get_common_key(easyvr::common_key_t::owner_process_id)) == process_id)), easyvr::language_key_t::service_identity_mismatch);
                     session_id = read_json_unsigned(reply->at(easyvr::get_common_key(easyvr::common_key_t::session_id)));
                     read_json_unsigned(reply->at(easyvr::get_common_key(easyvr::common_key_t::owner_process_id)), numeric_limits<uint32_t>::max());

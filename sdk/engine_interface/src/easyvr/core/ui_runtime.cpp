@@ -369,7 +369,14 @@ namespace easyvr
 
             if(auto source = get_window_by_id(source_id); ((source && (source.get() != &item)) && !source->get_closed()) && !source->get_disposed())
             {
-                item.set_physical_scale(source->get_physical_scale());
+                double scale = source->get_physical_scale();
+
+                if((item.dialog && (source->get_rect().width != 0u)) && (source->get_rect().width != item.get_rect().width))
+                {
+                    scale = (scale / static_cast<double>(source->get_rect().width)) * static_cast<double>(item.get_rect().width);
+                }
+
+                item.set_physical_scale(scale);
             }
         }
 
@@ -443,7 +450,7 @@ namespace easyvr
             {
                 transform = found->second;
 
-                if(transform && (frame == U"world"))
+                if(transform && (reference_object.type == reference_object_type_t::world))
                 {
                     transform = world_origin * (*transform);
                 }
@@ -968,7 +975,9 @@ namespace easyvr
         }
 
         update_pointer_scroll(elapsed);
+        sync_input_selector();
         sync_input_ui();
+        sync_input_bar();
     }
 
     void ui_runtime::shutdown()
@@ -988,6 +997,18 @@ namespace easyvr
         catch(...)
         {
             failure = current_exception();
+        }
+
+        try
+        {
+            release_input_bar(true);
+        }
+        catch(...)
+        {
+            if(!failure)
+            {
+                failure = current_exception();
+            }
         }
 
         auto copy = window_list;

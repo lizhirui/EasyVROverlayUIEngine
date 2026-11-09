@@ -79,6 +79,12 @@ void input_router::publish_state(bool include_provider_list)
         json event = create_event(event_type_key_t::input_ui_state);
         event[get_common_key(common_key_t::physical)] = physical;
         event[get_common_key(common_key_t::rectangle)] = rectangle;
+
+        if(include_provider_list)
+        {
+            event[get_common_key(common_key_t::provider_list)] = runtime.provider.get_provider_list();
+        }
+
         send_window_event(window, move(event));
     }
 }
@@ -201,6 +207,8 @@ void input_router::finish_transition()
 {
     waiting_session = 0u;
     draining = false;
+    ime_shortcut_pending.reset();
+    ime_shortcut_cancelled = false;
     old_layout = 0u;
     old_ime = 0u;
     old_window.reset();
@@ -256,6 +264,7 @@ void input_router::begin_transition(function<void()> action)
     draining = true;
     completion = move(action);
     motion_cache.clear();
+    ime_shortcut_pending.reset();
     old_window = runtime.get_surface_by_id(current_window);
     old_window_valid = selection_valid;
     old_layout = layout_session;
@@ -314,6 +323,17 @@ void input_router::change_window(uint64_t id)
 
     if(next)
     {
+        if(!disabled_window_list.empty())
+        {
+            auto previous = runtime.get_surface_by_id(disabled_window_list.back());
+
+            if(!previous || (previous->session != next->session))
+            {
+                disabled_window_list.clear();
+            }
+        }
+
+        erase(disabled_window_list, id);
         send_window_event(next, create_event(event_type_key_t::focus_in));
     }
     else
@@ -335,6 +355,120 @@ void input_router::finish_window_selection(uint64_t id)
             pending_selection_count_map.erase(found);
         }
     }
+}
+
+void input_router::restore_window()
+{
+    erase_if(disabled_window_list, [this](uint64_t id)
+    {
+        auto target = runtime.get_surface_by_id(id);
+        return ((!target || !target->visible) || target->auxiliary) || !is_session_live(target->session);
+    });
+
+    if(((stopping || processing) || (draining || finishing)) || invalidation_pending)
+    {
+        return;
+    }
+
+    if((disabled_window_list.empty() || !pending_selection_count_map.empty()) || (get_current_window_id() != 0u))
+    {
+        return;
+    }
+
+    auto previous = runtime.get_surface_by_id(disabled_window_list.back());
+    uint64_t next = 0u;
+
+    for(auto iterator = disabled_window_list.rbegin();iterator != disabled_window_list.rend();iterator++)
+    {
+        auto target = runtime.get_surface_by_id(*iterator);
+
+        if((target->session == previous->session) && (target->enabled && runtime.get_world_pose(*target)))
+        {
+            next = target->id;
+            break;
+        }
+    }
+
+    if((next == 0u) && !previous->enabled)
+    {
+        for(uint64_t id : runtime.window_list)
+        {
+            auto target = runtime.get_surface_by_id(id);
+
+            if((((((target->session == previous->session) && target->visible) && target->enabled) && !target->auxiliary) && is_session_live(target->session)) && runtime.get_world_pose(*target))
+            {
+                if(next != 0u)
+                {
+                    return;
+                }
+
+                next = id;
+            }
+        }
+    }
+
+    if(next != 0u)
+    {
+        begin_transition([this, next]()
+        {
+            change_window(next);
+        });
+    }
+}
+
+bool input_router::is_ime_shortcut_modifier(keyboard_key_t key)
+{
+    return (((key == keyboard_key_t::control) || ((key == keyboard_key_t::left_control) || (key == keyboard_key_t::right_control))) || ((key == keyboard_key_t::shift) || ((key == keyboard_key_t::left_shift) || (key == keyboard_key_t::right_shift)))) || ((key == keyboard_key_t::alt) || ((key == keyboard_key_t::left_alt) || (key == keyboard_key_t::right_alt)));
+}
+
+optional<input_router::shortcut_type_t> input_router::process_ime_shortcut(const json &event, event_type_key_t type)
+{
+    keyboard_key_t key = parse_keyboard_key(event.at(get_common_key(common_key_t::key)).get_ref<const string &>());
+    bool modifier = is_ime_shortcut_modifier(key);
+    bool down = type == event_type_key_t::key_down;
+    bool ctrl = event.value(get_common_key(common_key_t::ctrl), false);
+    bool alt = event.value(get_common_key(common_key_t::alt), false);
+    bool shift = event.value(get_common_key(common_key_t::shift), false);
+    bool blocked = event.value(get_common_key(common_key_t::meta), false) || (ctrl && alt);
+
+    if(down)
+    {
+        if(!modifier || blocked)
+        {
+            ime_shortcut_pending.reset();
+            ime_shortcut_cancelled = true;
+        }
+        else if(!ime_shortcut_cancelled && (shift && (ctrl != alt)))
+        {
+            ime_shortcut_pending = ctrl ? shortcut_type_t::ime : shortcut_type_t::language;
+        }
+
+        return nullopt;
+    }
+
+    optional<shortcut_type_t> requested;
+
+    if((modifier && ime_shortcut_pending.has_value()) && (!blocked && !ime_shortcut_cancelled))
+    {
+        bool shift_key = (key == keyboard_key_t::shift) || ((key == keyboard_key_t::left_shift) || (key == keyboard_key_t::right_shift));
+        bool ctrl_key = (key == keyboard_key_t::control) || ((key == keyboard_key_t::left_control) || (key == keyboard_key_t::right_control));
+        bool alt_key = (key == keyboard_key_t::alt) || ((key == keyboard_key_t::left_alt) || (key == keyboard_key_t::right_alt));
+
+        if(shift_key || (((*ime_shortcut_pending) == shortcut_type_t::ime) ? ctrl_key : alt_key))
+        {
+            requested = ime_shortcut_pending;
+            ime_shortcut_pending.reset();
+            ime_shortcut_cancelled = true;
+        }
+    }
+
+    if((!ctrl && !alt) && !shift)
+    {
+        ime_shortcut_pending.reset();
+        ime_shortcut_cancelled = false;
+    }
+
+    return requested;
 }
 
 void input_router::route_key(json event)
@@ -401,9 +535,25 @@ bool input_router::is_active_provider(uint64_t session) const
     return ((is_session_live(session) && ((session == ime_session) || (session == layout_session))) && (get_current_window_id() != 0u)) && !rectangle.is_null();
 }
 
-optional<pose_t> input_router::get_reference_pose(uint64_t session) const
+bool input_router::is_input_ui_surface_active(const window_surface_t &surface) const
 {
-    if(!is_active_provider(session))
+    if(!surface.auxiliary || !is_session_live(surface.session))
+    {
+        return false;
+    }
+
+    if(is_active_provider(surface.session))
+    {
+        return true;
+    }
+
+    auto owner = runtime.get_surface_by_id(get_current_window_id());
+    return ((!rectangle.is_null() && owner) && (owner->session == surface.session)) && !runtime.provider.get_role(surface.session);
+}
+
+optional<pose_t> input_router::get_reference_pose(const window_surface_t &surface) const
+{
+    if(!is_input_ui_surface_active(surface))
     {
         return nullopt;
     }
@@ -418,22 +568,54 @@ optional<pose_t> input_router::get_reference_pose(uint64_t session) const
     }
 
     double scale = window->physical_scale / static_cast<double>(window->width);
-    double left = rectangle.at(get_common_key(common_key_t::left)).get<double>() * scale;
+    double center = rectangle.at(get_common_key(common_key_t::left)).get<double>() + (rectangle.at(get_common_key(common_key_t::width)).get<double>() * 0.5);
+    double left = (center * scale) - (runtime.get_physical_scale(surface) * 0.5);
     double top = (rectangle.at(get_common_key(common_key_t::top)).get<double>() + rectangle.at(get_common_key(common_key_t::height)).get<double>()) * scale;
-    pose_t reference = (*anchor) * pose_t{vec3_t{left, -top, 0.0}, quat_t{}};
+    auto role = runtime.provider.get_role(surface.session);
+
+    for(uint64_t id : runtime.window_list)
+    {
+        const auto &candidate = *runtime.get_surface_by_id(id);
+        auto candidate_role = runtime.provider.get_role(candidate.session);
+        bool preceding = (candidate.session == surface.session) && (candidate.id < surface.id);
+        bool ime_before_layout = (role == provider_role_key_t::layout) && (candidate_role == provider_role_key_t::ime);
+        bool application_before_provider = role.has_value() && !candidate_role;
+
+        if((((candidate.reference == reference_type_key_t::input_ui) && candidate.visible) && is_input_ui_surface_active(candidate)) && ((preceding || ime_before_layout) || application_before_provider))
+        {
+            top += (static_cast<double>(candidate.height) / static_cast<double>(candidate.width)) * runtime.get_physical_scale(candidate);
+        }
+    }
+
+    double depth = INPUT_UI_DEPTH_OFFSET;
+    auto head = runtime.frame_map.find(service_runtime::HEAD_REFERENCE);
+
+    if((head != runtime.frame_map.end()) && head->second)
+    {
+        if(anchor->get_inverse().transform_point(head->second->position).z < 0.0)
+        {
+            depth = -depth;
+        }
+    }
+
+    pose_t reference = (*anchor) * pose_t{vec3_t{left, -top, depth}, quat_t{}};
     return reference.is_finite() ? optional<pose_t>{reference} : nullopt;
 }
 
 bool input_router::handle_request(uint64_t session, const json &request, const function<void(const json &)> &respond, process_identity_t process)
+{
+    auto operation = parse_operation_key(request.at(get_request_key(request_key_t::op)).get_ref<const string &>());
+    return handle_operation(session, request, respond, process, operation);
+}
+
+bool input_router::handle_operation(uint64_t session, const json &request, const function<void(const json &)> &respond, process_identity_t process, optional<operation_key_t> operation)
 {
     if(!session_lifetime_map.contains(session))
     {
         session_lifetime_map.emplace(session, make_shared<bool>(true));
     }
 
-    string operation = request.at(get_request_key(request_key_t::op)).get<string>();
-
-    if(operation == get_operation_key(operation_key_t::input_provider_drained))
+    if(operation == operation_key_t::input_provider_drained)
     {
         try
         {
@@ -449,10 +631,10 @@ bool input_router::handle_request(uint64_t session, const json &request, const f
         return true;
     }
 
-    bool management = ((operation == get_operation_key(operation_key_t::input_provider_register)) || (operation == get_operation_key(operation_key_t::input_provider_start))) || (operation == get_operation_key(operation_key_t::input_provider_select));
-    bool recovery = (operation == get_operation_key(operation_key_t::input_provider_register)) || (operation == get_operation_key(operation_key_t::input_provider_start));
+    bool management = ((operation == operation_key_t::input_provider_register) || (operation == operation_key_t::input_provider_start)) || (operation == operation_key_t::input_provider_select);
+    bool recovery = (operation == operation_key_t::input_provider_register) || (operation == operation_key_t::input_provider_start);
 
-    if((!management && (operation != get_operation_key(operation_key_t::show_input_ui))) && (operation != get_operation_key(operation_key_t::hide_input_ui)))
+    if((!management && (operation != operation_key_t::show_input_ui)) && (operation != operation_key_t::hide_input_ui))
     {
         return false;
     }
@@ -463,12 +645,12 @@ bool input_router::handle_request(uint64_t session, const json &request, const f
         {
             if(management)
             {
-                auto value = runtime.dispatch(session, request, process);
+                auto value = runtime.dispatch(session, request, process, operation);
                 respond(json{{get_response_key(response_key_t::ok), true}, {get_response_key(response_key_t::value), move(value)}});
                 return;
             }
 
-            if(operation == get_operation_key(operation_key_t::show_input_ui))
+            if(operation == operation_key_t::show_input_ui)
             {
                 REQUIRE(!runtime.provider.get_role(session), error_key_t::invalid_input_provider_role);
                 uint64_t id = runtime.find_surface(session, read_unsigned(request.at(get_common_key(common_key_t::window)), get_common_key(common_key_t::window)));
@@ -502,7 +684,7 @@ bool input_router::handle_request(uint64_t session, const json &request, const f
 
                     rectangle = next;
                     refresh_route();
-                    publish_state();
+                    publish_state(true);
                     respond(json{{"ok", true}, {"value", nullptr}});
                 };
 
@@ -553,19 +735,19 @@ void input_router::forward_provider_event(uint64_t session, const json &event)
 {
     REQUIRE(event.is_object(), error_key_t::object_required);
     REQUIRE(event.at(get_common_key(common_key_t::event_type)).is_string(), error_key_t::unknown_protocol_operation);
-    string type = event.at(get_common_key(common_key_t::event_type)).get<string>();
+    auto type = parse_event_type_key(event.at(get_common_key(common_key_t::event_type)).get_ref<const string &>());
     bool layout = draining ? ((session == old_layout) && draining_layout) : (session == layout_session);
     bool ime = draining ? (session == old_ime) : (session == ime_session);
     REQUIRE((session != 0u) && (layout || ime), error_key_t::control_focus_failed);
     REQUIRE(is_session_live(session), error_key_t::invalid_session);
-    REQUIRE(((type == get_event_type_key(event_type_key_t::key_down)) || (type == get_event_type_key(event_type_key_t::key_up))) || ((type == get_event_type_key(event_type_key_t::ime_submit)) && ime), error_key_t::unknown_protocol_operation);
+    REQUIRE(((type == event_type_key_t::key_down) || (type == event_type_key_t::key_up)) || ((type == event_type_key_t::ime_submit) && ime), error_key_t::unknown_protocol_operation);
     json message = event;
     message[get_common_key(common_key_t::message_type)] = get_message_type_key(message_type_key_t::event);
     message.erase(get_common_key(common_key_t::session_id));
     message.erase(get_common_key(common_key_t::session_token));
     message.erase(get_common_key(common_key_t::window));
 
-    if(type == get_event_type_key(event_type_key_t::ime_submit))
+    if(type == event_type_key_t::ime_submit)
     {
         REQUIRE(message.at(get_common_key(common_key_t::text)).is_string(), error_key_t::control_focus_failed);
         convert_str_to_u32str(message.at(get_common_key(common_key_t::text)).get_ref<const string &>());
@@ -593,11 +775,30 @@ void input_router::forward_provider_event(uint64_t session, const json &event)
     if(layout)
     {
         REQUIRE(draining || !physical, error_key_t::control_focus_failed);
+        auto switch_requested = process_ime_shortcut(message, *type);
+
+        if(draining)
+        {
+            switch_requested.reset();
+        }
+
         uint64_t target = draining ? old_ime : ime_session;
 
         if((target != 0u) && is_session_live(target))
         {
             runtime.send(target, message);
+        }
+
+        if(switch_requested)
+        {
+            if((*switch_requested) == shortcut_type_t::language)
+            {
+                switch_language();
+            }
+            else
+            {
+                switch_ime();
+            }
         }
     }
     else if(window)
@@ -718,6 +919,18 @@ void input_router::select_window(uint64_t id)
 
 void input_router::invalidate_window(uint64_t id)
 {
+    auto target = runtime.get_surface_by_id(id);
+
+    if(((!target || !target->visible) || target->auxiliary) || !is_session_live(target->session))
+    {
+        erase(disabled_window_list, id);
+    }
+    else if(((current_window == id) && selection_valid) && !target->enabled)
+    {
+        erase(disabled_window_list, id);
+        disabled_window_list.push_back(id);
+    }
+
     if(pending_selection_count_map.contains(id))
     {
         cancel_pointer(id);
@@ -847,6 +1060,30 @@ void input_router::set_physical_mode(bool enabled)
     });
 }
 
+void input_router::switch_ime()
+{
+    enqueue(0u, [this]()
+    {
+        if(get_current_window_id() != 0u)
+        {
+            runtime.provider.select_next_provider(provider_role_key_t::ime);
+        }
+    },
+    task_type_t::recovery);
+}
+
+void input_router::switch_language()
+{
+    enqueue(0u, [this]()
+    {
+        if(get_current_window_id() != 0u)
+        {
+            runtime.provider.select_next_language();
+        }
+    },
+    task_type_t::recovery);
+}
+
 void input_router::release_key_state(const u32string &key)
 {
     suppressed_key_set.erase(key);
@@ -930,6 +1167,7 @@ void input_router::update(chrono::steady_clock::time_point now)
     }
 
     process_queue();
+    restore_window();
 }
 
 void input_router::disconnect(uint64_t session)
@@ -939,6 +1177,12 @@ void input_router::disconnect(uint64_t session)
         *found->second = false;
         session_lifetime_map.erase(found);
     }
+
+    erase_if(disabled_window_list, [this, session](uint64_t id)
+    {
+        auto target = runtime.get_surface_by_id(id);
+        return !target || (target->session == session);
+    });
 
     runtime.provider.cancel_selection(session);
 
@@ -986,6 +1230,7 @@ void input_router::shutdown()
     pointer_state_map.clear();
     pointer_lifetime_map.clear();
     pending_selection_count_map.clear();
+    disabled_window_list.clear();
     completion = {};
     waiting_session = 0u;
     draining = false;

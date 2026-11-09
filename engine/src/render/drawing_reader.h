@@ -9,6 +9,23 @@
 class drawing_reader
 {
     private:
+        enum class command_type_t
+        {
+            fill_rectangle,
+            outline_rectangle,
+            draw_line,
+            draw_text,
+            push_clip,
+            pop_clip,
+            fill_ellipse,
+            outline_ellipse,
+            fill_rounded_rectangle,
+            outline_rounded_rectangle,
+            draw_image,
+            fill_path,
+            outline_path
+        };
+
         static const nlohmann::json &get_field(const nlohmann::json &value, std::string_view field);
         static const std::string &read_text(const nlohmann::json &value);
         static bool read_boolean(const nlohmann::json &value);

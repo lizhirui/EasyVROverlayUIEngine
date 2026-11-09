@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui_runtime.h"
+#include "input/input_provider.h"
 #include "client/connection.h"
 #include "render/command_renderer.h"
 #include "text_engine.h"
@@ -17,6 +18,10 @@
 
 namespace easyvr
 {
+    class button;
+    class listbox;
+    class label;
+
     class ui_runtime::implementation
     {
         public:
@@ -64,6 +69,47 @@ namespace easyvr
                 std::optional<double> phase;
             };
 
+            struct input_bar_state_t
+            {
+                std::shared_ptr<window> surface;
+                std::shared_ptr<label> language;
+                std::shared_ptr<label> ime;
+                std::shared_ptr<button> select;
+                std::vector<provider_info_t> provider_list;
+                uint64_t owner = 0u;
+                uint64_t control = 0u;
+            };
+
+            struct input_selector_state_t
+            {
+                std::shared_ptr<window> surface;
+                std::shared_ptr<listbox> layout;
+                std::shared_ptr<listbox> language;
+                std::shared_ptr<listbox> ime;
+                std::shared_ptr<label> status;
+                std::shared_ptr<button> confirm;
+                std::shared_ptr<button> cancel;
+                std::shared_ptr<button> refresh;
+                std::vector<provider_info_t> provider_list;
+                std::vector<u32string> language_list;
+                u32string selected_language;
+                std::unordered_map<u32string, uint64_t> language_ime_map;
+                uint64_t control = 0u;
+                uint64_t owner = 0u;
+                uint64_t selection_anchor = 0u;
+                uint64_t selection_active = 0u;
+                std::vector<uint64_t> selection_list;
+                size_t selection_index = 0u;
+                uint64_t layout_id = 0u;
+                uint64_t ime_id = 0u;
+                bool opening = false;
+                bool restore_input = false;
+                bool pending = false;
+                bool refreshing = false;
+            };
+
+            input_bar_state_t input_bar;
+            input_selector_state_t input_selector;
             connection service;
             std::unordered_map<u32string, controller_input_state_t> controller_input_map;
             std::unordered_map<u32string, pointer_scroll_state_t> pointer_scroll_map;

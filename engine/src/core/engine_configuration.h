@@ -19,14 +19,26 @@ class engine_configuration
         static constexpr char DEFAULT_LAYOUT_EXECUTABLE[] = "easyvr_layout.exe";
         static constexpr char DEFAULT_IME_EXECUTABLE[] = "easyvr_ime_english.exe";
         static constexpr char DEFAULT_LAYOUT_NAME[] = "standard_104";
-        static constexpr char DEFAULT_IME_NAME[] = "english";
+        static constexpr char DEFAULT_IME_NAME[] = "EasyVR English";
+        static constexpr char DEFAULT_IME_LANGUAGE[] = "en";
+        static constexpr char DEFAULT_CHINESE_IME_EXECUTABLE[] = "easyvr_ime_chinese_pinyin.exe";
+        static constexpr char DEFAULT_CHINESE_IME_NAME[] = "EasyVR拼音";
+        static constexpr char DEFAULT_CHINESE_IME_LANGUAGE[] = "zh";
+        static constexpr char DEFAULT_JAPANESE_IME_EXECUTABLE[] = "easyvr_ime_japanese.exe";
+        static constexpr char DEFAULT_JAPANESE_IME_NAME[] = "EasyVR日本語";
+        static constexpr char DEFAULT_JAPANESE_IME_LANGUAGE[] = "ja";
+        static constexpr char DEFAULT_DESKTOP_EXECUTABLE[] = "easyvr_desktop.exe";
         uint16_t ipc_service_port;
         string access_credential;
         std::vector<input_provider_configuration_t> provider_list;
+        std::filesystem::path desktop_executable;
+        std::vector<std::u32string> desktop_argument_list;
 
     public:
         explicit engine_configuration(const std::filesystem::path &path);
         uint16_t get_ipc_service_port() const;
         const string &get_access_credential() const;
         const std::vector<input_provider_configuration_t> &get_input_provider_list() const;
+        const std::filesystem::path &get_desktop_executable() const;
+        const std::vector<std::u32string> &get_desktop_argument_list() const;
 };

@@ -512,7 +512,7 @@ namespace easyvr
                 message = state->take_front_message();
             }
 
-            if(message.value(get_common_key(common_key_t::message_type), string()) == get_message_type_key(message_type_key_t::response))
+            if(parse_message_type_key(message.value(get_common_key(common_key_t::message_type), string())) == message_type_key_t::response)
             {
                 auto found = state->pending.find(message.value(get_common_key(common_key_t::id), uint64_t{}));
 

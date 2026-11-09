@@ -545,7 +545,7 @@ tabcontrol_main.selected_index = 0
 |`"body"`|跟随经过颈部枢轴补偿的位置，保持校准时的朝向；转头可观察周围窗口|
 |另一个`window`|相对于该窗口定位|
 
-`position = vec3()`且`rotation = vec3()`时，世界模式窗口左上角位于初始正前方参考中心。`Ctrl+Pause`和`configuration.reset_body_center()`可重置Body中心。
+`position = vec3()`且`rotation = vec3()`时，世界模式窗口左上角位于初始正前方参考中心。`Ctrl+Alt+Pause`和`configuration.reset_body_center()`可重置Body中心；系统报告为`Ctrl+Alt+Break`时作用相同。`Ctrl+Pause`唤出引擎配置中的Desktop应用。
 
 可移动窗口在World和Body模式支持侧握键单手抓取；双手分别抓住外围不同控制点时进行约束轴旋转。窗口前后两面均可显示及交互，背面文字为正面镜像。窗口逻辑尺寸足够大且启用移动时，外围控制环占用逻辑矩形内侧空间；布置子控件时可参考`get_content_top()`避开标题栏。
 
@@ -877,6 +877,8 @@ class meter_control(control):
 
 可编辑文本控件的焦点变化会由控件框架协调输入界面；应用需要自定义输入区域时使用上述函数。引擎按当前窗口路由键盘，窗口内部焦点由控件框架分发。`Pause`切换物理键盘拦截模式，只有编辑区需要显示虚拟键盘和IME界面。
 
+仅激活输入界面的编辑控件显示右端输入方式按钮。点击后先收起输入界面，再打开模态选择对话框：layout列表独立选择，语言列表用于过滤IME列表。对话框保留各语言的暂选，点击底部“确定”应用，取消时丢弃，关闭后返回原编辑控件。`Alt+Shift`切换语言并恢复该语言上次使用的IME，`Ctrl+Shift`在当前语言内切换IME。
+
 ### 8.2.本地与远程连接
 
 使用窗口或配置接口时按需建立连接。本地应用通过本地发现信息连接引擎。远程连接参数由启动命令行提供，Python API沿用同一组参数：
@@ -932,6 +934,7 @@ python my_vr_app.py --easyvr-host=192.0.2.10 --easyvr-port=49537 --easyvr-access
 |---|---|---|
 |`id`|`int = 0`|引擎中的组件标识|
 |`name`|`str = ""`|显示名称|
+|`language`|`str = "en"`|IME语言代码，常用zh/en/ja，也支持其它非空代码；layout记录沿用默认值|
 |`role`|`input_role.ime`|组件角色|
 |`state`|`input_provider_state.stopped`|启动状态|
 |`configured`|`bool = False`|是否来自持久配置|
@@ -940,6 +943,8 @@ python my_vr_app.py --easyvr-host=192.0.2.10 --easyvr-port=49537 --easyvr-access
 |`error`|`str = ""`|组件最近的错误信息|
 
 列表记录是快照。配置组件退出后保留记录并变为未启动；动态注册且未写入配置的组件退出后从列表移除。
+
+IME的language用于语言分组，layout的协议记录省略该字段。Python的provider_info.language为只读字符串；选择某个IME同时确定当前输入语言。
 
 ### 10.2.input_ui_state
 
@@ -983,7 +988,7 @@ python my_vr_app.py --easyvr-host=192.0.2.10 --easyvr-port=49537 --easyvr-access
 
 |签名|用途|
 |---|---|
-|`register_provider(role: input_role = input_role.ime, default_provider: bool = False, name: str = "") -> None`|发起组件注册；后续应用循环处理注册结果，`default_provider`表示申请成为默认组件|
+|`register_provider(role: input_role = input_role.ime, default_provider: bool = False, name: str = "", language: str = "en") -> None`|发起组件注册；后续应用循环处理注册结果，`default_provider`表示申请成为默认组件。language仅用于IME，须为非空语言代码，默认en|
 |`get_provider_list() -> list[provider_info]`|读取组件列表副本|
 |`get_role() -> input_role`|读取角色|
 |`get_state() -> input_ui_state`|读取状态副本|
@@ -1020,7 +1025,7 @@ class english_ime(input_provider):
             event.handled = True
 
 ime_english = english_ime()
-ime_english.register_provider(input_role.ime, name = "English")
+ime_english.register_provider(input_role.ime, name = "EasyVR English", language = "en")
 ime_english.run()
 ```
 

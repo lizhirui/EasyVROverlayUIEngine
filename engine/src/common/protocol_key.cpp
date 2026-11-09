@@ -1,5 +1,6 @@
 #include "protocol_key.h"
 #include <magic_enum/magic_enum.hpp>
+#include <optional>
 #include <string_view>
 
 using namespace std;
@@ -18,7 +19,7 @@ string_view get_response_key(response_key_t value)
     return magic_enum::enum_name(value);
 }
 
-static_assert(magic_enum::enum_count<common_key_t>() == 65u);
+static_assert(magic_enum::enum_count<common_key_t>() == 67u);
 
 string_view get_common_key(common_key_t value)
 {
@@ -39,7 +40,7 @@ string_view get_message_type_key(message_type_key_t value)
     return magic_enum::enum_name(value);
 }
 
-static_assert(magic_enum::enum_count<event_type_key_t>() == 10u);
+static_assert(magic_enum::enum_count<event_type_key_t>() == 11u);
 
 string_view get_event_type_key(event_type_key_t value)
 {
@@ -65,4 +66,34 @@ static_assert(magic_enum::enum_count<setting_key_t>() == 2u);
 string_view get_setting_key(setting_key_t value)
 {
     return magic_enum::enum_name(value);
+}
+
+optional<operation_key_t> parse_operation_key(string_view value)
+{
+    return magic_enum::enum_cast<operation_key_t>(value);
+}
+
+optional<message_type_key_t> parse_message_type_key(string_view value)
+{
+    return magic_enum::enum_cast<message_type_key_t>(value);
+}
+
+optional<event_type_key_t> parse_event_type_key(string_view value)
+{
+    return magic_enum::enum_cast<event_type_key_t>(value);
+}
+
+optional<provider_role_key_t> parse_provider_role_key(string_view value)
+{
+    return magic_enum::enum_cast<provider_role_key_t>(value);
+}
+
+optional<reference_type_key_t> parse_reference_type_key(string_view value)
+{
+    return magic_enum::enum_cast<reference_type_key_t>(value);
+}
+
+optional<setting_key_t> parse_setting_key(string_view value)
+{
+    return magic_enum::enum_cast<setting_key_t>(value);
 }

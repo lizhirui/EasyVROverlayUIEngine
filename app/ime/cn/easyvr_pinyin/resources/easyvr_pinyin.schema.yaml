@@ -1,0 +1,95 @@
+schema:
+    schema_id: easyvr_pinyin
+    name: EasyVR拼音
+    version: "1.1"
+switches:
+    - name: ascii_mode
+      reset: 0
+      states: [中文, English]
+    - name: ascii_punct
+      reset: 0
+      states: [中文标点, English punctuation]
+engine:
+    processors:
+        - ascii_composer
+        - recognizer
+        - key_binder
+        - speller
+        - punctuator
+        - selector
+        - navigator
+        - express_editor
+    segmentors:
+        - ascii_segmentor
+        - matcher
+        - abc_segmentor
+        - punct_segmentor
+        - fallback_segmentor
+    translators:
+        - punct_translator
+        - script_translator
+menu:
+    page_size: 5
+ascii_composer:
+    good_old_caps_lock: true
+    switch_key:
+        Shift_L: commit_code
+        Shift_R: commit_code
+speller:
+    alphabet: abcdefghijklmnopqrstuvwxyz
+    delimiter: " '"
+    algebra:
+        - erase/^hm$/
+        - erase/^m$/
+        - erase/^n$/
+        - erase/^ng$/
+        - abbrev/^([a-z]).+$/$1/
+        - abbrev/^([zcs]h).+$/$1/
+        - derive/^([nl])ue$/$1ve/
+        - derive/^([nl])ve$/$1ue/
+        - derive/^([jqxy])u/$1v/
+        - derive/un$/uen/
+        - derive/ui$/uei/
+        - derive/iu$/iou/
+        - derive/([aeiou])ng$/$1gn/
+translator:
+    dictionary: pinyin_simp
+    enable_user_dict: true
+    enable_sentence: true
+    enable_completion: true
+    enable_correction: true
+    preedit_format:
+        - xform/([nl])v/$1ü/
+        - xform/([nl])ue/$1üe/
+        - xform/([jqxy])v/$1u/
+punctuator:
+    half_shape:
+        ",": "，"
+        ".": "。"
+        "?": "？"
+        "!": "！"
+        ":": "："
+        ";": "；"
+        "(": "（"
+        ")": "）"
+        "[": "【"
+        "]": "】"
+        "<": "《"
+        ">": "》"
+        "\\": "、"
+        "\"":
+            pair: ["“", "”"]
+        "'":
+            pair: ["‘", "’"]
+key_binder:
+    bindings:
+        - when: has_menu
+          accept: minus
+          send: Page_Up
+        - when: has_menu
+          accept: equal
+          send: Page_Down
+recognizer:
+    patterns:
+        email: "^[A-Za-z][-_.0-9A-Za-z]*@.*$"
+        url: "^(www[.]|https?:|ftp:|mailto:).*$"

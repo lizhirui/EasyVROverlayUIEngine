@@ -1,5 +1,6 @@
 #include "meter_control.h"
 #include "easyvr/common/error.h"
+#include "easyvr/common/keyboard_key.h"
 #include "easyvr/common/text_encoding.h"
 #include "easyvr/control/property.h"
 #include "easyvr/render/render_context.h"
@@ -62,11 +63,11 @@ void meter_control::process_input(event_data_t &event)
     }
     else if((event.name == U"key_down") && event.data.contains(U"key"))
     {
-        const auto &key = event.data.get_property<u32string>(U"key");
+        auto key = parse_keyboard_key(event.data.get_property<u32string>(U"key"));
 
-        if((key == U"left") || (key == U"right"))
+        if((key == keyboard_key_t::left) || (key == keyboard_key_t::right))
         {
-            set_value(value + ((key == U"left") ? -KEYBOARD_STEP : KEYBOARD_STEP));
+            set_value(value + ((key == keyboard_key_t::left) ? -KEYBOARD_STEP : KEYBOARD_STEP));
             event.data.remove(U"handled");
             event.data.insert(U"handled", true);
         }

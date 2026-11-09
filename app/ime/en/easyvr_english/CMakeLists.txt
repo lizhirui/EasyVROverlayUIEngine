@@ -5,7 +5,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 endif()
 
-include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/EasyVRApplication.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/EasyVRApplication.cmake")
 
 add_executable(easyvr_ime_english src/main.cpp src/english_ime.cpp)
 if(EASYVR_API_LINK_SHARED)

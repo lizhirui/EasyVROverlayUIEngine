@@ -132,7 +132,7 @@ namespace easyvr
         int64_t selected = get_selected_index();
         const auto &value_list = item_list.get_item_list();
         const u32string &value = ((selected >= 0) && (selected < static_cast<int64_t>(value_list.size()))) ? value_list[static_cast<size_t>(selected)] : get_text();
-        auto inside = context.get_inset_rectangle(*this, render_style::TEXT_HORIZONTAL_PADDING, render_style::COMBOBOX_BUTTON_WIDTH);
+        auto inside = context.get_inset_rectangle(*this, render_style::TEXT_HORIZONTAL_PADDING, editable ? (editor.get_trailing_width() + render_style::TEXT_HORIZONTAL_PADDING) : render_style::COMBOBOX_BUTTON_WIDTH);
 
         if(editable)
         {

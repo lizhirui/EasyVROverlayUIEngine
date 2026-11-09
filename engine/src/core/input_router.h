@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/value.h"
+#include "common/keyboard_key.h"
 #include "core/input_provider_manager.h"
 #include "geometry/pose.h"
 #include <chrono>
@@ -39,6 +40,12 @@ class input_router
             system
         };
 
+        enum class shortcut_type_t
+        {
+            ime,
+            language
+        };
+
         struct task_t
         {
             uint64_t session = 0u;
@@ -48,11 +55,14 @@ class input_router
         };
 
         static constexpr std::chrono::seconds DRAIN_TIMEOUT{10};
+        static constexpr double INPUT_UI_DEPTH_OFFSET = 0.002;
         service_runtime &runtime;
         uint64_t current_window = 0u;
         uint64_t layout_session = 0u;
         uint64_t ime_session = 0u;
         bool physical = false;
+        std::optional<shortcut_type_t> ime_shortcut_pending;
+        bool ime_shortcut_cancelled = false;
         bool processing = false;
         bool finishing = false;
         bool invalidation_pending = false;
@@ -72,6 +82,7 @@ class input_router
         std::list<task_t> task_queue;
         std::deque<std::list<task_t>::iterator> recovery_queue;
         std::deque<task_t> system_queue;
+        std::deque<uint64_t> disabled_window_list;
         std::unordered_map<uint64_t, std::shared_ptr<bool>> session_lifetime_map;
         std::unordered_map<std::u32string, std::weak_ptr<json>> motion_cache;
         std::unordered_map<std::u32string, pointer_state_t> pointer_state_map;
@@ -94,8 +105,12 @@ class input_router
         void begin_transition(std::function<void()> action);
         void change_window(uint64_t id);
         void finish_window_selection(uint64_t id);
+        void restore_window();
+        static bool is_ime_shortcut_modifier(keyboard_key_t key);
+        std::optional<shortcut_type_t> process_ime_shortcut(const json &event, event_type_key_t type);
         void route_key(json event);
         void send_failure(const std::function<void(const json &)> &respond, const std::exception &error) const;
+        bool handle_operation(uint64_t session, const json &request, const std::function<void(const json &)> &respond, process_identity_t process, std::optional<operation_key_t> operation);
 
     public:
         explicit input_router(service_runtime &runtime);
@@ -105,7 +120,8 @@ class input_router
         bool is_physical_mode() const;
         bool has_input_area(uint64_t session) const;
         bool is_active_provider(uint64_t session) const;
-        std::optional<pose_t> get_reference_pose(uint64_t session) const;
+        bool is_input_ui_surface_active(const window_surface_t &surface) const;
+        std::optional<pose_t> get_reference_pose(const window_surface_t &surface) const;
         bool handle_request(uint64_t session, const json &request, const std::function<void(const json &)> &respond, process_identity_t process);
         void forward_provider_event(uint64_t session, const json &event);
         bool prepare_activation(provider_role_key_t role, uint64_t previous, uint64_t next);
@@ -115,6 +131,8 @@ class input_router
         void cancel_pointer(uint64_t id);
         void deliver_pointer(uint64_t id, const json &event);
         void set_physical_mode(bool enabled);
+        void switch_ime();
+        void switch_language();
         void release_key_state(const std::u32string &key);
         void handle_key(const std::u32string &key, bool down, bool shift, bool ctrl, const std::u32string &text, bool alt, bool meta);
         void update(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());

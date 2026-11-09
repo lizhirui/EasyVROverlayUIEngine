@@ -54,7 +54,7 @@ namespace easyvr
         return provider_list;
     }
 
-    void input_provider::register_provider(input_role_t selected_role, bool default_provider, const u32string &name)
+    void input_provider::register_provider(input_role_t selected_role, bool default_provider, const u32string &name, const u32string &language)
     {
         REQUIRE((selected_role == input_role_t::layout) || (selected_role == input_role_t::ime), error_key_t::invalid_input_provider_role);
         REQUIRE((!registered && !registering) && (get_current_provider() == nullptr), error_key_t::invalid_input_provider_role);
@@ -65,7 +65,7 @@ namespace easyvr
 
         try
         {
-            ui_runtime::get_current().prepare_provider_registration([this, owner, selected_role, default_provider, name](const json &prepared)
+            ui_runtime::get_current().prepare_provider_registration([this, owner, selected_role, default_provider, name, language](const json &prepared)
             {
                 if(owner.expired())
                 {
@@ -84,7 +84,14 @@ namespace easyvr
 
                 try
                 {
-                    ui_runtime::get_current().get_connection().send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::input_provider_register)}, {get_request_key(request_key_t::role), (selected_role == input_role_t::layout) ? get_provider_role_key(provider_role_key_t::layout) : get_provider_role_key(provider_role_key_t::ime)}, {get_request_key(request_key_t::default_provider), default_provider}, {get_common_key(common_key_t::name), convert_u32str_to_str(name)}}, [this, owner](const json &response)
+                    json request{{get_request_key(request_key_t::op), get_operation_key(operation_key_t::input_provider_register)}, {get_request_key(request_key_t::role), (selected_role == input_role_t::layout) ? get_provider_role_key(provider_role_key_t::layout) : get_provider_role_key(provider_role_key_t::ime)}, {get_request_key(request_key_t::default_provider), default_provider}, {get_common_key(common_key_t::name), convert_u32str_to_str(name)}};
+
+                    if(selected_role == input_role_t::ime)
+                    {
+                        request[get_common_key(common_key_t::language)] = convert_u32str_to_str(language);
+                    }
+
+                    ui_runtime::get_current().get_connection().send(move(request), [this, owner](const json &response)
                     {
                         bool success = response.value(get_response_key(response_key_t::ok), false);
                         ui_runtime::get_current().complete_provider_registration(success);
@@ -238,19 +245,18 @@ namespace easyvr
         send_event(json{{get_common_key(common_key_t::event_type), get_event_type_key(event_type_key_t::ime_submit)}, {get_common_key(common_key_t::text), convert_u32str_to_str(text)}});
     }
 
-    bool input_provider::dispatch_message(const json &message)
+    bool input_provider::dispatch_event(const json &message, event_type_key_t type)
     {
         auto provider = get_current_provider();
 
-        if(((provider == nullptr) || (!provider->registered && !provider->registering)) || (message.value(get_common_key(common_key_t::message_type), string()) != get_message_type_key(message_type_key_t::event)))
+        if((provider == nullptr) || (!provider->registered && !provider->registering))
         {
             return false;
         }
 
         weak_ptr<uint8_t> owner = provider->lifetime;
-        auto type = message.value(get_common_key(common_key_t::event_type), string());
 
-        if(type == get_event_type_key(event_type_key_t::input_ui_state))
+        if(type == event_type_key_t::input_ui_state)
         {
             input_ui_state_t next;
             next.active = message.value(get_common_key(common_key_t::active), false);
@@ -285,7 +291,7 @@ namespace easyvr
             return true;
         }
 
-        if(type == get_event_type_key(event_type_key_t::input_drain))
+        if(type == event_type_key_t::input_drain)
         {
             if(!provider->draining)
             {
@@ -315,7 +321,7 @@ namespace easyvr
             return true;
         }
 
-        if((type != get_event_type_key(event_type_key_t::key_down)) && (type != get_event_type_key(event_type_key_t::key_up)))
+        if((type != event_type_key_t::key_down) && (type != event_type_key_t::key_up))
         {
             return false;
         }
@@ -326,7 +332,7 @@ namespace easyvr
         }
 
         input_event_t event;
-        event.event_type = type;
+        event.event_type = get_event_type_key(type);
         event.key = convert_str_to_u32str(message.value(get_common_key(common_key_t::key), string()));
         event.text = convert_str_to_u32str(message.value(get_common_key(common_key_t::text), string()));
         event.shift = message.value(get_common_key(common_key_t::shift), false);
@@ -377,6 +383,19 @@ namespace easyvr
         }
 
         return true;
+    }
+
+    bool input_provider::dispatch_message(const json &message)
+    {
+        auto provider = get_current_provider();
+
+        if(((provider == nullptr) || (!provider->registered && !provider->registering)) || (parse_message_type_key(message.value(get_common_key(common_key_t::message_type), string())) != message_type_key_t::event))
+        {
+            return false;
+        }
+
+        auto type = parse_event_type_key(message.value(get_common_key(common_key_t::event_type), string()));
+        return type.has_value() && dispatch_event(message, *type);
     }
 
     void input_provider::run()

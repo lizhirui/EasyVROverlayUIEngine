@@ -14,6 +14,7 @@
 #include "command/push_clip_command.h"
 #include "common/error.h"
 #include "common/text_encoding.h"
+#include <magic_enum/magic_enum.hpp>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -101,9 +102,9 @@ font_t drawing_reader::read_font(const json &value)
 drawing_path_t drawing_reader::read_path(const json &value)
 {
     drawing_path_t path;
-    const auto &fill_rule = read_text(get_field(value, "fill_rule"));
-    REQUIRE((fill_rule == "even_odd") || (fill_rule == "non_zero"), error_key_t::invalid_drawing_path);
-    path.fill_rule = (fill_rule == "even_odd") ? drawing_path_t::fill_rule_t::even_odd : drawing_path_t::fill_rule_t::non_zero;
+    auto fill_rule = magic_enum::enum_cast<drawing_path_t::fill_rule_t>(read_text(get_field(value, "fill_rule")));
+    REQUIRE(fill_rule.has_value(), error_key_t::invalid_drawing_path);
+    path.fill_rule = *fill_rule;
     const auto &segment_list = get_field(value, "segment_list");
     REQUIRE(segment_list.is_array(), error_key_t::array_required);
     path.segment_list.reserve(segment_list.size());
@@ -111,34 +112,34 @@ drawing_path_t drawing_reader::read_path(const json &value)
 
     for(const auto &segment_value : segment_list)
     {
-        const auto &type = read_text(get_field(segment_value, "type"));
+        auto type = magic_enum::enum_cast<drawing_path_t::operation_t>(read_text(get_field(segment_value, "type")));
         drawing_path_t::segment_t segment;
-        REQUIRE((type == "move") || figure_open, error_key_t::invalid_drawing_path);
+        REQUIRE((type == drawing_path_t::operation_t::move) || figure_open, error_key_t::invalid_drawing_path);
 
-        if((type == "move") || (type == "line"))
+        if((type == drawing_path_t::operation_t::move) || (type == drawing_path_t::operation_t::line))
         {
-            segment.operation = (type == "move") ? drawing_path_t::operation_t::move : drawing_path_t::operation_t::line;
+            segment.operation = (type == drawing_path_t::operation_t::move) ? drawing_path_t::operation_t::move : drawing_path_t::operation_t::line;
             segment.value_list = {read_coordinate(segment_value, "x"), read_coordinate(segment_value, "y")};
             figure_open = true;
         }
-        else if(type == "quadratic")
+        else if(type == drawing_path_t::operation_t::quadratic)
         {
             segment.operation = drawing_path_t::operation_t::quadratic;
             segment.value_list = {read_coordinate(segment_value, "control_x"), read_coordinate(segment_value, "control_y"), read_coordinate(segment_value, "x"), read_coordinate(segment_value, "y")};
         }
-        else if(type == "cubic")
+        else if(type == drawing_path_t::operation_t::cubic)
         {
             segment.operation = drawing_path_t::operation_t::cubic;
             segment.value_list = {read_coordinate(segment_value, "control_x1"), read_coordinate(segment_value, "control_y1"), read_coordinate(segment_value, "control_x2"), read_coordinate(segment_value, "control_y2"), read_coordinate(segment_value, "x"), read_coordinate(segment_value, "y")};
         }
-        else if(type == "arc")
+        else if(type == drawing_path_t::operation_t::arc)
         {
             segment.operation = drawing_path_t::operation_t::arc;
             segment.value_list = {read_coordinate(segment_value, "x"), read_coordinate(segment_value, "y"), read_radius(segment_value, "radius_x"), read_radius(segment_value, "radius_y"), read_coordinate(segment_value, "rotation")};
             segment.clockwise = read_boolean(get_field(segment_value, "clockwise"));
             segment.large_arc = read_boolean(get_field(segment_value, "large_arc"));
         }
-        else if(type == "close")
+        else if(type == drawing_path_t::operation_t::close)
         {
             segment.operation = drawing_path_t::operation_t::close;
             figure_open = false;
@@ -163,52 +164,52 @@ drawing_command_list drawing_reader::decode(const json &command_list)
 
     for(const auto &value : command_list)
     {
-        const auto &type = read_text(get_field(value, "type"));
+        auto type = magic_enum::enum_cast<command_type_t>(read_text(get_field(value, "type")));
 
-        if(type == "fill_rectangle")
+        if(type == command_type_t::fill_rectangle)
         {
             result.push_back(make_unique<fill_rectangle_command>(read_rectangle(get_field(value, "rectangle")), read_color(value)));
         }
-        else if(type == "outline_rectangle")
+        else if(type == command_type_t::outline_rectangle)
         {
             result.push_back(make_unique<outline_rectangle_command>(read_rectangle(get_field(value, "rectangle")), read_color(value), read_thickness(value)));
         }
-        else if(type == "draw_line")
+        else if(type == command_type_t::draw_line)
         {
             result.push_back(make_unique<draw_line_command>(read_coordinate(value, "x1"), read_coordinate(value, "y1"), read_coordinate(value, "x2"), read_coordinate(value, "y2"), read_color(value), read_thickness(value)));
         }
-        else if(type == "draw_text")
+        else if(type == command_type_t::draw_text)
         {
             result.push_back(make_unique<draw_text_command>(read_rectangle(get_field(value, "rectangle")), convert_str_to_u32str(read_text(get_field(value, "text"))), read_font(get_field(value, "font")), read_color(value), read_boolean(get_field(value, "center"))));
         }
-        else if(type == "push_clip")
+        else if(type == command_type_t::push_clip)
         {
             result.push_back(make_unique<push_clip_command>(read_rectangle(get_field(value, "rectangle"))));
             clip_count++;
         }
-        else if(type == "pop_clip")
+        else if(type == command_type_t::pop_clip)
         {
             REQUIRE(clip_count > 0u, error_key_t::invalid_frame_length);
             result.push_back(make_unique<pop_clip_command>());
             clip_count--;
         }
-        else if(type == "fill_ellipse")
+        else if(type == command_type_t::fill_ellipse)
         {
             result.push_back(make_unique<fill_ellipse_command>(read_ellipse(get_field(value, "ellipse")), read_color(value)));
         }
-        else if(type == "outline_ellipse")
+        else if(type == command_type_t::outline_ellipse)
         {
             result.push_back(make_unique<outline_ellipse_command>(read_ellipse(get_field(value, "ellipse")), read_color(value), read_thickness(value)));
         }
-        else if(type == "fill_rounded_rectangle")
+        else if(type == command_type_t::fill_rounded_rectangle)
         {
             result.push_back(make_unique<fill_rounded_rectangle_command>(read_rectangle(get_field(value, "rectangle")), read_radius(value, "radius_x"), read_radius(value, "radius_y"), read_color(value)));
         }
-        else if(type == "outline_rounded_rectangle")
+        else if(type == command_type_t::outline_rounded_rectangle)
         {
             result.push_back(make_unique<outline_rounded_rectangle_command>(read_rectangle(get_field(value, "rectangle")), read_radius(value, "radius_x"), read_radius(value, "radius_y"), read_color(value), read_thickness(value)));
         }
-        else if(type == "draw_image")
+        else if(type == command_type_t::draw_image)
         {
             static constexpr size_t PIXEL_BYTE_COUNT = 4u;
             auto rectangle = read_rectangle(get_field(value, "rectangle"));
@@ -227,11 +228,11 @@ drawing_command_list drawing_reader::decode(const json &command_list)
             REQUIRE((opacity >= 0.0) && (opacity <= 1.0), error_key_t::invalid_drawing_opacity);
             result.push_back(make_unique<draw_image_command>(rectangle, width, height, move(pixel_data), opacity));
         }
-        else if(type == "fill_path")
+        else if(type == command_type_t::fill_path)
         {
             result.push_back(make_unique<fill_path_command>(read_path(get_field(value, "path")), read_color(value)));
         }
-        else if(type == "outline_path")
+        else if(type == command_type_t::outline_path)
         {
             result.push_back(make_unique<outline_path_command>(read_path(get_field(value, "path")), read_color(value), read_thickness(value)));
         }

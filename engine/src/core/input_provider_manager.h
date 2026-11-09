@@ -20,6 +20,7 @@ struct input_provider_configuration_t
     provider_role_key_t role = provider_role_key_t::ime;
     std::filesystem::path executable;
     std::vector<std::u32string> argument_list;
+    std::string language = "en";
 };
 
 class input_provider_manager
@@ -52,6 +53,7 @@ class input_provider_manager
             uint64_t owner = 0u;
             bool cancelled = false;
             bool automatic = false;
+            std::deque<uint64_t> fallback_list;
         };
 
         static constexpr std::chrono::seconds REGISTRATION_TIMEOUT{10};
@@ -66,17 +68,23 @@ class input_provider_manager
         std::unordered_map<provider_role_key_t, uint64_t> pending_active_map;
         std::unordered_set<provider_role_key_t> required_role_set;
         std::unordered_set<provider_role_key_t> exhausted_role_set;
+        std::string active_language = "en";
+        std::unordered_map<std::string, uint64_t> language_provider_map;
 
         void notify_changed();
         bool is_running(const record_t &record) const;
         void commit_active(provider_role_key_t role, uint64_t id);
         void set_active(provider_role_key_t role, uint64_t id);
-        void process_selection(provider_role_key_t role);
+        uint64_t get_selection_cursor(provider_role_key_t role) const;
+        std::vector<uint64_t> get_language_provider_list(const std::string &language) const;
+        std::vector<uint64_t> get_recovery_order(provider_role_key_t role) const;
+        void process_selection(provider_role_key_t role, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         void cancel_automatic_selection(provider_role_key_t role);
         void stop_record(record_t &record);
         void record_failure(record_t &record, const std::string &message);
         bool start_record(record_t &record, std::chrono::steady_clock::time_point now);
         void recover_role(provider_role_key_t role, std::chrono::steady_clock::time_point now);
+        bool select_candidate_list(provider_role_key_t role, const std::vector<uint64_t> &candidate_list, std::chrono::steady_clock::time_point now);
 
     public:
         std::function<process_identity_t(const input_provider_configuration_t &)> launch_process;
@@ -96,10 +104,12 @@ class input_provider_manager
         void start_all(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         bool start_provider(uint64_t id, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         bool select_provider(uint64_t id, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now(), uint64_t owner = 0u);
+        bool select_next_provider(provider_role_key_t role, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+        bool select_next_language(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         void cancel_selection(uint64_t owner);
         bool activate_session(provider_role_key_t role, uint64_t session);
         void cancel_activation(provider_role_key_t role, uint64_t session);
-        void register_provider(uint64_t session, process_identity_t process, provider_role_key_t role, const std::u32string &name, bool default_provider);
+        void register_provider(uint64_t session, process_identity_t process, provider_role_key_t role, const std::u32string &name, bool default_provider, const std::string &language = "en");
         void disconnect(uint64_t session, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         void update(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         void shutdown();

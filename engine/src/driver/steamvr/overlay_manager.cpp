@@ -763,7 +763,7 @@ void overlay_manager::render_window_list(service_runtime &runtime, const service
         try
         {
             auto &window = state->panel_map[id];
-            state->update_window(window, (prefix + WINDOW_OVERLAY_SEGMENT) + to_string(id), convert_u32str_to_str(item->name), item->revision, item->physical_scale, openvr_runtime::get_matrix(transform), [&]() -> gpu_surface_t &
+            state->update_window(window, (prefix + WINDOW_OVERLAY_SEGMENT) + to_string(id), convert_u32str_to_str(item->name), item->revision, entry.physical_scale, openvr_runtime::get_matrix(transform), [&]() -> gpu_surface_t &
             {
                 try
                 {

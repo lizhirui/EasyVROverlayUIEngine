@@ -11,6 +11,13 @@ bool keyboard_lease_t::is_same_input_context(const keyboard_lease_t &other) cons
     return (window_id == other.window_id) && (epoch == other.epoch);
 }
 
+bool keyboard_packet_t::is_ime_status() const
+{
+    static constexpr uint32_t IME_MODE_KEY_FIRST = 0x15u;
+    static constexpr uint32_t IME_MODE_KEY_LAST = 0x1au;
+    return (scan == 0u) && ((key >= IME_MODE_KEY_FIRST) && (key <= IME_MODE_KEY_LAST));
+}
+
 bool keyboard_packet_t::is_expired(uint64_t now) const
 {
     static constexpr uint64_t STALE_PACKET_MILLISECOND = 500u;
@@ -50,6 +57,31 @@ bool keyboard_policy::is_active(uint64_t now) const
     return ((physical && listening) && (focus.window_id != 0u)) && (focus.deadline > now);
 }
 
+void keyboard_policy::set_physical_mode(bool enabled)
+{
+    if(physical == enabled)
+    {
+        return;
+    }
+
+    physical = enabled;
+    physical_epoch++;
+    focus.epoch++;
+    ime_shortcut_language.reset();
+    ime_shortcut_blocked = true;
+
+    if(!enabled)
+    {
+        body_reset_requested = false;
+        desktop_requested = false;
+    }
+}
+
+uint64_t keyboard_policy::get_physical_epoch() const
+{
+    return physical_epoch;
+}
+
 optional<bool> keyboard_policy::synchronize_mode(bool runtime_physical)
 {
     if(pending_physical)
@@ -63,8 +95,7 @@ optional<bool> keyboard_policy::synchronize_mode(bool runtime_physical)
     }
     else if((runtime_physical != acknowledged_physical) && (physical != runtime_physical))
     {
-        physical = runtime_physical;
-        focus.epoch++;
+        set_physical_mode(runtime_physical);
     }
 
     acknowledged_physical = runtime_physical;
@@ -117,18 +148,17 @@ bool keyboard_policy::process_global_shortcut(const keyboard_packet_t &packet, b
         return false;
     }
 
-    if(packet.ctrl && packet.alt)
+    if((physical && listening) && (packet.ctrl && packet.alt))
     {
         body_reset_requested = true;
     }
-    else if(packet.ctrl && !packet.alt)
+    else if((physical && listening) && (packet.ctrl && !packet.alt))
     {
         desktop_requested = true;
     }
     else if(((pause_key && listening) && !packet.ctrl) && !packet.alt)
     {
-        physical = !physical;
-        focus.epoch++;
+        set_physical_mode(!physical);
     }
     else
     {
@@ -148,7 +178,7 @@ bool keyboard_policy::process_ime_shortcut(keyboard_packet_t &packet, uint64_t n
     ime_shift_down = packet.shift;
     ime_alt_down = packet.alt;
     bool modifier_held = (ime_ctrl_down || ime_shift_down) || ime_alt_down;
-    bool eligible = (listening && (focus.window_id != 0u)) && (focus.deadline > now);
+    bool eligible = is_active(now);
 
     if(!was_held && modifier_held)
     {
@@ -211,7 +241,7 @@ bool keyboard_policy::filter(keyboard_packet_t packet, uint64_t now, bool (*offe
 {
     packet.captured = now;
 
-    if(static_cast<size_t>(packet.key) >= passed.size())
+    if((static_cast<size_t>(packet.key) >= passed.size()) || packet.is_ime_status())
     {
         return false;
     }
@@ -234,8 +264,7 @@ bool keyboard_policy::filter(keyboard_packet_t packet, uint64_t now, bool (*offe
 
         if(!released || !offer(context, packet))
         {
-            physical = false;
-            focus.epoch++;
+            set_physical_mode(false);
         }
 
         captured[packet.key] = {};
@@ -258,8 +287,7 @@ bool keyboard_policy::filter(keyboard_packet_t packet, uint64_t now, bool (*offe
         {
             if(!offer(context, packet))
             {
-                physical = false;
-                focus.epoch++;
+                set_physical_mode(false);
             }
         }
 
@@ -285,8 +313,7 @@ bool keyboard_policy::filter(keyboard_packet_t packet, uint64_t now, bool (*offe
             return true;
         }
 
-        physical = false;
-        focus.epoch++;
+        set_physical_mode(false);
     }
 
     passed[packet.key] = packet.down;

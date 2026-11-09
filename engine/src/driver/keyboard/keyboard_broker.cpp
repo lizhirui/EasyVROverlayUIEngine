@@ -8,7 +8,6 @@
 #include <stop_token>
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -53,10 +52,10 @@ class keyboard_broker::implementation
         array<uint8_t, KEYBOARD_STATE_SIZE> key_state{};
         uint64_t window_id = 0u;
         uint64_t epoch = 0u;
+        uint64_t body_reset_epoch = 0u;
         HHOOK hook = nullptr;
         bool registered = false;
         bool body_reset_pending = false;
-        atomic<bool> desktop_requested = false;
         jthread worker;
         inline static implementation *current = nullptr;
         friend class keyboard_broker;
@@ -74,6 +73,11 @@ class keyboard_broker::implementation
             result.key = key;
             result.scan = scan;
             result.down = down;
+
+            if(result.is_ime_status())
+            {
+                return result;
+            }
 
             if(static_cast<size_t>(key) >= key_state.size())
             {
@@ -124,11 +128,6 @@ class keyboard_broker::implementation
                     auto packet = self->make_packet(event.vkCode, event.scanCode, (message == WM_KEYDOWN) || (message == WM_SYSKEYDOWN));
                     bool suppressed = self->policy.filter(packet, GetTickCount64(), enqueue, self);
 
-                    if(self->policy.consume_desktop_request())
-                    {
-                        self->desktop_requested.store(true, memory_order_relaxed);
-                    }
-
                     if(suppressed)
                     {
                         return SUPPRESSED_HOOK_RESULT;
@@ -138,7 +137,7 @@ class keyboard_broker::implementation
                 {
                     lock_guard lock(self->state_mutex);
                     self->policy.focus = keyboard_lease_t{};
-                    self->policy.physical = false;
+                    self->policy.set_physical_mode(false);
                 }
             }
 
@@ -230,7 +229,7 @@ class keyboard_broker::implementation
 
             lock_guard lock(state_mutex);
             policy.focus = keyboard_lease_t{};
-            policy.physical = false;
+            policy.set_physical_mode(false);
             release_hook();
         }
 
@@ -248,9 +247,20 @@ class keyboard_broker::implementation
             {
                 lock_guard lock(state_mutex);
                 requested_physical = policy.synchronize_mode(runtime_physical);
-                bool body_reset_requested = policy.consume_body_reset_request();
-                body_reset_pending = body_reset_pending || body_reset_requested;
-                open_desktop = desktop_requested.exchange(false, memory_order_relaxed);
+                uint64_t physical_epoch = policy.get_physical_epoch();
+
+                if(body_reset_pending && (body_reset_epoch != physical_epoch))
+                {
+                    body_reset_pending = false;
+                }
+
+                if(policy.consume_body_reset_request())
+                {
+                    body_reset_pending = true;
+                    body_reset_epoch = physical_epoch;
+                }
+
+                open_desktop = policy.consume_desktop_request();
 
                 if((next_window_id != window_id) || ((policy.focus.deadline != 0u) && (now >= policy.focus.deadline)))
                 {
@@ -265,6 +275,12 @@ class keyboard_broker::implementation
                 policy.listening = true;
                 physical_mode = policy.physical;
                 pending.swap(packet_queue);
+            }
+
+            if(!physical_mode)
+            {
+                body_reset_pending = false;
+                open_desktop = false;
             }
 
             if(body_reset_pending && runtime.reset_body_center())
@@ -287,7 +303,7 @@ class keyboard_broker::implementation
             {
                 if(packet.ime_switch)
                 {
-                    if(!packet.is_expired(now) && packet.owner.is_same_input_context(focus))
+                    if((physical_mode && !packet.is_expired(now)) && packet.owner.is_same_input_context(focus))
                     {
                         if(packet.language_switch)
                         {

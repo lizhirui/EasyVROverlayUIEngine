@@ -34,6 +34,7 @@ struct keyboard_packet_t
     bool caps_lock = false;
     bool num_lock = false;
 
+    bool is_ime_status() const;
     bool is_expired(uint64_t now) const;
 };
 
@@ -57,6 +58,7 @@ class keyboard_policy
         array<bool, KEYBOARD_KEY_COUNT> held{};
         array<bool, KEYBOARD_KEY_COUNT> shortcut_down{};
         keyboard_lease_t ime_shortcut_owner;
+        uint64_t physical_epoch = 0u;
         bool ime_ctrl_down = false;
         bool ime_shift_down = false;
         bool ime_alt_down = false;
@@ -77,6 +79,8 @@ class keyboard_policy
         keyboard_lease_t focus;
 
         void seed(uint32_t key, bool down, bool physical_key = true);
+        void set_physical_mode(bool enabled);
+        uint64_t get_physical_epoch() const;
         std::optional<bool> synchronize_mode(bool runtime_physical);
         bool is_active(uint64_t now) const;
         bool consume_body_reset_request();

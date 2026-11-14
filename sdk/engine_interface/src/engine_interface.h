@@ -21,7 +21,7 @@ struct engine_interface_font_t
 
 extern "C"
 {
-    ENGINE_INTERFACE_API int32_t engine_interface_open(void **client) noexcept;
+    ENGINE_INTERFACE_API int32_t engine_interface_open(const char32_t *name, size_t name_size, void **client) noexcept;
     ENGINE_INTERFACE_API int32_t engine_interface_get_identity(void *client, engine_interface_buffer_t *result) noexcept;
     ENGINE_INTERFACE_API int32_t engine_interface_receive(void *client, engine_interface_buffer_t *result) noexcept;
     ENGINE_INTERFACE_API int32_t engine_interface_send(void *client, const uint8_t *data, size_t size) noexcept;

@@ -20,7 +20,6 @@ quat_t quat_t::get_normalized() const
     REQUIRE(scale > 0.0, error_key_t::invalid_rotation);
     quat_t rotation{x / scale, y / scale, z / scale, w / scale};
     double size = sqrt((((rotation.x * rotation.x) + (rotation.y * rotation.y)) + (rotation.z * rotation.z)) + (rotation.w * rotation.w));
-    REQUIRE(scale > (numeric_limits<double>::epsilon() / size), error_key_t::invalid_rotation);
     return {rotation.x / size, rotation.y / size, rotation.z / size, rotation.w / size};
 }
 
@@ -39,8 +38,11 @@ vec3_t quat_t::rotate(vec3_t v) const
 
 quat_t quat_t::get_axis(vec3_t v, double angle)
 {
-    double a = angle * (numbers::pi / 360.0);
-    return {v.x * sin(a), v.y * sin(a), v.z * sin(a), cos(a)};
+    static constexpr double QUATERNION_PERIOD_DEGREES = 720.0;
+    REQUIRE(isfinite(angle), error_key_t::invalid_rotation);
+    auto axis = v.get_normalized();
+    double a = remainder(angle, QUATERNION_PERIOD_DEGREES) * (numbers::pi / 360.0);
+    return {axis.x * sin(a), axis.y * sin(a), axis.z * sin(a), cos(a)};
 }
 
 quat_t quat_t::create_from_euler(vec3_t v)

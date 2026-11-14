@@ -17,6 +17,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace easyvr
 {
@@ -133,6 +134,7 @@ namespace easyvr
             bar.surface->set_tracking_mode_set({});
             bar.surface->set_movable(false);
             bar.surface->set_resizable(false);
+            bar.surface->set_curvature_adjustable(false);
             bar.language = make_shared<label>(U"label_language");
             auto font = bar.language->get_font();
             font.size = render_style::INPUT_BAR_FONT_SIZE;
@@ -189,7 +191,7 @@ namespace easyvr
                 return static_cast<uint64_t>(ceil(max(0.0, width)));
             };
 
-            uint64_t language_width = measure_width(language_text);
+            uint64_t language_width = max(uint64_t{1u}, measure_width(language_text));
             uint64_t ime_width = measure_width(ime_text);
             uint64_t button_width = max(render_style::INPUT_BAR_SWITCH_MINIMUM_WIDTH, measure_width(switch_text) + (render_style::INPUT_BAR_PADDING * uint64_t{2u}));
             uint64_t padding_width = (render_style::INPUT_BAR_PADDING + render_style::INPUT_BAR_COLUMN_GAP) * uint64_t{2u};
@@ -204,7 +206,7 @@ namespace easyvr
             bar.surface->set_size(width, render_style::INPUT_BAR_HEIGHT);
         }
 
-        double physical_scale = (owner->get_physical_scale() / static_cast<double>(owner->get_rect().width)) * static_cast<double>(bar.surface->get_rect().width);
+        double physical_scale = owner->get_physical_scale();
 
         if(bar.surface->get_physical_scale() != physical_scale)
         {

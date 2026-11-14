@@ -27,6 +27,7 @@ class desktop_application
         std::optional<bool> target_visible;
         std::chrono::steady_clock::time_point deadline;
 
+        static std::chrono::steady_clock::time_point get_start_deadline(std::chrono::steady_clock::time_point now);
         void clear_request();
         std::shared_ptr<window_surface_t> find_surface(const service_runtime &runtime) const;
         bool has_tracking(const service_runtime &runtime, const window_surface_t &surface) const;
@@ -40,5 +41,6 @@ class desktop_application
         void request_toggle();
         void observe_session(uint64_t id, const process_identity_t &identity);
         void disconnect_session(uint64_t id);
+        uint64_t get_session_id() const;
         void update(service_runtime &runtime);
 };

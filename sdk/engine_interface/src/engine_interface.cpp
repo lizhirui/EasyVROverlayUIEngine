@@ -69,7 +69,12 @@ class engine_interface
         {
             easyvr::REQUIRE_TRANSPORT(result != nullptr, easyvr::language_key_t::invalid_frame_length);
             auto buffer = make_unique<uint8_t[]>(value.size());
-            memcpy(buffer.get(), value.data(), value.size());
+
+            if(!value.empty())
+            {
+                memcpy(buffer.get(), value.data(), value.size());
+            }
+
             result->data = buffer.release();
             result->size = value.size();
         }
@@ -99,13 +104,13 @@ class engine_interface
         }
 
     public:
-        static int32_t open_client(void **client) noexcept
+        static int32_t open_client(const char32_t *name, size_t name_size, void **client) noexcept
         {
             return invoke([&]()
             {
                 easyvr::REQUIRE_TRANSPORT(client != nullptr, easyvr::language_key_t::service_disconnected);
                 *client = nullptr;
-                auto result = make_unique<client_session>();
+                auto result = make_unique<client_session>(u32string(get_text(name, name_size)));
                 *client = result.release();
                 return SUCCESS_STATUS;
             });
@@ -197,9 +202,9 @@ class engine_interface
 
 thread_local string engine_interface::last_error;
 
-int32_t engine_interface_open(void **client) noexcept
+int32_t engine_interface_open(const char32_t *name, size_t name_size, void **client) noexcept
 {
-    return engine_interface::open_client(client);
+    return engine_interface::open_client(name, name_size, client);
 }
 
 int32_t engine_interface_get_identity(void *client, engine_interface_buffer_t *result) noexcept

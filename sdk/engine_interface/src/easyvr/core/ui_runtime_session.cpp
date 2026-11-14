@@ -3,6 +3,8 @@
 #include "easyvr/serialization/protocol_key.h"
 #include "input/input_provider.h"
 #include "control/window.h"
+#include "control/screen.h"
+#include "control/scrollpanel.h"
 #include "control/text_editor.h"
 #include "serialization/property_encode.h"
 #include "serialization/error_encode.h"
@@ -34,13 +36,71 @@ namespace easyvr
 
     ui_runtime::~ui_runtime()
     {
+        stopped = true;
+
+        for(uint64_t id : window_list)
+        {
+            if(auto item = get_window_by_id(id))
+            {
+                item->closed = true;
+                item->loaded = false;
+            }
+        }
+
+        auto retained = move(object_map);
+        window_list.clear();
+        retained.clear();
         state->service.retire_connection();
         lifetime.reset();
+    }
+
+    void ui_runtime::finish_run()
+    {
+        exception_ptr failure;
+
+        try
+        {
+            state->service.drain();
+        }
+        catch(...)
+        {
+            failure = current_exception();
+        }
+
+        if((failure || stopped) || !get_has_window())
+        {
+            try
+            {
+                state->service.close();
+            }
+            catch(...)
+            {
+                if(!failure)
+                {
+                    failure = current_exception();
+                }
+            }
+        }
+
+        if(failure)
+        {
+            rethrow_exception(failure);
+        }
     }
 
     connection &ui_runtime::get_connection()
     {
         return state->service;
+    }
+
+    void ui_runtime::set_session_name(const u32string &session_name)
+    {
+        state->service.set_session_name(session_name);
+    }
+
+    const u32string &ui_runtime::get_session_name() const
+    {
+        return state->service.get_session_name();
     }
 
     void ui_runtime::register_control(control_base &item)
@@ -68,10 +128,12 @@ namespace easyvr
         if(state->route_window == id)
         {
             state->route_window = 0u;
+            state->key_modifier = {};
             input_ui_requested = false;
         }
 
         state->window_focus_map.erase(id);
+        state->window_focus_revision_map.erase(id);
         state->pending_window_focus_map.erase(id);
         state->window_focus_barrier_set.erase(id);
 
@@ -93,11 +155,6 @@ namespace easyvr
         if(ranges::find(window_list, id) == window_list.end())
         {
             window_list.push_back(id);
-
-            if(has_tracking)
-            {
-                reference_pose_map.emplace(id, nullopt);
-            }
         }
     }
 
@@ -145,7 +202,11 @@ namespace easyvr
             throw;
         }
 
-        if(!state->service.get_connected() && ((((((input_hide_pending || input_show_pending) || input_ui_open) || (active != 0u)) || (state->route_window != 0u)) || component_session) || component_registration_pending))
+        bool pending_input = (input_hide_pending || input_show_pending) || input_ui_open;
+        bool active_window = (active != 0u) || (state->route_window != 0u);
+        bool initialized_session = ((component_session || component_registration_pending) || state->initial_tracking_requested) || has_tracking;
+
+        if(!state->service.get_connected() && ((pending_input || active_window) || initialized_session))
         {
             reset_input_session({{get_common_key(common_key_t::language_key), get_language_key(error_key_t::service_disconnected)}});
         }
@@ -156,6 +217,7 @@ namespace easyvr
         state->service.close();
         release_input_bar(true);
         state->route_window = 0u;
+        state->key_modifier = {};
         state->dispatch_window = 0u;
         state->pending_focus_select_global = false;
         state->pending_window_focus_map.clear();
@@ -174,7 +236,14 @@ namespace easyvr
         state->surface_map.clear();
         state->present_retry_list.clear();
         state->present_inflight = false;
+        state->initial_tracking_requested = false;
         has_tracking = false;
+
+        for(const auto &name : {HEAD_FRAME_NAME, BODY_FRAME_NAME, LEFT_HAND_NAME, RIGHT_HAND_NAME})
+        {
+            frame_map[name] = nullopt;
+        }
+
         state->controller_input_map.clear();
         state->pointer_scroll_map.clear();
         state->window_rotation_map.clear();
@@ -259,7 +328,7 @@ namespace easyvr
         auto focused = get_widget(focus);
         auto editor = focused ? focused->get_editor() : nullptr;
 
-        if((editor && !editor->get_read_only()) && is_interactable(*focused))
+        if(editor && is_interactable(*focused))
         {
             auto now = chrono::steady_clock::now();
             int64_t elapsed = chrono::duration_cast<chrono::milliseconds>(now.time_since_epoch()).count();
@@ -269,6 +338,13 @@ namespace easyvr
             {
                 deadline = next_blink;
             }
+        }
+
+        auto idle_deadline = chrono::steady_clock::now() + chrono::milliseconds(IDLE_WAKE_INTERVAL_MILLISECOND);
+
+        if(!deadline || (idle_deadline < *deadline))
+        {
+            deadline = idle_deadline;
         }
 
         state->service.wait_until(deadline);
@@ -442,6 +518,11 @@ namespace easyvr
         try
         {
             dispatch_deferred_event_list();
+
+            if(response.value(get_response_key(response_key_t::ok), false))
+            {
+                sync_input_ui();
+            }
         }
         catch(...)
         {
@@ -509,6 +590,33 @@ namespace easyvr
         });
     }
 
+    rectangle_t ui_runtime::get_input_area_rectangle(const control &item) const
+    {
+        auto origin = scrollpanel::get_unclipped_rectangle(item);
+        auto input = item.get_input_rectangle();
+        double left = origin.left + static_cast<double>(input.left);
+        double top = origin.top + static_cast<double>(input.top);
+        double right = left + static_cast<double>(input.width);
+        double bottom = top + static_cast<double>(input.height);
+        auto current = &item;
+
+        while(current != nullptr)
+        {
+            auto clip = get_absolute_rect(*current);
+            left = max(left, static_cast<double>(clip.left));
+            top = max(top, static_cast<double>(clip.top));
+            right = min(right, static_cast<double>(clip.left) + static_cast<double>(clip.width));
+            bottom = min(bottom, static_cast<double>(clip.top) + static_cast<double>(clip.height));
+            current = dynamic_cast<const control *>(current->get_parent());
+        }
+
+        uint64_t input_left = convert_to_coordinate(ceil(left));
+        uint64_t input_top = convert_to_coordinate(ceil(top));
+        uint64_t input_right = convert_to_coordinate(floor(right));
+        uint64_t input_bottom = convert_to_coordinate(floor(bottom));
+        return rectangle_t{input_left, input_top, input_right - min(input_right, input_left), input_bottom - min(input_bottom, input_top)};
+    }
+
     void ui_runtime::sync_input_ui()
     {
         if(state->input_selector.surface || (!state->service.get_connected() || ((component_session || input_hide_pending) || input_show_pending)))
@@ -531,7 +639,18 @@ namespace easyvr
             return;
         }
 
-        auto rectangle = get_absolute_rect(*input);
+        auto rectangle = get_input_area_rectangle(*input);
+
+        if((rectangle.width == 0u) || (rectangle.height == 0u))
+        {
+            if(input_ui_open)
+            {
+                hide_input_ui();
+            }
+
+            return;
+        }
+
         json area{{get_common_key(common_key_t::left), rectangle.left}, {get_common_key(common_key_t::top), rectangle.top}, {get_common_key(common_key_t::width), rectangle.width}, {get_common_key(common_key_t::height), rectangle.height}};
 
         if(input_ui_requested && ((!input_ui_open || (state->input_rectangle != area)) || (input_control != get_id(*input))))
@@ -674,7 +793,12 @@ namespace easyvr
 
             for(auto id : copy)
             {
-                reference_pose_map.emplace(id, nullopt);
+                auto surface = state->surface_map.find(id);
+
+                if((surface != state->surface_map.end()) && surface->second.submitted)
+                {
+                    reference_pose_map.emplace(id, nullopt);
+                }
             }
 
             auto reference_map = message.find(get_common_key(common_key_t::reference_map));
@@ -696,7 +820,7 @@ namespace easyvr
             {
                 auto item = get_window_by_id(id);
 
-                if(!item || !item->get_visible())
+                if((!item || !item->loaded) || !item->get_visible())
                 {
                     continue;
                 }
@@ -725,15 +849,52 @@ namespace easyvr
             return;
         }
 
+        if(type == event_type_key_t::screen_state)
+        {
+            uint64_t id = message.value(get_common_key(common_key_t::window), uint64_t{});
+            auto owner = get_window_by_id(id);
+
+            if((owner && !owner->get_closed()) && !owner->get_disposed())
+            {
+                uint64_t screen_id = message.at(get_common_key(common_key_t::screen_id)).get<uint64_t>();
+                bool available = message.at(get_common_key(common_key_t::available)).get<bool>();
+
+                for(control *child : get_descendant_list(*owner))
+                {
+                    auto target = dynamic_cast<screen *>(child);
+
+                    if((target != nullptr) && (target->get_screen_id() == screen_id))
+                    {
+                        target->update_capture_state(available);
+                    }
+                }
+            }
+
+            return;
+        }
+
         if(type == event_type_key_t::render_error)
         {
             uint64_t id = message.value(get_common_key(common_key_t::window), uint64_t{});
             auto item = get_window_by_id(id);
-            uint64_t revision = state->surface_map[id].revision;
 
-            if(item && (state->surface_map[id].failed_revision != revision))
+            if((!item || item->get_closed()) || item->get_disposed())
             {
-                state->surface_map[id].failed_revision = revision;
+                return;
+            }
+
+            auto surface = state->surface_map.find(id);
+
+            if(surface == state->surface_map.end())
+            {
+                return;
+            }
+
+            uint64_t revision = surface->second.revision;
+
+            if(surface->second.failed_revision != revision)
+            {
+                surface->second.failed_revision = revision;
                 emit_event(*item, U"render_failed", item->on_render_failed, message);
             }
 
@@ -771,7 +932,7 @@ namespace easyvr
             auto position = decode_vec3(message.at(get_common_key(common_key_t::world_position)), U"world_position");
             const auto &angle_list = message.at(get_common_key(common_key_t::world_rotation));
             pose_t center{position, quat_t{angle_list.at(0u).get<double>(), angle_list.at(1u).get<double>(), angle_list.at(2u).get<double>(), angle_list.at(3u).get<double>()}};
-            pose_t offset{{item->get_physical_scale() * 0.5, -item->get_physical_height() * 0.5, 0.0}, {}};
+            pose_t offset{{item->get_physical_width() * 0.5, -item->get_physical_height() * 0.5, 0.0}, {}};
             pose_t local{item->get_position(), item->orientation};
 
             if(!has_tracking)
@@ -780,8 +941,7 @@ namespace easyvr
             }
 
             auto hit = get_target_at(*item, message.at(get_common_key(common_key_t::left)).get<double>(), message.at(get_common_key(common_key_t::top)).get<double>());
-            auto point = intersect_plane(center, origin, direction);
-            hit.distance = point ? point->x : 0.0;
+            hit.distance = message.at(get_common_key(common_key_t::distance)).get<double>();
             implementation::controller_input_state_t input;
             input.trigger = message.value(get_common_key(common_key_t::trigger), false);
             input.grip = message.value(get_common_key(common_key_t::grip), false);
@@ -828,7 +988,16 @@ namespace easyvr
 
             if(id == state->route_window)
             {
-                input_ui_open = message.contains(get_common_key(common_key_t::rectangle)) && !message.at(get_common_key(common_key_t::rectangle)).is_null();
+                bool physical = message.value(get_common_key(common_key_t::physical), state->physical_keyboard);
+                bool open = message.contains(get_common_key(common_key_t::rectangle)) && !message.at(get_common_key(common_key_t::rectangle)).is_null();
+
+                if((physical != state->physical_keyboard) || ((input_ui_open && !open) && !physical))
+                {
+                    state->key_modifier.reset();
+                }
+
+                state->physical_keyboard = physical;
+                input_ui_open = open;
                 input_ui_requested = input_ui_open;
                 input_window = input_ui_open ? id : uint64_t{};
                 input_control = input_ui_open ? state->window_focus_map[id] : uint64_t{};
@@ -859,11 +1028,18 @@ namespace easyvr
             return;
         }
 
+        if(type == event_type_key_t::window_close)
+        {
+            close(owner, "cancel", U"application_manager", false);
+            return;
+        }
+
         if(type == event_type_key_t::focus_out)
         {
             if(state->route_window == id)
             {
                 state->route_window = 0u;
+                state->key_modifier = {};
                 input_ui_open = false;
                 input_show_pending = false;
                 input_ui_requested = false;
@@ -875,7 +1051,13 @@ namespace easyvr
                 state->pending_window_focus_map.erase(id);
                 state->window_focus_barrier_set.erase(id);
                 auto selected = get_widget(focus);
-                apply_window_focus(id, 0u, !selected || (get_owning_window(*selected) == owner));
+                auto selector = state->input_selector.surface;
+                bool selecting_input = ((selector && (state->input_selector.owner == id)) && selector->get_dialog_active()) && (get_blocking_dialog(*owner) == selector);
+
+                if(!selecting_input)
+                {
+                    apply_window_focus(id, 0u, !selected || (get_owning_window(*selected) == owner));
+                }
 
                 if(active == id)
                 {
@@ -888,8 +1070,34 @@ namespace easyvr
 
         if(type == event_type_key_t::focus_in)
         {
+            if(!is_interactable(*owner))
+            {
+                auto dialog = get_blocking_dialog(*owner);
+
+                while(dialog)
+                {
+                    auto nested = get_blocking_dialog(*dialog);
+
+                    if(!nested)
+                    {
+                        break;
+                    }
+
+                    dialog = nested;
+                }
+
+                if(dialog && is_interactable(*dialog))
+                {
+                    activate(get_id(*dialog));
+                }
+
+                notify_changed(*owner);
+                return;
+            }
+
             if(state->route_window != id)
             {
+                state->key_modifier = {};
                 input_ui_open = false;
                 input_show_pending = false;
                 input_ui_requested = false;
@@ -984,33 +1192,12 @@ namespace easyvr
         item.dialog = true;
         item.dialog_result = nullptr;
         item.pending_dialog = completion;
-        auto reference = item.get_reference_object();
-
-        if(((reference.type == reference_object_type_t::world) || reference.is_window()) && (owner.get_rect().width != 0u))
-        {
-            static constexpr double DIALOG_DEPTH_OFFSET = 0.02;
-            double pixel_scale = owner.get_physical_scale() / static_cast<double>(owner.get_rect().width);
-            double width = (item.get_rect().width == owner.get_rect().width) ? owner.get_physical_scale() : (static_cast<double>(item.get_rect().width) * pixel_scale);
-            double height = static_cast<double>(item.get_rect().height) * pixel_scale;
-            double depth = DIALOG_DEPTH_OFFSET;
-            auto head = frame_map.find(HEAD_FRAME_NAME);
-            auto pose = get_world_pose(owner);
-
-            if((pose && (head != frame_map.end())) && head->second)
-            {
-                if(pose->get_inverse().transform_point(head->second->position).z < 0.0)
-                {
-                    depth = -depth;
-                }
-            }
-
-            item.set_reference_object({reference_object_type_t::window, get_id(owner)});
-            item.set_physical_scale(width);
-            item.set_rotation({});
-            item.set_position({(owner.get_physical_scale() - width) * 0.5, -(owner.get_physical_height() - height) * 0.5, depth});
-        }
-
         show(item);
+
+        if((item.closed || !item.get_visible()) || !item.dialog)
+        {
+            return completion;
+        }
 
         for(auto id : window_list)
         {
@@ -1021,16 +1208,28 @@ namespace easyvr
             }
         }
 
-        activate(dialog_id);
+        if(is_interactable(item))
+        {
+            activate(dialog_id);
+        }
+
         return completion;
     }
 
     void ui_runtime::flush_window_list()
     {
-        if(state->present_inflight)
+        if(state->flushing || state->present_inflight)
         {
             return;
         }
+
+        auto finish_flush = [](bool *flag) noexcept
+        {
+            *flag = false;
+        };
+
+        state->flushing = true;
+        unique_ptr<bool, decltype(finish_flush)> flush_guard(&state->flushing, finish_flush);
 
         if(!get_has_window() && state->surface_map.empty())
         {
@@ -1038,6 +1237,13 @@ namespace easyvr
         }
 
         state->service.open();
+
+        if(!has_tracking && !state->initial_tracking_requested)
+        {
+            state->initial_tracking_requested = true;
+            state->service.send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::input_provider_list)}});
+        }
+
         json submitted = json::array();
         unordered_map<uint64_t, implementation::surface_record_t> surface_update_map;
         unordered_map<uint64_t, json> metadata_update_map;
@@ -1068,7 +1274,12 @@ namespace easyvr
             {
                 auto item = get_window_by_id(id);
 
-                if((!item || item->get_closed()) || ((!item->get_visible() && !item->loaded) && !state->surface_map.contains(id)))
+                if((!item || item->get_closed()) || !item->loaded)
+                {
+                    continue;
+                }
+
+                if(!apply_startup_position(*item))
                 {
                     continue;
                 }
@@ -1081,10 +1292,10 @@ namespace easyvr
                 auto focused = get_widget(focus);
                 auto owner = focused ? get_owning_window(*focused) : nullptr;
                 auto focused_editor = focused ? focused->get_editor() : nullptr;
-                bool caret = ((focused_editor && !focused_editor->get_read_only()) && (owner && (get_id(*owner) == id))) ? blink : false;
+                bool caret = (focused_editor && (owner && (get_id(*owner) == id))) ? blink : false;
                 const auto &reference = item->get_reference_object();
                 auto reference_name = get_reference_object_type_name(reference.type);
-                json metadata{{get_common_key(common_key_t::width), item->get_rect().width}, {get_common_key(common_key_t::height), item->get_rect().height}, {get_common_key(common_key_t::physical_scale), item->get_physical_scale()}, {get_common_key(common_key_t::visible), item->get_visible()}, {get_common_key(common_key_t::enabled), item->get_enabled() && !blocked}, {get_common_key(common_key_t::auxiliary), item->get_auxiliary()}, {get_common_key(common_key_t::name), convert_u32str_to_str(item->get_name())}, {get_common_key(common_key_t::position), encode_vec3(item->get_position())}, {get_common_key(common_key_t::rotation), encode_vec3(item->get_rotation())}, {get_common_key(common_key_t::reference), convert_u32str_to_str(reference_name)}, {get_common_key(common_key_t::reference_window), reference.window}};
+                json metadata{{get_common_key(common_key_t::width), item->get_rect().width}, {get_common_key(common_key_t::height), item->get_rect().height}, {get_common_key(common_key_t::physical_scale), item->get_physical_scale()}, {get_common_key(common_key_t::curvature), item->get_curvature()}, {get_common_key(common_key_t::visible), item->get_visible()}, {get_common_key(common_key_t::enabled), item->get_enabled() && !blocked}, {get_common_key(common_key_t::auxiliary), item->get_auxiliary()}, {get_common_key(common_key_t::name), convert_u32str_to_str(item->get_name())}, {get_common_key(common_key_t::title), convert_u32str_to_str(item->get_title())}, {get_common_key(common_key_t::position), encode_vec3(item->get_position())}, {get_common_key(common_key_t::rotation), encode_vec3(item->get_rotation())}, {get_common_key(common_key_t::reference), convert_u32str_to_str(reference_name)}, {get_common_key(common_key_t::reference_window), reference.window}};
                 json metadata_delta = json::object();
 
                 for(auto iterator = metadata.begin();iterator != metadata.end();iterator++)
@@ -1130,6 +1341,7 @@ namespace easyvr
 
                     auto &current = state->surface_map.at(id);
                     implementation::surface_record_t next;
+                    next.submitted = current.submitted;
                     next.revision = revision;
                     next.metadata = metadata;
                     next.active = active_window;
@@ -1253,11 +1465,17 @@ namespace easyvr
 
                         if(!item || item->get_closed())
                         {
+                            if(!next.submitted && response.value(get_response_key(response_key_t::ok), false))
+                            {
+                                send_request({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::surface_close)}, {get_common_key(common_key_t::window), id}});
+                            }
+
                             continue;
                         }
 
                         if(response.value(get_response_key(response_key_t::ok), false))
                         {
+                            next.submitted = true;
                             state->surface_map[id] = move(next);
                         }
                         else

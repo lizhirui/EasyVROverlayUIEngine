@@ -9,10 +9,13 @@ class python_property_binding
 {
     private:
         static easyvr::property_value convert_value(const easyvr::property_value &value, const easyvr::property_value &expected);
+        static easyvr::json convert_json_scalar(pybind11::handle value);
+        static pybind11::object convert_json_scalar(const easyvr::json &value);
 
     public:
         static pybind11::object get_reference_value(const easyvr::reference_object_t &value);
         static easyvr::tab_position_t get_tab_position(pybind11::handle value);
+        static easyvr::startup_position_t get_startup_position(pybind11::handle value);
         static easyvr::reference_object_t get_reference(pybind11::handle value);
         static pybind11::object encode_value(const easyvr::property_value &value);
         static easyvr::property_value decode_value(pybind11::handle value);

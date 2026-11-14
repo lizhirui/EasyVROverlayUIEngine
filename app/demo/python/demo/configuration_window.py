@@ -1,3 +1,4 @@
+from weakref import ref
 from easyvr.control.label import label
 from easyvr.control.textbox import textbox
 from easyvr.control.button import button
@@ -37,5 +38,19 @@ class configuration_window(window):
         button_cancel.rect.height = 44
         button_cancel.text = "Cancel"
         self.control_list.add(button_cancel)
-        self.control_list["button_ok"].on_click += lambda event: self.close(result = "ok")
-        self.control_list["button_cancel"].on_click += lambda event: self.close()
+        owner = ref(self)
+
+        def button_ok_click(event):
+            target = owner()
+
+            if target is not None:
+                target.close(result = "ok")
+
+        def button_cancel_click(event):
+            target = owner()
+
+            if target is not None:
+                target.close()
+
+        self.control_list["button_ok"].on_click += button_ok_click
+        self.control_list["button_cancel"].on_click += button_cancel_click

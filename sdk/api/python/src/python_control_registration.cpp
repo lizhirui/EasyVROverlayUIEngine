@@ -1,27 +1,41 @@
 #include "python_control_registration.h"
+#include "python_selection_trampoline.h"
+#include "python_toolbar_binding.h"
 #include "python_container_trampoline.h"
 #include "python_control_binding.h"
 #include "python_control_trampoline.h"
 #include "python_event_binding.h"
 #include "python_property_binding.h"
+#include "drawing_image.h"
 #include "easyvr/client/dialog_future.h"
 #include "easyvr/common/error.h"
 #include "easyvr/control/button.h"
+#include "easyvr/control/checkbox.h"
 #include "easyvr/control/combobox.h"
 #include "easyvr/control/container_control.h"
 #include "easyvr/control/control.h"
 #include "easyvr/control/control_base.h"
 #include "easyvr/control/control_collection.h"
+#include "easyvr/control/image.h"
 #include "easyvr/control/item_collection.h"
 #include "easyvr/control/item_control.h"
+#include "easyvr/control/selection_control.h"
 #include "easyvr/control/label.h"
 #include "easyvr/control/listbox.h"
+#include "easyvr/control/numericupdown.h"
 #include "easyvr/control/panel.h"
+#include "easyvr/control/progressbar.h"
+#include "easyvr/control/radiobutton.h"
+#include "easyvr/control/screen.h"
+#include "easyvr/control/scrollpanel.h"
+#include "easyvr/control/slider.h"
+#include "easyvr/control/splitter.h"
 #include "easyvr/control/tabcontrol.h"
 #include "easyvr/control/tabpage.h"
 #include "easyvr/control/tabpage_collection.h"
 #include "easyvr/control/text_control.h"
 #include "easyvr/control/textbox.h"
+#include "easyvr/control/treeview.h"
 #include "easyvr/control/window.h"
 #include "easyvr/event/event_container.h"
 #include <pybind11/functional.h>
@@ -52,11 +66,7 @@ void python_control_registration::bind_control_base(pybind11::module_ &module)
     type.def("invalidate", &native_type::invalidate);
     type.def("dispose", &native_type::dispose);
     type.def("begin_invoke", &native_type::begin_invoke);
-
-    type.def("process_input", [](native_type &self, easyvr::event_data_t &event)
-    {
-        self.process_input(event);
-    });
+    python_control_binding::bind_input<native_type>(type);
 }
 
 void python_control_registration::bind_control(pybind11::module_ &module)
@@ -88,6 +98,7 @@ void python_control_registration::bind_control(pybind11::module_ &module)
     type.def("hide", &native_type::hide);
     type.def("focus", &native_type::focus);
     type.def("activate", &native_type::activate);
+    python_control_binding::bind_input_rectangle<native_type>(type);
 }
 
 void python_control_registration::bind_text_control(pybind11::module_ &module)
@@ -102,14 +113,32 @@ void python_control_registration::bind_text_control(pybind11::module_ &module)
     python_control_binding::bind_event<native_type>(type, "on_font_changed", &native_type::on_font_changed);
 }
 
+void python_control_registration::bind_selection_control(pybind11::module_ &module)
+{
+    using native_type = easyvr::selection_control;
+    pybind11::class_<native_type, easyvr::text_control, python_selection_trampoline<native_type>, pybind11::smart_holder> type(module, "selection_control", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_property_table<native_type>(type);
+    python_control_binding::bind_event<native_type>(type, "on_clear_selection_on_blank_click_changed", &native_type::on_clear_selection_on_blank_click_changed);
+    type.def("clear_selection", &native_type::clear_selection);
+
+    type.def("is_blank_at", [](const native_type &self, double local_left, double local_top)
+    {
+        return self.native_type::is_blank_at(local_left, local_top);
+    });
+}
+
 void python_control_registration::bind_item_control(pybind11::module_ &module)
 {
     using native_type = easyvr::item_control;
-    pybind11::class_<native_type, easyvr::text_control, python_control_trampoline<native_type>, pybind11::smart_holder> type(module, "item_control", pybind11::dynamic_attr());
+    pybind11::class_<native_type, easyvr::selection_control, python_selection_trampoline<native_type>, pybind11::smart_holder> type(module, "item_control", pybind11::dynamic_attr());
     type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
     python_control_binding::bind_render<native_type>(type);
     python_control_binding::bind_property_table<native_type>(type);
     python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_selection<native_type>(type);
     python_control_binding::bind_event<native_type>(type, "on_item_list_changed", &native_type::on_item_list_changed);
     python_control_binding::bind_event<native_type>(type, "on_selection_changed", &native_type::on_selection_changed);
     python_control_binding::bind_event<native_type>(type, "on_selected_index_changed", &native_type::on_selected_index_changed);
@@ -200,9 +229,9 @@ void python_control_registration::bind_textbox(pybind11::module_ &module)
     python_control_binding::bind_state<native_type>(type);
     python_control_binding::bind_event<native_type>(type, "on_text_changed", &native_type::on_text_changed);
     python_control_binding::bind_event<native_type>(type, "on_read_only_changed", &native_type::on_read_only_changed);
+    python_control_binding::bind_event<native_type>(type, "on_selectable_changed", &native_type::on_selectable_changed);
     python_control_binding::bind_event<native_type>(type, "on_selection_changed", &native_type::on_selection_changed);
     python_control_binding::bind_event<native_type>(type, "on_max_length_changed", &native_type::on_max_length_changed);
-    python_control_binding::bind_event<native_type>(type, "on_charset_changed", &native_type::on_charset_changed);
     python_control_binding::bind_event<native_type>(type, "on_multiline_changed", &native_type::on_multiline_changed);
     python_control_binding::bind_event<native_type>(type, "on_horizontal_scrollbar_visible_changed", &native_type::on_horizontal_scrollbar_visible_changed);
     python_control_binding::bind_event<native_type>(type, "on_vertical_scrollbar_visible_changed", &native_type::on_vertical_scrollbar_visible_changed);
@@ -239,13 +268,17 @@ void python_control_registration::bind_textbox(pybind11::module_ &module)
 void python_control_registration::bind_combobox(pybind11::module_ &module)
 {
     using native_type = easyvr::combobox;
-    pybind11::class_<native_type, easyvr::item_control, python_control_trampoline<native_type>, pybind11::smart_holder> type(module, "combobox", pybind11::dynamic_attr());
+    pybind11::class_<native_type, easyvr::item_control, python_selection_trampoline<native_type>, pybind11::smart_holder> type(module, "combobox", pybind11::dynamic_attr());
     type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
     python_control_binding::bind_render<native_type>(type);
     python_control_binding::bind_property_table<native_type>(type);
     python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_selection<native_type>(type);
     python_control_binding::bind_event<native_type>(type, "on_editable_changed", &native_type::on_editable_changed);
     python_control_binding::bind_event<native_type>(type, "on_text_changed", &native_type::on_text_changed);
+    type.def("open_dropdown", &native_type::open_dropdown);
+    type.def("close_dropdown", &native_type::close_dropdown);
+    type.def("get_is_dropdown_open", &native_type::get_is_dropdown_open);
 
     type.def_property("on_text_input", [](native_type &self)
     {
@@ -273,11 +306,12 @@ void python_control_registration::bind_combobox(pybind11::module_ &module)
 void python_control_registration::bind_listbox(pybind11::module_ &module)
 {
     using native_type = easyvr::listbox;
-    pybind11::class_<native_type, easyvr::item_control, python_control_trampoline<native_type>, pybind11::smart_holder> type(module, "listbox", pybind11::dynamic_attr());
+    pybind11::class_<native_type, easyvr::item_control, python_selection_trampoline<native_type>, pybind11::smart_holder> type(module, "listbox", pybind11::dynamic_attr());
     type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
     python_control_binding::bind_render<native_type>(type);
     python_control_binding::bind_property_table<native_type>(type);
     python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_selection<native_type>(type);
 }
 
 void python_control_registration::bind_tabcontrol(pybind11::module_ &module)
@@ -299,6 +333,8 @@ void python_control_registration::bind_tabcontrol(pybind11::module_ &module)
     python_control_binding::bind_event<native_type>(type, "on_page_added", &native_type::on_page_added);
     python_control_binding::bind_event<native_type>(type, "on_page_removed", &native_type::on_page_removed);
     python_control_binding::bind_event<native_type>(type, "on_page_text_changed", &native_type::on_page_text_changed);
+    python_control_binding::bind_event<native_type>(type, "on_page_close", &native_type::on_page_close);
+    python_control_binding::bind_event<native_type>(type, "on_page_close_button_visible_changed", &native_type::on_page_close_button_visible_changed);
     python_control_binding::bind_event<native_type>(type, "on_selection_changed", &native_type::on_selection_changed);
     type.def_property_readonly("tabpage_list", [](native_type &self) -> easyvr::tabpage_collection &
     {
@@ -320,7 +356,26 @@ void python_control_registration::bind_window(pybind11::module_ &module)
     python_control_binding::bind_event<native_type>(type, "on_title_foreground_color_changed", &native_type::on_title_foreground_color_changed);
     python_control_binding::bind_event<native_type>(type, "on_title_background_color_changed", &native_type::on_title_background_color_changed);
     python_control_binding::bind_event<native_type>(type, "on_title_font_changed", &native_type::on_title_font_changed);
+    python_control_binding::bind_event<native_type>(type, "on_icon_changed", &native_type::on_icon_changed);
+
+    auto get_icon = [](const native_type &self)
+    {
+        return const_pointer_cast<drawing_image>(self.get_icon());
+    };
+
+    type.def_property("icon", get_icon, &native_type::set_icon);
+    type.def("get_icon", get_icon);
+    type.def("set_icon", &native_type::set_icon);
+
+    type.def_static("get_default_icon", []()
+    {
+        return const_pointer_cast<drawing_image>(native_type::get_default_icon());
+    });
+
     python_control_binding::bind_event<native_type>(type, "on_rotation_changed", &native_type::on_rotation_changed);
+    python_control_binding::bind_event<native_type>(type, "on_curvature_changed", &native_type::on_curvature_changed);
+    python_control_binding::bind_event<native_type>(type, "on_startup_position_changed", &native_type::on_startup_position_changed);
+    python_control_binding::bind_event<native_type>(type, "on_curvature_adjustable_changed", &native_type::on_curvature_adjustable_changed);
     python_control_binding::bind_event<native_type>(type, "on_reference_object_changed", &native_type::on_reference_object_changed);
     python_control_binding::bind_event<native_type>(type, "on_show_title_bar_changed", &native_type::on_show_title_bar_changed);
     python_control_binding::bind_event<native_type>(type, "on_tracking_mode_set_changed", &native_type::on_tracking_mode_set_changed);
@@ -342,6 +397,8 @@ void python_control_registration::bind_window(pybind11::module_ &module)
     python_control_binding::bind_event<native_type>(type, "on_move_end", &native_type::on_move_end);
     python_control_binding::bind_event<native_type>(type, "on_resize_start", &native_type::on_resize_start);
     python_control_binding::bind_event<native_type>(type, "on_resize_end", &native_type::on_resize_end);
+    python_control_binding::bind_event<native_type>(type, "on_curvature_adjust_start", &native_type::on_curvature_adjust_start);
+    python_control_binding::bind_event<native_type>(type, "on_curvature_adjust_end", &native_type::on_curvature_adjust_end);
 
     type.def("show", [](const shared_ptr<native_type> &self)
     {
@@ -372,6 +429,8 @@ void python_control_registration::bind_window(pybind11::module_ &module)
     type.def("get_world_transform", &native_type::get_world_transform);
     type.def_property_readonly("closed", &native_type::get_closed);
     type.def_property_readonly("dialog_active", &native_type::get_dialog_active);
+    type.def("get_physical_width", &native_type::get_physical_width);
+    type.def_property_readonly("physical_width", &native_type::get_physical_width);
     type.def_property_readonly("physical_height", &native_type::get_physical_height);
     type.def_property("auxiliary", &native_type::get_auxiliary, &native_type::set_auxiliary);
 
@@ -384,11 +443,167 @@ void python_control_registration::bind_window(pybind11::module_ &module)
     type.def("get_loaded", &native_type::get_loaded);
 }
 
+void python_control_registration::bind_checkbox(pybind11::module_ &module)
+{
+    using native_type = easyvr::checkbox;
+    pybind11::class_<native_type, easyvr::text_control, python_control_trampoline<native_type>, pybind11::smart_holder> type(module, "checkbox", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_property_table<native_type>(type);
+    python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_event<native_type>(type, "on_text_changed", &native_type::on_text_changed);
+    python_control_binding::bind_event<native_type>(type, "on_checked_changed", &native_type::on_checked_changed);
+}
+
+void python_control_registration::bind_radiobutton(pybind11::module_ &module)
+{
+    using native_type = easyvr::radiobutton;
+    pybind11::class_<native_type, easyvr::text_control, python_control_trampoline<native_type>, pybind11::smart_holder> type(module, "radiobutton", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_property_table<native_type>(type);
+    python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_event<native_type>(type, "on_text_changed", &native_type::on_text_changed);
+    python_control_binding::bind_event<native_type>(type, "on_checked_changed", &native_type::on_checked_changed);
+}
+
+void python_control_registration::bind_numericupdown(pybind11::module_ &module)
+{
+    using native_type = easyvr::numericupdown;
+    pybind11::class_<native_type, easyvr::text_control, python_control_trampoline<native_type>, pybind11::smart_holder> type(module, "numericupdown", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_property_table<native_type>(type);
+    python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_event<native_type>(type, "on_value_changed", &native_type::on_value_changed);
+    python_control_binding::bind_event<native_type>(type, "on_minimum_changed", &native_type::on_minimum_changed);
+    python_control_binding::bind_event<native_type>(type, "on_maximum_changed", &native_type::on_maximum_changed);
+    python_control_binding::bind_event<native_type>(type, "on_step_changed", &native_type::on_step_changed);
+    python_control_binding::bind_event<native_type>(type, "on_decimal_places_changed", &native_type::on_decimal_places_changed);
+}
+
+void python_control_registration::bind_slider(pybind11::module_ &module)
+{
+    using native_type = easyvr::slider;
+    pybind11::class_<native_type, easyvr::control, python_control_trampoline<native_type>, pybind11::smart_holder> type(module, "slider", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_property_table<native_type>(type);
+    python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_event<native_type>(type, "on_minimum_changed", &native_type::on_minimum_changed);
+    python_control_binding::bind_event<native_type>(type, "on_maximum_changed", &native_type::on_maximum_changed);
+    python_control_binding::bind_event<native_type>(type, "on_value_changed", &native_type::on_value_changed);
+    python_control_binding::bind_event<native_type>(type, "on_orientation_changed", &native_type::on_orientation_changed);
+    python_control_binding::bind_event<native_type>(type, "on_drag_start", &native_type::on_drag_start);
+    python_control_binding::bind_event<native_type>(type, "on_drag_end", &native_type::on_drag_end);
+}
+
+void python_control_registration::bind_progressbar(pybind11::module_ &module)
+{
+    using native_type = easyvr::progressbar;
+    pybind11::class_<native_type, easyvr::control, python_control_trampoline<native_type>, pybind11::smart_holder> type(module, "progressbar", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_property_table<native_type>(type);
+    python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_event<native_type>(type, "on_minimum_changed", &native_type::on_minimum_changed);
+    python_control_binding::bind_event<native_type>(type, "on_maximum_changed", &native_type::on_maximum_changed);
+    python_control_binding::bind_event<native_type>(type, "on_value_changed", &native_type::on_value_changed);
+}
+
+void python_control_registration::bind_treeview(pybind11::module_ &module)
+{
+    pybind11::class_<easyvr::tree_node_t>(module, "tree_node")
+    .def(pybind11::init<>())
+    .def_readwrite("name", &easyvr::tree_node_t::name)
+    .def_readwrite("text", &easyvr::tree_node_t::text)
+    .def_readwrite("child_list", &easyvr::tree_node_t::child_list);
+    using native_type = easyvr::treeview;
+    pybind11::class_<native_type, easyvr::selection_control, python_selection_trampoline<native_type>, pybind11::smart_holder> type(module, "treeview", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_property_table<native_type>(type);
+    python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_selection<native_type>(type);
+    python_control_binding::bind_event<native_type>(type, "on_node_list_changed", &native_type::on_node_list_changed);
+    python_control_binding::bind_event<native_type>(type, "on_selection_changed", &native_type::on_selection_changed);
+    python_control_binding::bind_event<native_type>(type, "on_node_expanded", &native_type::on_node_expanded);
+    python_control_binding::bind_event<native_type>(type, "on_node_collapsed", &native_type::on_node_collapsed);
+    python_control_binding::bind_event<native_type>(type, "on_node_activated", &native_type::on_node_activated);
+    python_control_binding::bind_event<native_type>(type, "on_scroll_offset_changed", &native_type::on_scroll_offset_changed);
+    type.def_property("node_list", &native_type::get_node_list, &native_type::set_node_list);
+    type.def("get_node_expanded", &native_type::get_node_expanded);
+    type.def("set_node_expanded", &native_type::set_node_expanded);
+}
+
+void python_control_registration::bind_scrollpanel(pybind11::module_ &module)
+{
+    using native_type = easyvr::scrollpanel;
+    pybind11::class_<native_type, easyvr::container_control, python_container_trampoline<native_type>, pybind11::smart_holder> type(module, "scrollpanel", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_property_table<native_type>(type);
+    python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_event<native_type>(type, "on_horizontal_scrollbar_visible_changed", &native_type::on_horizontal_scrollbar_visible_changed);
+    python_control_binding::bind_event<native_type>(type, "on_vertical_scrollbar_visible_changed", &native_type::on_vertical_scrollbar_visible_changed);
+    python_control_binding::bind_event<native_type>(type, "on_horizontal_scroll_offset_changed", &native_type::on_horizontal_scroll_offset_changed);
+    python_control_binding::bind_event<native_type>(type, "on_vertical_scroll_offset_changed", &native_type::on_vertical_scroll_offset_changed);
+}
+
+void python_control_registration::bind_image(pybind11::module_ &module)
+{
+    using native_type = easyvr::image;
+    pybind11::class_<native_type, easyvr::control, python_control_trampoline<native_type>, pybind11::smart_holder> type(module, "image", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_property_table<native_type>(type);
+    python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_event<native_type>(type, "on_source_changed", &native_type::on_source_changed);
+    python_control_binding::bind_event<native_type>(type, "on_stretch_mode_changed", &native_type::on_stretch_mode_changed);
+    python_control_binding::bind_event<native_type>(type, "on_source_unavailable", &native_type::on_source_unavailable);
+
+    type.def_property("source", [](const native_type &self)
+    {
+        return const_pointer_cast<drawing_image>(self.get_source());
+    },
+    &native_type::set_source);
+}
+
+void python_control_registration::bind_splitter(pybind11::module_ &module)
+{
+    using native_type = easyvr::splitter;
+    pybind11::class_<native_type, easyvr::container_control, python_container_trampoline<native_type>, pybind11::smart_holder> type(module, "splitter", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_property_table<native_type>(type);
+    python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_event<native_type>(type, "on_orientation_changed", &native_type::on_orientation_changed);
+    python_control_binding::bind_event<native_type>(type, "on_split_position_changed", &native_type::on_split_position_changed);
+    python_control_binding::bind_event<native_type>(type, "on_split_start", &native_type::on_split_start);
+    python_control_binding::bind_event<native_type>(type, "on_split_end", &native_type::on_split_end);
+}
+
+void python_control_registration::bind_screen(pybind11::module_ &module)
+{
+    using native_type = easyvr::screen;
+    pybind11::class_<native_type, easyvr::control, python_control_trampoline<native_type>, pybind11::smart_holder> type(module, "screen", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_property_table<native_type>(type);
+    python_control_binding::bind_state<native_type>(type);
+    python_control_binding::bind_event<native_type>(type, "on_screen_id_changed", &native_type::on_screen_id_changed);
+    python_control_binding::bind_event<native_type>(type, "on_screen_unavailable", &native_type::on_screen_unavailable);
+    python_control_binding::bind_event<native_type>(type, "on_screen_restored", &native_type::on_screen_restored);
+    type.def_property_readonly("screen_available", &native_type::get_screen_available);
+}
+
 void python_control_registration::bind_type_list(pybind11::module_ &module)
 {
     bind_control_base(module);
+    python_control_binding::bind_reflection_bridge(module);
     bind_control(module);
     bind_text_control(module);
+    bind_selection_control(module);
     bind_item_control(module);
     bind_container_control(module);
     bind_panel(module);
@@ -400,4 +615,15 @@ void python_control_registration::bind_type_list(pybind11::module_ &module)
     bind_listbox(module);
     bind_tabcontrol(module);
     bind_window(module);
+    bind_checkbox(module);
+    bind_radiobutton(module);
+    bind_numericupdown(module);
+    bind_slider(module);
+    bind_progressbar(module);
+    bind_treeview(module);
+    bind_scrollpanel(module);
+    bind_image(module);
+    bind_splitter(module);
+    bind_screen(module);
+    python_toolbar_binding::bind_type_list(module);
 }

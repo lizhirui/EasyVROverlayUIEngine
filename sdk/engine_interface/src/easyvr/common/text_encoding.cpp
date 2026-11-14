@@ -163,7 +163,7 @@ namespace easyvr
         return result;
     }
 
-    static bool is_valid_scalar(char32_t value)
+    bool is_valid_unicode_scalar(char32_t value)
     {
         return (value <= UNICODE_SCALAR_LAST) && ((value < UNICODE_SURROGATE_FIRST) || (value > UNICODE_SURROGATE_LAST));
     }
@@ -216,7 +216,7 @@ namespace easyvr
                 }
 
                 REQUIRE(scalar >= minimum, error_key_t::overlong_utf8);
-                REQUIRE(is_valid_scalar(scalar), error_key_t::invalid_utf8_scalar);
+                REQUIRE(is_valid_unicode_scalar(scalar), error_key_t::invalid_utf8_scalar);
             }
 
             result.push_back(scalar);
@@ -233,7 +233,7 @@ namespace easyvr
 
         for(char32_t scalar : text)
         {
-            REQUIRE(is_valid_scalar(scalar), error_key_t::invalid_utf32_scalar);
+            REQUIRE(is_valid_unicode_scalar(scalar), error_key_t::invalid_utf32_scalar);
 
             if(scalar <= static_cast<char32_t>(UTF8_ASCII_LAST))
             {
@@ -269,7 +269,7 @@ namespace easyvr
 
         for(char32_t scalar : text)
         {
-            REQUIRE(is_valid_scalar(scalar), error_key_t::invalid_utf32_scalar);
+            REQUIRE(is_valid_unicode_scalar(scalar), error_key_t::invalid_utf32_scalar);
 
             if(scalar <= UNICODE_BMP_LAST)
             {

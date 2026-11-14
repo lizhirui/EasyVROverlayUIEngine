@@ -2,8 +2,11 @@
 #include "common/error.h"
 #include "common/text_encoding.h"
 #include <Windows.h>
+#include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cwchar>
 #include <filesystem>
 #include <limits>
 #include <memory>
@@ -20,10 +23,82 @@ class process_watch::implementation
         static constexpr uint32_t FILETIME_HIGH_PART_SHIFT = 32u;
         static constexpr uint32_t INITIAL_IMAGE_PATH_CAPACITY = 256u;
         static constexpr uint32_t CHILD_TERMINATION_CODE = 1u;
+        static constexpr DWORD MAXIMUM_WAIT_MILLISECOND = INFINITE - 1u;
+        static constexpr chrono::milliseconds TERMINATION_TIMEOUT{5000};
         HANDLE handle = nullptr;
         uint32_t process_id = 0u;
         uint64_t created = 0u;
         bool owned = false;
+
+        static bool is_environment_name(const wstring &entry, const wstring &name)
+        {
+            size_t search_start = entry.starts_with(L'=') ? size_t{1u} : size_t{0u};
+            size_t separator = entry.find(L'=', search_start);
+
+            if(separator == wstring::npos)
+            {
+                return false;
+            }
+
+            REQUIRE((separator <= static_cast<size_t>(numeric_limits<int32_t>::max())) && (name.size() <= static_cast<size_t>(numeric_limits<int32_t>::max())), error_key_t::process_launch_failed);
+            return CompareStringOrdinal(entry.c_str(), static_cast<int32_t>(separator), name.c_str(), static_cast<int32_t>(name.size()), TRUE) == CSTR_EQUAL;
+        }
+
+        static vector<wchar_t> build_environment(const vector<pair<wstring, wstring>> &override_list)
+        {
+            if(override_list.empty())
+            {
+                return {};
+            }
+
+            LPWCH source = GetEnvironmentStringsW();
+            REQUIRE(source != nullptr, error_key_t::process_launch_failed);
+            unique_ptr<wchar_t, decltype(&FreeEnvironmentStringsW)> current(source, FreeEnvironmentStringsW);
+            vector<wstring> entry_list;
+
+            for(const wchar_t *cursor = current.get();*cursor != L'\0';cursor += wcslen(cursor) + size_t{1u})
+            {
+                wstring entry(cursor);
+
+                bool replaced = any_of(override_list.begin(), override_list.end(), [&entry](const auto &replacement)
+                {
+                    return is_environment_name(entry, replacement.first);
+                });
+
+                if(!replaced)
+                {
+                    entry_list.push_back(move(entry));
+                }
+            }
+
+            for(const auto &[name, value] : override_list)
+            {
+                REQUIRE(((!name.empty() && (name.find(L'=') == wstring::npos)) && (name.find(L'\0') == wstring::npos)) && (value.find(L'\0') == wstring::npos), error_key_t::process_launch_failed);
+                entry_list.push_back((name + L"=") + value);
+            }
+
+            sort(entry_list.begin(), entry_list.end(), [](const wstring &left, const wstring &right)
+            {
+                return CompareStringOrdinal(left.c_str(), -1, right.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+            });
+
+            vector<wchar_t> result;
+
+            for(const wstring &entry : entry_list)
+            {
+                result.insert(result.end(), entry.begin(), entry.end());
+                result.push_back(L'\0');
+            }
+
+            result.push_back(L'\0');
+
+            if(result.size() == 1u)
+            {
+                result.push_back(L'\0');
+            }
+
+            return result;
+        }
 
         static wstring quote_argument(const wstring &argument)
         {
@@ -86,9 +161,10 @@ class process_watch::implementation
             read_identity();
         }
 
-        implementation(const filesystem::path &executable, const vector<u32string> &argument_list)
+        implementation(const filesystem::path &executable, const vector<u32string> &argument_list, const process_launch_option_t &option)
         {
             REQUIRE(executable.native().find(L'\0') == wstring::npos, error_key_t::process_launch_failed, vector<string>{convert_u32str_to_str(convert_wstr_to_u32str(executable.native())), to_string(ERROR_INVALID_PARAMETER)});
+            REQUIRE(option.working_directory.native().find(L'\0') == wstring::npos, error_key_t::process_launch_failed, vector<string>{convert_u32str_to_str(convert_wstr_to_u32str(executable.native())), to_string(ERROR_INVALID_PARAMETER)});
             wstring command = quote_argument(executable.native());
 
             for(const auto &argument : argument_list)
@@ -101,9 +177,16 @@ class process_watch::implementation
             STARTUPINFOW startup{};
             startup.cb = static_cast<DWORD>(sizeof(startup));
             PROCESS_INFORMATION child{};
-            wstring directory = executable.parent_path().native();
+            wstring directory = option.working_directory.empty() ? executable.parent_path().native() : option.working_directory.native();
+            vector<wchar_t> environment = build_environment(option.environment_list);
+            DWORD creation_flag = CREATE_NO_WINDOW;
 
-            if(!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, directory.empty() ? nullptr : directory.c_str(), &startup, &child))
+            if(!environment.empty())
+            {
+                creation_flag |= CREATE_UNICODE_ENVIRONMENT;
+            }
+
+            if(!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, creation_flag, environment.empty() ? nullptr : environment.data(), directory.empty() ? nullptr : directory.c_str(), &startup, &child))
             {
                 uint32_t error = GetLastError();
                 fail(error_key_t::process_launch_failed, vector<string>{convert_u32str_to_str(convert_wstr_to_u32str(executable.native())), to_string(error)});
@@ -121,14 +204,42 @@ class process_watch::implementation
             return (handle != nullptr) && (WaitForSingleObject(handle, 0u) == WAIT_TIMEOUT);
         }
 
-        bool terminate() noexcept
+        bool request_termination() noexcept
         {
             if(!owned)
             {
                 return false;
             }
 
-            return !is_alive() || (TerminateProcess(handle, CHILD_TERMINATION_CODE) != FALSE);
+            if(!is_alive())
+            {
+                return true;
+            }
+
+            return TerminateProcess(handle, CHILD_TERMINATION_CODE) != FALSE;
+        }
+
+        bool wait_for_exit(chrono::milliseconds timeout) const noexcept
+        {
+            if(handle == nullptr)
+            {
+                return true;
+            }
+
+            int64_t timeout_count = timeout.count();
+            DWORD timeout_millisecond = 0u;
+
+            if(timeout_count > 0)
+            {
+                timeout_millisecond = (timeout_count >= static_cast<int64_t>(MAXIMUM_WAIT_MILLISECOND)) ? MAXIMUM_WAIT_MILLISECOND : static_cast<DWORD>(timeout_count);
+            }
+
+            return WaitForSingleObject(handle, timeout_millisecond) == WAIT_OBJECT_0;
+        }
+
+        bool terminate() noexcept
+        {
+            return request_termination() && wait_for_exit(TERMINATION_TIMEOUT);
         }
 
         filesystem::path get_executable_path() const
@@ -165,7 +276,7 @@ class process_watch::implementation
         {
             if(handle != nullptr)
             {
-                terminate();
+                request_termination();
                 CloseHandle(handle);
             }
         }
@@ -175,7 +286,7 @@ process_watch::process_watch(uint32_t pid) : state(make_unique<implementation>(p
 {
 }
 
-process_watch::process_watch(const filesystem::path &executable, const vector<u32string> &argument_list) : state(make_unique<implementation>(executable, argument_list))
+process_watch::process_watch(const filesystem::path &executable, const vector<u32string> &argument_list, const process_launch_option_t &option) : state(make_unique<implementation>(executable, argument_list, option))
 {
 }
 
@@ -184,6 +295,11 @@ process_watch::~process_watch() = default;
 bool process_watch::is_alive() const
 {
     return state->is_alive();
+}
+
+bool process_watch::wait_for_exit(chrono::milliseconds timeout) const noexcept
+{
+    return state->wait_for_exit(timeout);
 }
 
 bool process_watch::terminate() noexcept

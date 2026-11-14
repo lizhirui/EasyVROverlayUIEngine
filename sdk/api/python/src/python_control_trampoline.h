@@ -1,6 +1,8 @@
 #pragma once
 
+#include "python_control_hook.h"
 #include "python_event_binding.h"
+#include "python_rect.h"
 #include "python_render_context.h"
 #include "easyvr/control/container_control.h"
 #include "easyvr/control/control.h"
@@ -17,7 +19,7 @@
 #include <utility>
 
 template <typename base_type>
-class python_control_trampoline : public base_type, public pybind11::trampoline_self_life_support
+class python_control_trampoline : public base_type, public python_control_hook, public pybind11::trampoline_self_life_support
 {
     private:
         static std::u32string get_type_name()
@@ -29,6 +31,10 @@ class python_control_trampoline : public base_type, public pybind11::trampoline_
             else if constexpr(std::is_same_v<base_type, easyvr::item_control>)
             {
                 return U"item_control";
+            }
+            else if constexpr(std::is_same_v<base_type, easyvr::selection_control>)
+            {
+                return U"selection_control";
             }
             else
             {
@@ -62,21 +68,17 @@ class python_control_trampoline : public base_type, public pybind11::trampoline_
             return true;
         }
 
-    public:
-        explicit python_control_trampoline(const std::u32string &name)
-        requires(std::is_constructible_v<base_type, const std::u32string &>)
-
-        : base_type(name)
+        void render_base(easyvr::render_context &context) const override
         {
+            base_type::render(context);
         }
 
-        explicit python_control_trampoline(const std::u32string &name)
-        requires(!std::is_constructible_v<base_type, const std::u32string &>)
-
-        : base_type(name, get_type_name())
+        void render_overlay_base(easyvr::render_context &context) const override
         {
+            base_type::render_overlay(context);
         }
 
+    protected:
         void render(easyvr::render_context &context) const override
         {
             if(!invoke_render("render", context))
@@ -93,14 +95,22 @@ class python_control_trampoline : public base_type, public pybind11::trampoline_
             }
         }
 
-        bool is_focusable() const override
-        {
-            PYBIND11_OVERRIDE(bool, base_type, is_focusable);
-        }
-
         double get_content_top() const override
         {
             PYBIND11_OVERRIDE(double, base_type, get_content_top);
+        }
+
+        easyvr::rectangle_t get_input_rectangle() const override
+        {
+            pybind11::gil_scoped_acquire lock;
+            auto callback = pybind11::get_override(static_cast<const base_type *>(this), "get_input_rectangle");
+
+            if(callback)
+            {
+                return callback().template cast<python_rect>().get_value();
+            }
+
+            return base_type::get_input_rectangle();
         }
 
         void process_input(easyvr::event_data_t &event) override
@@ -111,7 +121,17 @@ class python_control_trampoline : public base_type, public pybind11::trampoline_
             if(callback)
             {
                 auto copy = python_event_binding::copy_event(event);
-                callback(copy);
+
+                try
+                {
+                    callback(copy);
+                }
+                catch(...)
+                {
+                    python_event_binding::sync_event(event, copy);
+                    throw;
+                }
+
                 python_event_binding::sync_event(event, copy);
                 return;
             }
@@ -127,7 +147,17 @@ class python_control_trampoline : public base_type, public pybind11::trampoline_
             if(callback)
             {
                 auto copy = std::make_shared<easyvr::property_container>(result);
-                callback(copy);
+
+                try
+                {
+                    callback(copy);
+                }
+                catch(...)
+                {
+                    result = std::move(*copy);
+                    throw;
+                }
+
                 result = std::move(*copy);
                 return;
             }
@@ -147,5 +177,25 @@ class python_control_trampoline : public base_type, public pybind11::trampoline_
             }
 
             base_type::set_property_container(value_list, error_list);
+        }
+
+    public:
+        explicit python_control_trampoline(const std::u32string &name)
+        requires(std::is_constructible_v<base_type, const std::u32string &>)
+
+        : base_type(name)
+        {
+        }
+
+        explicit python_control_trampoline(const std::u32string &name)
+        requires(!std::is_constructible_v<base_type, const std::u32string &>)
+
+        : base_type(name, get_type_name())
+        {
+        }
+
+        bool is_focusable() const override
+        {
+            PYBIND11_OVERRIDE(bool, base_type, is_focusable);
         }
 };

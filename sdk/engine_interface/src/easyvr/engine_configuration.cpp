@@ -45,9 +45,9 @@ namespace easyvr
         return ui_runtime::get_current().get_connection().request({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::input_provider_start)}, {get_common_key(common_key_t::provider_id), id}}).get<bool>();
     }
 
-    void engine_configuration::select_input_provider(uint64_t id, std::function<void(const json &)> completion)
+    void engine_configuration::select_input_provider(uint64_t id, std::function<void(const json &)> completion, bool default_provider)
     {
-        ui_runtime::get_current().get_connection().send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::input_provider_select)}, {get_common_key(common_key_t::provider_id), id}}, std::move(completion));
+        ui_runtime::get_current().get_connection().send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::input_provider_select)}, {get_common_key(common_key_t::provider_id), id}, {get_request_key(request_key_t::default_provider), default_provider}}, std::move(completion));
     }
 
     bool engine_configuration::reset_body_center()

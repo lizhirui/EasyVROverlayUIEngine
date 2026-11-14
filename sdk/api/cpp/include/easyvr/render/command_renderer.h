@@ -4,6 +4,7 @@
 #include "common/value.h"
 #include "render_context.h"
 #include "drawing_buffer.h"
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -27,11 +28,15 @@ namespace easyvr
             ui_runtime &runtime;
             const window &surface;
             bool blink;
+            bool rendering = false;
+            bool rendering_child = false;
             ::drawing_buffer buffer;
             uint64_t node = 0u;
             std::vector<render_node_t> node_list;
             std::vector<render_rectangle_t> clip_list;
+            std::size_t clip_floor = 0u;
 
+            static uint64_t get_node_id(uint64_t object_id, uint64_t segment);
             void begin_node(uint64_t id);
             void finish_node();
 
@@ -62,6 +67,7 @@ namespace easyvr
             ENGINE_INTERFACE_API void fill_rounded_rectangle(const render_rectangle_t &rectangle, double radius_x, double radius_y, uint32_t color) override;
             ENGINE_INTERFACE_API void outline_rounded_rectangle(const render_rectangle_t &rectangle, double radius_x, double radius_y, uint32_t color, double thickness = render_style::NORMAL_OUTLINE_THICKNESS) override;
             ENGINE_INTERFACE_API void draw_image(const drawing_image &image, const render_rectangle_t &rectangle, double opacity = 1.0) override;
+            ENGINE_INTERFACE_API void draw_screen(uint64_t screen_id, const render_rectangle_t &rectangle) override;
             ENGINE_INTERFACE_API void fill_path(const drawing_path &path, uint32_t color) override;
             ENGINE_INTERFACE_API void outline_path(const drawing_path &path, uint32_t color, double thickness = render_style::NORMAL_OUTLINE_THICKNESS) override;
     };

@@ -1,4 +1,6 @@
 #include "window.h"
+#include "menubar.h"
+#include "drawing_image.h"
 #include "core/ui_runtime.h"
 #include "common/value.h"
 #include "geometry/quat.h"
@@ -12,9 +14,12 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <set>
+#include <vector>
 
 namespace easyvr
 {
@@ -31,11 +36,184 @@ namespace easyvr
 
     window::window(const u32string &name) : container_control(name, U"window"), title(name)
     {
+        icon = get_default_icon();
         get_runtime().register_window(*this);
         title_font.size = render_style::WINDOW_TITLE_FONT_SIZE;
         set_background_color(render_style::WINDOW_BACKGROUND_COLOR);
         set_visible(false);
         set_rect(rectangle_t{0u, 0u, render_style::DEFAULT_WINDOW_WIDTH, render_style::DEFAULT_WINDOW_HEIGHT});
+    }
+
+    const shared_ptr<menubar> &window::get_menu() const
+    {
+        return menu;
+    }
+
+    void window::set_menu(shared_ptr<menubar> value)
+    {
+        auto retained_window = weak_from_this().lock();
+        get_runtime();
+
+        if(menu == value)
+        {
+            return;
+        }
+
+        REQUIRE(!value || (!value->get_parent() && !value->get_disposed()), error_key_t::control_has_parent);
+        REQUIRE(!value || !get_control_list().contains(value->get_name()), error_key_t::duplicate_control_name);
+        auto previous = menu;
+
+        if(previous)
+        {
+            previous->close(false);
+
+            if(menu != previous)
+            {
+                return;
+            }
+        }
+
+        if(value)
+        {
+            value->attach_parent(*this);
+        }
+
+        menu = move(value);
+
+        if(previous)
+        {
+            previous->detach_parent();
+        }
+
+        invalidate();
+        get_runtime().emit_event(*this, U"menu_changed", on_menu_changed);
+    }
+
+    render_rectangle_t window::get_menu_rectangle() const
+    {
+        auto body = get_body_rectangle();
+        double top = get_title_bottom();
+        double height = (menu && menu->get_visible()) ? min(static_cast<double>(menu->get_row_height()), max(0.0, (body.top + body.height) - top)) : 0.0;
+        return {body.left, top, body.width, height};
+    }
+
+    double window::get_content_top() const
+    {
+        auto rectangle = get_menu_rectangle();
+        return rectangle.top + rectangle.height;
+    }
+
+    vector<control *> window::get_child_list() const
+    {
+        auto result = container_control::get_child_list();
+
+        if(menu)
+        {
+            result.push_back(menu.get());
+        }
+
+        return result;
+    }
+
+    vector<control *> window::get_active_child_list() const
+    {
+        return get_child_list();
+    }
+
+    bool window::contains_child(const control &child) const
+    {
+        return (menu.get() == &child) || container_control::contains_child(child);
+    }
+
+    bool window::contains_child(const u32string &child_name) const
+    {
+        return (menu && (menu->get_name() == child_name)) || container_control::contains_child(child_name);
+    }
+
+    size_t window::get_child_count() const
+    {
+        return get_control_list().get_size() + (menu ? size_t{1u} : size_t{0u});
+    }
+
+    control &window::get_child(size_t index) const
+    {
+        if(menu && (index == get_control_list().get_size()))
+        {
+            return *menu;
+        }
+
+        return container_control::get_child(index);
+    }
+
+    control &window::get_child(const u32string &child_name) const
+    {
+        if(menu && (menu->get_name() == child_name))
+        {
+            return *menu;
+        }
+
+        return container_control::get_child(child_name);
+    }
+
+    size_t window::get_child_index(const control &child) const
+    {
+        return (menu.get() == &child) ? get_control_list().get_size() : container_control::get_child_index(child);
+    }
+
+    void window::insert_child(size_t index, control &child, const u32string &text)
+    {
+        if(auto bar = dynamic_cast<menubar *>(&child))
+        {
+            auto retained = dynamic_pointer_cast<menubar>(bar->weak_from_this().lock());
+            REQUIRE(retained != nullptr, error_key_t::control_required);
+            set_menu(move(retained));
+            return;
+        }
+
+        REQUIRE(!menu || (menu->get_name() != child.get_name()), error_key_t::duplicate_control_name);
+        container_control::insert_child(min(index, get_control_list().get_size()), child, text);
+    }
+
+    void window::insert_child(size_t index, shared_ptr<control> child, const u32string &text)
+    {
+        if(auto bar = dynamic_pointer_cast<menubar>(child))
+        {
+            set_menu(move(bar));
+            return;
+        }
+
+        REQUIRE(child != nullptr, error_key_t::control_required);
+        REQUIRE(!menu || (menu->get_name() != child->get_name()), error_key_t::duplicate_control_name);
+        container_control::insert_child(min(index, get_control_list().get_size()), move(child), text);
+    }
+
+    shared_ptr<control> window::remove_child(control &child)
+    {
+        if(menu.get() == &child)
+        {
+            auto retained = menu;
+            set_menu(nullptr);
+            return retained;
+        }
+
+        return container_control::remove_child(child);
+    }
+
+    void window::clear_child_list()
+    {
+        set_menu(nullptr);
+        container_control::clear_child_list();
+    }
+
+    optional<rectangle_t> window::get_managed_child_rectangle(const control &child, const rectangle_t &rectangle) const
+    {
+        if(menu.get() == &child)
+        {
+            auto bounds = get_menu_rectangle();
+            return rectangle_t{static_cast<uint64_t>(bounds.left), static_cast<uint64_t>(bounds.top), static_cast<uint64_t>(bounds.width), static_cast<uint64_t>(bounds.height)};
+        }
+
+        return container_control::get_managed_child_rectangle(child, rectangle);
     }
 
     const u32string &window::get_title() const
@@ -96,6 +274,67 @@ namespace easyvr
         title_font = value;
     }
 
+    shared_ptr<const drawing_image> window::get_default_icon()
+    {
+        static const shared_ptr<const drawing_image> DEFAULT_ICON = []()
+        {
+            constexpr size_t EXTENT = 32u;
+            constexpr size_t PIXEL_BYTES = 4u;
+            constexpr size_t BORDER = 3u;
+            constexpr size_t TITLE_BOTTOM = 10u;
+            constexpr size_t CELL_FIRST_LEFT = 8u;
+            constexpr size_t CELL_SECOND_LEFT = 18u;
+            constexpr size_t CELL_WIDTH = 6u;
+            constexpr size_t CELL_FIRST_TOP = 14u;
+            constexpr size_t CELL_SECOND_TOP = 21u;
+            constexpr size_t CELL_HEIGHT = 4u;
+            constexpr uint32_t FRAME_COLOR = 0x78b9ffffu;
+            constexpr uint32_t TITLE_COLOR = 0x296cc5ffu;
+            constexpr uint32_t BODY_COLOR = 0x15334fffu;
+            constexpr uint32_t CELL_COLOR = 0xeaf5ffffu;
+            vector<uint8_t> pixel((EXTENT * EXTENT) * PIXEL_BYTES, uint8_t{0u});
+
+            for(size_t y = BORDER;y < (EXTENT - BORDER);y++)
+            {
+                for(size_t x = BORDER;x < (EXTENT - BORDER);x++)
+                {
+                    bool frame = (((x == BORDER) || (y == BORDER)) || (x == ((EXTENT - BORDER) - 1u))) || (y == ((EXTENT - BORDER) - 1u));
+                    bool cell = (((x >= CELL_FIRST_LEFT) && (x < (CELL_FIRST_LEFT + CELL_WIDTH))) || ((x >= CELL_SECOND_LEFT) && (x < (CELL_SECOND_LEFT + CELL_WIDTH)))) && (((y >= CELL_FIRST_TOP) && (y < (CELL_FIRST_TOP + CELL_HEIGHT))) || ((y >= CELL_SECOND_TOP) && (y < (CELL_SECOND_TOP + CELL_HEIGHT))));
+                    uint32_t color = frame ? FRAME_COLOR : ((y < TITLE_BOTTOM) ? TITLE_COLOR : (cell ? CELL_COLOR : BODY_COLOR));
+                    size_t offset = ((y * EXTENT) + x) * PIXEL_BYTES;
+                    pixel[offset] = static_cast<uint8_t>(color >> 24u);
+                    pixel[offset + 1u] = static_cast<uint8_t>(color >> 16u);
+                    pixel[offset + 2u] = static_cast<uint8_t>(color >> 8u);
+                    pixel[offset + 3u] = static_cast<uint8_t>(color);
+                }
+            }
+
+            return make_shared<drawing_image>(EXTENT, EXTENT, move(pixel));
+        }();
+
+        return DEFAULT_ICON;
+    }
+
+    const shared_ptr<const drawing_image> &window::get_icon() const
+    {
+        return icon;
+    }
+
+    void window::set_icon(shared_ptr<const drawing_image> value)
+    {
+        get_runtime();
+
+        if(icon == value)
+        {
+            return;
+        }
+
+        icon = std::move(value);
+        invalidate();
+        event_data_t event{*this, {}, U"icon_changed"};
+        on_icon_changed.call(*this, event);
+    }
+
     double window::get_physical_scale() const
     {
         return physical_scale;
@@ -105,7 +344,36 @@ namespace easyvr
     {
         auto change = get_change_guard();
         REQUIRE(isfinite(value) && (value > 0.0), error_key_t::physical_scale_invalid);
+        double width = (static_cast<double>(get_rect().width) / render_style::LOGICAL_PIXELS_PER_METER) * value;
+        double height = (static_cast<double>(get_rect().height) / render_style::LOGICAL_PIXELS_PER_METER) * value;
+        REQUIRE((isfinite(width) && (width > 0.0)) && (isfinite(height) && (height > 0.0)), error_key_t::physical_scale_invalid);
+        REQUIRE((curvature * width) < (2.0 * numbers::pi_v<double>), error_key_t::curvature_invalid);
         physical_scale = value;
+        physical_scale_configured = true;
+    }
+
+    double window::get_curvature() const
+    {
+        return curvature;
+    }
+
+    void window::set_curvature(double value)
+    {
+        auto change = get_change_guard();
+        REQUIRE((isfinite(value) && (value >= 0.0)) && ((value * get_physical_width()) < (2.0 * numbers::pi_v<double>)), error_key_t::curvature_invalid);
+        curvature = value;
+    }
+
+    startup_position_t window::get_startup_position() const
+    {
+        return startup_position;
+    }
+
+    void window::set_startup_position(startup_position_t value)
+    {
+        REQUIRE((value == startup_position_t::none) || (value == startup_position_t::center), error_key_t::property_type_mismatch, "startup_position");
+        auto change = get_change_guard();
+        startup_position = value;
     }
 
     const vec3_t &window::get_position() const
@@ -201,7 +469,7 @@ namespace easyvr
 
     double window::get_rotation_frame_thickness() const
     {
-        if((!get_movable() || get_auxiliary()) || ((static_cast<double>(get_rect().width) < ROTATION_HANDLE_MINIMUM_SIZE) || (static_cast<double>(get_rect().height) < ROTATION_HANDLE_MINIMUM_SIZE)))
+        if((!get_movable() || get_auxiliary()) || ((static_cast<double>(get_rect().width) < (ROTATION_HANDLE_MINIMUM_SIZE)) || (static_cast<double>(get_rect().height) < (ROTATION_HANDLE_MINIMUM_SIZE))))
         {
             return 0.0;
         }
@@ -215,7 +483,7 @@ namespace easyvr
         return {thickness, thickness, static_cast<double>(get_rect().width) - (thickness * 2.0), static_cast<double>(get_rect().height) - (thickness * 2.0)};
     }
 
-    double window::get_content_top() const
+    double window::get_title_bottom() const
     {
         auto body = get_body_rectangle();
         return body.top + (get_show_title_bar() ? min(render_style::WINDOW_TITLE_HEIGHT, body.height) : 0.0);
@@ -225,7 +493,7 @@ namespace easyvr
     {
         auto body = get_body_rectangle();
         double width = get_show_close_button() ? min(body.width, render_style::WINDOW_CLOSE_BUTTON_WIDTH) : 0.0;
-        return {(body.left + body.width) - width, body.top, width, get_content_top() - body.top};
+        return {(body.left + body.width) - width, body.top, width, get_title_bottom() - body.top};
     }
 
     render_rectangle_t window::get_rotation_handle_rectangle(size_t index) const
@@ -240,8 +508,8 @@ namespace easyvr
         double width = static_cast<double>(get_rect().width);
         double height = static_cast<double>(get_rect().height);
         const auto &direction = ROTATION_HANDLE_DIRECTION_LIST[index];
-        double handle_width = (direction.x == 0.0) ? min(HANDLE_LENGTH, width - ((thickness + BAR_GAP) * 2.0)) : thickness;
-        double handle_height = (direction.y == 0.0) ? min(HANDLE_LENGTH, height - ((thickness + BAR_GAP) * 2.0)) : thickness;
+        double handle_width = (direction.x == 0.0) ? min(HANDLE_LENGTH, width - ((thickness + (BAR_GAP)) * 2.0)) : thickness;
+        double handle_height = (direction.y == 0.0) ? min(HANDLE_LENGTH, height - ((thickness + (BAR_GAP)) * 2.0)) : thickness;
         double left = (direction.x == 0.0) ? ((width - handle_width) * 0.5) : ((direction.x > 0.0) ? (width - handle_width) : 0.0);
         double top = (direction.y == 0.0) ? ((height - handle_height) * 0.5) : ((direction.y > 0.0) ? 0.0 : (height - handle_height));
         return {left, top, handle_width, handle_height};
@@ -345,13 +613,13 @@ namespace easyvr
             auto rectangle = get_rotation_handle_rectangle(index);
             uint32_t color = selected[index] ? render_style::FOCUSED_OUTLINE_COLOR : (hovered[index] ? render_style::HOVERED_OUTLINE_COLOR : get_title_foreground_color());
             context.fill(rectangle, color);
-            context.outline(context.get_inset_rectangle(rectangle, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET), render_style::WINDOW_BACKGROUND_COLOR);
+            context.outline(context.get_inset_rectangle(rectangle, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET), render_style::WINDOW_BACKGROUND_COLOR, render_style::NORMAL_OUTLINE_THICKNESS);
         }
 
         auto body = get_body_rectangle();
-        double label_top = ((body.top + body.height) - ROTATION_AXIS_LABEL_HEIGHT) - ROTATION_AXIS_LABEL_INSET;
+        double label_top = ((body.top + body.height) - (ROTATION_AXIS_LABEL_HEIGHT)) - (ROTATION_AXIS_LABEL_INSET);
 
-        if((preview_first && preview_second) && ((body.width >= (ROTATION_AXIS_LABEL_WIDTH + (ROTATION_AXIS_LABEL_INSET * 2.0))) && (label_top >= get_content_top())))
+        if((preview_first && preview_second) && ((body.width >= ((ROTATION_AXIS_LABEL_WIDTH) + ((ROTATION_AXIS_LABEL_INSET) * 2.0))) && (label_top >= get_content_top())))
         {
             auto axis = get_rotation_axis(*preview_first, *preview_second);
             u32string label;
@@ -373,7 +641,7 @@ namespace easyvr
                 label = ((axis.x * axis.y) > 0.0) ? U"X+Y" : U"X-Y";
             }
 
-            render_rectangle_t label_rectangle{body.left + ((body.width - ROTATION_AXIS_LABEL_WIDTH) * 0.5), label_top, ROTATION_AXIS_LABEL_WIDTH, ROTATION_AXIS_LABEL_HEIGHT};
+            render_rectangle_t label_rectangle{body.left + ((body.width - (ROTATION_AXIS_LABEL_WIDTH)) * 0.5), label_top, ROTATION_AXIS_LABEL_WIDTH, ROTATION_AXIS_LABEL_HEIGHT};
             auto font = get_title_font();
             font.size = ROTATION_AXIS_LABEL_FONT_SIZE;
             context.push_clip(body);
@@ -389,7 +657,7 @@ namespace easyvr
         auto close_button = get_close_button_rectangle();
         double right = close_button.left;
         double width = get_tracking_mode_set().empty() ? 0.0 : min(max(0.0, right - body.left), render_style::WINDOW_TRACKING_BUTTON_WIDTH);
-        return {right - width, body.top, width, get_content_top() - body.top};
+        return {right - width, body.top, width, get_title_bottom() - body.top};
     }
 
     render_rectangle_t window::get_tracking_popup_rectangle() const
@@ -397,8 +665,8 @@ namespace easyvr
         auto body = get_body_rectangle();
         auto button = get_tracking_button_rectangle();
         double width = min(render_style::WINDOW_TRACKING_POPUP_WIDTH, body.width);
-        double top = get_content_top();
-        double height = min(static_cast<double>(get_tracking_mode_set().size()) * render_style::WINDOW_TRACKING_ROW_HEIGHT, max(0.0, (body.top + body.height) - top));
+        double top = get_title_bottom();
+        double height = min(static_cast<double>(get_tracking_mode_set().size()) * (render_style::WINDOW_TRACKING_ROW_HEIGHT), max(0.0, (body.top + body.height) - top));
         double left = max(body.left, (button.left + button.width) - width);
         return {left, top, width, height};
     }
@@ -516,7 +784,7 @@ namespace easyvr
             row_top += row_height;
         }
 
-        context.outline(rectangle, render_style::ITEM_LIST_OUTLINE_COLOR);
+        context.outline(rectangle, render_style::ITEM_LIST_OUTLINE_COLOR, render_style::NORMAL_OUTLINE_THICKNESS);
         context.pop_clip();
     }
 
@@ -556,14 +824,86 @@ namespace easyvr
     {
         auto change = get_change_guard();
         resizable = value;
+
+        if(!value)
+        {
+            auto &runtime = get_runtime();
+            vector<u32string> hand_list;
+
+            for(const auto &[hand, pointer] : runtime.pointer_map)
+            {
+                if((pointer.capture && (pointer.capture->window == get_id())) && (pointer.capture->target == interaction_target_t::resize))
+                {
+                    hand_list.push_back(hand);
+                }
+            }
+
+            for(const auto &hand : hand_list)
+            {
+                auto found = runtime.pointer_map.find(hand);
+
+                if((found != runtime.pointer_map.end()) && ((found->second.capture && (found->second.capture->window == get_id())) && (found->second.capture->target == interaction_target_t::resize)))
+                {
+                    runtime.release(hand, true);
+                }
+            }
+        }
+    }
+
+    bool window::get_curvature_adjustable() const
+    {
+        return curvature_adjustable;
+    }
+
+    void window::set_curvature_adjustable(bool value)
+    {
+        auto change = get_change_guard();
+        curvature_adjustable = value;
+    }
+
+    double window::get_physical_width() const
+    {
+        return (static_cast<double>(get_rect().width) / render_style::LOGICAL_PIXELS_PER_METER) * physical_scale;
     }
 
     double window::get_physical_height() const
     {
-        return (get_physical_scale() * static_cast<double>(get_rect().height)) / static_cast<double>(get_rect().width);
+        return (static_cast<double>(get_rect().height) / render_style::LOGICAL_PIXELS_PER_METER) * physical_scale;
     }
 
-    void window::render(render_context &context) const
+    void window::render_corner_handle(render_context &context, bool right) const
+    {
+        auto body = get_body_rectangle();
+        double bottom = body.top + body.height;
+        double edge = right ? (body.left + body.width) : body.left;
+        double direction = right ? -1.0 : 1.0;
+        auto target = right ? interaction_target_t::resize : interaction_target_t::curvature_adjust;
+        bool hovered = false;
+        bool selected = false;
+
+        for(const auto &[hand, pointer] : get_runtime().pointer_map)
+        {
+            selected = selected || (pointer.capture && ((pointer.capture->window == get_id()) && (pointer.capture->target == target)));
+            hovered = hovered || (pointer.hover && (((pointer.hover->window == get_id()) && (pointer.hover->target == target)) && !pointer.hover->blocked));
+        }
+
+        if(selected || hovered)
+        {
+            double width = min(body.width, render_style::WINDOW_RESIZE_HIT_SIZE);
+            double height = min(body.height, render_style::WINDOW_RESIZE_HIT_SIZE);
+            context.fill(render_rectangle_t{right ? (edge - width) : edge, bottom - height, width, height}, selected ? render_style::SELECTED_ITEM_BACKGROUND_COLOR : render_style::HOVERED_ITEM_BACKGROUND_COLOR);
+        }
+
+        uint32_t foreground = selected ? render_style::FOCUSED_OUTLINE_COLOR : (hovered ? render_style::HOVERED_OUTLINE_COLOR : get_title_foreground_color());
+        double thickness = (hovered && !selected) ? render_style::WINDOW_CLOSE_ICON_THICKNESS : render_style::FOCUSED_OUTLINE_THICKNESS;
+        double outer = render_style::WINDOW_RESIZE_OUTER_OFFSET;
+        double long_inner = render_style::WINDOW_RESIZE_LONG_INNER_OFFSET;
+        double short_inner = render_style::WINDOW_RESIZE_SHORT_INNER_OFFSET;
+        context.draw_line(edge + (direction * long_inner), bottom - outer, edge + (direction * outer), bottom - long_inner, foreground, thickness);
+        context.draw_line(edge + (direction * short_inner), bottom - outer, edge + (direction * outer), bottom - short_inner, foreground, thickness);
+    }
+
+    void window::render_window_frame(render_context &context, bool spatial_handle) const
     {
         double width = static_cast<double>(get_rect().width);
         double height = static_cast<double>(get_rect().height);
@@ -589,10 +929,23 @@ namespace easyvr
             uint32_t title_background = get_title_background_color();
             auto close_button = get_close_button_rectangle();
             auto tracking_button = get_tracking_button_rectangle();
-            double title_left = min(body_right, body.left + render_style::WINDOW_TITLE_LEFT_PADDING);
+            double title_left = min(body_right, body.left + (render_style::WINDOW_TITLE_LEFT_PADDING));
             double title_right = max(title_left, tracking_button.left);
-            double title_height = content_top - body.top;
+            double title_height = get_title_bottom() - body.top;
             context.fill(render_rectangle_t{body.left, body.top, body.width, title_height}, context.is_active(*this) ? title_background : render_style::get_disabled_color(title_background));
+
+            if(icon && ((title_right > title_left) && (title_height > 0.0)))
+            {
+                double source_width = static_cast<double>(icon->get_width());
+                double source_height = static_cast<double>(icon->get_height());
+                double icon_width = min(render_style::WINDOW_TITLE_ICON_SIZE, title_right - title_left);
+                double icon_height = min(render_style::WINDOW_TITLE_ICON_SIZE, title_height);
+                double scale = min(icon_width / source_width, icon_height / source_height);
+                render_rectangle_t icon_rectangle{title_left, body.top + ((title_height - (source_height * scale)) * 0.5), source_width * scale, source_height * scale};
+                context.draw_image(*icon, icon_rectangle);
+                title_left = min(title_right, (title_left + icon_rectangle.width) + render_style::WINDOW_TITLE_ICON_GAP);
+            }
+
             render_rectangle_t title_rectangle{title_left, body.top, title_right - title_left, title_height};
             context.push_clip(title_rectangle);
             context.draw_text(get_title(), get_title_font(), title_rectangle, foreground);
@@ -624,10 +977,15 @@ namespace easyvr
                     context.fill(close_button, render_style::CLOSE_BUTTON_HOVER_COLOR);
                 }
 
-                context.draw_line(body_right - render_style::WINDOW_CLOSE_ICON_FAR_OFFSET, body.top + render_style::WINDOW_CLOSE_ICON_NEAR_OFFSET, body_right - render_style::WINDOW_CLOSE_ICON_NEAR_OFFSET, body.top + render_style::WINDOW_CLOSE_ICON_FAR_OFFSET, foreground, render_style::WINDOW_CLOSE_ICON_THICKNESS);
-                context.draw_line(body_right - render_style::WINDOW_CLOSE_ICON_NEAR_OFFSET, body.top + render_style::WINDOW_CLOSE_ICON_NEAR_OFFSET, body_right - render_style::WINDOW_CLOSE_ICON_FAR_OFFSET, body.top + render_style::WINDOW_CLOSE_ICON_FAR_OFFSET, foreground, render_style::WINDOW_CLOSE_ICON_THICKNESS);
+                context.draw_line(body_right - (render_style::WINDOW_CLOSE_ICON_FAR_OFFSET), body.top + (render_style::WINDOW_CLOSE_ICON_NEAR_OFFSET), body_right - (render_style::WINDOW_CLOSE_ICON_NEAR_OFFSET), body.top + (render_style::WINDOW_CLOSE_ICON_FAR_OFFSET), foreground, render_style::WINDOW_CLOSE_ICON_THICKNESS);
+                context.draw_line(body_right - (render_style::WINDOW_CLOSE_ICON_NEAR_OFFSET), body.top + (render_style::WINDOW_CLOSE_ICON_NEAR_OFFSET), body_right - (render_style::WINDOW_CLOSE_ICON_FAR_OFFSET), body.top + (render_style::WINDOW_CLOSE_ICON_FAR_OFFSET), foreground, render_style::WINDOW_CLOSE_ICON_THICKNESS);
                 context.pop_clip();
             }
+        }
+
+        if(menu && menu->get_visible())
+        {
+            menu->render(context);
         }
 
         context.push_clip(render_rectangle_t{body.left, content_top, body.width, body_bottom - content_top});
@@ -637,15 +995,30 @@ namespace easyvr
 
         if(get_resizable())
         {
-            context.draw_line(body_right - render_style::WINDOW_RESIZE_LONG_INNER_OFFSET, body_bottom - render_style::WINDOW_RESIZE_OUTER_OFFSET, body_right - render_style::WINDOW_RESIZE_OUTER_OFFSET, body_bottom - render_style::WINDOW_RESIZE_LONG_INNER_OFFSET, foreground);
-            context.draw_line(body_right - render_style::WINDOW_RESIZE_SHORT_INNER_OFFSET, body_bottom - render_style::WINDOW_RESIZE_OUTER_OFFSET, body_right - render_style::WINDOW_RESIZE_OUTER_OFFSET, body_bottom - render_style::WINDOW_RESIZE_SHORT_INNER_OFFSET, foreground);
+            render_corner_handle(context, true);
+        }
+
+        if(get_curvature_adjustable())
+        {
+            render_corner_handle(context, false);
         }
 
         context.outline(context.get_inset_rectangle(body, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET), render_style::WINDOW_OUTLINE_COLOR, render_style::WINDOW_OUTLINE_THICKNESS);
         context.pop_clip();
-        render_rotation_handle(context);
+
+        if(spatial_handle)
+        {
+            render_rotation_handle(context);
+        }
+
         context.push_clip(body);
         render_tracking_popup(context);
+
+        if(menu && menu->get_visible())
+        {
+            menu->render_overlay(context);
+        }
+
         context.pop_clip();
 
         if(context.is_blocked(*this))
@@ -654,6 +1027,11 @@ namespace easyvr
         }
 
         context.pop_clip();
+    }
+
+    void window::render(render_context &context) const
+    {
+        render_window_frame(context, true);
     }
 
     void window::get_property_container(property_container &result) const
@@ -689,6 +1067,49 @@ namespace easyvr
             get_runtime().cancel_title_interaction(*this);
         }
 
+        if(menu && (((key == U"rect") || (key == U"show_title_bar")) || (((key == U"visible") && !get_visible()) || ((key == U"enabled") && !get_enabled()))))
+        {
+            menu->close(false);
+        }
+
+        if((key == U"curvature_adjustable") && !get_curvature_adjustable())
+        {
+            auto &runtime = get_runtime();
+            vector<u32string> hand_list;
+
+            for(const auto &[hand, pointer] : runtime.pointer_map)
+            {
+                hand_list.push_back(hand);
+            }
+
+            for(const auto &hand : hand_list)
+            {
+                auto found = runtime.pointer_map.find(hand);
+
+                if(found == runtime.pointer_map.end())
+                {
+                    continue;
+                }
+
+                if(found->second.last_curvature_window == get_id())
+                {
+                    found->second.last_curvature_window = 0u;
+                }
+
+                if((found->second.capture && (found->second.capture->window == get_id())) && (found->second.capture->target == interaction_target_t::curvature_adjust))
+                {
+                    runtime.release(hand, true);
+                }
+
+                found = runtime.pointer_map.find(hand);
+
+                if((found != runtime.pointer_map.end()) && ((found->second.hover && (found->second.hover->window == get_id())) && (found->second.hover->target == interaction_target_t::curvature_adjust)))
+                {
+                    runtime.clear_hover(hand);
+                }
+            }
+        }
+
         container_control::process_property_change(event);
 
         if(key == U"title")
@@ -714,6 +1135,21 @@ namespace easyvr
         if(key == U"rotation")
         {
             on_rotation_changed.call(*this, event);
+        }
+
+        if(key == U"startup_position")
+        {
+            on_startup_position_changed.call(*this, event);
+        }
+
+        if(key == U"curvature_adjustable")
+        {
+            on_curvature_adjustable_changed.call(*this, event);
+        }
+
+        if(key == U"curvature")
+        {
+            on_curvature_changed.call(*this, event);
         }
 
         if(key == U"reference_object")
@@ -761,17 +1197,48 @@ namespace easyvr
 
     bool window::get_is_visual_property(const u32string &key) const
     {
-        return (((key != U"position") && (key != U"rotation")) && (key != U"physical_scale")) && ((key != U"reference_object") || tracking_popup_open);
+        return ((((key != U"position") && (key != U"rotation")) && (key != U"physical_scale")) && (key != U"curvature")) && ((key != U"reference_object") || tracking_popup_open);
     }
 
     window::~window()
     {
+        if(!get_has_runtime())
+        {
+            if(menu)
+            {
+                menu->detach_parent();
+            }
+
+            return;
+        }
+
         try
         {
             get_runtime().close(get_runtime().get_window_by_id(get_id()), "cancel", U"destroy", true);
         }
         catch(...)
         {
+        }
+
+        auto previous = move(menu);
+
+        if(previous)
+        {
+            try
+            {
+                previous->close(false);
+            }
+            catch(...)
+            {
+            }
+
+            try
+            {
+                previous->detach_parent();
+            }
+            catch(...)
+            {
+            }
         }
     }
 
@@ -819,6 +1286,16 @@ namespace easyvr
     const json &window::get_dialog_result() const
     {
         return dialog_result;
+    }
+
+    void window::set_rect(const rectangle_t &value)
+    {
+        auto change = get_change_guard();
+        double width = (static_cast<double>(value.width) / render_style::LOGICAL_PIXELS_PER_METER) * physical_scale;
+        double height = (static_cast<double>(value.height) / render_style::LOGICAL_PIXELS_PER_METER) * physical_scale;
+        REQUIRE(isfinite(width) && isfinite(height), error_key_t::physical_scale_invalid);
+        REQUIRE((curvature * width) < (2.0 * numbers::pi_v<double>), error_key_t::curvature_invalid);
+        container_control::set_rect(value);
     }
 
     void window::set_size(uint64_t width, uint64_t height)

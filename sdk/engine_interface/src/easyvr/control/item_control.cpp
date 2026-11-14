@@ -15,7 +15,7 @@ namespace easyvr
 {
     using namespace std;
 
-    item_control::item_control(const u32string &name, const u32string &type) : text_control(name, type), item_list(*this)
+    item_control::item_control(const u32string &name, const u32string &type) : selection_control(name, type), item_list(*this)
     {
     }
 
@@ -59,7 +59,7 @@ namespace easyvr
         selected_index = value;
     }
 
-    optional<u32string> item_control::get_selected_item() const
+    u32string item_control::get_selected_item() const
     {
         if(selected_index == NO_SELECTION_INDEX)
         {
@@ -67,6 +67,11 @@ namespace easyvr
         }
 
         return item_list.get_item(static_cast<size_t>(selected_index));
+    }
+
+    void item_control::clear_selection()
+    {
+        set_selected_index(NO_SELECTION_INDEX);
     }
 
     uint64_t item_control::get_maximum_scroll_offset() const
@@ -145,13 +150,19 @@ namespace easyvr
             get_registered_property(*this, result, property_name, getter);
         });
 
-        text_control::get_property_container(result);
+        selection_control::get_property_container(result);
     }
 
     void item_control::set_property_container(const property_container &property_map, property_error_list_t *error_list)
     {
         auto change = get_change_guard();
-        text_control::set_property_container(property_map, error_list);
+
+        set_property_value(error_list, [&]()
+        {
+            REQUIRE(!property_map.contains(U"selected_item"), error_key_t::unknown_property, "selected_item");
+        });
+
+        selection_control::set_property_container(property_map, error_list);
 
         set_property_value(error_list, [&]()
         {
@@ -164,7 +175,7 @@ namespace easyvr
 
     void item_control::process_property_change(event_data_t &event)
     {
-        text_control::process_property_change(event);
+        selection_control::process_property_change(event);
         const auto &key = event.data.get_property<u32string>(U"property");
 
         if(key == U"selected_index")
@@ -190,7 +201,7 @@ namespace easyvr
 
     void item_control::process_change_completed(const property_container &previous, const property_container &current)
     {
-        text_control::process_change_completed(previous, current);
+        selection_control::process_change_completed(previous, current);
 
         if(previous.get_value(U"selected_index") == current.get_value(U"selected_index"))
         {

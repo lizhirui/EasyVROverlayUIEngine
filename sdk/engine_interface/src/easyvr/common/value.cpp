@@ -4,6 +4,7 @@
 #include <json.hpp>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <string>
 
 namespace easyvr
@@ -21,6 +22,23 @@ namespace easyvr
         double result = value.get<double>();
         REQUIRE(isfinite(result), error_key_t::finite_number_required, field);
         return result;
+    }
+
+    uint64_t convert_to_coordinate(double value)
+    {
+        REQUIRE(isfinite(value), error_key_t::finite_number_required, "coordinate");
+
+        if(value <= 0.0)
+        {
+            return 0u;
+        }
+
+        if(value >= static_cast<double>(numeric_limits<uint64_t>::max()))
+        {
+            return numeric_limits<uint64_t>::max();
+        }
+
+        return static_cast<uint64_t>(value);
     }
 
     void validate_name(const u32string &name)

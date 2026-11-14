@@ -7,6 +7,7 @@
 #include "driver/process/application_environment.h"
 #include <algorithm>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -34,11 +35,62 @@ class virtual_keyboard::implementation
 
 virtual_keyboard::virtual_keyboard() : state(make_shared<implementation>())
 {
-    build_keyboard();
-    refresh_language();
+    try
+    {
+        build_keyboard();
+        refresh_language();
+    }
+    catch(...)
+    {
+        close_keyboard();
+        throw;
+    }
 }
 
-virtual_keyboard::~virtual_keyboard() = default;
+virtual_keyboard::~virtual_keyboard()
+{
+    close_keyboard();
+}
+
+void virtual_keyboard::close_keyboard() noexcept
+{
+    if(!panel)
+    {
+        return;
+    }
+
+    panel->on_hidden.clear();
+    panel->on_closing.clear();
+
+    for(const auto &[id, key] : state->key_map)
+    {
+        key.control->on_click.clear();
+    }
+
+    try
+    {
+        release_modifier_state();
+    }
+    catch(...)
+    {
+    }
+
+    try
+    {
+        panel->hide();
+    }
+    catch(...)
+    {
+    }
+
+    try
+    {
+        panel->close("cancel", true);
+    }
+    catch(...)
+    {
+    }
+}
 
 font_t virtual_keyboard::get_keyboard_font() const
 {
@@ -62,7 +114,6 @@ void virtual_keyboard::add_key(const char *name, const char *language_key, const
     key->set_rect(rectangle_t{left, top, width, height});
     key->set_text(caption);
     key->set_font(get_keyboard_font());
-    panel->get_control_list().add(key);
 
     key->on_click += [this](control_base &source, event_data_t &)
     {
@@ -70,6 +121,7 @@ void virtual_keyboard::add_key(const char *name, const char *language_key, const
     };
 
     state->key_map.emplace(key->get_id(), implementation::keyboard_key_t{key_command, key_lower, key_upper, key_language, key_alternate, raw_key, key});
+    panel->get_control_list().add(key);
 }
 
 void virtual_keyboard::add_text(const char *name, const char *lower, const char *upper, uint64_t left, uint64_t top, uint64_t width, uint64_t height)
@@ -99,6 +151,7 @@ void virtual_keyboard::build_keyboard()
     panel->set_physical_scale(PANEL_PHYSICAL_SCALE);
     panel->set_show_close_button(false);
     panel->set_resizable(false);
+    panel->set_curvature_adjustable(false);
     panel->set_movable(false);
 
     panel->on_hidden += [this](control_base &, event_data_t &)
@@ -119,25 +172,24 @@ void virtual_keyboard::build_keyboard()
     };
 
     add_command("key_escape", "Esc", "Escape", 12, 56, 52, 38);
-    add_command("key_f1", "F1", "F1", 80, 56, 52, 38);
-    add_command("key_f2", "F2", "F2", 136, 56, 52, 38);
-    add_command("key_f3", "F3", "F3", 192, 56, 52, 38);
-    add_command("key_f4", "F4", "F4", 248, 56, 52, 38);
-    add_command("key_f5", "F5", "F5", 316, 56, 52, 38);
-    add_command("key_f6", "F6", "F6", 372, 56, 52, 38);
-    add_command("key_f7", "F7", "F7", 428, 56, 52, 38);
-    add_command("key_f8", "F8", "F8", 484, 56, 52, 38);
-    add_command("key_f9", "F9", "F9", 552, 56, 52, 38);
-    add_command("key_f10", "F10", "F10", 608, 56, 52, 38);
-    add_command("key_f11", "F11", "F11", 664, 56, 52, 38);
-    add_command("key_f12", "F12", "F12", 720, 56, 52, 38);
-    add_command("key_print_screen", "PrtSc", "PrintScreen", 796, 56, 68, 38);
-    add_command("key_scroll_lock", "ScrLk", "ScrollLock", 868, 56, 68, 38);
-    add_command("key_pause", "Pause", "Pause", 940, 56, 68, 38);
-    add_command("key_cut", "", "cut", 1024, 56, 70, 38, "keyboard_cut");
-    add_command("key_copy", "", "copy", 1098, 56, 74, 38, "keyboard_copy");
-    add_command("key_paste", "", "paste", 1176, 56, 78, 38, "keyboard_paste");
-    add_command("key_hide", "", "hide", 1258, 56, 90, 38, "keyboard_hide");
+    add_command("key_f1", "F1", "F1", 92, 56, 52, 38);
+    add_command("key_f2", "F2", "F2", 148, 56, 52, 38);
+    add_command("key_f3", "F3", "F3", 204, 56, 52, 38);
+    add_command("key_f4", "F4", "F4", 260, 56, 52, 38);
+    add_command("key_f5", "F5", "F5", 336, 56, 52, 38);
+    add_command("key_f6", "F6", "F6", 392, 56, 52, 38);
+    add_command("key_f7", "F7", "F7", 448, 56, 52, 38);
+    add_command("key_f8", "F8", "F8", 504, 56, 52, 38);
+    add_command("key_f9", "F9", "F9", 580, 56, 52, 38);
+    add_command("key_f10", "F10", "F10", 636, 56, 52, 38);
+    add_command("key_f11", "F11", "F11", 692, 56, 52, 38);
+    add_command("key_f12", "F12", "F12", 748, 56, 52, 38);
+    add_command("key_print_screen", "PrtSc", "PrintScreen", 880, 56, 60, 38);
+    add_command("key_scroll_lock", "ScrLk", "ScrollLock", 944, 56, 60, 38);
+    add_command("key_pause", "Pause", "Pause", 1008, 56, 60, 38);
+    add_command("key_cut", "", "cut", 1080, 56, 84, 38, "keyboard_cut");
+    add_command("key_copy", "", "copy", 1170, 56, 84, 38, "keyboard_copy");
+    add_command("key_paste", "", "paste", 1260, 56, 88, 38, "keyboard_paste");
     add_text("key_grave", "`", "~", 12, 108);
     add_text("key_1", "1", "!", 68, 108);
     add_text("key_2", "2", "@", 124, 108);
@@ -306,57 +358,133 @@ void virtual_keyboard::refresh_language()
 void virtual_keyboard::hide_keyboard()
 {
     dismissed = true;
-    release_modifier_state();
-    panel->hide();
+    exception_ptr error;
+
+    try
+    {
+        release_modifier_state();
+    }
+    catch(...)
+    {
+        error = current_exception();
+    }
+
+    try
+    {
+        panel->hide();
+    }
+    catch(...)
+    {
+        if(!error)
+        {
+            error = current_exception();
+        }
+    }
+
+    if(error)
+    {
+        rethrow_exception(error);
+    }
 }
 
 void virtual_keyboard::release_modifier_state(bool send_release)
 {
     bool changed = ((shift || ctrl) || alt) || meta;
+    bool release_shift = shift;
+    bool release_ctrl = ctrl;
+    bool release_alt = alt;
+    bool release_meta = meta;
+    shift = false;
+    ctrl = false;
+    alt = false;
+    meta = false;
+    exception_ptr error;
 
-    if(shift)
+    if(changed)
     {
-        shift = false;
+        try
+        {
+            refresh_keyboard();
+        }
+        catch(...)
+        {
+            error = current_exception();
+        }
+    }
 
-        if(send_release)
+    if(!send_release)
+    {
+        if(error)
+        {
+            rethrow_exception(error);
+        }
+
+        return;
+    }
+
+    try
+    {
+        if(release_shift)
         {
             send_modifier_event(U"Shift", false);
         }
     }
-
-    if(ctrl)
+    catch(...)
     {
-        ctrl = false;
+        if(!error)
+        {
+            error = current_exception();
+        }
+    }
 
-        if(send_release)
+    try
+    {
+        if(release_ctrl)
         {
             send_modifier_event(U"Ctrl", false);
         }
     }
-
-    if(alt)
+    catch(...)
     {
-        alt = false;
+        if(!error)
+        {
+            error = current_exception();
+        }
+    }
 
-        if(send_release)
+    try
+    {
+        if(release_alt)
         {
             send_modifier_event(U"Alt", false);
         }
     }
-
-    if(meta)
+    catch(...)
     {
-        meta = false;
+        if(!error)
+        {
+            error = current_exception();
+        }
+    }
 
-        if(send_release)
+    try
+    {
+        if(release_meta)
         {
             send_modifier_event(U"Meta", false);
         }
     }
-
-    if(changed)
+    catch(...)
     {
-        refresh_keyboard();
+        if(!error)
+        {
+            error = current_exception();
+        }
+    }
+
+    if(error)
+    {
+        rethrow_exception(error);
     }
 }
 
@@ -423,12 +551,6 @@ void virtual_keyboard::activate_key(uint64_t control)
         return;
     }
 
-    if(key.command == U"hide")
-    {
-        hide_keyboard();
-        return;
-    }
-
     if(((key.command == U"copy") || (key.command == U"paste")) || (key.command == U"cut"))
     {
         send_key((key.command == U"copy") ? U"c" : ((key.command == U"paste") ? U"v" : U"x"), false, true);
@@ -479,9 +601,36 @@ void virtual_keyboard::process_state(input_ui_state_t &input_state)
 
     if(!active)
     {
-        release_modifier_state(false);
+        exception_ptr error;
+
+        try
+        {
+            release_modifier_state(false);
+        }
+        catch(...)
+        {
+            error = current_exception();
+        }
+
         dismissed = false;
-        panel->hide();
+
+        try
+        {
+            panel->hide();
+        }
+        catch(...)
+        {
+            if(!error)
+            {
+                error = current_exception();
+            }
+        }
+
+        if(error)
+        {
+            rethrow_exception(error);
+        }
+
         return;
     }
 

@@ -32,5 +32,6 @@ class ipc_connection
         void close() noexcept;
         ~ipc_connection();
         bool is_connected() const noexcept;
+        string get_session_name() const;
         bool send(const nlohmann::json &message);
 };

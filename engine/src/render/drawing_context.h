@@ -10,6 +10,7 @@ class outline_ellipse_command;
 class fill_rounded_rectangle_command;
 class outline_rounded_rectangle_command;
 class draw_image_command;
+class draw_screen_command;
 class fill_path_command;
 class outline_path_command;
 
@@ -28,6 +29,7 @@ class drawing_context
         virtual void fill_rounded_rectangle(const fill_rounded_rectangle_command &command) = 0;
         virtual void outline_rounded_rectangle(const outline_rounded_rectangle_command &command) = 0;
         virtual void draw_image(const draw_image_command &command) = 0;
+        virtual void draw_screen(const draw_screen_command &command) = 0;
         virtual void fill_path(const fill_path_command &command) = 0;
         virtual void outline_path(const outline_path_command &command) = 0;
 };

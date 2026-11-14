@@ -7,7 +7,8 @@ EasyVROverlayUIEngine是一套用于SteamVR的公共VR界面引擎。应用通�
 ## 功能
 
 - 多窗口、多实例、模态窗口，以及窗口和控件事件。
-- `label`、`button`、`textbox`、`combobox`、`listbox`、`panel`、`tabcontrol`、`tabpage`和自定义绘图。
+- `label`、`button`、`textbox`、`combobox`、`listbox`、`grid`、`listview`、`treeview`、`checkbox`、`radiobutton`、`numericupdown`、`slider`、`progressbar`、`panel`、`scrollpanel`、`splitter`、`image`、`screen`、`tabcontrol`、`tabpage`、菜单和自定义绘图。
+- 独立窗体设计器，使用`.easyvrui`设计文件，支持Python与C++代码导出。
 - World、Head、Body、Left、Right参考对象，以及窗口相对定位。
 - 双手激光、窗口正反面交互、侧握键六自由度移动和控制环旋转。
 - 多行文本、文本选择、剪贴板、横纵滚动条和Tab焦点导航。
@@ -16,7 +17,7 @@ EasyVROverlayUIEngine是一套用于SteamVR的公共VR界面引擎。应用通�
 - 中文、英文、日文界面，默认跟随系统语言。
 - 本机自动发现与远程TCP+TLS接入，支持IPv4和IPv6。
 
-窗口采用三维位置和旋转，控件采用`left/top/width/height`逻辑坐标。窗口的`physical_scale`表示实际宽度，单位为米。颜色使用32位`0xRRGGBBAA`格式。
+窗口采用三维位置和旋转，控件采用`left/top/width/height`逻辑坐标。`physical_scale`表示缩放倍数，1倍时每逻辑像素对应1毫米。颜色使用32位`0xRRGGBBAA`格式。
 
 ## 架构
 
@@ -42,12 +43,13 @@ EasyVROverlayUIEngine是一套用于SteamVR的公共VR界面引擎。应用通�
 |`app/demo/cpp`|C++ Demo|
 |`app/demo/python`|Python Demo|
 |`app/desktop`|由快捷键唤出的Desktop应用|
+|`app/task_manager`|应用、窗口列表及进程指标|
+|`app/file_manager`|磁盘、目录浏览和应用启动|
+|`app/form_designer`|窗体设计、属性编辑和代码导出|
 |`app/layout/standard_104`|标准104键虚拟键盘|
 |`app/ime/cn/easyvr_pinyin`|EasyVR拼音|
 |`app/ime/en/easyvr_english`|EasyVR English|
 |`app/ime/jp/easyvr_japanese`|EasyVR日本語|
-|`app/common`|应用共用代码与Rime接入|
-|`app/cmake`|应用构建、预编译接口库链接与Python扩展构建辅助脚本|
 |`docs`|引擎协议及API文档|
 
 ## 环境要求
@@ -94,7 +96,7 @@ cmake -E copy_directory "%BUILD_ROOT%\engine\bin" "%RUNTIME_ROOT%\bin"
 下面的循环构建C++ Demo、Desktop、虚拟键盘和三个IME，并安装到同一个运行目录：
 
 ```cmd
-for %A in (demo/cpp desktop layout/standard_104 ime/en/easyvr_english ime/cn/easyvr_pinyin ime/jp/easyvr_japanese) do (
+for %A in (demo/cpp desktop task_manager file_manager form_designer layout/standard_104 ime/en/easyvr_english ime/cn/easyvr_pinyin ime/jp/easyvr_japanese) do (
     cmake -S "app/%A" -B "%BUILD_ROOT%/app/%A" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DEASYVR_ENGINE_INTERFACE_ROOT=%SDK_ROOT%"
     cmake --build "%BUILD_ROOT%/app/%A" --parallel
     cmake --install "%BUILD_ROOT%/app/%A" --prefix "%RUNTIME_ROOT%"
@@ -118,7 +120,7 @@ start "" "%RUNTIME_ROOT%\bin\easyvr_demo_cpp.exe"
 
 ## Python Demo
 
-Python应用直接导入`sdk/api/python`源码目录。原生扩展`engine_interface_native*.pyd`由原生构建项目引入`app/cmake/EasyVRPythonAPI.cmake`生成。Python对象、属性和事件的用法见[Python API文档](docs/api/python.md)。
+Python应用直接导入`sdk/api/python`源码目录。原生扩展`engine_interface_native*.pyd`由构建项目引入`sdk/engine_interface/cmake/EngineInterfacePythonBinding.cmake`生成，使用与当前Python匹配的开发头文件和模块库。Python对象、属性和事件的用法见[Python API文档](docs/api/python.md)。
 
 扩展须与当前Python的版本和架构匹配。将扩展及其运行资源放在独立目录后，指定该目录并启动Demo：
 
@@ -165,16 +167,26 @@ app\demo\python\run.cmd
 |`Alt+Shift`|切换语言，恢复该语言上次使用的IME|
 |`Ctrl+Shift`|切换当前语言内的IME|
 |`Ctrl+Pause`|显示或隐藏Desktop|
-|`Ctrl+Alt+Pause`|重置Body跟踪中心|
+|`Ctrl+Alt+Pause`|重置Body跟踪中心和World偏移|
 |`Tab`、`Shift+Tab`|向后、向前切换控件焦点|
 
-虚拟键盘模式下，实体键盘只响应单独按下的Pause。切换语言、IME、Desktop和重置Body的实体键盘快捷键在实体模式下启用。启动后可先按Pause，再按Ctrl+Pause唤出Desktop。退出实体模式时清除尚未派发的快捷键请求。
+Pause切换实体键盘模式。Ctrl+Pause和Ctrl+Alt+Pause在实体、虚拟模式及没有窗口时均有效。Alt+Shift和Ctrl+Shift要求实体模式及有效当前窗口。退出实体模式时清除尚未派发的输入法切换请求。
 
 存在有效当前VR窗口且开启实体模式时，引擎接管实体键盘。输入框激活后，其下方显示“语言｜输入法名称｜输入法切换”输入条；点击切换按钮打开带“确定”“取消”的模态选择对话框。
 
 输入界面从上到下依次为输入条、IME候选界面和虚拟键盘。每个界面相对输入区横向居中、紧贴排列，并跟随关联窗口缩放。实体模式显示输入条及IME界面；英文直通IME可以只显示输入条。
 
 Desktop默认采用World参考对象，每次显示时定位到当前头显正前方，随后保持该世界姿态。
+
+应用通过`run(session_name)`声明必填且非空的会话名称；使用自有循环时，在首次连接前调用`set_session_name(session_name)`，然后持续调用`pump()`。Task Manager使用该会话名显示应用，并分别显示窗口的`name`和`title`。
+
+Desktop和File Manager通过SDK在自身所在机器读取`.easyvr`清单并启动程序。单实例由各app自身实现；layout、IME和Desktop使用单实例，Task Manager、File Manager支持多实例。引擎提供应用列表和结束应用接口，这些管理操作要求经验证的引擎本机会话。
+
+`.easyvr`使用标准JSON：`name`保存多语言名称，`launch`保存启动方式，`icon`保存图标路径或Base64图片。名称按系统语言匹配，最终回退`en`。Desktop的`%USERPROFILE%\easyvr\desktop\config.json`只保存`.easyvr`路径；点右上角X收起Desktop，再按Ctrl+Pause显示同一个实例。字段与示例见[应用清单](docs/application_manifest.md)。
+
+## 窗体设计器
+
+启动`easyvr_form_designer.exe`后，从左侧工具箱拖动控件到中间设计区，右侧编辑属性和事件。启动参数中的`.easyvrui`文件由设计器打开。设计文件保存控件树、属性及事件处理函数名称；Python和C++导出分别生成设计基类及用户派生文件，已有用户文件保留。设计器内部的propertygrid基于SDK的通用grid实现，菜单使用`window.menu`及`menubar/menuitem`。
 
 World采用SteamVR空间坐标。游戏通过手柄实现的角色移动由游戏自身维护，相关坐标需要应用提供额外接入。
 

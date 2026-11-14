@@ -8,6 +8,8 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <cstdint>
+#include <span>
 
 using namespace std;
 
@@ -106,6 +108,76 @@ class clipboard_access
             }
         }
 
+        bool write_image(span<const uint8_t> dib_data)
+        {
+            if(dib_data.size() < sizeof(BITMAPV5HEADER))
+            {
+                return false;
+            }
+
+            BITMAPV5HEADER header{};
+            memcpy(&header, dib_data.data(), sizeof(header));
+
+            if((((header.bV5Size != sizeof(header)) || ((header.bV5Width <= 0) || (header.bV5Height >= 0))) || ((header.bV5Planes != 1u) || (header.bV5BitCount != 32u))) || (header.bV5Compression != BI_BITFIELDS))
+            {
+                return false;
+            }
+
+            constexpr uint64_t PIXEL_BYTE_COUNT = 4u;
+            uint64_t byte_count = (static_cast<uint64_t>(header.bV5Width) * static_cast<uint64_t>(-static_cast<int64_t>(header.bV5Height))) * PIXEL_BYTE_COUNT;
+
+            if((byte_count != static_cast<uint64_t>(dib_data.size() - sizeof(header))) || (byte_count != static_cast<uint64_t>(header.bV5SizeImage)))
+            {
+                return false;
+            }
+
+            owner_window = CreateWindowExW(0u, OWNER_WINDOW_CLASS, nullptr, 0u, 0, 0, 0, 0, HWND_MESSAGE, nullptr, GetModuleHandleW(nullptr), nullptr);
+
+            if(owner_window == nullptr)
+            {
+                return false;
+            }
+
+            opened = OpenClipboard(owner_window) != FALSE;
+
+            if(!opened)
+            {
+                return false;
+            }
+
+            memory = GlobalAlloc(GMEM_MOVEABLE, dib_data.size());
+
+            if(memory == nullptr)
+            {
+                return false;
+            }
+
+            owns_memory = true;
+            memory_data = GlobalLock(memory);
+
+            if(memory_data == nullptr)
+            {
+                return false;
+            }
+
+            memcpy(memory_data, dib_data.data(), dib_data.size());
+            unlock_memory();
+
+            if(EmptyClipboard() == FALSE)
+            {
+                return false;
+            }
+
+            if(SetClipboardData(CF_DIBV5, memory) == nullptr)
+            {
+                return false;
+            }
+
+            owns_memory = false;
+            memory = nullptr;
+            return true;
+        }
+
         bool write_text(const u32string &text)
         {
             if(text.find(U'\0') != u32string::npos)
@@ -178,4 +250,10 @@ bool write_clipboard(const u32string &text)
 {
     clipboard_access access;
     return access.write_text(text);
+}
+
+bool write_clipboard_image(span<const uint8_t> dib_data)
+{
+    clipboard_access access;
+    return access.write_image(dib_data);
 }

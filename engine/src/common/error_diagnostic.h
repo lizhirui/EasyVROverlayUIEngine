@@ -11,7 +11,7 @@ class error_diagnostic
     private:
         static constexpr char ERROR_SEPARATOR[] = ": error: ";
         static constexpr char UNKNOWN_FILE[] = "<unknown>";
-        static constexpr char UNKNOWN_KEY[] = "unknown";
+        static constexpr char ERROR_KEY_UNKNOWN[] = "unknown";
         static constexpr char HEXADECIMAL_DIGIT_TABLE[] = "0123456789ABCDEF";
         static constexpr uint32_t ASCII_CONTROL_LIMIT = 0x20u;
         static constexpr uint32_t ASCII_DELETE = 0x7fu;

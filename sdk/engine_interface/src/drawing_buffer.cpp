@@ -167,6 +167,11 @@ void drawing_buffer::draw_image(double left, double top, double width, double he
     command_list.push_back({{"type", "draw_image"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"image_width", image_width}, {"image_height", image_height}, {"pixel_data", easyvr::encode_base64(pixel_data)}, {"opacity", opacity}});
 }
 
+void drawing_buffer::draw_screen(double left, double top, double width, double height, uint64_t screen_id)
+{
+    command_list.push_back({{"type", "draw_screen"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"screen_id", screen_id}});
+}
+
 void drawing_buffer::fill_path(const drawing_path &path, uint32_t color)
 {
     command_list.push_back({{"type", "fill_path"}, {"path", encode_path(path)}, {"color", color}});

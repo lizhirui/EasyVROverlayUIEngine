@@ -19,15 +19,16 @@ using namespace std;
 
 engine_configuration::engine_configuration(const filesystem::path &path)
 {
+    string path_text = convert_u32str_to_str(path.u32string());
     nlohmann::json configuration = nlohmann::json::object();
     error_code filesystem_error;
     bool exists = filesystem::exists(path, filesystem_error);
-    REQUIRE(!filesystem_error, error_key_t::configuration_read_failed, path.string());
+    REQUIRE(!filesystem_error, error_key_t::configuration_read_failed, path_text);
 
     if(exists)
     {
         ifstream input(path, ios::binary);
-        REQUIRE(input.is_open(), error_key_t::configuration_read_failed, path.string());
+        REQUIRE(input.is_open(), error_key_t::configuration_read_failed, path_text);
 
         try
         {
@@ -35,10 +36,10 @@ engine_configuration::engine_configuration(const filesystem::path &path)
         }
         catch(const nlohmann::json::exception &)
         {
-            fail(error_key_t::configuration_invalid, path.string());
+            fail(error_key_t::configuration_invalid, path_text);
         }
 
-        REQUIRE(configuration.is_object(), error_key_t::configuration_invalid, path.string());
+        REQUIRE(configuration.is_object(), error_key_t::configuration_invalid, path_text);
     }
 
     bool changed = !exists;
@@ -75,15 +76,15 @@ engine_configuration::engine_configuration(const filesystem::path &path)
     }
 
     const auto &description_list = configuration.at(get_common_key(common_key_t::provider_list));
-    REQUIRE(description_list.is_array(), error_key_t::input_provider_configuration_invalid, path.string());
+    REQUIRE(description_list.is_array(), error_key_t::input_provider_configuration_invalid, path_text);
 
     for(const auto &description : description_list)
     {
-        REQUIRE(description.is_object(), error_key_t::input_provider_configuration_invalid, path.string());
+        REQUIRE(description.is_object(), error_key_t::input_provider_configuration_invalid, path_text);
         auto name = description.find(get_common_key(common_key_t::name));
         auto role = description.find(get_request_key(request_key_t::role));
         auto executable = description.find(get_common_key(common_key_t::executable));
-        REQUIRE((((((name != description.end()) && name->is_string()) && (role != description.end())) && role->is_string()) && (executable != description.end())) && executable->is_string(), error_key_t::input_provider_configuration_invalid, path.string());
+        REQUIRE((((((name != description.end()) && name->is_string()) && (role != description.end())) && role->is_string()) && (executable != description.end())) && executable->is_string(), error_key_t::input_provider_configuration_invalid, path_text);
         auto selected_role = parse_provider_role_key(role->get_ref<const string &>());
         REQUIRE(selected_role.has_value(), error_key_t::invalid_input_provider_role);
         input_provider_configuration_t definition;
@@ -93,14 +94,14 @@ engine_configuration::engine_configuration(const filesystem::path &path)
         if(definition.role == provider_role_key_t::ime)
         {
             auto language = description.find(get_common_key(common_key_t::language));
-            REQUIRE((language == description.end()) || language->is_string(), error_key_t::input_provider_configuration_invalid, path.string());
+            REQUIRE((language == description.end()) || language->is_string(), error_key_t::input_provider_configuration_invalid, path_text);
             definition.language = (language == description.end()) ? DEFAULT_IME_LANGUAGE : language->get<string>();
-            REQUIRE(!definition.language.empty(), error_key_t::input_provider_configuration_invalid, path.string());
+            REQUIRE(!definition.language.empty(), error_key_t::input_provider_configuration_invalid, path_text);
             convert_str_to_u32str(definition.language);
         }
 
         definition.executable = filesystem::path(convert_str_to_u32str(executable->get<string>()));
-        REQUIRE(!definition.name.empty() && !definition.executable.empty(), error_key_t::input_provider_configuration_invalid, path.string());
+        REQUIRE(!definition.name.empty() && !definition.executable.empty(), error_key_t::input_provider_configuration_invalid, path_text);
 
         if(definition.executable.is_relative())
         {
@@ -108,11 +109,11 @@ engine_configuration::engine_configuration(const filesystem::path &path)
         }
 
         auto argument_list = description.value(get_common_key(common_key_t::argument_list), nlohmann::json::array());
-        REQUIRE(argument_list.is_array(), error_key_t::input_provider_configuration_invalid, path.string());
+        REQUIRE(argument_list.is_array(), error_key_t::input_provider_configuration_invalid, path_text);
 
         for(const auto &argument : argument_list)
         {
-            REQUIRE(argument.is_string(), error_key_t::input_provider_configuration_invalid, path.string());
+            REQUIRE(argument.is_string(), error_key_t::input_provider_configuration_invalid, path_text);
             definition.argument_list.push_back(convert_str_to_u32str(argument.get<string>()));
         }
 
@@ -126,11 +127,11 @@ engine_configuration::engine_configuration(const filesystem::path &path)
     }
 
     const auto &desktop = configuration.at(get_common_key(common_key_t::desktop));
-    REQUIRE(desktop.is_object(), error_key_t::configuration_invalid, path.string());
+    REQUIRE(desktop.is_object(), error_key_t::configuration_invalid, path_text);
     auto desktop_path = desktop.find(get_common_key(common_key_t::executable));
-    REQUIRE((desktop_path != desktop.end()) && desktop_path->is_string(), error_key_t::configuration_invalid, path.string());
+    REQUIRE((desktop_path != desktop.end()) && desktop_path->is_string(), error_key_t::configuration_invalid, path_text);
     desktop_executable = filesystem::path(convert_str_to_u32str(desktop_path->get<string>()));
-    REQUIRE(!desktop_executable.empty(), error_key_t::configuration_invalid, path.string());
+    REQUIRE(!desktop_executable.empty(), error_key_t::configuration_invalid, path_text);
 
     if(desktop_executable.is_relative())
     {
@@ -138,21 +139,21 @@ engine_configuration::engine_configuration(const filesystem::path &path)
     }
 
     auto desktop_argument = desktop.value(get_common_key(common_key_t::argument_list), nlohmann::json::array());
-    REQUIRE(desktop_argument.is_array(), error_key_t::configuration_invalid, path.string());
+    REQUIRE(desktop_argument.is_array(), error_key_t::configuration_invalid, path_text);
 
     for(const auto &argument : desktop_argument)
     {
-        REQUIRE(argument.is_string(), error_key_t::configuration_invalid, path.string());
+        REQUIRE(argument.is_string(), error_key_t::configuration_invalid, path_text);
         desktop_argument_list.push_back(convert_str_to_u32str(argument.get<string>()));
     }
 
     if(changed)
     {
         ofstream output(path, ios::binary | ios::trunc);
-        REQUIRE(output.is_open(), error_key_t::configuration_write_failed, path.string());
+        REQUIRE(output.is_open(), error_key_t::configuration_write_failed, path_text);
         output << encode_json(configuration);
         output.flush();
-        REQUIRE(output.good(), error_key_t::configuration_write_failed, path.string());
+        REQUIRE(output.good(), error_key_t::configuration_write_failed, path_text);
     }
 }
 

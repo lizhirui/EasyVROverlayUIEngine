@@ -3,11 +3,16 @@
 #include "ui_runtime.h"
 #include "input/input_provider.h"
 #include "client/connection.h"
+#include "driver/process/console_control.h"
+#include "driver/process/module_lifetime.h"
+#include "common/keyboard_key.h"
 #include "render/command_renderer.h"
 #include "text_engine.h"
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -19,12 +24,18 @@
 namespace easyvr
 {
     class button;
+    class checkbox;
     class listbox;
     class label;
 
     class ui_runtime::implementation
     {
         public:
+#if !defined(ENGINE_INTERFACE_STATIC)
+            module_lifetime module_guard;
+
+#endif
+
             struct controller_input_state_t
             {
                 static constexpr int64_t JOYSTICK_NEUTRAL = 128;
@@ -47,6 +58,7 @@ namespace easyvr
                 bool active = false;
                 bool blocked = false;
                 bool blink = false;
+                bool submitted = false;
                 json metadata;
                 json failed_metadata;
                 std::vector<uint64_t> order;
@@ -86,7 +98,8 @@ namespace easyvr
                 std::shared_ptr<listbox> layout;
                 std::shared_ptr<listbox> language;
                 std::shared_ptr<listbox> ime;
-                std::shared_ptr<label> status;
+                std::shared_ptr<label> error;
+                std::shared_ptr<checkbox> default_ime;
                 std::shared_ptr<button> confirm;
                 std::shared_ptr<button> cancel;
                 std::shared_ptr<button> refresh;
@@ -102,6 +115,9 @@ namespace easyvr
                 size_t selection_index = 0u;
                 uint64_t layout_id = 0u;
                 uint64_t ime_id = 0u;
+                uint64_t checkbox_ime_id = 0u;
+                uint64_t default_provider_id = 0u;
+                uint64_t provider_revision = 0u;
                 bool opening = false;
                 bool restore_input = false;
                 bool pending = false;
@@ -109,6 +125,7 @@ namespace easyvr
             };
 
             input_bar_state_t input_bar;
+            std::optional<console_control> console_signal;
             input_selector_state_t input_selector;
             connection service;
             std::unordered_map<u32string, controller_input_state_t> controller_input_map;
@@ -117,14 +134,20 @@ namespace easyvr
             std::unique_ptr<::text_engine> text;
             std::unordered_map<uint64_t, surface_record_t> surface_map;
             bool present_inflight = false;
+            bool flushing = false;
+            bool initial_tracking_requested = false;
             std::deque<uint64_t> present_retry_list;
             json input_rectangle;
             std::deque<std::function<void()>> deferred_event_list;
             bool dispatching_deferred_event = false;
+            std::optional<keyboard_modifier_t> key_modifier;
+            bool physical_keyboard = false;
             uint64_t route_window = 0u;
             uint64_t dispatch_window = 0u;
+            uint64_t activation_revision = 0u;
             bool pending_focus_select_global = false;
             std::unordered_map<uint64_t, uint64_t> window_focus_map;
+            std::unordered_map<uint64_t, uint64_t> window_focus_revision_map;
             std::unordered_map<uint64_t, uint64_t> pending_window_focus_map;
             std::unordered_set<uint64_t> window_focus_barrier_set;
             std::vector<std::function<void(const json &)>> hide_callback_list;

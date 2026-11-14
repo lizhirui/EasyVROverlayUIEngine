@@ -1,0 +1,21 @@
+{
+    "id": "demo_python",
+    "name":
+    {
+        "en": "Python Demo",
+        "zh": "Python演示",
+        "ja": "Pythonデモ"
+    },
+    "category": "application",
+    "single_instance": false,
+    "launch":
+    {
+        "runtime": "python",
+        "module": "demo",
+        "working_directory": "@PYTHON_DEMO_SOURCE_DIRECTORY@",
+        "python_path_list":
+        [
+            "@PYTHON_DEMO_API_DIRECTORY@"
+        ]
+    }
+}

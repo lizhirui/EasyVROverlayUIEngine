@@ -14,7 +14,7 @@ class client_session
         std::unique_ptr<implementation> state;
 
     public:
-        ENGINE_INTERFACE_API client_session();
+        ENGINE_INTERFACE_API explicit client_session(const std::u32string &session_name);
         client_session(const client_session &) = delete;
         ENGINE_INTERFACE_API ~client_session();
         client_session &operator=(const client_session &) = delete;

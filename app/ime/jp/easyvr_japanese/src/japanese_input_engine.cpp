@@ -615,6 +615,17 @@ bool japanese_input_engine::process_key(const easyvr::input_event_t &event)
     }
 
     auto key = easyvr::parse_keyboard_key(event.key);
+
+    if(event.key.empty())
+    {
+        if(down && !event.text.empty())
+        {
+            return process_pressed_key(event, key);
+        }
+
+        return true;
+    }
+
     auto found = key_state_map.find(event.key);
 
     if(up)

@@ -1,0 +1,16 @@
+{
+    "id": "easyvr_demo_cpp",
+    "name":
+    {
+        "en": "C++ Demo",
+        "zh": "C++演示",
+        "ja": "C++デモ"
+    },
+    "category": "application",
+    "single_instance": false,
+    "launch":
+    {
+        "runtime": "native",
+        "executable": "easyvr_demo_cpp.exe"
+    }
+}

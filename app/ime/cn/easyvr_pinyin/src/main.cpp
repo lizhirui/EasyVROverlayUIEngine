@@ -1,5 +1,7 @@
+#include "driver/process/process_instance.h"
+#include "easyvr/application.h"
 #include "rime_ime.h"
-#include "common/application_environment.h"
+#include "application_environment.h"
 #include "easyvr/common/error_diagnostic.h"
 #include <cstdint>
 #include <exception>
@@ -16,6 +18,14 @@ int32_t main()
 
     try
     {
+        easyvr::process_instance instance(U"easyvr_pinyin");
+
+        if(!instance.get_acquired())
+        {
+            return 0;
+        }
+
+        easyvr::set_session_name(U"easyvr_pinyin");
         rime_ime ime(get_resource_directory(RESOURCE_DIRECTORY), get_user_data_directory(APPLICATION_NAME), SCHEMA_ID, candidate_window_configuration_t{});
         ime.register_provider(easyvr::input_role_t::ime, false, U"EasyVR拼音", U"zh");
         ime.run();

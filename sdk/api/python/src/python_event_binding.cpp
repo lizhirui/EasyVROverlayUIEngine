@@ -5,6 +5,7 @@
 #include "easyvr/control/property.h"
 #include "easyvr/event/event_signal.h"
 #include "easyvr/input/input_provider.h"
+#include <Python.h>
 #include <pybind11/stl.h>
 #include <cstdint>
 #include <memory>

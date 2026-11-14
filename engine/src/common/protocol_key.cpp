@@ -19,14 +19,14 @@ string_view get_response_key(response_key_t value)
     return magic_enum::enum_name(value);
 }
 
-static_assert(magic_enum::enum_count<common_key_t>() == 67u);
+static_assert(magic_enum::enum_count<common_key_t>() == 82u);
 
 string_view get_common_key(common_key_t value)
 {
     return magic_enum::enum_name(value);
 }
 
-static_assert(magic_enum::enum_count<operation_key_t>() == 18u);
+static_assert(magic_enum::enum_count<operation_key_t>() == 20u);
 
 string_view get_operation_key(operation_key_t value)
 {
@@ -40,7 +40,7 @@ string_view get_message_type_key(message_type_key_t value)
     return magic_enum::enum_name(value);
 }
 
-static_assert(magic_enum::enum_count<event_type_key_t>() == 11u);
+static_assert(magic_enum::enum_count<event_type_key_t>() == 13u);
 
 string_view get_event_type_key(event_type_key_t value)
 {

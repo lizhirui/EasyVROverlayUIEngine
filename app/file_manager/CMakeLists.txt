@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.24)
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    project(easyvr_file_manager LANGUAGES CXX)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/../../sdk/engine_interface/cmake/EngineInterfaceApplication.cmake")
+
+add_executable(easyvr_volume_query driver/volume_query_main.cpp driver/volume_query.cpp)
+engine_interface_configure_process_manifest(easyvr_volume_query)
+target_compile_features(easyvr_volume_query PRIVATE cxx_std_20)
+target_compile_definitions(easyvr_volume_query PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
+set_target_properties(easyvr_volume_query PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_executable(easyvr_file_manager main.cpp file_manager_window.cpp driver/drive_catalog.cpp driver/volume_query.cpp driver/shell_catalog.cpp driver/file_manager_language.cpp icon_view.cpp)
+add_dependencies(easyvr_file_manager easyvr_volume_query)
+target_compile_features(easyvr_file_manager PRIVATE cxx_std_20)
+target_link_libraries(easyvr_file_manager PRIVATE shell32 shlwapi user32 gdi32 ole32 uuid)
+easyvr_link_selected_api(easyvr_file_manager)
+target_include_directories(easyvr_file_manager PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+easyvr_deploy_runtime(easyvr_file_manager "${EASYVR_API_LINK_SHARED}")
+
+if(MSVC)
+    target_compile_options(easyvr_volume_query PRIVATE /W4 /permissive- /utf-8 /EHsc)
+    target_compile_options(easyvr_file_manager PRIVATE /W4 /permissive- /utf-8 /EHsc)
+endif()
+
+add_custom_command(TARGET easyvr_file_manager POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/file_manager.easyvr" "$<TARGET_FILE_DIR:easyvr_file_manager>/file_manager.easyvr" VERBATIM)
+add_custom_command(TARGET easyvr_file_manager POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/file_manager.png" "$<TARGET_FILE_DIR:easyvr_file_manager>/file_manager.png" VERBATIM)
+add_custom_command(TARGET easyvr_file_manager POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/languages" "$<TARGET_FILE_DIR:easyvr_file_manager>/file_manager_languages" VERBATIM)
+
+install(TARGETS easyvr_file_manager RUNTIME DESTINATION bin)
+install(TARGETS easyvr_volume_query RUNTIME DESTINATION bin)
+install(FILES file_manager.easyvr file_manager.png DESTINATION bin)
+install(DIRECTORY languages/ DESTINATION bin/file_manager_languages)

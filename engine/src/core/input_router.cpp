@@ -20,6 +20,13 @@
 
 using namespace std;
 
+chrono::steady_clock::time_point input_router::get_drain_deadline(chrono::steady_clock::time_point now)
+{
+    auto timeout = chrono::duration_cast<chrono::steady_clock::duration>(DRAIN_TIMEOUT);
+    auto latest = chrono::steady_clock::time_point::max() - timeout;
+    return (now >= latest) ? chrono::steady_clock::time_point::max() : (now + timeout);
+}
+
 shared_ptr<bool> input_router::get_session_lifetime(uint64_t session) const
 {
     auto found = session_lifetime_map.find(session);
@@ -82,7 +89,7 @@ void input_router::publish_state(bool include_provider_list)
 
         if(include_provider_list)
         {
-            event[get_common_key(common_key_t::provider_list)] = runtime.provider.get_provider_list();
+            event[get_common_key(common_key_t::provider_list)] = runtime.provider.get_provider_list(window->session);
         }
 
         send_window_event(window, move(event));
@@ -92,7 +99,8 @@ void input_router::publish_state(bool include_provider_list)
 void input_router::refresh_route()
 {
     bool active = (get_current_window_id() != 0u) && !rectangle.is_null();
-    ime_session = active ? runtime.provider.get_active_session(provider_role_key_t::ime) : 0u;
+    auto owner = runtime.get_surface_by_id(get_current_window_id());
+    ime_session = (active && owner) ? runtime.provider.get_selected_ime_session(owner->session) : 0u;
     layout_session = ((active && !physical) && (ime_session != 0u)) ? runtime.provider.get_active_session(provider_role_key_t::layout) : 0u;
 }
 
@@ -125,7 +133,8 @@ void input_router::process_queue()
 
                 auto position = task_queue.begin();
                 bool needs_input = (get_current_window_id() != 0u) && !rectangle.is_null();
-                bool ready = (runtime.provider.get_active_session(provider_role_key_t::ime) != 0u) && (physical || (runtime.provider.get_active_session(provider_role_key_t::layout) != 0u));
+                auto owner = runtime.get_surface_by_id(get_current_window_id());
+                bool ready = (owner && (runtime.provider.get_selected_ime_session(owner->session) != 0u)) && (physical || (runtime.provider.get_active_session(provider_role_key_t::layout) != 0u));
 
                 if((needs_input && !ready) && (position->type == task_type_t::input))
                 {
@@ -250,7 +259,7 @@ void input_router::advance_drain()
 
     if(waiting_session != 0u)
     {
-        deadline = chrono::steady_clock::now() + DRAIN_TIMEOUT;
+        deadline = get_drain_deadline(chrono::steady_clock::now());
         runtime.send(waiting_session, create_event(event_type_key_t::input_drain));
         return;
     }
@@ -294,7 +303,7 @@ void input_router::begin_transition(function<void()> action)
     if((old_layout != 0u) && is_session_live(old_layout))
     {
         waiting_session = old_layout;
-        deadline = chrono::steady_clock::now() + DRAIN_TIMEOUT;
+        deadline = get_drain_deadline(chrono::steady_clock::now());
         runtime.send(waiting_session, create_event(event_type_key_t::input_drain));
     }
     else
@@ -320,6 +329,7 @@ void input_router::change_window(uint64_t id)
     selection_valid = true;
     rectangle = nullptr;
     auto next = runtime.get_surface_by_id(get_current_window_id());
+    runtime.provider.set_selection_owner(next ? next->session : 0u);
 
     if(next)
     {
@@ -567,9 +577,9 @@ optional<pose_t> input_router::get_reference_pose(const window_surface_t &surfac
         return nullopt;
     }
 
-    double scale = window->physical_scale / static_cast<double>(window->width);
+    double scale = window->physical_scale / service_runtime::LOGICAL_PIXELS_PER_METER;
     double center = rectangle.at(get_common_key(common_key_t::left)).get<double>() + (rectangle.at(get_common_key(common_key_t::width)).get<double>() * 0.5);
-    double left = (center * scale) - (runtime.get_physical_scale(surface) * 0.5);
+    double left = (center * scale) - (runtime.get_physical_width(surface) * 0.5);
     double top = (rectangle.at(get_common_key(common_key_t::top)).get<double>() + rectangle.at(get_common_key(common_key_t::height)).get<double>()) * scale;
     auto role = runtime.provider.get_role(surface.session);
 
@@ -583,7 +593,7 @@ optional<pose_t> input_router::get_reference_pose(const window_surface_t &surfac
 
         if((((candidate.reference == reference_type_key_t::input_ui) && candidate.visible) && is_input_ui_surface_active(candidate)) && ((preceding || ime_before_layout) || application_before_provider))
         {
-            top += (static_cast<double>(candidate.height) / static_cast<double>(candidate.width)) * runtime.get_physical_scale(candidate);
+            top += (static_cast<double>(candidate.height) / static_cast<double>(candidate.width)) * runtime.get_physical_width(candidate);
         }
     }
 
@@ -615,13 +625,15 @@ bool input_router::handle_operation(uint64_t session, const json &request, const
         session_lifetime_map.emplace(session, make_shared<bool>(true));
     }
 
+    runtime.provider.observe_session(session);
+
     if(operation == operation_key_t::input_provider_drained)
     {
         try
         {
             REQUIRE(draining && (waiting_session == session), error_key_t::control_focus_failed);
-            respond(json{{"ok", true}, {"value", nullptr}});
             advance_drain();
+            respond(json{{"ok", true}, {"value", nullptr}});
         }
         catch(const exception &error)
         {
@@ -632,7 +644,7 @@ bool input_router::handle_operation(uint64_t session, const json &request, const
     }
 
     bool management = ((operation == operation_key_t::input_provider_register) || (operation == operation_key_t::input_provider_start)) || (operation == operation_key_t::input_provider_select);
-    bool recovery = (operation == operation_key_t::input_provider_register) || (operation == operation_key_t::input_provider_start);
+    bool recovery = management;
 
     if((!management && (operation != operation_key_t::show_input_ui)) && (operation != operation_key_t::hide_input_ui))
     {
@@ -866,7 +878,10 @@ void input_router::handle_provider_changed()
         return;
     }
 
-    if((!draining && !rectangle.is_null()) && ((ime_session != runtime.provider.get_active_session(provider_role_key_t::ime)) || (!physical && (layout_session != runtime.provider.get_active_session(provider_role_key_t::layout)))))
+    auto owner = runtime.get_surface_by_id(get_current_window_id());
+    uint64_t selected_ime = owner ? runtime.provider.get_selected_ime_session(owner->session) : 0u;
+
+    if(!rectangle.is_null() && ((ime_session != selected_ime) || (!physical && (layout_session != runtime.provider.get_active_session(provider_role_key_t::layout)))))
     {
         enqueue(0u, [this]()
         {
@@ -1158,7 +1173,11 @@ void input_router::update(chrono::steady_clock::time_point now)
         }
 
         runtime.provider.disconnect(expired);
-        advance_drain();
+
+        if(draining && (waiting_session == expired))
+        {
+            advance_drain();
+        }
     }
 
     if((current_window != 0u) && (get_current_window_id() == 0u))

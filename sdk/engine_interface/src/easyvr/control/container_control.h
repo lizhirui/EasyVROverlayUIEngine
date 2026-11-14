@@ -20,17 +20,22 @@ namespace easyvr
     class container_control : public control
     {
         private:
+            friend class control_access;
+            friend class ui_runtime;
+            friend class scrollpanel;
             control_collection control_list;
 
         protected:
             ENGINE_INTERFACE_API container_control(const u32string &name, const u32string &type);
+            ENGINE_INTERFACE_API virtual optional<rectangle_t> get_managed_child_rectangle(const control &child, const rectangle_t &rectangle) const;
+            ENGINE_INTERFACE_API virtual optional<int64_t> get_selection_index_at(double left, double top, const rectangle_t &rectangle) const;
 
         public:
             event_container<event_data_t &> on_control_added;
             event_container<event_data_t &> on_control_removed;
 
-            ENGINE_INTERFACE_API control_collection &get_control_list();
-            ENGINE_INTERFACE_API const control_collection &get_control_list() const;
+            ENGINE_INTERFACE_API virtual control_collection &get_control_list();
+            ENGINE_INTERFACE_API virtual const control_collection &get_control_list() const;
             ENGINE_INTERFACE_API virtual vector<control *> get_child_list() const;
             ENGINE_INTERFACE_API virtual vector<control *> get_active_child_list() const;
             ENGINE_INTERFACE_API virtual bool contains_child(const control &child) const;
@@ -51,13 +56,11 @@ namespace easyvr
             ENGINE_INTERFACE_API virtual optional<int64_t> get_collection_selected_index() const;
             ENGINE_INTERFACE_API virtual control *get_selected_child() const;
             ENGINE_INTERFACE_API virtual bool is_child_active(const control &child) const;
-            ENGINE_INTERFACE_API virtual optional<rectangle_t> get_managed_child_rectangle(const control &child, const rectangle_t &rectangle) const;
-            ENGINE_INTERFACE_API virtual optional<int64_t> get_selection_index_at(double left, double top, const rectangle_t &rectangle) const;
-            ENGINE_INTERFACE_API void add(control &child);
-            ENGINE_INTERFACE_API void add(std::shared_ptr<control> child);
-            ENGINE_INTERFACE_API void insert(size_t index, control &child);
-            ENGINE_INTERFACE_API void insert(size_t index, std::shared_ptr<control> child);
-            ENGINE_INTERFACE_API void remove(control &child);
-            ENGINE_INTERFACE_API void clear();
+            ENGINE_INTERFACE_API virtual void add(control &child);
+            ENGINE_INTERFACE_API virtual void add(std::shared_ptr<control> child);
+            ENGINE_INTERFACE_API virtual void insert(size_t index, control &child);
+            ENGINE_INTERFACE_API virtual void insert(size_t index, std::shared_ptr<control> child);
+            ENGINE_INTERFACE_API virtual void remove(control &child);
+            ENGINE_INTERFACE_API virtual void clear();
     };
 }

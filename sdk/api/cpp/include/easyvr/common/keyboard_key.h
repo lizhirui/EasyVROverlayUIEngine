@@ -5,6 +5,14 @@
 
 namespace easyvr
 {
+    struct keyboard_modifier_t
+    {
+        bool ctrl = false;
+        bool shift = false;
+        bool alt = false;
+        bool meta = false;
+    };
+
     enum class keyboard_key_t
     {
         unknown,

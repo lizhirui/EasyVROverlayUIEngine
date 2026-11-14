@@ -36,27 +36,42 @@ struct keyboard_packet_t
 
     bool is_ime_status() const;
     bool is_expired(uint64_t now) const;
+    bool is_deliverable(const keyboard_lease_t &focus, bool physical_mode, uint64_t now) const;
 };
 
 class keyboard_policy
 {
     private:
-        static constexpr uint32_t PHYSICAL_MODE_SHORTCUT_KEY = 0x13u;
-        static constexpr uint32_t CONTROL_BREAK_KEY = 0x03u;
-        static constexpr uint32_t SHIFT_KEY = 0x10u;
-        static constexpr uint32_t CONTROL_KEY = 0x11u;
-        static constexpr uint32_t ALT_KEY = 0x12u;
-        static constexpr uint32_t LEFT_SHIFT_KEY = 0xa0u;
-        static constexpr uint32_t RIGHT_SHIFT_KEY = 0xa1u;
-        static constexpr uint32_t LEFT_CONTROL_KEY = 0xa2u;
-        static constexpr uint32_t RIGHT_CONTROL_KEY = 0xa3u;
-        static constexpr uint32_t LEFT_ALT_KEY = 0xa4u;
-        static constexpr uint32_t RIGHT_ALT_KEY = 0xa5u;
+        enum class modifier_group_t
+        {
+            shift,
+            control,
+            alt,
+            meta,
+            count
+        };
+
+        static constexpr uint32_t KEYBOARD_KEY_PHYSICAL_MODE_SHORTCUT = 0x13u;
+        static constexpr uint32_t KEYBOARD_KEY_CONTROL_BREAK = 0x03u;
+        static constexpr uint32_t KEYBOARD_KEY_PRINT_SCREEN = 0x2cu;
+        static constexpr uint32_t KEYBOARD_KEY_SHIFT = 0x10u;
+        static constexpr uint32_t KEYBOARD_KEY_CONTROL = 0x11u;
+        static constexpr uint32_t KEYBOARD_KEY_ALT = 0x12u;
+        static constexpr uint32_t KEYBOARD_KEY_LEFT_SHIFT = 0xa0u;
+        static constexpr uint32_t KEYBOARD_KEY_RIGHT_SHIFT = 0xa1u;
+        static constexpr uint32_t KEYBOARD_KEY_LEFT_CONTROL = 0xa2u;
+        static constexpr uint32_t KEYBOARD_KEY_RIGHT_CONTROL = 0xa3u;
+        static constexpr uint32_t KEYBOARD_KEY_LEFT_ALT = 0xa4u;
+        static constexpr uint32_t KEYBOARD_KEY_RIGHT_ALT = 0xa5u;
+        static constexpr uint32_t KEYBOARD_KEY_LEFT_META = 0x5bu;
+        static constexpr uint32_t KEYBOARD_KEY_RIGHT_META = 0x5cu;
         static constexpr size_t KEYBOARD_KEY_COUNT = 256u;
         array<keyboard_lease_t, KEYBOARD_KEY_COUNT> captured;
         array<bool, KEYBOARD_KEY_COUNT> passed{};
         array<bool, KEYBOARD_KEY_COUNT> held{};
         array<bool, KEYBOARD_KEY_COUNT> shortcut_down{};
+        array<bool, KEYBOARD_KEY_COUNT> delivered_key{};
+        array<size_t, static_cast<size_t>(modifier_group_t::count)> delivered_modifier_count{};
         keyboard_lease_t ime_shortcut_owner;
         uint64_t physical_epoch = 0u;
         bool ime_ctrl_down = false;
@@ -68,9 +83,13 @@ class keyboard_policy
         std::optional<bool> pending_physical;
         bool body_reset_requested = false;
         bool desktop_requested = false;
+        bool screenshot_requested = false;
+        keyboard_lease_t screenshot_owner;
 
         static bool is_ime_shortcut_key(uint32_t key);
+        static std::optional<modifier_group_t> get_modifier_group(uint32_t key);
         bool process_global_shortcut(const keyboard_packet_t &packet, bool was_held);
+        bool process_screenshot_shortcut(const keyboard_packet_t &packet, bool was_held, uint64_t now);
         bool process_ime_shortcut(keyboard_packet_t &packet, uint64_t now);
 
     public:
@@ -85,5 +104,9 @@ class keyboard_policy
         bool is_active(uint64_t now) const;
         bool consume_body_reset_request();
         bool consume_desktop_request();
+        bool consume_screenshot_request(uint64_t now);
+        void reset_delivered_key();
+        bool is_key_delivered(uint32_t key) const;
+        bool should_deliver_key(const keyboard_packet_t &packet);
         bool filter(keyboard_packet_t packet, uint64_t now, bool (*offer)(void *, const keyboard_packet_t &), void *context);
 };

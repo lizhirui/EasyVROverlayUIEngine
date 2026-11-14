@@ -31,7 +31,7 @@
 
 using namespace std;
 
-class ipc_server::implementation
+class ipc_server::implementation : public enable_shared_from_this<implementation>
 {
     private:
         static constexpr uint64_t FIRST_SESSION_ID = 1u;
@@ -50,7 +50,9 @@ class ipc_server::implementation
         error_handler_t diagnostic_handler;
         error_handler_t failure_handler;
         mutex connection_mutex;
+        mutex lifecycle_mutex;
         unordered_map<uint64_t, shared_ptr<ipc_connection>> connection_map;
+        unordered_map<uint64_t, string> request_name_map;
         jthread worker;
         atomic<bool> started = false;
         atomic<bool> closing{false};
@@ -93,22 +95,27 @@ class ipc_server::implementation
             listener_v4.close(ignored);
             listener_v6.cancel(ignored);
             listener_v6.close(ignored);
-            vector<shared_ptr<ipc_connection>> active_connection_list;
+            unordered_map<uint64_t, shared_ptr<ipc_connection>> active_connection_map;
             {
                 lock_guard lock(connection_mutex);
-                active_connection_list.reserve(connection_map.size());
-
-                for(const auto &entry : connection_map)
-                {
-                    active_connection_list.push_back(entry.second);
-                }
-
-                connection_map.clear();
+                active_connection_map.swap(connection_map);
             }
 
-            for(const auto &connection : active_connection_list)
+            for(const auto &entry : active_connection_map)
             {
-                connection->close();
+                entry.second->close();
+
+                if(disconnected_handler)
+                {
+                    try
+                    {
+                        disconnected_handler(entry.first);
+                    }
+                    catch(...)
+                    {
+                        report(diagnostic_handler, current_exception());
+                    }
+                }
             }
 
             work.reset();
@@ -133,7 +140,7 @@ class ipc_server::implementation
                 report(diagnostic_handler, move(error));
             }
 
-            if(removed && !closing.load())
+            if(removed)
             {
                 try
                 {
@@ -141,7 +148,7 @@ class ipc_server::implementation
                 }
                 catch(...)
                 {
-                    fail(current_exception());
+                    report(diagnostic_handler, current_exception());
                 }
             }
         }
@@ -158,6 +165,11 @@ class ipc_server::implementation
             try
             {
                 auto id = message.at(get_common_key(common_key_t::id));
+                string name = connection->get_session_name();
+                {
+                    lock_guard lock(connection_mutex);
+                    request_name_map.insert_or_assign(session_id, move(name));
+                }
 
                 request_handler(session_id, process, message, [weak = weak_ptr<ipc_connection>(connection), id](const nlohmann::json &answer)
                 {
@@ -172,31 +184,50 @@ class ipc_server::implementation
             }
             catch(...)
             {
-                fail(current_exception());
+                report(diagnostic_handler, current_exception());
+                connection->close();
+            }
+            {
+                lock_guard lock(connection_mutex);
+                request_name_map.erase(session_id);
             }
         }
 
         void handle_connection_accepted(asio::ip::tcp::socket socket)
         {
+            REQUIRE(next_session_id != 0u, error_key_t::invalid_session);
             uint64_t session_id = next_session_id;
             next_session_id++;
+            weak_ptr<implementation> owner = weak_from_this();
 
-            auto connection = make_shared<ipc_connection>(move(socket), session_id, transport, transport->get_access_credential(), [this](uint64_t current_session_id, process_identity_t process, const nlohmann::json &message)
+            auto connection = make_shared<ipc_connection>(move(socket), session_id, transport, transport->get_access_credential(), [owner](uint64_t current_session_id, process_identity_t process, const nlohmann::json &message)
             {
                 auto queued_message = message;
 
-                asio::post(context, [this, current_session_id, process, queued_message = move(queued_message)]()
+                if(auto self = owner.lock())
                 {
-                    handle_message_received(current_session_id, process, queued_message);
-                });
+                    asio::post(self->context, [owner, current_session_id, process, queued_message = move(queued_message)]()
+                    {
+                        if(auto current = owner.lock())
+                        {
+                            current->handle_message_received(current_session_id, process, queued_message);
+                        }
+                    });
+                }
             },
 
-            [this](uint64_t current_session_id, exception_ptr current_error)
+            [owner](uint64_t current_session_id, exception_ptr current_error)
             {
-                asio::post(context, [this, current_session_id, current_error = move(current_error)]() mutable
+                if(auto self = owner.lock())
                 {
-                    handle_connection_closed(current_session_id, move(current_error));
-                });
+                    asio::post(self->context, [owner, current_session_id, current_error = move(current_error)]() mutable
+                    {
+                        if(auto current = owner.lock())
+                        {
+                            current->handle_connection_closed(current_session_id, move(current_error));
+                        }
+                    });
+                }
             });
             {
                 lock_guard lock(connection_mutex);
@@ -222,21 +253,28 @@ class ipc_server::implementation
 
         void retry_accept(asio::ip::tcp::acceptor &listener)
         {
+            if(closing.load())
+            {
+                return;
+            }
+
             auto &timer = (&listener == &listener_v4) ? accept_retry_v4 : accept_retry_v6;
             timer.expires_after(chrono::milliseconds(ACCEPT_RETRY_DELAY_MILLISECOND));
 
-            timer.async_wait([this, &listener](const asio::error_code &error)
+            timer.async_wait([owner = weak_from_this(), &listener](const asio::error_code &error)
             {
-                if(error || closing.load())
+                auto self = owner.lock();
+
+                if((error || !self) || self->closing.load())
                 {
                     return;
                 }
 
-                accept_next(listener);
+                self->accept_next(listener);
             });
         }
 
-        void handle_accept_completed(asio::ip::tcp::acceptor &listener, const asio::error_code &error, asio::ip::tcp::socket socket) noexcept
+        void handle_accept_completed(asio::ip::tcp::acceptor &listener, const asio::error_code &error, asio::ip::tcp::socket socket)
         {
             if(closing.load())
             {
@@ -280,9 +318,12 @@ class ipc_server::implementation
 
         void accept_next(asio::ip::tcp::acceptor &listener)
         {
-            listener.async_accept([this, &listener](const asio::error_code &error, asio::ip::tcp::socket socket)
+            listener.async_accept([owner = weak_from_this(), &listener](const asio::error_code &error, asio::ip::tcp::socket socket)
             {
-                handle_accept_completed(listener, error, move(socket));
+                if(auto self = owner.lock())
+                {
+                    self->handle_accept_completed(listener, error, move(socket));
+                }
             });
         }
 
@@ -293,6 +334,8 @@ class ipc_server::implementation
             listener_v4.open(asio::ip::tcp::v4(), error);
             REQUIRE(!error, error_key_t::server_socket_failed);
             listener_v4.bind(asio::ip::tcp::endpoint(asio::ip::address_v4::any(), service_port), error);
+            REQUIRE(!error, error_key_t::service_listen_failed);
+            service_port = listener_v4.local_endpoint(error).port();
             REQUIRE(!error, error_key_t::service_listen_failed);
             listener_v4.listen(asio::socket_base::max_listen_connections, error);
             REQUIRE(!error, error_key_t::service_listen_failed);
@@ -306,11 +349,29 @@ class ipc_server::implementation
             REQUIRE(!error, error_key_t::service_listen_failed);
         }
 
-        ~implementation() = default;
+        ~implementation()
+        {
+            shutdown();
+
+            if(worker.joinable())
+            {
+                if(worker.get_id() == this_thread::get_id())
+                {
+                    worker.detach();
+                }
+                else
+                {
+                    worker.join();
+                }
+            }
+        }
 
         void start(const request_handler_t &request, const disconnected_handler_t &disconnected, const error_handler_t &diagnostic, const error_handler_t &failure)
         {
+            REQUIRE(!started.load(), error_key_t::service_already_started);
+            REQUIRE(static_cast<bool>(request) && static_cast<bool>(disconnected), error_key_t::event_handler_null);
             REQUIRE(!started.exchange(true), error_key_t::service_already_started);
+            lock_guard lock(lifecycle_mutex);
             REQUIRE(!closing.load(), error_key_t::service_stopped);
             request_handler = request;
             disconnected_handler = disconnected;
@@ -319,18 +380,18 @@ class ipc_server::implementation
             accept_next(listener_v4);
             accept_next(listener_v6);
 
-            worker = jthread([this]()
+            worker = jthread([self = shared_from_this()]()
             {
                 for(;;)
                 {
                     try
                     {
-                        context.run();
+                        self->context.run();
                         break;
                     }
                     catch(...)
                     {
-                        fail(current_exception());
+                        self->fail(current_exception());
                     }
                 }
             });
@@ -338,12 +399,42 @@ class ipc_server::implementation
 
         void close() noexcept
         {
+            shared_ptr<implementation> keep_alive;
+
+            try
+            {
+                keep_alive = shared_from_this();
+            }
+            catch(...)
+            {
+                return;
+            }
+
+            if(context.get_executor().running_in_this_thread())
+            {
+                shutdown();
+                return;
+            }
+
+            unique_lock lock(lifecycle_mutex);
+            exception_ptr join_error;
+
             if(worker.joinable())
             {
-                asio::post(context, [this]()
+                try
                 {
-                    shutdown();
-                });
+                    asio::post(context, [owner = weak_from_this()]()
+                    {
+                        if(auto self = owner.lock())
+                        {
+                            self->shutdown();
+                        }
+                    });
+                }
+                catch(...)
+                {
+                    context.stop();
+                }
 
                 try
                 {
@@ -351,12 +442,21 @@ class ipc_server::implementation
                 }
                 catch(...)
                 {
-                    report(diagnostic_handler, current_exception());
+                    join_error = current_exception();
                 }
+
+                shutdown();
             }
             else
             {
                 shutdown();
+            }
+
+            lock.unlock();
+
+            if(join_error)
+            {
+                report(diagnostic_handler, move(join_error));
             }
         }
 
@@ -381,6 +481,26 @@ class ipc_server::implementation
             return connection && connection->send(message);
         }
 
+        string get_session_name(uint64_t session_id)
+        {
+            shared_ptr<ipc_connection> connection;
+            {
+                lock_guard lock(connection_mutex);
+
+                if(auto found = request_name_map.find(session_id); found != request_name_map.end())
+                {
+                    return found->second;
+                }
+
+                if(auto found = connection_map.find(session_id); found != connection_map.end())
+                {
+                    connection = found->second;
+                }
+            }
+
+            return connection ? connection->get_session_name() : string{};
+        }
+
         bool disconnect(uint64_t session_id)
         {
             auto connection = get_connection(session_id);
@@ -395,7 +515,7 @@ class ipc_server::implementation
         }
 };
 
-ipc_server::ipc_server(uint16_t port, const string &access_credential) : state(make_unique<implementation>(port, access_credential))
+ipc_server::ipc_server(uint16_t port, const string &access_credential) : state(make_shared<implementation>(port, access_credential))
 {
 }
 
@@ -432,6 +552,11 @@ const string &ipc_server::get_public_key_fingerprint() const
 bool ipc_server::send(uint64_t session_id, const nlohmann::json &message)
 {
     return state->send(session_id, message);
+}
+
+string ipc_server::get_session_name(uint64_t session_id) const
+{
+    return state->get_session_name(session_id);
 }
 
 bool ipc_server::disconnect(uint64_t session_id)

@@ -4,6 +4,7 @@
 #include "ipc_transport.h"
 #include "ipc_protocol.h"
 #include "common/error.h"
+#include "common/text_encoding.h"
 #include "driver/process/application_environment.h"
 #include "ipc_security.h"
 #include "driver/process/process_watch.h"
@@ -24,6 +25,7 @@
 #include <asio/strand.hpp>
 #include <asio/use_awaitable.hpp>
 #include <json.hpp>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -45,6 +47,7 @@ using namespace std;
 class ipc_connection::implementation : public enable_shared_from_this<implementation>
 {
     private:
+        static constexpr size_t FRAME_READ_CHUNK_BYTE_COUNT = 16384u;
         asio::strand<asio::any_io_executor> executor;
         shared_ptr<asio::ip::tcp::socket> socket;
         shared_ptr<tls_server> transport;
@@ -57,6 +60,7 @@ class ipc_connection::implementation : public enable_shared_from_this<implementa
         uint64_t session_id;
         string access_credential;
         string session_token;
+        string session_name;
         unique_ptr<process_watch> process;
         message_handler_t message_handler;
         closed_handler_t closed_handler;
@@ -245,11 +249,26 @@ class ipc_connection::implementation : public enable_shared_from_this<implementa
 
             uint64_t length = decode_frame_size(header);
             REQUIRE((length > 0u) && (length <= static_cast<uint64_t>(numeric_limits<size_t>::max())), error_key_t::invalid_frame_length);
-            vector<uint8_t> input(static_cast<size_t>(length));
+            vector<uint8_t> input;
+            size_t byte_count = static_cast<size_t>(length);
+            REQUIRE(byte_count <= input.max_size(), error_key_t::invalid_frame_length);
 
-            if(!(co_await secure->read_exact(input.data(), input.size())))
+            while(input.size() < byte_count)
             {
-                fail(error_key_t::service_stopped);
+                size_t offset = input.size();
+                size_t count = min(byte_count - offset, FRAME_READ_CHUNK_BYTE_COUNT);
+                input.resize(offset + count);
+
+                if(!(co_await secure->read_exact(input.data() + offset, count)))
+                {
+                    fail(error_key_t::service_stopped);
+                }
+
+                if(input.size() < byte_count)
+                {
+                    co_await asio::post(executor, asio::use_awaitable);
+                    REQUIRE(live.load() && !stopping, error_key_t::service_stopped);
+                }
             }
 
             auto result = decode_json(string_view(reinterpret_cast<const char *>(input.data()), input.size()));
@@ -327,6 +346,10 @@ class ipc_connection::implementation : public enable_shared_from_this<implementa
             REQUIRE(read_json_unsigned(hello.at(get_common_key(common_key_t::version))) == static_cast<uint64_t>(IPC_PROTOCOL_VERSION), error_key_t::authentication_failed);
             REQUIRE(hello.contains(get_request_key(request_key_t::client_nonce)) && hello[get_request_key(request_key_t::client_nonce)].is_string(), error_key_t::authentication_failed);
             REQUIRE(hello.contains(get_common_key(common_key_t::process_id)) && hello[get_common_key(common_key_t::process_id)].is_number_unsigned(), error_key_t::authentication_failed);
+            REQUIRE(hello.contains(get_common_key(common_key_t::name)) && hello.at(get_common_key(common_key_t::name)).is_string(), error_key_t::authentication_failed);
+            string name = hello.at(get_common_key(common_key_t::name)).get<string>();
+            REQUIRE(!name.empty() && (name.find('\0') == string::npos), error_key_t::authentication_failed);
+            convert_str_to_u32str(name);
             string client_nonce = hello.at(get_request_key(request_key_t::client_nonce)).get<string>();
             uint32_t claimed_process_id = static_cast<uint32_t>(read_json_unsigned(hello.at(get_common_key(common_key_t::process_id)), numeric_limits<uint32_t>::max()));
 
@@ -345,6 +368,12 @@ class ipc_connection::implementation : public enable_shared_from_this<implementa
             string expected = calculate_hmac_sha256_hex(access_credential, build_authentication_message(client_nonce, server_nonce));
             string received = authentication.at(get_request_key(request_key_t::proof)).get<string>();
             REQUIRE(expected == received, error_key_t::authentication_failed);
+            {
+                lock_guard lock(lifecycle_mutex);
+                session_name = move(name);
+            }
+
+            REQUIRE(!process || process->is_alive(), error_key_t::client_process_verification_failed);
             session_token = generate_random_hex(IPC_SESSION_TOKEN_BYTE_COUNT);
             uint32_t owner_process_id = process ? process->get_pid() : claimed_process_id;
             uint64_t owner_creation = process ? process->get_creation_time() : 0u;
@@ -518,6 +547,12 @@ class ipc_connection::implementation : public enable_shared_from_this<implementa
             return live.load() && verified.load();
         }
 
+        string get_session_name()
+        {
+            lock_guard lock(lifecycle_mutex);
+            return session_name;
+        }
+
         bool send(const nlohmann::json &message)
         {
             if(!is_connected())
@@ -563,6 +598,11 @@ ipc_connection::~ipc_connection()
 bool ipc_connection::is_connected() const noexcept
 {
     return state->is_connected();
+}
+
+string ipc_connection::get_session_name() const
+{
+    return state->get_session_name();
 }
 
 bool ipc_connection::send(const nlohmann::json &message)

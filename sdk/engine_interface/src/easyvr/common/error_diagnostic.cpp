@@ -110,7 +110,7 @@ namespace easyvr
             result += get_single_line(condition);
         }
 
-        bool has_key = !key.empty() && (!has_condition || (key != UNKNOWN_KEY));
+        bool has_key = !key.empty() && (!has_condition || (key != KEY_UNKNOWN));
 
         if(has_key)
         {
@@ -124,7 +124,7 @@ namespace easyvr
             result += "]";
         }
 
-        if((!detail.empty() && (detail != key)) && (!has_condition || (key != UNKNOWN_KEY)))
+        if((!detail.empty() && (detail != key)) && (!has_condition || (key != KEY_UNKNOWN)))
         {
             if(has_condition || has_key)
             {

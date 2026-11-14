@@ -14,7 +14,7 @@ namespace easyvr
         private:
             static constexpr char ERROR_SEPARATOR[] = ": error: ";
             static constexpr char UNKNOWN_FILE[] = "<unknown>";
-            static constexpr char UNKNOWN_KEY[] = "unknown";
+            static constexpr char KEY_UNKNOWN[] = "unknown";
             static constexpr char HEX_DIGIT_TABLE[] = "0123456789ABCDEF";
             static constexpr uint32_t CONTROL_CHARACTER_LIMIT = 0x20u;
             static constexpr uint32_t DELETE_CHARACTER = 0x7fu;

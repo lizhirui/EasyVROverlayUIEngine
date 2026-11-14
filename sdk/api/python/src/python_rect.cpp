@@ -1,6 +1,7 @@
 #include "python_rect.h"
 #include "python_error.h"
 #include "easyvr/control/control.h"
+#include <Python.h>
 #include <pybind11/pybind11.h>
 #include <cstdint>
 #include <memory>

@@ -22,8 +22,7 @@ namespace easyvr
     [this](const u32string &value)
     {
         set_text(value);
-    },
-    -render_style::TEXT_HORIZONTAL_PADDING),
+    }),
 
     on_text_input(editor.on_text_input), on_composition_changed(editor.on_composition_changed)
     {
@@ -32,12 +31,12 @@ namespace easyvr
 
     text_editor *textbox::get_editor()
     {
-        return &editor;
+        return editor.get_selectable() ? &editor : nullptr;
     }
 
     const text_editor *textbox::get_editor() const
     {
-        return &editor;
+        return editor.get_selectable() ? &editor : nullptr;
     }
 
     bool textbox::is_focusable() const
@@ -72,6 +71,16 @@ namespace easyvr
     void textbox::set_read_only(bool value)
     {
         editor.set_read_only(value);
+    }
+
+    bool textbox::get_selectable() const
+    {
+        return editor.get_selectable();
+    }
+
+    void textbox::set_selectable(bool value)
+    {
+        editor.set_selectable(value);
     }
 
     bool textbox::get_multiline() const
@@ -159,19 +168,10 @@ namespace easyvr
         editor.set_max_length(value);
     }
 
-    const u32string &textbox::get_charset() const
-    {
-        return editor.get_charset();
-    }
-
-    void textbox::set_charset(const u32string &value)
-    {
-        editor.set_charset(value);
-    }
-
     void textbox::render(render_context &context) const
     {
         auto rectangle = context.get_rectangle(*this);
+        context.push_clip(rectangle);
         context.fill(rectangle, get_background_color());
         bool hover = get_enabled() && context.is_hovered(*this);
 
@@ -191,6 +191,7 @@ namespace easyvr
         editor.render_text(context, inside, foreground);
         bool focus = context.is_focused(*this);
         context.outline(rectangle, focus ? render_style::FOCUSED_OUTLINE_COLOR : (hover ? render_style::HOVERED_OUTLINE_COLOR : render_style::NORMAL_OUTLINE_COLOR), focus ? render_style::FOCUSED_OUTLINE_THICKNESS : render_style::NORMAL_OUTLINE_THICKNESS);
+        context.pop_clip();
     }
 
     void textbox::get_property_container(property_container &result) const
@@ -227,11 +228,6 @@ namespace easyvr
             on_max_length_changed.call(*this, event);
         }
 
-        if(key == U"charset")
-        {
-            on_charset_changed.call(*this, event);
-        }
-
         if(key == U"text")
         {
             on_text_changed.call(*this, event);
@@ -240,6 +236,11 @@ namespace easyvr
         if(key == U"read_only")
         {
             on_read_only_changed.call(*this, event);
+        }
+
+        if(key == U"selectable")
+        {
+            on_selectable_changed.call(*this, event);
         }
 
         if(key == U"multiline")

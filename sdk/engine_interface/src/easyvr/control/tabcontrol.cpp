@@ -1,5 +1,7 @@
 #include "tabcontrol.h"
 #include "tabpage.h"
+#include "scrollpanel.h"
+#include "common/keyboard_key.h"
 #include "common/value.h"
 #include "render/render_context.h"
 #include "render/render_style.h"
@@ -22,9 +24,238 @@ namespace easyvr
     {
     }
 
+    double tabcontrol::get_tab_extent(size_t index) const
+    {
+        const auto &text = tabpage_list.get_text(index);
+
+        if((index < tab_extent_cache.size()) && ((index < tab_text_cache.size()) && (tab_text_cache[index] == text)))
+        {
+            return tab_extent_cache[index];
+        }
+
+        double estimate = static_cast<double>(tab_font.size) * static_cast<double>(text.size());
+        return max(TAB_MINIMUM_EXTENT, (estimate + (TAB_TEXT_PADDING * 2.0)) + (page_close_button_visible ? TAB_CLOSE_BUTTON_EXTENT : 0.0));
+    }
+
+    double tabcontrol::get_tab_view_extent(double extent) const
+    {
+        double total = 0.0;
+
+        for(size_t index = 0u;index < tabpage_list.get_size();index++)
+        {
+            total += get_tab_extent(index);
+
+            if(total > extent)
+            {
+                return max(0.0, extent - (get_scroll_button_extent(extent) * 2.0));
+            }
+        }
+
+        return extent;
+    }
+
+    double tabcontrol::get_scroll_button_extent(double extent) const
+    {
+        return min(TAB_SCROLL_BUTTON_EXTENT, max(0.0, extent * 0.5));
+    }
+
+    optional<double> tabcontrol::get_header_offset(double left, double top, const rectangle_t &rectangle) const
+    {
+        double origin_left = static_cast<double>(rectangle.left);
+        double origin_top = static_cast<double>(rectangle.top);
+        double width = static_cast<double>(rectangle.width);
+        double height = static_cast<double>(rectangle.height);
+        double size = static_cast<double>(tab_size);
+        bool vertical = (tab_position == tab_position_t::left) || (tab_position == tab_position_t::right);
+        bool in_strip = vertical ? (((tab_position == tab_position_t::left) ? ((left >= origin_left) && (left < (origin_left + size))) : ((left >= ((origin_left + width) - size)) && (left < (origin_left + width)))) && ((top >= origin_top) && (top < (origin_top + height)))) : (((tab_position == tab_position_t::top) ? ((top >= origin_top) && (top < (origin_top + size))) : ((top >= ((origin_top + height) - size)) && (top < (origin_top + height)))) && ((left >= origin_left) && (left < (origin_left + width))));
+
+        if(!in_strip)
+        {
+            return {};
+        }
+
+        return vertical ? (top - origin_top) : (left - origin_left);
+    }
+
+    size_t tabcontrol::get_focus_target_at(double left, double top, const rectangle_t &rectangle) const
+    {
+        auto offset = get_header_offset(left, top, rectangle);
+        double extent = static_cast<double>(((tab_position == tab_position_t::left) || (tab_position == tab_position_t::right)) ? rectangle.height : rectangle.width);
+        double view_extent = get_tab_view_extent(extent);
+
+        if((!offset || (view_extent >= extent)) || ((*offset) < view_extent))
+        {
+            return FOCUS_TARGET_HEADER;
+        }
+
+        return ((*offset) < (view_extent + get_scroll_button_extent(extent))) ? FOCUS_TARGET_PREVIOUS : FOCUS_TARGET_NEXT;
+    }
+
+    optional<size_t> tabcontrol::get_close_index_at(double left, double top, const rectangle_t &rectangle) const
+    {
+        if(!page_close_button_visible)
+        {
+            return {};
+        }
+
+        auto offset = get_header_offset(left, top, rectangle);
+        bool vertical = (tab_position == tab_position_t::left) || (tab_position == tab_position_t::right);
+        double extent = static_cast<double>(vertical ? rectangle.height : rectangle.width);
+
+        if(!offset || ((*offset) >= get_tab_view_extent(extent)))
+        {
+            return {};
+        }
+
+        double position = 0.0;
+
+        for(size_t index = first_visible_index;index < tabpage_list.get_size();index++)
+        {
+            position += get_tab_extent(index);
+
+            if((*offset) < position)
+            {
+                if((*offset) >= (position - TAB_CLOSE_BUTTON_EXTENT))
+                {
+                    return index;
+                }
+
+                return {};
+            }
+        }
+
+        return {};
+    }
+
+    void tabcontrol::request_page_close(size_t index)
+    {
+        if(!page_close_button_visible || (index >= tabpage_list.get_size()))
+        {
+            return;
+        }
+
+        event_data_t event{*this, {}, U"page_close"};
+        event.data.insert(U"page_id", tabpage_list.get_page(index).get_id());
+        event.data.insert(U"index", static_cast<int64_t>(index));
+        on_page_close.call(*this, event);
+    }
+
+    bool tabcontrol::get_page_close_button_visible() const
+    {
+        return page_close_button_visible;
+    }
+
+    void tabcontrol::set_page_close_button_visible(bool value)
+    {
+        auto change = get_change_guard();
+        page_close_button_visible = value;
+        tab_extent_cache.clear();
+        tab_text_cache.clear();
+        ensure_selected_visible();
+    }
+
+    void tabcontrol::scroll_header(int32_t direction)
+    {
+        auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
+        double extent = ((tab_position == tab_position_t::left) || (tab_position == tab_position_t::right)) ? rectangle.height : rectangle.width;
+        double view_extent = get_tab_view_extent(extent);
+
+        if(view_extent >= extent)
+        {
+            first_visible_index = 0u;
+            return;
+        }
+
+        if(direction < 0)
+        {
+            if(first_visible_index > 0u)
+            {
+                first_visible_index--;
+                invalidate();
+            }
+
+            return;
+        }
+
+        double remaining = 0.0;
+
+        for(size_t index = first_visible_index;index < tabpage_list.get_size();index++)
+        {
+            remaining += get_tab_extent(index);
+        }
+
+        if((remaining > view_extent) && ((first_visible_index + size_t{1u}) < tabpage_list.get_size()))
+        {
+            first_visible_index++;
+            invalidate();
+        }
+    }
+
+    void tabcontrol::ensure_selected_visible()
+    {
+        if(selected_index < 0)
+        {
+            return;
+        }
+
+        auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
+        double extent = ((tab_position == tab_position_t::left) || (tab_position == tab_position_t::right)) ? rectangle.height : rectangle.width;
+        double view_extent = get_tab_view_extent(extent);
+
+        if(view_extent >= extent)
+        {
+            first_visible_index = 0u;
+            return;
+        }
+
+        size_t selected = static_cast<size_t>(selected_index);
+        first_visible_index = min(first_visible_index, selected);
+        double used = 0.0;
+
+        for(size_t index = first_visible_index;index <= selected;index++)
+        {
+            used += get_tab_extent(index);
+        }
+
+        while((used > view_extent) && (first_visible_index < selected))
+        {
+            used -= get_tab_extent(first_visible_index);
+            first_visible_index++;
+        }
+    }
+
+    bool tabcontrol::is_focusable() const
+    {
+        return !tabpage_list.is_empty();
+    }
+
+    size_t tabcontrol::get_focus_target_count() const
+    {
+        if(tabpage_list.is_empty())
+        {
+            return 0u;
+        }
+
+        auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
+        double extent = ((tab_position == tab_position_t::left) || (tab_position == tab_position_t::right)) ? rectangle.height : rectangle.width;
+        return (get_tab_view_extent(extent) < extent) ? FOCUS_TARGET_COUNT : size_t{1u};
+    }
+
+    size_t tabcontrol::get_focus_target_at(double left, double top) const
+    {
+        auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
+        rectangle_t local{0u, 0u, static_cast<uint64_t>(rectangle.width), static_cast<uint64_t>(rectangle.height)};
+        return get_focus_target_at(left - rectangle.left, top - rectangle.top, local);
+    }
+
     void tabcontrol::handle_page_inserted(size_t index)
     {
         auto change = get_change_guard();
+
+        if(index <= first_visible_index)
+        {
+            first_visible_index++;
+        }
 
         if(selected_index == NO_SELECTION_INDEX)
         {
@@ -34,15 +265,27 @@ namespace easyvr
         {
             selected_index++;
         }
+
+        first_visible_index = min(first_visible_index, tabpage_list.get_size() - size_t{1u});
+        tab_extent_cache.clear();
+        tab_text_cache.clear();
     }
 
     void tabcontrol::handle_page_removed(size_t index)
     {
         auto change = get_change_guard();
+        first_visible_index -= min(first_visible_index, (index < first_visible_index) ? size_t{1u} : size_t{0u});
+        first_visible_index = tabpage_list.is_empty() ? size_t{0u} : min(first_visible_index, tabpage_list.get_size() - size_t{1u});
+        tab_extent_cache.clear();
+        tab_text_cache.clear();
 
         if(tabpage_list.is_empty())
         {
             selected_index = NO_SELECTION_INDEX;
+        }
+        else if(selected_index == NO_SELECTION_INDEX)
+        {
+            return;
         }
         else if(index < static_cast<size_t>(selected_index))
         {
@@ -58,6 +301,9 @@ namespace easyvr
     {
         auto change = get_change_guard();
         selected_index = NO_SELECTION_INDEX;
+        first_visible_index = 0u;
+        tab_extent_cache.clear();
+        tab_text_cache.clear();
     }
 
     int64_t tabcontrol::get_selected_index() const
@@ -70,6 +316,7 @@ namespace easyvr
         auto change = get_change_guard();
         REQUIRE((value >= NO_SELECTION_INDEX) && (value < static_cast<int64_t>(tabpage_list.get_size())), error_key_t::selected_tab_index_out_of_range);
         selected_index = value;
+        ensure_selected_visible();
     }
 
     tabpage *tabcontrol::get_selected_page() const
@@ -85,7 +332,9 @@ namespace easyvr
     void tabcontrol::set_tab_position(tab_position_t value)
     {
         auto change = get_change_guard();
+        REQUIRE((((value == tab_position_t::top) || (value == tab_position_t::bottom)) || (value == tab_position_t::left)) || (value == tab_position_t::right), error_key_t::property_type_mismatch, "tab_position");
         tab_position = value;
+        ensure_selected_visible();
     }
 
     uint64_t tabcontrol::get_tab_size() const
@@ -111,6 +360,9 @@ namespace easyvr
         REQUIRE(!value.family.empty() && (value.family.find(U'\0') == u32string::npos), error_key_t::tab_font_family_invalid);
         REQUIRE(value.size > 0u, error_key_t::tab_font_size_invalid);
         tab_font = value;
+        tab_extent_cache.clear();
+        tab_text_cache.clear();
+        ensure_selected_visible();
     }
 
     uint32_t tabcontrol::get_tab_foreground_color() const
@@ -350,60 +602,94 @@ namespace easyvr
 
     optional<int64_t> tabcontrol::get_selection_index_at(double left, double top, const rectangle_t &rectangle) const
     {
-        if(tabpage_list.is_empty())
+        if(tabpage_list.is_empty() || get_close_index_at(left, top, rectangle))
         {
             return {};
         }
 
-        double size = static_cast<double>(tab_size);
-        bool vertical = (tab_position == tab_position_t::left) || (tab_position == tab_position_t::right);
-        bool header = false;
+        auto offset = get_header_offset(left, top, rectangle);
 
-        switch(tab_position)
-        {
-            case tab_position_t::top:
-            {
-                header = (top >= static_cast<double>(rectangle.top)) && (top < (static_cast<double>(rectangle.top) + size));
-                break;
-            }
-
-            case tab_position_t::bottom:
-            {
-                double bottom = static_cast<double>(rectangle.top) + static_cast<double>(rectangle.height);
-                header = (top >= (bottom - size)) && (top < bottom);
-                break;
-            }
-
-            case tab_position_t::left:
-            {
-                header = (left >= static_cast<double>(rectangle.left)) && (left < (static_cast<double>(rectangle.left) + size));
-                break;
-            }
-
-            case tab_position_t::right:
-            {
-                double right = static_cast<double>(rectangle.left) + static_cast<double>(rectangle.width);
-                header = (left >= (right - size)) && (left < right);
-                break;
-            }
-        }
-
-        if(!header)
+        if(!offset)
         {
             return {};
         }
 
-        double offset = vertical ? (top - static_cast<double>(rectangle.top)) : (left - static_cast<double>(rectangle.left));
-        double extent = static_cast<double>(vertical ? rectangle.height : rectangle.width);
+        double extent = static_cast<double>(((tab_position == tab_position_t::left) || (tab_position == tab_position_t::right)) ? rectangle.height : rectangle.width);
+        double view_extent = get_tab_view_extent(extent);
 
-        if(!((offset >= 0.0) && (offset < extent)))
+        if((*offset) >= view_extent)
         {
             return {};
         }
 
-        double item_extent = extent / static_cast<double>(tabpage_list.get_size());
-        size_t index = min(static_cast<size_t>(offset / item_extent), tabpage_list.get_size() - size_t{1});
-        return static_cast<int64_t>(index);
+        double position = 0.0;
+
+        for(size_t index = first_visible_index;index < tabpage_list.get_size();index++)
+        {
+            position += get_tab_extent(index);
+
+            if((*offset) < position)
+            {
+                return static_cast<int64_t>(index);
+            }
+        }
+
+        return {};
+    }
+
+    void tabcontrol::process_input(event_data_t &event)
+    {
+        container_control::process_input(event);
+
+        if(!get_enabled() || !get_visible())
+        {
+            return;
+        }
+
+        if(((event.name == U"click") && event.data.contains(U"x")) && event.data.contains(U"y"))
+        {
+            auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
+            rectangle_t local{0u, 0u, static_cast<uint64_t>(rectangle.width), static_cast<uint64_t>(rectangle.height)};
+            double left = event.data.get_property<double>(U"x");
+            double top = event.data.get_property<double>(U"y");
+
+            if(auto index = get_close_index_at(left, top, local))
+            {
+                request_page_close(*index);
+                event.data.insert(U"handled", true);
+                return;
+            }
+
+            size_t target = get_focus_target_at(event.data.get_property<double>(U"x"), event.data.get_property<double>(U"y"), local);
+
+            if(target != FOCUS_TARGET_HEADER)
+            {
+                scroll_header((target == FOCUS_TARGET_PREVIOUS) ? -1 : 1);
+            }
+        }
+        else if((event.name == U"key_down") && event.data.contains(U"key"))
+        {
+            auto key = parse_keyboard_key(event.data.get_property<u32string>(U"key"));
+
+            if((page_close_button_visible && (selected_index >= 0)) && (key == keyboard_key_t::delete_key))
+            {
+                request_page_close(static_cast<size_t>(selected_index));
+                event.data.insert(U"handled", true);
+            }
+            else if((get_focus_target_index() != FOCUS_TARGET_HEADER) && ((key == keyboard_key_t::enter) || (key == keyboard_key_t::space)))
+            {
+                scroll_header((get_focus_target_index() == FOCUS_TARGET_PREVIOUS) ? -1 : 1);
+            }
+            else if((get_focus_target_index() == FOCUS_TARGET_HEADER) && ((key == keyboard_key_t::left) || (key == keyboard_key_t::right)))
+            {
+                int64_t next = selected_index + ((key == keyboard_key_t::left) ? int64_t{-1} : int64_t{1});
+
+                if((next >= 0) && (next < static_cast<int64_t>(tabpage_list.get_size())))
+                {
+                    set_selected_index(next);
+                }
+            }
+        }
     }
 
     void tabcontrol::render(render_context &context) const
@@ -417,13 +703,34 @@ namespace easyvr
         {
             bool vertical = (get_tab_position() == tab_position_t::left) || (get_tab_position() == tab_position_t::right);
             double extent = vertical ? rectangle.height : rectangle.width;
-            double item_extent = extent / static_cast<double>(count);
             double tab_extent = static_cast<double>(get_tab_size());
+            size_t cached_count = tab_extent_cache.size();
+            tab_extent_cache.resize(count);
+            tab_text_cache.resize(count);
 
             for(size_t index = 0u;index < count;index++)
             {
+                const auto &text = tabpage_list.get_text(index);
+
+                if((index >= cached_count) || (tab_text_cache[index] != text))
+                {
+                    double width = context.measure(text, get_tab_font());
+                    tab_text_cache[index] = text;
+                    tab_extent_cache[index] = max(TAB_MINIMUM_EXTENT, (max(0.0, width) + (TAB_TEXT_PADDING * 2.0)) + (page_close_button_visible ? TAB_CLOSE_BUTTON_EXTENT : 0.0));
+                }
+            }
+
+            double view_extent = get_tab_view_extent(extent);
+            bool overflow = view_extent < extent;
+            first_visible_index = overflow ? min(first_visible_index, count - size_t{1u}) : size_t{0u};
+            render_rectangle_t viewport = vertical ? render_rectangle_t{(get_tab_position() == tab_position_t::left) ? rectangle.left : ((rectangle.left + rectangle.width) - tab_extent), rectangle.top, tab_extent, view_extent} : render_rectangle_t{rectangle.left, (get_tab_position() == tab_position_t::top) ? rectangle.top : ((rectangle.top + rectangle.height) - tab_extent), view_extent, tab_extent};
+            context.push_clip(viewport);
+            double offset = 0.0;
+
+            for(size_t index = first_visible_index;(index < count) && (offset < view_extent);index++)
+            {
+                double item_extent = get_tab_extent(index);
                 render_rectangle_t header;
-                double offset = static_cast<double>(index) * item_extent;
 
                 if(get_tab_position() == tab_position_t::top)
                 {
@@ -444,17 +751,86 @@ namespace easyvr
 
                 bool selected = get_selected_index() == static_cast<int64_t>(index);
                 context.fill(header, selected ? get_selected_tab_background_color() : get_tab_background_color());
+                render_rectangle_t visible_header = vertical ? render_rectangle_t{header.left, header.top, header.width, min(header.height, max(0.0, view_extent - offset))} : render_rectangle_t{header.left, header.top, min(header.width, max(0.0, view_extent - offset)), header.height};
 
-                if(get_enabled() && context.is_hovered(*this, header))
+                if(get_enabled() && context.is_hovered(*this, visible_header))
                 {
                     context.fill(header, render_style::HOVER_OVERLAY_COLOR);
                 }
 
-                context.draw_text(tabpage_list.get_text(index), get_tab_font(), header, selected ? get_selected_tab_foreground_color() : get_tab_foreground_color(), true);
+                auto text_rectangle = render_context::get_inset_rectangle(header, TAB_TEXT_PADDING, TAB_TEXT_PADDING);
 
-                if(focus && selected)
+                if(page_close_button_visible)
+                {
+                    render_rectangle_t close_rectangle = vertical ? render_rectangle_t{header.left, (header.top + header.height) - TAB_CLOSE_BUTTON_EXTENT, header.width, TAB_CLOSE_BUTTON_EXTENT} : render_rectangle_t{(header.left + header.width) - TAB_CLOSE_BUTTON_EXTENT, header.top, TAB_CLOSE_BUTTON_EXTENT, header.height};
+
+                    if(get_enabled() && context.is_hovered(*this, close_rectangle))
+                    {
+                        context.fill(close_rectangle, render_style::HOVER_OVERLAY_COLOR);
+                    }
+
+                    double radius = max(0.0, (min(close_rectangle.width, close_rectangle.height) * 0.5) - TAB_CLOSE_ICON_PADDING);
+                    double x = close_rectangle.left + (close_rectangle.width * 0.5);
+                    double y = close_rectangle.top + (close_rectangle.height * 0.5);
+                    uint32_t color = selected ? get_selected_tab_foreground_color() : get_tab_foreground_color();
+                    context.draw_line(x - radius, y - radius, x + radius, y + radius, color);
+                    context.draw_line(x - radius, y + radius, x + radius, y - radius, color);
+
+                    if(vertical)
+                    {
+                        text_rectangle.height = max(0.0, text_rectangle.height - TAB_CLOSE_BUTTON_EXTENT);
+                    }
+                    else
+                    {
+                        text_rectangle.width = max(0.0, text_rectangle.width - TAB_CLOSE_BUTTON_EXTENT);
+                    }
+                }
+
+                context.draw_text(tabpage_list.get_text(index), get_tab_font(), text_rectangle, selected ? get_selected_tab_foreground_color() : get_tab_foreground_color(), true);
+
+                if((focus && selected) && (get_focus_target_index() == FOCUS_TARGET_HEADER))
                 {
                     context.outline(header, render_style::FOCUSED_OUTLINE_COLOR, render_style::FOCUSED_OUTLINE_THICKNESS);
+                }
+
+                offset += item_extent;
+            }
+
+            context.pop_clip();
+
+            if(overflow)
+            {
+                double button_extent = get_scroll_button_extent(extent);
+
+                for(size_t button = 0u;button < 2u;button++)
+                {
+                    double button_offset = view_extent + (static_cast<double>(button) * button_extent);
+                    render_rectangle_t arrow = vertical ? render_rectangle_t{viewport.left, rectangle.top + button_offset, tab_extent, button_extent} : render_rectangle_t{rectangle.left + button_offset, viewport.top, button_extent, tab_extent};
+                    context.fill(arrow, get_tab_background_color());
+
+                    if(get_enabled() && context.is_hovered(*this, arrow))
+                    {
+                        context.fill(arrow, render_style::HOVER_OVERLAY_COLOR);
+                    }
+
+                    context.outline(arrow, render_style::NORMAL_OUTLINE_COLOR);
+                    double center_x = arrow.left + (arrow.width * 0.5);
+                    double center_y = arrow.top + (arrow.height * 0.5);
+                    double arrow_size = min(arrow.width, arrow.height) * 0.2;
+                    double direction = (button == 0u) ? -1.0 : 1.0;
+                    double x1 = vertical ? (center_x - arrow_size) : (center_x - (direction * arrow_size));
+                    double y1 = vertical ? (center_y - (direction * arrow_size)) : (center_y - arrow_size);
+                    double x2 = vertical ? center_x : (center_x + (direction * arrow_size));
+                    double y2 = vertical ? (center_y + (direction * arrow_size)) : center_y;
+                    double x3 = vertical ? (center_x + arrow_size) : x1;
+                    double y3 = vertical ? y1 : (center_y + arrow_size);
+                    context.draw_line(x1, y1, x2, y2, get_tab_foreground_color());
+                    context.draw_line(x2, y2, x3, y3, get_tab_foreground_color());
+
+                    if(focus && (get_focus_target_index() == ((button == 0u) ? FOCUS_TARGET_PREVIOUS : FOCUS_TARGET_NEXT)))
+                    {
+                        context.outline(arrow, render_style::FOCUSED_OUTLINE_COLOR, render_style::FOCUSED_OUTLINE_THICKNESS);
+                    }
                 }
             }
         }
@@ -504,6 +880,11 @@ namespace easyvr
         if(key == U"tab_size")
         {
             on_tab_size_changed.call(*this, event);
+        }
+
+        if(key == U"page_close_button_visible")
+        {
+            on_page_close_button_visible_changed.call(*this, event);
         }
 
         if(key == U"tab_font")

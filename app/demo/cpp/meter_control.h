@@ -4,6 +4,7 @@
 #include "easyvr/control/control.h"
 #include <cstdint>
 #include <string>
+#include <unordered_set>
 
 class meter_control : public easyvr::control
 {
@@ -16,12 +17,17 @@ class meter_control : public easyvr::control
         static constexpr uint32_t TEXT_COLOR = 0xffffffffu;
         double value = INITIAL_VALUE;
         easyvr::font_t font;
+        std::unordered_set<std::u32string> active_pointer_set;
+
+        void update_pointer_value(const easyvr::event_data_t &event);
+
+    protected:
+        void render(easyvr::render_context &context) const override;
+        void process_input(easyvr::event_data_t &event) override;
 
     public:
         explicit meter_control(const std::u32string &name);
-        double get_value() const;
-        void set_value(double new_value);
+        virtual double get_value() const;
+        virtual void set_value(double new_value);
         bool is_focusable() const override;
-        void render(easyvr::render_context &context) const override;
-        void process_input(easyvr::event_data_t &event) override;
 };

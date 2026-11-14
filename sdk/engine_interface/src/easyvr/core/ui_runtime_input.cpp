@@ -1,25 +1,34 @@
 #include "ui_runtime.h"
 #include "ui_runtime_state.h"
+#include "control/menubar.h"
+#include "control/menuitem.h"
 #include "easyvr/serialization/protocol_key.h"
-#include "common/grapheme_map.h"
 #include "common/keyboard_key.h"
 #include "control/button.h"
 #include "control/item_control.h"
 #include "control/listbox.h"
+#include "control/grid.h"
+#include "control/selection_control.h"
+#include "control/numericupdown.h"
+#include "control/scrollpanel.h"
+#include "control/tabcontrol.h"
 #include "control/window.h"
 #include "control/text_editor.h"
 #include "control/textbox.h"
 #include "control/combobox.h"
 #include "render/render_style.h"
+#include "render/render_context.h"
 #include "serialization/property_encode.h"
 #include "common/text_encoding.h"
 #include <json.hpp>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <string>
@@ -106,13 +115,32 @@ namespace easyvr
         }
 
         double top = static_cast<double>(rectangle.top);
+        double origin_left = static_cast<double>(rectangle.left);
+
+        if(dynamic_cast<const listbox *>(&item) != nullptr)
+        {
+            auto ancestor = dynamic_cast<const control *>(item.get_parent());
+
+            while(ancestor != nullptr)
+            {
+                if(dynamic_cast<const scrollpanel *>(ancestor) != nullptr)
+                {
+                    auto content = scrollpanel::get_unclipped_rectangle(item);
+                    top = content.top;
+                    origin_left = content.left;
+                    break;
+                }
+
+                ancestor = dynamic_cast<const control *>(ancestor->get_parent());
+            }
+        }
 
         if(!is_point_in_rectangle(rectangle, x, y))
         {
             return NO_ITEM_INDEX;
         }
 
-        if(auto list = dynamic_cast<const listbox *>(&item); list && list->is_scrollbar_at(x - static_cast<double>(rectangle.left), y - static_cast<double>(rectangle.top)))
+        if(auto list = dynamic_cast<const listbox *>(&item); list && list->is_scrollbar_at(x - origin_left, y - top))
         {
             return NO_ITEM_INDEX;
         }
@@ -156,6 +184,15 @@ namespace easyvr
             return result;
         }
 
+        if(auto bar = item.get_menu(); (bar && bar->get_visible()) && bar->contains_point(left, top))
+        {
+            auto entry = bar->get_item_at(left, top);
+            result.control = entry ? entry->get_id() : bar->get_id();
+            result.target = interaction_target_t::control;
+            result.blocked = (result.blocked || !bar->get_enabled()) || (entry && (!is_interactable(*entry) || entry->get_separator()));
+            return result;
+        }
+
         if(auto mode = item.get_tracking_mode_at(left, top))
         {
             result.target = interaction_target_t::tracking_option;
@@ -164,7 +201,7 @@ namespace easyvr
             return result;
         }
 
-        if(top < item.get_content_top())
+        if(top < item.get_title_bottom())
         {
             auto close = item.get_close_button_rectangle();
 
@@ -190,6 +227,12 @@ namespace easyvr
             return result;
         }
 
+        if((((item.get_curvature_adjustable() && (left < (body.left + min(body.width, render_style::WINDOW_RESIZE_HIT_SIZE)))) && (top >= (bottom - min(body.height, render_style::WINDOW_RESIZE_HIT_SIZE)))) && (item.get_rect().width != 0u)) && (item.get_rect().height != 0u))
+        {
+            result.target = interaction_target_t::curvature_adjust;
+            return result;
+        }
+
         auto child_list = get_descendant_list(item);
 
         for(auto it = child_list.rbegin();it != child_list.rend();it++)
@@ -209,7 +252,7 @@ namespace easyvr
         {
             auto c = *it;
 
-            if(c->get_visible())
+            if(c->get_visible() && !dynamic_cast<menu_container *>(c))
             {
                 bool contained = true;
                 auto ancestor = dynamic_cast<control *>(c->get_parent());
@@ -218,6 +261,13 @@ namespace easyvr
                 {
                     auto clip = get_absolute_rect(*ancestor);
                     contained = contained && is_point_in_rectangle(clip, left, top);
+
+                    if(auto panel = dynamic_cast<scrollpanel *>(ancestor))
+                    {
+                        auto viewport = panel->get_viewport_rectangle(scrollpanel::get_unclipped_rectangle(*panel));
+                        contained = contained && (((left >= viewport.left) && (left < (viewport.left + viewport.width))) && ((top >= viewport.top) && (top < (viewport.top + viewport.height))));
+                    }
+
                     ancestor = dynamic_cast<control *>(ancestor->get_parent());
                 }
 
@@ -282,17 +332,62 @@ namespace easyvr
 
         auto old = get_window_by_id(active);
         active = id;
+        state->activation_revision++;
+        uint64_t revision = state->activation_revision;
 
         if(old)
         {
+            if(auto bar = old->get_menu())
+            {
+                bar->close(false);
+            }
+
             emit_event(*old, U"deactivated", old->on_deactivated);
         }
 
-        if(auto current = get_window_by_id(id))
+        if(auto current = get_window_by_id(id); ((current && (active == id)) && (state->activation_revision == revision)) && is_interactable(*current))
         {
             erase(window_list, id);
             window_list.push_back(id);
             emit_event(*current, U"activated", current->on_activated);
+        }
+    }
+
+    bool ui_runtime::is_focused(const control &item) const
+    {
+        uint64_t id = get_id(item);
+
+        if(focus != id)
+        {
+            return false;
+        }
+
+        auto owner = get_owning_window(item);
+        bool owns_input = owner && (get_id(*owner) == state->route_window);
+
+        if((pending_focus && ((*pending_focus) != id)) && (state->pending_focus_select_global || owns_input))
+        {
+            return false;
+        }
+
+        if(owner)
+        {
+            auto pending = state->pending_window_focus_map.find(get_id(*owner));
+
+            if((pending != state->pending_window_focus_map.end()) && (pending->second != id))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    void ui_runtime::refresh_focus_visual()
+    {
+        if(auto current = get_widget(focus))
+        {
+            notify_changed(*current);
         }
     }
 
@@ -318,7 +413,15 @@ namespace easyvr
                 if(changes_input_path)
                 {
                     pending_focus = id;
+                    refresh_focus_visual();
                 }
+            }
+
+            if(changes_input_path && !pending_focus)
+            {
+                auto editor = c ? c->get_editor() : nullptr;
+                input_ui_requested = (editor != nullptr) && !editor->get_read_only();
+                sync_input_ui();
             }
 
             return;
@@ -328,6 +431,7 @@ namespace easyvr
         {
             pending_focus = id;
             state->pending_focus_select_global = true;
+            refresh_focus_visual();
 
             if(!focus_barrier)
             {
@@ -340,6 +444,7 @@ namespace easyvr
                     bool select_global = state->pending_focus_select_global;
                     pending_focus.reset();
                     state->pending_focus_select_global = false;
+                    refresh_focus_visual();
 
                     if(response.value("ok", false) && target)
                     {
@@ -391,6 +496,8 @@ namespace easyvr
         auto current = get_widget(id);
         auto old = get_widget(state->window_focus_map[window]);
         state->window_focus_map[window] = id;
+        state->window_focus_revision_map[window]++;
+        uint64_t revision = state->window_focus_revision_map[window];
 
         if(select_global)
         {
@@ -409,7 +516,7 @@ namespace easyvr
             emit_event(*old, U"focus_out", old->on_focus_out);
         }
 
-        if(current && (old != current))
+        if((((current && (old != current)) && (state->window_focus_map[window] == id)) && (state->window_focus_revision_map[window] == revision)) && is_interactable(*current))
         {
             notify_changed(*current);
             emit_event(*current, U"focus_in", current->on_focus_in);
@@ -447,6 +554,7 @@ namespace easyvr
         if(focus_barrier && (state->route_window == window))
         {
             pending_focus = id;
+            refresh_focus_visual();
             return;
         }
 
@@ -455,6 +563,7 @@ namespace easyvr
             if(state->pending_window_focus_map.contains(window))
             {
                 state->pending_window_focus_map[window] = id;
+                refresh_focus_visual();
             }
             else if((state->route_window == window) && !input_hide_pending)
             {
@@ -469,6 +578,7 @@ namespace easyvr
         if((!component_session && (state->route_window == window)) && ((input_ui_open || input_show_pending) || input_hide_pending))
         {
             state->pending_window_focus_map[window] = id;
+            refresh_focus_visual();
 
             if(state->window_focus_barrier_set.insert(window).second)
             {
@@ -484,6 +594,7 @@ namespace easyvr
 
                     uint64_t target = found->second;
                     state->pending_window_focus_map.erase(found);
+                    refresh_focus_visual();
 
                     if(response.value("ok", false))
                     {
@@ -512,7 +623,24 @@ namespace easyvr
         }
 
         auto rectangle = get_absolute_rect(item);
-        return editor->get_text_index(x - static_cast<double>(rectangle.left), y - static_cast<double>(rectangle.top));
+        double origin_left = static_cast<double>(rectangle.left);
+        double origin_top = static_cast<double>(rectangle.top);
+        auto ancestor = dynamic_cast<const control *>(item.get_parent());
+
+        while(ancestor != nullptr)
+        {
+            if(dynamic_cast<const scrollpanel *>(ancestor) != nullptr)
+            {
+                auto content = scrollpanel::get_unclipped_rectangle(item);
+                origin_left = content.left;
+                origin_top = content.top;
+                break;
+            }
+
+            ancestor = dynamic_cast<const control *>(ancestor->get_parent());
+        }
+
+        return editor->get_text_index(x - origin_left, y - origin_top);
     }
 
     void ui_runtime::activate_control(uint64_t id, const u32string &pointer, double left, double top)
@@ -521,6 +649,16 @@ namespace easyvr
 
         if(!c || !is_interactable(*c))
         {
+            return;
+        }
+
+        if(auto entry = dynamic_pointer_cast<menuitem>(c))
+        {
+            if(auto bar = entry->get_menubar())
+            {
+                bar->invoke_item(*entry);
+            }
+
             return;
         }
 
@@ -575,7 +713,7 @@ namespace easyvr
         auto capture = p.capture;
         p.capture.reset();
 
-        if(capture && ((capture->target == interaction_target_t::move) || (capture->target == interaction_target_t::rotate)))
+        if(capture && (((capture->target == interaction_target_t::move) || (capture->target == interaction_target_t::rotate)) || ((capture->target == interaction_target_t::resize) || (capture->target == interaction_target_t::curvature_adjust))))
         {
             p.release_required = p.release_required || p.down;
             p.grip_release_required = p.grip_release_required || (cancelled && p.grip_down);
@@ -604,6 +742,18 @@ namespace easyvr
         {
             notify_changed(*w);
             finish_window_rotation(*w, hand, cancelled);
+            return;
+        }
+
+        if(capture->target == interaction_target_t::curvature_adjust)
+        {
+            if(!cancelled)
+            {
+                p.last_curvature_window = capture->window;
+                p.last_curvature_release = chrono::steady_clock::now();
+            }
+
+            emit_event(*w, U"curvature_adjust_end", w->on_curvature_adjust_end, {{"pointer", convert_u32str_to_str(hand)}, {"cancelled", cancelled}, {"captured", true}});
             return;
         }
 
@@ -744,9 +894,37 @@ namespace easyvr
 
     void ui_runtime::cancel_window(uint64_t id, bool preserve_focus)
     {
+        auto selector = state->input_selector.surface;
+        auto item = get_window_by_id(id);
+
+        if(((selector && item) && (state->input_selector.owner == id)) && (((selector->get_dialog_active() && item->get_visible()) && item->get_enabled()) && (get_blocking_dialog(*item) == selector)))
+        {
+            preserve_focus = true;
+        }
+
+        if(auto menu_owner = get_window_by_id(id); menu_owner && menu_owner->get_menu())
+        {
+            menu_owner->get_menu()->close(false);
+        }
+
         if((state->input_bar.owner == id) && !preserve_focus)
         {
             release_input_bar();
+        }
+
+        if((input_window == id) && !preserve_focus)
+        {
+            input_ui_requested = false;
+            sync_input_bar();
+
+            if(input_ui_open && !input_hide_pending)
+            {
+                hide_input_ui();
+            }
+
+            input_control = 0u;
+            input_window = 0u;
+            state->input_rectangle = nullptr;
         }
 
         if(auto c = get_widget(focus); c && !preserve_focus)
@@ -874,6 +1052,17 @@ namespace easyvr
             p.hover = hit;
         }
 
+        if((changed_target && hit) && !hit->blocked)
+        {
+            if(auto entry = dynamic_pointer_cast<menuitem>(get_widget(hit->control)))
+            {
+                if(auto bar = entry->get_menubar())
+                {
+                    bar->hover_item(*entry);
+                }
+            }
+        }
+
         if(hit)
         {
             if(auto w = get_window_by_id(hit->window))
@@ -895,7 +1084,7 @@ namespace easyvr
             }
         }
 
-        if((grip_down && !was_grip_down) && (p.capture && ((p.capture->target != interaction_target_t::move) && (p.capture->target != interaction_target_t::rotate))))
+        if((grip_down && !was_grip_down) && (p.capture && (((p.capture->target != interaction_target_t::move) && (p.capture->target != interaction_target_t::rotate)) && ((p.capture->target != interaction_target_t::resize) && (p.capture->target != interaction_target_t::curvature_adjust)))))
         {
             release(hand, true);
         }
@@ -906,7 +1095,7 @@ namespace easyvr
             auto w = get_window_by_id(cap.window);
             auto c = get_widget(cap.control);
 
-            if((((!w || !is_interactable(*w)) || !is_eligible(*w, hand)) || (cap.control && (!c || !is_interactable(*c)))) || (((cap.target == interaction_target_t::move) || (cap.target == interaction_target_t::rotate)) && !w->get_movable()))
+            if(((((!w || !is_interactable(*w)) || !is_eligible(*w, hand)) || (cap.control && (!c || !is_interactable(*c)))) || (((cap.target == interaction_target_t::move) || (cap.target == interaction_target_t::rotate)) && !w->get_movable())) || (((cap.target == interaction_target_t::resize) && !w->get_resizable()) || ((cap.target == interaction_target_t::curvature_adjust) && !w->get_curvature_adjustable())))
             {
                 release(hand, true);
             }
@@ -932,30 +1121,48 @@ namespace easyvr
                     release(hand, true);
                 }
             }
+            else if((cap.target == interaction_target_t::resize) || (cap.target == interaction_target_t::curvature_adjust))
+            {
+                if(!down)
+                {
+                    release(hand, false);
+                }
+                else
+                {
+                    auto delta = cap.plane.rotation.get_inverse().rotate((origin + (p.direction * cap.distance)) - cap.point);
+
+                    if(cap.target == interaction_target_t::curvature_adjust)
+                    {
+                        double maximum_curvature = get_maximum_handle_curvature(w->get_physical_width());
+                        double direction_sign = cap.backside ? -1.0 : 1.0;
+                        double next = clamp(cap.curvature + (delta.x * (direction_sign * CURVATURE_DRAG_SENSITIVITY)), 0.0, maximum_curvature);
+                        w->set_curvature(next);
+                    }
+                    else
+                    {
+                        double aspect = static_cast<double>(w->get_rect().height) / static_cast<double>(w->get_rect().width);
+                        double width_delta = (delta.x - (aspect * delta.y)) / (1.0 + (aspect * aspect));
+                        set_window_physical_width(*w, cap.physical_width + width_delta);
+                    }
+                }
+            }
             else if(down)
             {
                 auto plane = c ? get_world_pose(*w) : optional<pose_t>(cap.plane);
                 auto point = plane ? intersect_plane(*plane, origin, p.direction) : nullopt;
 
-                if(point)
+                if(point || (hit && (hit->window == cap.window)))
                 {
                     if(cap.scrollbar_drag && c)
                     {
-                        double local_left = ((point->y / cap.physical_scale) + 0.5) * static_cast<double>(w->get_rect().width);
-                        double local_top = (0.5 - (point->z / w->get_physical_height())) * static_cast<double>(w->get_rect().height);
+                        double local_left = (hit && (hit->window == cap.window)) ? hit->left : (((point->y / cap.physical_width) + 0.5) * static_cast<double>(w->get_rect().width));
+                        double local_top = (hit && (hit->window == cap.window)) ? hit->top : ((0.5 - (point->z / w->get_physical_height())) * static_cast<double>(w->get_rect().height));
                         update_scrollbar_drag(*c, local_left, local_top);
-                    }
-                    else if(cap.target == interaction_target_t::resize)
-                    {
-                        auto delta = cap.plane.rotation.get_inverse().rotate((origin + (p.direction * point->x)) - cap.point);
-                        double vertical = (-delta.y * static_cast<double>(w->get_rect().width)) / static_cast<double>(w->get_rect().height);
-                        static constexpr double MINIMUM_RESIZE_PHYSICAL_SCALE = 0.1;
-                        w->set_physical_scale(max(MINIMUM_RESIZE_PHYSICAL_SCALE, cap.physical_scale + ((abs(delta.x) >= abs(vertical)) ? delta.x : vertical)));
                     }
                     else if(auto input = c ? c->get_editor() : nullptr; input && cap.text_selection)
                     {
-                        double local_left = ((point->y / cap.physical_scale) + 0.5) * static_cast<double>(w->get_rect().width);
-                        double local_top = (0.5 - (point->z / w->get_physical_height())) * static_cast<double>(w->get_rect().height);
+                        double local_left = (hit && (hit->window == cap.window)) ? hit->left : (((point->y / cap.physical_width) + 0.5) * static_cast<double>(w->get_rect().width));
+                        double local_top = (hit && (hit->window == cap.window)) ? hit->top : ((0.5 - (point->z / w->get_physical_height())) * static_cast<double>(w->get_rect().height));
                         change_text_selection(*c, cap.text_anchor, get_text_index(*c, local_left, local_top));
                     }
                 }
@@ -964,6 +1171,16 @@ namespace easyvr
 
         if((down && !was_down) && !grip_down)
         {
+            if(auto owner = get_window_by_id(active); (owner && owner->get_menu()) && owner->get_menu()->get_is_open())
+            {
+                if((!hit || (hit->window != owner->get_id())) || (owner->get_menu()->get_item_at(hit->left, hit->top) == nullptr))
+                {
+                    owner->get_menu()->close();
+                    p.release_required = true;
+                    return;
+                }
+            }
+
             for(auto id : window_list)
             {
                 if(auto item = get_window_by_id(id); item && item->tracking_popup_open)
@@ -984,8 +1201,14 @@ namespace easyvr
         if(((start_move || start_trigger) && !p.capture) && hit)
         {
             auto w = get_window_by_id(hit->window);
+            bool handle_target = (hit->target == interaction_target_t::resize) || (hit->target == interaction_target_t::curvature_adjust);
 
-            if(((!w || !is_interactable(*w)) || !is_eligible(*w, hand)) || (start_move && !w->get_movable()))
+            if(start_move && handle_target)
+            {
+                return;
+            }
+
+            if((((!w || !is_interactable(*w)) || !is_eligible(*w, hand)) || ((start_move && !w->get_movable()) && !handle_target)) || (((hit->target == interaction_target_t::resize) && !w->get_resizable()) || ((hit->target == interaction_target_t::curvature_adjust) && !w->get_curvature_adjustable())))
             {
                 return;
             }
@@ -997,11 +1220,33 @@ namespace easyvr
                 return;
             }
 
-            auto capture_target = start_move ? (rotation_handle ? interaction_target_t::rotate : interaction_target_t::move) : ((hit->target == interaction_target_t::move) ? interaction_target_t::surface : hit->target);
+            interaction_target_t capture_target = hit->target;
+
+            if(start_move)
+            {
+                capture_target = rotation_handle ? interaction_target_t::rotate : interaction_target_t::move;
+            }
+            else if(hit->target == interaction_target_t::move)
+            {
+                capture_target = interaction_target_t::surface;
+            }
 
             if(!is_internal(*w) && !w->get_auxiliary())
             {
                 activate(get_id(*w));
+            }
+
+            if(capture_target == interaction_target_t::curvature_adjust)
+            {
+                auto now = chrono::steady_clock::now();
+
+                if((p.last_curvature_window == hit->window) && ((now - p.last_curvature_release) <= CURVATURE_DOUBLE_CLICK_INTERVAL))
+                {
+                    p.last_curvature_window = 0u;
+                    p.release_required = true;
+                    w->set_curvature(0.0);
+                    return;
+                }
             }
 
             for(const auto &[id, object] : object_map)
@@ -1027,7 +1272,7 @@ namespace easyvr
                     continue;
                 }
 
-                bool spatial_conflict = (((other.capture->target == interaction_target_t::move) || (other.capture->target == interaction_target_t::resize)) || (other.capture->target == interaction_target_t::rotate)) || (((capture_target == interaction_target_t::move) || (capture_target == interaction_target_t::resize)) || (capture_target == interaction_target_t::rotate));
+                bool spatial_conflict = (((other.capture->target == interaction_target_t::move) || (other.capture->target == interaction_target_t::resize)) || ((other.capture->target == interaction_target_t::rotate) || (other.capture->target == interaction_target_t::curvature_adjust))) || (((capture_target == interaction_target_t::move) || (capture_target == interaction_target_t::resize)) || ((capture_target == interaction_target_t::rotate) || (capture_target == interaction_target_t::curvature_adjust)));
 
                 if(spatial_conflict || (other.capture->control == hit->control))
                 {
@@ -1050,7 +1295,7 @@ namespace easyvr
                 if(auto plane = get_world_pose(*w))
                 {
                     send_request({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::pointer_capture)}, {get_common_key(common_key_t::window), get_id(*w)}, {get_common_key(common_key_t::hand), convert_u32str_to_str(hand)}});
-                    p.capture = capture_state_t{get_id(*w), 0u, interaction_target_t::surface, *plane, pose_t{}, origin + (p.direction * hit->distance), w->get_physical_scale(), hit->distance, 0u};
+                    p.capture = capture_state_t{get_id(*w), 0u, interaction_target_t::surface, *plane, pose_t{}, origin + (p.direction * hit->distance), w->get_physical_width(), hit->distance, 0u};
                 }
 
                 return;
@@ -1063,15 +1308,19 @@ namespace easyvr
                 return;
             }
 
-            double physical_scale = w->get_physical_scale();
-            send_request({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::pointer_capture)}, {get_common_key(common_key_t::window), get_id(*w)}, {get_common_key(common_key_t::hand), convert_u32str_to_str(hand)}});
-            p.capture = capture_state_t{get_id(*w), start_move ? uint64_t{0u} : hit->control, capture_target, *plane, pose_t{}, origin + (p.direction * hit->distance), physical_scale, hit->distance, 0u};
+            double physical_width = w->get_physical_width();
+            send_request({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::pointer_capture)}, {get_common_key(common_key_t::window), get_id(*w)}, {get_common_key(common_key_t::hand), convert_u32str_to_str(hand)}, {get_common_key(common_key_t::lock_position), start_move || handle_target}});
+            p.capture = capture_state_t{get_id(*w), start_move ? uint64_t{0u} : hit->control, capture_target, *plane, pose_t{}, origin + (p.direction * hit->distance), physical_width, hit->distance, 0u};
             p.capture->tracking_mode = hit->tracking_mode;
             p.capture->rotation_handle = rotation_handle;
+            p.capture->curvature = w->get_curvature();
 
-            if(start_move)
+            if(start_move || handle_target)
             {
-                double facing = plane->rotation.rotate({0.0, 0.0, 1.0}).calculate_dot_product(p.direction);
+                double horizontal = ((hit->left / static_cast<double>(w->get_rect().width)) - 0.5) * physical_width;
+                double angle = w->get_curvature() * horizontal;
+                vec3_t normal{-sin(angle), 0.0, cos(angle)};
+                double facing = plane->rotation.rotate(normal).calculate_dot_product(p.direction);
                 p.capture->backside = facing > 0.0;
 
                 if(capture_target == interaction_target_t::move)
@@ -1094,7 +1343,16 @@ namespace easyvr
                 return;
             }
 
-            if((capture_target == interaction_target_t::move) || (capture_target == interaction_target_t::resize))
+            if(capture_target == interaction_target_t::curvature_adjust)
+            {
+                if(!is_internal(*w) && !w->get_auxiliary())
+                {
+                    set_focus(0);
+                }
+
+                emit_event(*w, U"curvature_adjust_start", w->on_curvature_adjust_start, {{"pointer", convert_u32str_to_str(hand)}});
+            }
+            else if((capture_target == interaction_target_t::move) || (capture_target == interaction_target_t::resize))
             {
                 if(!is_internal(*w) && !w->get_auxiliary())
                 {
@@ -1114,12 +1372,80 @@ namespace easyvr
                     return;
                 }
 
-                if(!is_internal(*w) && !w->get_auxiliary())
+                auto selection = dynamic_pointer_cast<selection_control>(c);
+                auto content = scrollpanel::get_unclipped_rectangle(*c);
+
+                if(selection && selection->is_blank_at(hit->left - content.left, hit->top - content.top))
+                {
+                    auto finish = [this, id = get_id(*c), take_focus = !is_internal(*w) && !w->get_auxiliary()]()
+                    {
+                        auto current = dynamic_pointer_cast<selection_control>(get_widget(id));
+
+                        if(!current || !is_interactable(*current))
+                        {
+                            return;
+                        }
+
+                        if(auto table = dynamic_pointer_cast<grid>(current); table && table->get_editing())
+                        {
+                            if(!table->commit_edit())
+                            {
+                                table->cancel_edit();
+                            }
+                        }
+
+                        if(current->get_clear_selection_on_blank_click())
+                        {
+                            current->clear_selection();
+                        }
+
+                        if(take_focus && is_interactable(*current))
+                        {
+                            set_focus(id);
+                        }
+                    };
+
+                    if((c->get_editor() && (focus == get_id(*c))) && ((input_ui_open || input_show_pending) || input_hide_pending))
+                    {
+                        hide_input_ui([this, id = get_id(*c), finish = move(finish)](const json &response)
+                        {
+                            auto pending = state->pending_window_focus_map.find(get_input_window());
+                            bool same_target = (!pending_focus || ((*pending_focus) == id)) && ((pending == state->pending_window_focus_map.end()) || (pending->second == id));
+
+                            if((response.value(get_response_key(response_key_t::ok), false) && (focus == id)) && same_target)
+                            {
+                                finish();
+                            }
+                        });
+                    }
+                    else
+                    {
+                        finish();
+                    }
+
+                    emit_event(*c, U"pointer_down", c->on_pointer_down, {{"pointer", convert_u32str_to_str(hand)}, {"left", hit->left}, {"top", hit->top}});
+                    return;
+                }
+
+                if(auto spinner = dynamic_pointer_cast<numericupdown>(c))
+                {
+                    spinner->set_focus_target_index(spinner->get_focus_target_at(hit->left, hit->top));
+                }
+
+                if(auto tabs = dynamic_pointer_cast<tabcontrol>(c))
+                {
+                    tabs->set_focus_target_index(tabs->get_focus_target_at(hit->left, hit->top));
+                }
+
+                if((!is_internal(*w) && !w->get_auxiliary()) && !dynamic_pointer_cast<menu_container>(c))
                 {
                     set_focus(c->is_focusable() ? get_id(*c) : uint64_t{0u});
                 }
 
-                if(auto input = c->get_editor())
+                auto editing_grid = dynamic_pointer_cast<grid>(c);
+                bool editing_cell = !editing_grid || (editing_grid->get_edit_cell() == editing_grid->get_cell_at(hit->left - content.left, hit->top - content.top));
+
+                if(auto input = c->get_editor(); input && editing_cell)
                 {
                     auto rectangle = get_absolute_rect(*c);
                     double right = static_cast<double>(rectangle.left) + static_cast<double>(rectangle.width);
@@ -1134,24 +1460,7 @@ namespace easyvr
                         uint64_t position = get_text_index(*c, hit->left, hit->top);
                         p.capture->text_anchor = position;
                         p.capture->text_selection = true;
-
-                        if(focus == get_id(*c))
-                        {
-                            change_text_selection(*c, position, position);
-                        }
-                        else
-                        {
-                            uint64_t target = get_id(*c);
-
-                            hide_input_ui([this, target, position](const json &response)
-                            {
-                                if(auto current = get_widget(target); (response.value("ok", false) && current) && (focus == target))
-                                {
-                                    change_text_selection(*current, position, position);
-                                }
-                            });
-                        }
-
+                        change_text_selection(*c, position, position);
                         input_ui_requested = true;
                         sync_input_ui();
                     }
@@ -1161,7 +1470,7 @@ namespace easyvr
             }
         }
 
-        if((!down && was_down) && (p.capture && ((p.capture->target != interaction_target_t::move) && (p.capture->target != interaction_target_t::rotate))))
+        if((!down && was_down) && (p.capture && (((p.capture->target != interaction_target_t::move) && (p.capture->target != interaction_target_t::rotate)) && ((p.capture->target != interaction_target_t::resize) && (p.capture->target != interaction_target_t::curvature_adjust)))))
         {
             release(hand, false);
         }
@@ -1185,7 +1494,7 @@ namespace easyvr
 
         emit_event(*c, U"scroll", c->on_scroll, {{"pointer", convert_u32str_to_str(hand)}, {"steps", step_count}});
 
-        if(auto field = dynamic_pointer_cast<textbox>(c); ((field && !is_disposed(*field)) && field->get_multiline()) && field->get_vertical_scrollbar_visible())
+        if(auto field = dynamic_pointer_cast<textbox>(c); (((field && !is_disposed(*field)) && field->get_multiline()) && field->get_vertical_scrollbar_visible()) && field->get_editor())
         {
             field->get_editor()->scroll_by(0.0, static_cast<double>(step_count) * static_cast<double>(render_style::DEFAULT_ROW_HEIGHT));
             return;
@@ -1266,6 +1575,7 @@ namespace easyvr
         struct tab_target_t
         {
             uint64_t id;
+            size_t focus_target;
             uint64_t index;
             uint64_t top;
             uint64_t left;
@@ -1278,7 +1588,11 @@ namespace easyvr
             if(item->is_focusable() && is_interactable(*item))
             {
                 auto rectangle = get_absolute_rect(*item);
-                target_list.push_back(tab_target_t{get_id(*item), item->get_tab_index(), rectangle.top, rectangle.left});
+
+                for(size_t focus_target = 0u;focus_target < item->get_focus_target_count();focus_target++)
+                {
+                    target_list.push_back(tab_target_t{get_id(*item), focus_target, item->get_tab_index(), rectangle.top, rectangle.left});
+                }
             }
         }
 
@@ -1310,7 +1624,12 @@ namespace easyvr
         uint64_t window = get_id(*owner);
         auto pending = state->pending_window_focus_map.find(window);
         uint64_t selected = (pending == state->pending_window_focus_map.end()) ? pending_focus.value_or(get_input_focus()) : pending->second;
-        auto current = ranges::find(target_list, selected, &tab_target_t::id);
+
+        auto current = ranges::find_if(target_list, [selected, focused](const tab_target_t &item)
+        {
+            return (item.id == selected) && (focused && (item.focus_target == focused->get_focus_target_index()));
+        });
+
         size_t index = reverse ? (target_list.size() - size_t{1u}) : size_t{0u};
 
         if(current != target_list.end())
@@ -1320,6 +1639,8 @@ namespace easyvr
         }
 
         auto selected_control = get_widget(focus);
+        auto target_control = get_widget(target_list.at(index).id);
+        target_control->set_focus_target_index(target_list.at(index).focus_target);
 
         if(((state->dispatch_window != 0u) && selected_control) && (get_owning_window(*selected_control) != owner))
         {
@@ -1333,13 +1654,23 @@ namespace easyvr
 
     void ui_runtime::handle_key_input(const u32string &key, bool shift, bool ctrl, const u32string &text, bool alt, bool meta)
     {
+        state->key_modifier = keyboard_modifier_t{ctrl, shift, alt, meta};
         auto key_type = parse_keyboard_key(key);
         auto c = get_widget(get_input_focus());
         auto source = c ? c : get_widget(get_input_window());
+        bool editor_shortcut = ((c && c->get_editor()) && ((ctrl && !alt) && !meta)) && (((((key == U"a") || (key == U"c")) || (key == U"x")) || (key == U"v")) || ((key == U"z") || (key == U"y")));
 
-        auto action = [this, c, key, key_type, shift, ctrl, text, alt, meta, initial_focus = get_input_focus(), initial_window = get_input_window()]()
+        if(!editor_shortcut)
         {
-            if((get_input_focus() != initial_focus) || (get_input_window() != initial_window))
+            if(auto owner = get_window_by_id(get_input_window()); (owner && owner->get_menu()) && owner->get_menu()->handle_key(key, shift, ctrl, alt, meta))
+            {
+                return;
+            }
+        }
+
+        auto action = [this, c, key, key_type, shift, ctrl, text, alt, meta, initial_focus = get_input_focus(), initial_window = get_input_window(), initial_focus_target = c ? c->get_focus_target_index() : size_t{0u}]()
+        {
+            if(((get_input_focus() != initial_focus) || (get_input_window() != initial_window)) || (c && (c->get_focus_target_index() != initial_focus_target)))
             {
                 return;
             }
@@ -1406,7 +1737,6 @@ namespace easyvr
 
             if(auto input = c->get_editor(); input && !navigate_item_list)
             {
-                grapheme_map grapheme_index(input->get_text());
                 uint64_t anchor = input->get_selection_anchor();
                 uint64_t caret_position = input->get_selection_active();
                 uint64_t start = input->get_selection_start();
@@ -1414,11 +1744,11 @@ namespace easyvr
                 uint64_t end = start + length;
                 uint64_t size = static_cast<uint64_t>(input->get_text().size());
 
-                if(ctrl && (key == U"a"))
+                if(((ctrl && !alt) && !meta) && (key == U"a"))
                 {
                     change_text_selection(*c, 0u, size);
                 }
-                else if(ctrl && ((key == U"c") || (key == U"x")))
+                else if(((ctrl && !alt) && !meta) && ((key == U"c") || (key == U"x")))
                 {
                     if((length > 0u) && set_clipboard)
                     {
@@ -1430,13 +1760,24 @@ namespace easyvr
                         }
                     }
                 }
-                else if(ctrl && (key == U"v"))
+                else if(((ctrl && !alt) && !meta) && (key == U"v"))
                 {
                     auto value = get_clipboard ? get_clipboard() : optional<u32string>(text);
 
                     if(value)
                     {
                         replace_selection(*c, *value);
+                    }
+                }
+                else if(((ctrl && !alt) && !meta) && ((key == U"z") || (key == U"y")))
+                {
+                    if((key == U"y") || shift)
+                    {
+                        input->redo();
+                    }
+                    else
+                    {
+                        input->undo();
                     }
                 }
                 else if(((input->get_multiline() && ((key_type == keyboard_key_t::up) || (key_type == keyboard_key_t::down))) && !ctrl) && (!alt && !meta))
@@ -1451,7 +1792,7 @@ namespace easyvr
                 {
                     input_text(U"\n");
                 }
-                else if((((key_type == keyboard_key_t::left) || (key_type == keyboard_key_t::right)) || (key_type == keyboard_key_t::home)) || (key_type == keyboard_key_t::end))
+                else if((!alt && !meta) && (((key_type == keyboard_key_t::left) || (key_type == keyboard_key_t::right)) || ((key_type == keyboard_key_t::home) || (key_type == keyboard_key_t::end))))
                 {
                     uint64_t position = caret_position;
 
@@ -1469,11 +1810,11 @@ namespace easyvr
                     }
                     else if(key_type == keyboard_key_t::left)
                     {
-                        position = grapheme_index.get_previous_boundary(caret_position);
+                        position = input->get_previous_boundary(caret_position);
                     }
                     else
                     {
-                        position = grapheme_index.get_next_boundary(caret_position);
+                        position = input->get_next_boundary(caret_position);
                     }
 
                     if(shift)
@@ -1485,17 +1826,17 @@ namespace easyvr
                         change_text_selection(*c, position, position);
                     }
                 }
-                else if((key_type == keyboard_key_t::backspace) || (key_type == keyboard_key_t::delete_key))
+                else if((!alt && !meta) && ((key_type == keyboard_key_t::backspace) || (key_type == keyboard_key_t::delete_key)))
                 {
                     if(length == 0u)
                     {
                         if((key_type == keyboard_key_t::backspace) && (start > 0u))
                         {
-                            input->set_selection(grapheme_index.get_previous_boundary(start), start);
+                            input->set_selection(input->get_previous_boundary(start), start);
                         }
                         else if((key_type == keyboard_key_t::delete_key) && (start < size))
                         {
-                            input->set_selection(start, grapheme_index.get_next_boundary(start));
+                            input->set_selection(start, input->get_next_boundary(start));
                         }
                     }
 
@@ -1559,6 +1900,7 @@ namespace easyvr
 
     void ui_runtime::handle_key_up(const u32string &key, bool shift, bool ctrl, bool alt, bool meta)
     {
+        state->key_modifier = keyboard_modifier_t{ctrl, shift, alt, meta};
         uint64_t selected = get_input_focus();
         auto source = get_widget(selected ? selected : get_input_window());
 

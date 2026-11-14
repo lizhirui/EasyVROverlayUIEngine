@@ -5,6 +5,7 @@
 #include "easyvr/geometry/pose.h"
 #include "easyvr/geometry/quat.h"
 #include "easyvr/geometry/vec3.h"
+#include <Python.h>
 #include <pybind11/operators.h>
 #include <pybind11/stl.h>
 #include <cstdint>
@@ -12,6 +13,26 @@
 
 namespace py = pybind11;
 using namespace std;
+
+uint64_t python_value_binding::get_unsigned_integer(py::handle value, const char *name)
+{
+    if((!py::isinstance<py::int_>(value)) || py::isinstance<py::bool_>(value))
+    {
+        python_error::raise_error(py::handle(PyExc_TypeError), "unsigned_integer_required", {name});
+    }
+
+    return value.cast<uint64_t>();
+}
+
+bool python_value_binding::get_boolean(py::handle value)
+{
+    if(!py::isinstance<py::bool_>(value))
+    {
+        python_error::raise_error(py::handle(PyExc_TypeError), "property_type_mismatch");
+    }
+
+    return value.ptr() == Py_True;
+}
 
 easyvr::color_t python_value_binding::parse_color(py::handle value)
 {
@@ -108,11 +129,11 @@ void python_value_binding::bind_type_list(py::module_ &module)
     .def("transform_point", &easyvr::pose_t::transform_point);
     py::class_<easyvr::font_t>(module, "font")
 
-    .def(py::init([](const u32string &family, uint64_t size, bool bold, bool italic)
+    .def(py::init([](const u32string &family, py::handle size, py::handle bold, py::handle italic)
     {
-        return easyvr::font_t{family, size, bold, italic};
+        return easyvr::font_t{family, get_unsigned_integer(size, "size"), get_boolean(bold), get_boolean(italic)};
     }),
-    py::arg("family") = U"Segoe UI", py::arg("size") = easyvr::font_t::DEFAULT_SIZE, py::arg("bold") = false, py::arg("italic") = false)
+    py::arg("family") = U"Segoe UI", py::arg("size") = py::int_(easyvr::font_t::DEFAULT_SIZE), py::arg("bold") = py::bool_(false), py::arg("italic") = py::bool_(false))
     .def_readonly("family", &easyvr::font_t::family)
     .def_readonly("size", &easyvr::font_t::size)
     .def_readonly("bold", &easyvr::font_t::bold)
@@ -120,15 +141,31 @@ void python_value_binding::bind_type_list(py::module_ &module)
     .def(py::self == py::self);
     py::class_<python_rect>(module, "rect")
 
-    .def(py::init([](uint64_t left, uint64_t top, uint64_t width, uint64_t height)
+    .def(py::init([](py::handle left, py::handle top, py::handle width, py::handle height)
     {
-        return python_rect(easyvr::rectangle_t{left, top, width, height});
+        return python_rect(easyvr::rectangle_t{get_unsigned_integer(left, "left"), get_unsigned_integer(top, "top"), get_unsigned_integer(width, "width"), get_unsigned_integer(height, "height")});
     }),
-    py::arg("left") = 0u, py::arg("top") = 60u, py::arg("width") = 160u, py::arg("height") = 40u)
-    .def_property("left", &python_rect::get_left, &python_rect::set_left)
-    .def_property("top", &python_rect::get_top, &python_rect::set_top)
-    .def_property("width", &python_rect::get_width, &python_rect::set_width)
-    .def_property("height", &python_rect::get_height, &python_rect::set_height)
+    py::arg("left") = py::int_(0u), py::arg("top") = py::int_(60u), py::arg("width") = py::int_(160u), py::arg("height") = py::int_(40u))
+
+    .def_property("left", &python_rect::get_left, [](python_rect &value, py::handle coordinate)
+    {
+        value.set_left(get_unsigned_integer(coordinate, "left"));
+    })
+
+    .def_property("top", &python_rect::get_top, [](python_rect &value, py::handle coordinate)
+    {
+        value.set_top(get_unsigned_integer(coordinate, "top"));
+    })
+
+    .def_property("width", &python_rect::get_width, [](python_rect &value, py::handle size)
+    {
+        value.set_width(get_unsigned_integer(size, "width"));
+    })
+
+    .def_property("height", &python_rect::get_height, [](python_rect &value, py::handle size)
+    {
+        value.set_height(get_unsigned_integer(size, "height"));
+    })
 
     .def("__eq__", [](const python_rect &value, const python_rect &other)
     {

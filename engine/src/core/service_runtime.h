@@ -6,12 +6,15 @@
 #include "geometry/pose.h"
 #include "render/command/drawing_command.h"
 #include <cstdint>
+#include <chrono>
 #include <exception>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 struct window_surface_t
@@ -23,10 +26,12 @@ struct window_surface_t
     uint64_t width = 1u;
     uint64_t height = 1u;
     double physical_scale = 1.0;
+    double curvature = 0.0;
     bool visible = true;
     bool enabled = true;
     bool auxiliary = false;
     std::u32string name;
+    std::u32string title;
     reference_type_key_t reference = reference_type_key_t::world;
     uint64_t reference_window = 0u;
     vec3_t position;
@@ -53,6 +58,8 @@ struct surface_pointer_t
     quat_t rotation;
     std::optional<surface_hit_t> hover;
     std::optional<surface_hit_t> capture;
+    bool capture_lock_position = false;
+    std::optional<surface_hit_t> beam_target;
     json previous;
 };
 
@@ -60,7 +67,7 @@ struct surface_frame_t
 {
     std::shared_ptr<const window_surface_t> surface;
     pose_t transform;
-    double physical_scale = 1.0;
+    double physical_width = 1.0;
 };
 
 struct service_frame_t
@@ -75,6 +82,7 @@ class input_router;
 class service_runtime
 {
     private:
+        static constexpr double BEAM_MARGIN_LOGICAL_PIXEL = 64.0;
         static constexpr char32_t LEFT_REFERENCE[] = U"left";
         static constexpr char32_t BODY_REFERENCE[] = U"body";
         static constexpr char32_t RIGHT_REFERENCE[] = U"right";
@@ -82,12 +90,16 @@ class service_runtime
         std::unique_ptr<input_router> input;
         uint64_t next_id = 1u;
         std::unordered_map<uint64_t, std::unordered_map<uint64_t, uint64_t>> session_map;
+        std::unordered_map<uint64_t, std::unordered_set<uint64_t>> closed_id_map;
         std::unordered_map<uint64_t, std::shared_ptr<window_surface_t>> surface_map;
         std::unordered_map<uint64_t, json> tracking_message_cache;
+        std::unordered_map<uint64_t, std::chrono::steady_clock::time_point> hidden_tracking_next_map;
+        static constexpr auto HIDDEN_TRACKING_INTERVAL = std::chrono::milliseconds(100);
         std::optional<quat_t> body_reference_rotation;
 
         uint64_t find_surface(uint64_t session, uint64_t local_id) const;
-        double get_physical_scale(const window_surface_t &surface) const;
+        double get_physical_width(const window_surface_t &surface) const;
+        vec3_t get_surface_local_point(const window_surface_t &surface, double physical_width, double left, double top) const;
         std::optional<pose_t> resolve_pose(const window_surface_t &surface, std::unordered_map<uint64_t, std::optional<pose_t>> &pose_cache) const;
         std::optional<pose_t> get_center_pose(const window_surface_t &surface, std::unordered_map<uint64_t, std::optional<pose_t>> &pose_cache) const;
         bool is_eligible(const window_surface_t &surface, const std::u32string &hand, std::unordered_map<uint64_t, bool> &eligibility_cache) const;
@@ -100,10 +112,15 @@ class service_runtime
 
     public:
         static constexpr vec3_t BODY_HEAD_TO_NECK_OFFSET{0.0, -0.075, 0.08};
+        static constexpr double DEFAULT_WORLD_DISTANCE = 1.2;
+        static constexpr double LOGICAL_PIXELS_PER_METER = 1000.0;
         input_provider_manager provider;
         std::function<void(uint64_t, const json &)> send;
         std::function<std::optional<std::u32string>()> get_clipboard;
         std::function<bool(const std::u32string &)> set_clipboard;
+        std::function<nlohmann::json(uint64_t, process_identity_t)> list_application;
+        std::function<bool(uint64_t, process_identity_t, uint64_t)> terminate_application;
+        std::function<bool(uint64_t, process_identity_t, uint64_t, uint64_t)> close_application_window;
         std::vector<uint64_t> window_list;
         std::unordered_map<std::u32string, std::optional<pose_t>> frame_map;
         std::unordered_map<std::u32string, surface_pointer_t> pointer_map;
@@ -118,14 +135,17 @@ class service_runtime
         service_runtime &operator=(const service_runtime &) = delete;
         std::optional<pose_t> get_body_pose() const;
         bool reset_body_center();
+        bool reset_world_origin();
         void update_head_pose(const std::optional<pose_t> &value);
         std::shared_ptr<window_surface_t> get_surface_by_id(uint64_t id) const;
+        nlohmann::json get_session_window_list(uint64_t session) const;
         std::optional<pose_t> get_world_pose(const window_surface_t &surface) const;
         void execute(uint64_t session, const json &request, std::function<void(const json &)> respond, process_identity_t process = {});
         void disconnect(uint64_t session);
         void shutdown();
         service_frame_t get_frame_snapshot() const;
         void publish_tracking(uint64_t force_session = 0u);
+        void subscribe_tracking(uint64_t session);
         void handle_pointer_lost(const std::u32string &hand);
         void update_pointer(const std::u32string &hand, vec3_t origin, vec3_t direction, const controller_input_t &controller, quat_t rotation);
         uint64_t get_current_window_id() const;
@@ -139,4 +159,5 @@ class service_runtime
         void handle_key_input(const std::u32string &key, bool shift, bool ctrl, const std::u32string &text, bool alt, bool meta);
         void handle_key_up(const std::u32string &key, bool shift, bool ctrl, bool alt, bool meta);
         void report_render_error(const window_surface_t &surface, const std::exception &error);
+        void report_screen_state(const window_surface_t &surface, uint64_t screen_id, bool available);
 };

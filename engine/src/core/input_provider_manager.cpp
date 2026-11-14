@@ -18,6 +18,13 @@
 
 using namespace std;
 
+chrono::steady_clock::time_point input_provider_manager::get_registration_deadline(chrono::steady_clock::time_point now)
+{
+    auto timeout = chrono::duration_cast<chrono::steady_clock::duration>(REGISTRATION_TIMEOUT);
+    auto latest = chrono::steady_clock::time_point::max() - timeout;
+    return (now >= latest) ? chrono::steady_clock::time_point::max() : (now + timeout);
+}
+
 void input_provider_manager::notify_changed()
 {
     if(on_changed)
@@ -29,6 +36,84 @@ void input_provider_manager::notify_changed()
 bool input_provider_manager::is_running(const record_t &record) const
 {
     return ((record.state == state_t::running) && (record.session != 0u)) && (((record.process.id == 0u) || !is_process_alive) || is_process_alive(record.process));
+}
+
+uint64_t input_provider_manager::find_ime(const u32string &name, const string &language, bool running) const
+{
+    for(uint64_t id : record_order)
+    {
+        const auto &record = record_map.at(id);
+
+        if((((record.definition.role == provider_role_key_t::ime) && (name.empty() || (record.definition.name == name))) && (language.empty() || (record.definition.language == language))) && (!running || is_running(record)))
+        {
+            return id;
+        }
+    }
+
+    return 0u;
+}
+
+uint64_t input_provider_manager::get_session_ime(uint64_t owner) const
+{
+    if(owner == 0u)
+    {
+        return active_map.at(provider_role_key_t::ime);
+    }
+
+    auto found = ime_selection_map.find(owner);
+    const u32string &name = (found == ime_selection_map.end()) ? default_ime_name : found->second.name;
+    const string &language = (found == ime_selection_map.end()) ? default_ime_language : found->second.language;
+
+    if((found != ime_selection_map.end()) && (record_map.contains(found->second.id) && !record_map.at(found->second.id).failed))
+    {
+        return found->second.id;
+    }
+
+    uint64_t id = find_ime(name, language, false);
+
+    if((id != 0u) && record_map.at(id).failed)
+    {
+        id = 0u;
+    }
+
+    if(id == 0u)
+    {
+        id = find_ime({}, language, true);
+    }
+
+    return (id == 0u) ? find_ime({}, {}, true) : id;
+}
+
+void input_provider_manager::save_ime_selection(uint64_t owner, uint64_t id)
+{
+    if((owner == 0u) || (id == 0u))
+    {
+        return;
+    }
+
+    const auto &record = record_map.at(id);
+    auto &selection = ime_selection_map[owner];
+    selection.id = id;
+    selection.name = record.definition.name;
+    selection.language = record.definition.language;
+    selection.language_provider_map.insert_or_assign(selection.language, id);
+}
+
+void input_provider_manager::remember_ime_selection()
+{
+    const auto &queue = selection_queue_map.at(provider_role_key_t::ime);
+
+    if(ranges::any_of(queue, [this](const selection_t &selection)
+    {
+        return !selection.cancelled && (selection.owner == selection_owner);
+
+    }))
+    {
+        return;
+    }
+
+    uint64_t id = active_map.at(provider_role_key_t::ime);
+    save_ime_selection(selection_owner, id);
 }
 
 void input_provider_manager::commit_active(provider_role_key_t role, uint64_t id)
@@ -60,6 +145,7 @@ void input_provider_manager::commit_active(provider_role_key_t role, uint64_t id
     {
         active_language = record_map.at(id).definition.language;
         language_provider_map.insert_or_assign(active_language, id);
+        remember_ime_selection();
     }
 
     if(on_active_changed)
@@ -85,9 +171,21 @@ void input_provider_manager::set_active(provider_role_key_t role, uint64_t id)
     uint64_t next_session = (id == 0u) ? 0u : record_map.at(id).session;
     pending_active_map[role] = id;
 
-    if(before_active_changed && !before_active_changed(role, previous_session, next_session))
+    try
     {
-        return;
+        if(before_active_changed && !before_active_changed(role, previous_session, next_session))
+        {
+            return;
+        }
+    }
+    catch(...)
+    {
+        if(auto pending = pending_active_map.find(role); (pending != pending_active_map.end()) && (pending->second == id))
+        {
+            pending_active_map.erase(pending);
+        }
+
+        throw;
     }
 
     if(auto pending = pending_active_map.find(role); (pending == pending_active_map.end()) || (pending->second != id))
@@ -286,6 +384,19 @@ void input_provider_manager::record_failure(record_t &record, const string &mess
     record.failed = true;
     record.error = message;
 
+    for(auto &[owner, selection] : ime_selection_map)
+    {
+        if(selection.id == record.id)
+        {
+            selection.id = 0u;
+        }
+
+        erase_if(selection.language_provider_map, [&record](const auto &entry)
+        {
+            return entry.second == record.id;
+        });
+    }
+
     if(auto remembered = language_provider_map.find(record.definition.language); (record.definition.role == provider_role_key_t::ime) && ((remembered != language_provider_map.end()) && (remembered->second == record.id)))
     {
         language_provider_map.erase(remembered);
@@ -315,7 +426,7 @@ bool input_provider_manager::start_record(record_t &record, chrono::steady_clock
         REQUIRE((record.process.id != 0u) && (record.process.created != 0u), error_key_t::input_provider_start_failed, convert_u32str_to_str(record.definition.name));
         record.owns_process = true;
         record.state = state_t::starting;
-        record.deadline = now + REGISTRATION_TIMEOUT;
+        record.deadline = get_registration_deadline(now);
         return true;
     }
     catch(const exception &error)
@@ -413,7 +524,9 @@ bool input_provider_manager::select_candidate_list(provider_role_key_t role, con
             continue;
         }
 
-        selection_t selection{record.id, 0u, false, false};
+        uint64_t owner = (role == provider_role_key_t::ime) ? selection_owner : 0u;
+        selection_t selection{record.id, owner, false, false};
+        save_ime_selection(owner, record.id);
 
         for(size_t remaining = index + size_t{1u};remaining < candidate_list.size();remaining++)
         {
@@ -538,6 +651,169 @@ bool input_provider_manager::select_provider(uint64_t id, chrono::steady_clock::
     return started;
 }
 
+void input_provider_manager::observe_session(uint64_t owner)
+{
+    if((((owner == 0u) || stopping) || session_map.contains(owner)) || ime_selection_map.contains(owner))
+    {
+        return;
+    }
+
+    ime_selection_t selection;
+    selection.name = default_ime_name;
+    selection.language = default_ime_language;
+    selection.id = find_ime(selection.name, selection.language, false);
+
+    if(selection.id == 0u)
+    {
+        selection.id = find_ime({}, selection.language, false);
+    }
+
+    if(selection.id != 0u)
+    {
+        selection.language_provider_map.emplace(selection.language, selection.id);
+    }
+
+    ime_selection_map.emplace(owner, move(selection));
+}
+
+bool input_provider_manager::select_session_provider(uint64_t owner, uint64_t id, chrono::steady_clock::time_point now)
+{
+    REQUIRE(!stopping, error_key_t::service_stopped);
+    auto found = record_map.find(id);
+    REQUIRE(found != record_map.end(), error_key_t::unknown_object);
+
+    if((owner == 0u) || (found->second.definition.role != provider_role_key_t::ime))
+    {
+        return select_provider(id, now, owner);
+    }
+
+    auto &record = found->second;
+    bool started = (record.state == state_t::running) ? is_running(record) : start_record(record, now);
+
+    if(started)
+    {
+        if(owner == selection_owner)
+        {
+            cancel_selection(owner, provider_role_key_t::ime);
+        }
+
+        save_ime_selection(owner, id);
+
+        if(owner == selection_owner)
+        {
+            return select_provider(id, now, owner);
+        }
+
+        notify_changed();
+    }
+
+    return started;
+}
+
+void input_provider_manager::set_default_ime(const u32string &name, const string &language)
+{
+    REQUIRE(!language.empty(), error_key_t::input_provider_configuration_invalid, convert_u32str_to_str(name));
+    convert_str_to_u32str(language);
+    default_ime_name = name;
+    default_ime_language = language;
+}
+
+void input_provider_manager::set_default_provider(uint64_t id)
+{
+    auto found = record_map.find(id);
+    REQUIRE((found != record_map.end()) && (found->second.definition.role == provider_role_key_t::ime), error_key_t::invalid_input_provider_role);
+
+    if(on_default_ime_changed)
+    {
+        on_default_ime_changed(found->second.definition.name, found->second.definition.language);
+    }
+
+    set_default_ime(found->second.definition.name, found->second.definition.language);
+    notify_changed();
+}
+
+void input_provider_manager::set_selection_owner(uint64_t owner)
+{
+    if(stopping || (selection_owner == owner))
+    {
+        return;
+    }
+
+    uint64_t previous_owner = selection_owner;
+    selection_owner = owner;
+    cancel_selection(previous_owner);
+    cancel_automatic_selection(provider_role_key_t::ime);
+
+    if(owner == 0u)
+    {
+        return;
+    }
+
+    observe_session(owner);
+    auto &selection = ime_selection_map.at(owner);
+
+    if(selection.language.empty())
+    {
+        selection.language = default_ime_language;
+    }
+
+    active_language = selection.language;
+    language_provider_map = selection.language_provider_map;
+    uint64_t id = selection.id;
+
+    if((id == 0u) || !record_map.contains(id))
+    {
+        id = find_ime(selection.name, selection.language, false);
+
+        if(id == 0u)
+        {
+            id = find_ime({}, selection.language, false);
+        }
+    }
+
+    if(((id != 0u) && !is_running(record_map.at(id))) && !record_map.at(id).failed)
+    {
+        if(select_provider(id, chrono::steady_clock::now(), owner))
+        {
+            return;
+        }
+    }
+
+    if((id == 0u) || (!record_map.contains(id) || !is_running(record_map.at(id))))
+    {
+        id = find_ime({}, selection.language, true);
+
+        if((selection.id == 0u) && !selection.name.empty())
+        {
+            uint64_t preferred = find_ime(selection.name, selection.language, true);
+
+            if(preferred != 0u)
+            {
+                id = preferred;
+            }
+        }
+
+        if(id == 0u)
+        {
+            id = find_ime({}, {}, true);
+        }
+    }
+
+    if(id != 0u)
+    {
+        if(active_map.at(provider_role_key_t::ime) == id)
+        {
+            active_language = record_map.at(id).definition.language;
+            language_provider_map.insert_or_assign(active_language, id);
+            remember_ime_selection();
+        }
+        else
+        {
+            select_provider(id, chrono::steady_clock::now(), owner);
+        }
+    }
+}
+
 bool input_provider_manager::select_next_provider(provider_role_key_t role, chrono::steady_clock::time_point now)
 {
     if(stopping || !active_map.contains(role))
@@ -637,7 +913,7 @@ bool input_provider_manager::select_next_language(chrono::steady_clock::time_poi
     return select_candidate_list(provider_role_key_t::ime, candidate_list, now);
 }
 
-void input_provider_manager::cancel_selection(uint64_t owner)
+void input_provider_manager::cancel_selection(uint64_t owner, optional<provider_role_key_t> role_filter)
 {
     if(stopping || (owner == 0u))
     {
@@ -648,6 +924,11 @@ void input_provider_manager::cancel_selection(uint64_t owner)
 
     for(auto &[role, queue] : selection_queue_map)
     {
+        if(role_filter && (role != (*role_filter)))
+        {
+            continue;
+        }
+
         auto pending = pending_active_map.find(role);
 
         for(auto iterator = queue.begin();iterator != queue.end();)
@@ -783,6 +1064,21 @@ void input_provider_manager::register_provider(uint64_t session, process_identit
 
     for(const auto &[candidate_id, candidate] : record_map)
     {
+        if(((candidate.configured && (candidate.definition.role == role)) && (candidate.definition.name == name)) && ((role != provider_role_key_t::ime) || (candidate.definition.language == language)))
+        {
+            bool launched = (candidate.state == state_t::starting) && (candidate.process == process);
+            bool verified = ((candidate.state == state_t::stopped) && (process.id != 0u)) && (is_process_matching && is_process_matching(process, candidate.definition.executable));
+            REQUIRE(launched || verified, error_key_t::invalid_session);
+        }
+
+        if(candidate.state == state_t::running)
+        {
+            bool same_process = (process.id != 0u) && (candidate.process == process);
+            bool same_name = ((candidate.definition.role == role) && (candidate.definition.name == name)) && ((role != provider_role_key_t::ime) || (candidate.definition.language == language));
+            bool same_configured_executable = (((candidate.configured && (candidate.definition.role == role)) && ((role != provider_role_key_t::ime) || (candidate.definition.language == language))) && (process.id != 0u)) && (is_process_matching && is_process_matching(process, candidate.definition.executable));
+            REQUIRE(!((same_process || same_name) || same_configured_executable), error_key_t::invalid_input_provider_role);
+        }
+
         if((candidate.configured && (candidate.process == process)) && (process.id != 0u))
         {
             REQUIRE(candidate.definition.role == role, error_key_t::invalid_input_provider_role);
@@ -831,6 +1127,7 @@ void input_provider_manager::register_provider(uint64_t session, process_identit
     record.failed = false;
     record.error.clear();
     session_map.emplace(session, id);
+    ime_selection_map.erase(session);
     required_role_set.insert(role);
     exhausted_role_set.erase(role);
     auto &queue = selection_queue_map.at(role);
@@ -840,17 +1137,27 @@ void input_provider_manager::register_provider(uint64_t session, process_identit
         return selection.id == id;
     });
 
-    if(!requested && (!default_provider || (((active_map.at(role) == 0u) && !pending_active_map.contains(role)) && queue.empty())))
+    bool session_owned_ime = (role == provider_role_key_t::ime) && (selection_owner != 0u);
+
+    if((!requested && !session_owned_ime) && (!default_provider || (((active_map.at(role) == 0u) && !pending_active_map.contains(role)) && queue.empty())))
     {
         queue.push_back(selection_t{id, session, false, true});
     }
 
     process_selection(role);
+    recover_role(role, chrono::steady_clock::now());
     notify_changed();
 }
 
 void input_provider_manager::disconnect(uint64_t session, chrono::steady_clock::time_point now)
 {
+    ime_selection_map.erase(session);
+
+    if(selection_owner == session)
+    {
+        selection_owner = 0u;
+    }
+
     cancel_selection(session);
     auto found = session_map.find(session);
 
@@ -956,6 +1263,8 @@ void input_provider_manager::shutdown()
 
     pending_active_map.clear();
     language_provider_map.clear();
+    ime_selection_map.clear();
+    selection_owner = 0u;
 
     erase_if(record_order, [this](uint64_t id)
     {
@@ -993,6 +1302,19 @@ bool input_provider_manager::is_active(uint64_t session) const
     return (session != 0u) && ((session == get_active_session(provider_role_key_t::layout)) || (session == get_active_session(provider_role_key_t::ime)));
 }
 
+uint64_t input_provider_manager::get_selected_ime_session(uint64_t owner) const
+{
+    uint64_t id = get_session_ime(owner);
+
+    if((id == 0u) || (active_map.at(provider_role_key_t::ime) != id))
+    {
+        return 0u;
+    }
+
+    const auto &record = record_map.at(id);
+    return is_running(record) ? record.session : 0u;
+}
+
 vector<uint64_t> input_provider_manager::get_session_list() const
 {
     vector<uint64_t> result;
@@ -1006,9 +1328,21 @@ vector<uint64_t> input_provider_manager::get_session_list() const
     return result;
 }
 
-nlohmann::json input_provider_manager::get_provider_list() const
+nlohmann::json input_provider_manager::get_provider_list(uint64_t owner) const
 {
     nlohmann::json result = nlohmann::json::array();
+    uint64_t selected_id = get_session_ime(owner);
+    uint64_t default_id = find_ime(default_ime_name, default_ime_language, false);
+
+    if(default_id == 0u)
+    {
+        default_id = find_ime({}, default_ime_language, false);
+    }
+
+    if(default_id == 0u)
+    {
+        default_id = find_ime({}, {}, false);
+    }
 
     for(uint64_t id : record_order)
     {
@@ -1018,6 +1352,8 @@ nlohmann::json input_provider_manager::get_provider_list() const
         if(record.definition.role == provider_role_key_t::ime)
         {
             result.back()[get_common_key(common_key_t::language)] = record.definition.language;
+            result.back()[get_common_key(common_key_t::active)] = selected_id == id;
+            result.back()[get_request_key(request_key_t::default_provider)] = default_id == id;
         }
     }
 

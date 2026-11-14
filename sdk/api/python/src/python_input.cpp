@@ -6,8 +6,12 @@
 #include "easyvr/control/property.h"
 #include "easyvr/event/event_signal.h"
 #include "easyvr/input/input_provider.h"
+#include <Python.h>
+#include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 #include <pybind11/trampoline_self_life_support.h>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <array>
 #include <memory>
@@ -123,6 +127,7 @@ void python_input::bind_type_list(py::module_ &module)
     .def_readonly("state", &easyvr::provider_info_t::state)
     .def_readonly("configured", &easyvr::provider_info_t::configured)
     .def_readonly("active", &easyvr::provider_info_t::active)
+    .def_readonly("default_provider", &easyvr::provider_info_t::default_provider)
     .def_readonly("process_id", &easyvr::provider_info_t::process_id)
     .def_readonly("error", &easyvr::provider_info_t::error);
     py::class_<easyvr::input_ui_state_t, py::smart_holder>(module, "input_ui_state", py::dynamic_attr())
@@ -148,7 +153,19 @@ void python_input::bind_type_list(py::module_ &module)
             return;
         }
 
-        auto rectangle = value.cast<array<double, 4u>>();
+        auto coordinate_list = value.cast<py::sequence>();
+        array<double, 4u> rectangle{};
+        easyvr::REQUIRE(static_cast<size_t>(py::len(coordinate_list)) == rectangle.size(), easyvr::error_key_t::property_type_mismatch);
+
+        for(size_t index = 0u;index < rectangle.size();index++)
+        {
+            auto coordinate = coordinate_list[static_cast<py::ssize_t>(index)];
+            easyvr::REQUIRE((py::isinstance<py::int_>(coordinate) || py::isinstance<py::float_>(coordinate)) && !py::isinstance<py::bool_>(coordinate), easyvr::error_key_t::property_type_mismatch);
+            rectangle[index] = coordinate.cast<double>();
+            easyvr::REQUIRE(isfinite(rectangle[index]), easyvr::error_key_t::finite_number_required, "rectangle");
+        }
+
+        easyvr::REQUIRE((rectangle[2u] > 0.0) && (rectangle[3u] > 0.0), easyvr::error_key_t::positive_rect_required);
         state.rectangle = easyvr::render_rectangle_t{rectangle[0u], rectangle[1u], rectangle[2u], rectangle[3u]};
     });
 

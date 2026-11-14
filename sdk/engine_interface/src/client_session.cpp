@@ -170,7 +170,7 @@ class client_session::implementation
         }
 
     public:
-        implementation()
+        explicit implementation(const u32string &session_name) : link(session_name)
         {
             link.socket.set_timeout(OPERATION_TIMEOUT_MILLISECOND);
 
@@ -254,7 +254,7 @@ class client_session::implementation
         }
 };
 
-client_session::client_session() : state(make_unique<implementation>())
+client_session::client_session(const u32string &session_name) : state(make_unique<implementation>(session_name))
 {
 }
 

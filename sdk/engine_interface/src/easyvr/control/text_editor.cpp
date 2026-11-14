@@ -1,12 +1,14 @@
 #include "text_editor.h"
+#include "scrollpanel.h"
 #include "common/grapheme_map.h"
+#include "common/text_encoding.h"
+#include "common/error.h"
 #include "render/render_style.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <unordered_set>
 #include <utility>
 #include <functional>
 #include <vector>
@@ -18,6 +20,8 @@ namespace easyvr
     text_editor::text_editor(text_control &owner, function<const u32string &()> text_getter, function<void(const u32string &)> text_setter, double trailing_width) : owner(owner), text_getter(move(text_getter)), text_setter(move(text_setter)), trailing_width(trailing_width)
     {
     }
+
+    text_editor::~text_editor() = default;
 
     text_control &text_editor::get_owner() const
     {
@@ -36,13 +40,13 @@ namespace easyvr
 
     u32string text_editor::normalize_text(const u32string &value) const
     {
-        unordered_set<char32_t> allowed(charset.begin(), charset.end());
         u32string normalized;
         normalized.reserve(value.size());
 
         for(size_t index = 0u;index < value.size();index++)
         {
             char32_t character = value[index];
+            REQUIRE(is_valid_unicode_scalar(character), error_key_t::invalid_utf32_scalar);
 
             if(character == U'\r')
             {
@@ -60,6 +64,11 @@ namespace easyvr
             }
         }
 
+        if(max_length == 0u)
+        {
+            return normalized;
+        }
+
         grapheme_map grapheme_index(normalized);
         const auto &normalized_boundary_list = grapheme_index.get_boundary_list();
         u32string result;
@@ -69,25 +78,9 @@ namespace easyvr
         {
             size_t start = static_cast<size_t>(normalized_boundary_list[index - size_t{1u}]);
             size_t end = static_cast<size_t>(normalized_boundary_list[index]);
-            bool accepted = true;
-
-            for(size_t position = start;position < end;position++)
-            {
-                if(!allowed.empty() && !allowed.contains(normalized[position]))
-                {
-                    accepted = false;
-                    break;
-                }
-            }
-
-            if(!accepted)
-            {
-                continue;
-            }
-
             uint64_t size = static_cast<uint64_t>(end - start);
 
-            if((max_length > 0u) && (size > (max_length - count)))
+            if(size > (max_length - count))
             {
                 break;
             }
@@ -103,7 +96,61 @@ namespace easyvr
     {
         layout_dirty = true;
         caret_visibility_pending = true;
+
+        if(edit_active)
+        {
+            return;
+        }
+
+        undo_list.clear();
+        redo_list.clear();
+        boundary_dirty = true;
         set_selection(selection_anchor, selection_active);
+    }
+
+    const vector<uint64_t> &text_editor::get_boundary_list() const
+    {
+        if(boundary_dirty)
+        {
+            grapheme_map grapheme_index(get_text());
+            boundary_list = grapheme_index.get_boundary_list();
+            boundary_dirty = false;
+        }
+
+        return boundary_list;
+    }
+
+    uint64_t text_editor::get_previous_boundary(uint64_t position) const
+    {
+        const auto &boundary = get_boundary_list();
+        auto found = lower_bound(boundary.begin(), boundary.end(), position);
+        return (found == boundary.begin()) ? boundary.front() : (*--found);
+    }
+
+    uint64_t text_editor::get_next_boundary(uint64_t position) const
+    {
+        const auto &boundary = get_boundary_list();
+        auto found = upper_bound(boundary.begin(), boundary.end(), position);
+        return (found == boundary.end()) ? boundary.back() : (*found);
+    }
+
+    void text_editor::update_edited_boundary_list(size_t start, const u32string &value)
+    {
+        auto found = lower_bound(boundary_list.begin(), boundary_list.end(), static_cast<uint64_t>(start));
+
+        if(found != boundary_list.begin())
+        {
+            found--;
+        }
+
+        size_t restart = static_cast<size_t>(*found);
+        grapheme_map grapheme_index(value.substr(restart));
+        boundary_list.erase(found, boundary_list.end());
+
+        for(uint64_t boundary : grapheme_index.get_boundary_list())
+        {
+            boundary_list.push_back(static_cast<uint64_t>(restart) + boundary);
+        }
     }
 
     bool text_editor::get_read_only() const
@@ -127,6 +174,32 @@ namespace easyvr
         {
             set_composition(U"");
         }
+    }
+
+    bool text_editor::get_selectable() const
+    {
+        return selectable;
+    }
+
+    void text_editor::set_selectable(bool value)
+    {
+        auto change = owner.get_change_guard();
+
+        if(selectable == value)
+        {
+            return;
+        }
+
+        selectable = value;
+
+        if(!value)
+        {
+            set_selection(0u, 0u);
+            set_composition(U"");
+        }
+
+        caret_visibility_pending = value;
+        owner.invalidate();
     }
 
     uint64_t text_editor::get_selection_start() const
@@ -153,24 +226,36 @@ namespace easyvr
     {
         const auto &text = get_text();
         auto change = owner.get_change_guard();
-        grapheme_map grapheme_index(text);
+        const auto &boundary = get_boundary_list();
         uint64_t size = static_cast<uint64_t>(text.size());
-        anchor = min(anchor, size);
-        active = min(active, size);
+        anchor = selectable ? min(anchor, size) : 0u;
+        active = selectable ? min(active, size) : 0u;
+
+        auto get_floor = [&boundary](uint64_t position)
+        {
+            auto found = upper_bound(boundary.begin(), boundary.end(), position);
+            return (found == boundary.begin()) ? boundary.front() : (*--found);
+        };
+
+        auto get_ceiling = [&boundary](uint64_t position)
+        {
+            auto found = lower_bound(boundary.begin(), boundary.end(), position);
+            return (found == boundary.end()) ? boundary.back() : (*found);
+        };
 
         if(anchor < active)
         {
-            anchor = grapheme_index.get_floor_boundary(anchor);
-            active = grapheme_index.get_ceiling_boundary(active);
+            anchor = get_floor(anchor);
+            active = get_ceiling(active);
         }
         else if(anchor > active)
         {
-            anchor = grapheme_index.get_ceiling_boundary(anchor);
-            active = grapheme_index.get_floor_boundary(active);
+            anchor = get_ceiling(anchor);
+            active = get_floor(active);
         }
         else
         {
-            anchor = grapheme_index.get_floor_boundary(anchor);
+            anchor = get_floor(anchor);
             active = anchor;
         }
 
@@ -181,7 +266,7 @@ namespace easyvr
 
         if(changed)
         {
-            caret_visibility_pending = true;
+            caret_visibility_pending = selectable;
             owner.invalidate();
             event_data_t event{owner, {}, U"selection_changed"};
             event.data.insert(U"start", get_selection_start());
@@ -217,6 +302,11 @@ namespace easyvr
 
     void text_editor::replace_selected_text(const u32string &value)
     {
+        if(read_only || !selectable)
+        {
+            return;
+        }
+
         auto change = owner.get_change_guard();
         const auto &text = get_text();
         size_t start = static_cast<size_t>(get_selection_start());
@@ -243,9 +333,128 @@ namespace easyvr
             }
         }
 
-        set_text((before + inserted) + after);
+        edit_record_t record{text.substr(start, length), inserted, static_cast<uint64_t>(start), selection_anchor, selection_active, 0u, 0u};
+        u32string updated = (before + inserted) + after;
+        bool changed = updated != text;
+        get_boundary_list();
+        edit_active = true;
+
+        try
+        {
+            set_text(updated);
+        }
+        catch(...)
+        {
+            edit_active = false;
+            boundary_dirty = true;
+            throw;
+        }
+
+        edit_active = false;
+
+        if((get_text() != updated) && (get_text() == ((before + record.removed) + after)))
+        {
+            boundary_dirty = true;
+            set_selection(record.before_anchor, record.before_active);
+            return;
+        }
+
+        if(get_text() == updated)
+        {
+            boundary_dirty = true;
+            update_edited_boundary_list(start, get_text());
+            boundary_dirty = false;
+        }
+        else
+        {
+            boundary_dirty = true;
+        }
+
         uint64_t position = min(static_cast<uint64_t>(before.size() + inserted.size()), static_cast<uint64_t>(get_text().size()));
         set_selection(position, position);
+
+        if(get_text() != updated)
+        {
+            undo_list.clear();
+            redo_list.clear();
+        }
+        else if(changed)
+        {
+            record.after_anchor = selection_anchor;
+            record.after_active = selection_active;
+            undo_list.push_back(move(record));
+            redo_list.clear();
+        }
+    }
+
+    bool text_editor::restore_edit(bool forward)
+    {
+        auto &source = forward ? redo_list : undo_list;
+        auto &destination = forward ? undo_list : redo_list;
+
+        if(((read_only || !selectable) || edit_active) || source.empty())
+        {
+            return false;
+        }
+
+        auto change = owner.get_change_guard();
+        auto record = source.back();
+        const auto &expected = forward ? record.removed : record.inserted;
+        const auto &replacement = forward ? record.inserted : record.removed;
+        size_t position = static_cast<size_t>(record.position);
+        const auto &text = get_text();
+
+        if((position > text.size()) || ((expected.size() > (text.size() - position)) || (text.compare(position, expected.size(), expected) != 0)))
+        {
+            undo_list.clear();
+            redo_list.clear();
+            return false;
+        }
+
+        u32string updated = text;
+        updated.replace(position, expected.size(), replacement);
+        edit_active = true;
+
+        try
+        {
+            set_text(updated);
+        }
+        catch(...)
+        {
+            edit_active = false;
+            boundary_dirty = true;
+            throw;
+        }
+
+        edit_active = false;
+        boundary_dirty = true;
+        layout_dirty = true;
+
+        if(get_text() != updated)
+        {
+            undo_list.clear();
+            redo_list.clear();
+            return false;
+        }
+
+        source.pop_back();
+        uint64_t anchor = forward ? record.after_anchor : record.before_anchor;
+        uint64_t active = forward ? record.after_active : record.before_active;
+        destination.push_back(move(record));
+        set_selection(anchor, active);
+        set_composition(U"");
+        owner.invalidate();
+        return true;
+    }
+
+    bool text_editor::undo()
+    {
+        return restore_edit(false);
+    }
+
+    bool text_editor::redo()
+    {
+        return restore_edit(true);
     }
 
     uint64_t text_editor::get_max_length() const
@@ -257,19 +466,6 @@ namespace easyvr
     {
         auto change = owner.get_change_guard();
         max_length = value;
-        set_text(get_text());
-        clamp_selection();
-    }
-
-    const u32string &text_editor::get_charset() const
-    {
-        return charset;
-    }
-
-    void text_editor::set_charset(const u32string &value)
-    {
-        auto change = owner.get_change_guard();
-        charset = value;
         set_text(get_text());
         clamp_selection();
     }
@@ -296,6 +492,11 @@ namespace easyvr
 
     void text_editor::set_composition(const u32string &value, const vector<u32string> &value_list, uint64_t index)
     {
+        if((read_only || !selectable) && (!value.empty() || !value_list.empty()))
+        {
+            return;
+        }
+
         auto change = owner.get_change_guard();
         uint64_t selected = value_list.empty() ? uint64_t{0u} : min(index, static_cast<uint64_t>(value_list.size() - size_t{1u}));
 
@@ -343,8 +544,7 @@ namespace easyvr
         }
 
         const auto &text = get_text();
-        grapheme_map grapheme_index(text);
-        boundary_list = grapheme_index.get_boundary_list();
+        get_boundary_list();
         line_list.clear();
         content_width = 0.0;
         size_t start = 0u;
@@ -378,9 +578,14 @@ namespace easyvr
 
     render_rectangle_t text_editor::get_text_viewport() const
     {
-        const auto &rect = owner.get_rect();
-        double width = static_cast<double>(rect.width);
-        double height = static_cast<double>(rect.height);
+        if(viewport_override)
+        {
+            return *viewport_override;
+        }
+
+        auto rectangle = scrollpanel::get_unclipped_rectangle(owner);
+        double width = rectangle.width;
+        double height = rectangle.height;
         double right = get_trailing_width() + render_style::TEXT_HORIZONTAL_PADDING;
 
         if(vertical_scrollbar_visible)
@@ -394,6 +599,20 @@ namespace easyvr
         }
 
         return render_context::get_inset_rectangle(render_rectangle_t{0.0, 0.0, width, height}, render_style::TEXT_HORIZONTAL_PADDING, right);
+    }
+
+    void text_editor::set_viewport_override(optional<render_rectangle_t> value)
+    {
+        if(value.has_value() == viewport_override.has_value())
+        {
+            if(!value || (((value->left == viewport_override->left) && (value->top == viewport_override->top)) && ((value->width == viewport_override->width) && (value->height == viewport_override->height))))
+            {
+                return;
+            }
+        }
+
+        viewport_override = value;
+        caret_visibility_pending = true;
     }
 
     size_t text_editor::get_line_index(uint64_t position) const
@@ -470,13 +689,13 @@ namespace easyvr
     double text_editor::get_maximum_scroll_x() const
     {
         update_layout();
-        return max(0.0, (content_width + render_style::TEXTBOX_SCROLL_PADDING) - get_text_viewport().width);
+        return (content_width > 0.0) ? max(0.0, (content_width + render_style::TEXTBOX_SCROLL_PADDING) - get_text_viewport().width) : 0.0;
     }
 
     double text_editor::get_maximum_scroll_y() const
     {
         update_layout();
-        return multiline ? max(0.0, (static_cast<double>(line_list.size()) * get_line_height()) - get_text_viewport().height) : 0.0;
+        return (multiline && !get_text().empty()) ? max(0.0, (static_cast<double>(line_list.size()) * get_line_height()) - get_text_viewport().height) : 0.0;
     }
 
     void text_editor::clamp_scroll() const
@@ -522,7 +741,7 @@ namespace easyvr
         update_layout();
         clamp_scroll();
 
-        if(!caret_visibility_pending)
+        if(!selectable || !caret_visibility_pending)
         {
             return;
         }
@@ -682,8 +901,9 @@ namespace easyvr
 
     text_editor::scrollbar_geometry_t text_editor::get_scrollbar_geometry(bool vertical) const
     {
-        double width = max(0.0, static_cast<double>(owner.get_rect().width) - (get_trailing_width() + render_style::TEXT_HORIZONTAL_PADDING));
-        double height = static_cast<double>(owner.get_rect().height);
+        auto rectangle = scrollpanel::get_unclipped_rectangle(owner);
+        double width = rectangle.width;
+        double height = rectangle.height;
         double bar_width = min(render_style::SCROLLBAR_WIDTH, width);
         double bar_height = min(render_style::SCROLLBAR_WIDTH, height);
         render_rectangle_t track = vertical ? render_rectangle_t{width - bar_width, 0.0, bar_width, max(0.0, height - (horizontal_scrollbar_visible ? bar_height : 0.0))} : render_rectangle_t{0.0, height - bar_height, max(0.0, width - (vertical_scrollbar_visible ? bar_width : 0.0)), bar_height};
@@ -811,11 +1031,18 @@ namespace easyvr
         size_t caret = min(text.size(), static_cast<size_t>(get_selection_active()));
         size_t caret_line = get_line_index(static_cast<uint64_t>(caret));
         auto viewport = inside;
-        viewport.width = max(0.0, viewport.width - (vertical_scrollbar_visible ? render_style::SCROLLBAR_WIDTH : 0.0));
-        viewport.height = max(0.0, viewport.height - (horizontal_scrollbar_visible ? render_style::SCROLLBAR_WIDTH : 0.0));
+
+        if(horizontal_scrollbar_visible || vertical_scrollbar_visible)
+        {
+            viewport = get_text_viewport();
+            auto origin = context.get_rectangle(owner);
+            viewport.left += origin.left;
+            viewport.top += origin.top;
+        }
+
         double row_height = get_line_height();
         size_t first_line = min(line_list.size() - size_t{1u}, static_cast<size_t>(floor(scroll_y / row_height)));
-        bool focused = context.is_focused(owner);
+        bool focused = (selectable && context.is_focused(owner)) && (owner.get_editor() != nullptr);
         context.push_clip(viewport);
 
         for(size_t index = first_line;index < line_list.size();index++)
@@ -861,7 +1088,7 @@ namespace easyvr
 
             double caret_x = left + context.measure(text.substr(line.start, caret - line.start), owner.get_font());
 
-            if((focused && context.is_blinking()) && !get_read_only())
+            if(focused && context.is_blinking())
             {
                 double padding = multiline ? 0.0 : min(render_style::TEXTBOX_CARET_VERTICAL_PADDING, row_height * 0.5);
                 context.draw_line(caret_x, top + padding, caret_x, (top + row_height) - padding, foreground, render_style::TEXTBOX_CARET_THICKNESS);
@@ -909,7 +1136,7 @@ namespace easyvr
 
     void text_editor::render_candidate_list(render_context &context) const
     {
-        if((candidate_list.empty() || !context.is_focused(owner)) || get_read_only())
+        if(((candidate_list.empty() || !context.is_focused(owner)) || get_read_only()) || !selectable)
         {
             return;
         }

@@ -53,9 +53,12 @@ namespace easyvr
             virtual void fill_rounded_rectangle(const render_rectangle_t &rectangle, double radius_x, double radius_y, uint32_t color) = 0;
             virtual void outline_rounded_rectangle(const render_rectangle_t &rectangle, double radius_x, double radius_y, uint32_t color, double thickness = render_style::NORMAL_OUTLINE_THICKNESS) = 0;
             virtual void draw_image(const drawing_image &image, const render_rectangle_t &rectangle, double opacity = 1.0) = 0;
+            virtual void draw_screen(uint64_t screen_id, const render_rectangle_t &rectangle) = 0;
             virtual void fill_path(const drawing_path &path, uint32_t color) = 0;
             virtual void outline_path(const drawing_path &path, uint32_t color, double thickness = render_style::NORMAL_OUTLINE_THICKNESS) = 0;
 
+            ENGINE_INTERFACE_API virtual void render_control(const control &item);
+            ENGINE_INTERFACE_API virtual void render_control_overlay(const control &item);
             ENGINE_INTERFACE_API void fill_circle(double center_x, double center_y, double radius, uint32_t color);
             ENGINE_INTERFACE_API void draw_circle(double center_x, double center_y, double radius, uint32_t color, double thickness = render_style::NORMAL_OUTLINE_THICKNESS);
             ENGINE_INTERFACE_API static render_rectangle_t get_inset_rectangle(render_rectangle_t rectangle, double left_padding, double right_padding, double top_padding = 0.0, double bottom_padding = 0.0);

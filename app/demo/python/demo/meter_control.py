@@ -4,10 +4,19 @@ from easyvr.common.font import font
 from easyvr.control.control import control
 
 class meter_control(control):
+    DEFAULT_VALUE = 0.5
+    BAR_INSET = 6
+    KEY_STEP = 0.05
+    PERCENT_FACTOR = 100
+    BAR_COLOR = 0x316B9AFF
+    TEXT_COLOR = 0xFFFFFFFF
+
     def __init__(self, name):
         super().__init__(name)
-        self._value = 0.5
+        self._value = self.DEFAULT_VALUE
         self._font = font()
+        self._render_rectangle = (0, 0, 0, 0)
+        self._active_pointer_set = set()
 
     def get_value(self):
         return self._value
@@ -33,16 +42,38 @@ class meter_control(control):
     def render(self, context):
         super().render(context)
         left, top, width, height = context.get_rectangle(self)
-        filled_width = max(0, width - 12) * self.value
-        context.fill((left + 6, top + 6, filled_width, height - 12), 0x316B9AFF)
-        context.draw_text("Native custom control: %d%%" % round(self.value * 100), self._font, (left, top, width, height), 0xFFFFFFFF, center = True,)
+        self._render_rectangle = (left, top, width, height)
+        filled_width = max(0, width - (self.BAR_INSET * 2)) * self.value
+        context.fill((left + self.BAR_INSET, top + self.BAR_INSET, filled_width, max(0, height - (self.BAR_INSET * 2)),), self.BAR_COLOR,)
+        context.draw_text("Native custom control: %d%%" % round(self.value * self.PERCENT_FACTOR), self._font, (left, top, width, height), self.TEXT_COLOR, center = True,)
+
+    def _get_pointer_value(self, event):
+        left, _, width, _ = self._render_rectangle
+
+        if width <= 0:
+            left = self.rect.left
+            width = self.rect.width
+
+        if "left" in event.data:
+            coordinate = event.data["left"] - left
+        else:
+            coordinate = event.data.get_property("x", 0)
+
+        return (coordinate - self.BAR_INSET) / max(1, width - (self.BAR_INSET * 2))
 
     def process_input(self, event):
         super().process_input(event)
+        pointer = event.data.get_property("pointer", "")
 
-        if (event.name == "pointer_down") or ((event.name == "pointer_move") and event.data.get_property("captured", False)):
-            self.value = (event.data["x"] - 6) / max(1, self.rect.width - 12)
+        if event.name == "pointer_down":
+            self._active_pointer_set.add(pointer)
+            self.value = self._get_pointer_value(event)
             event.data["handled"] = True
-        elif (event.name == "key_down") and (event.data.get_property("key") in ("left", "right")):
-            self.value = self.value + ((-0.05) if (event.data["key"] == "left") else 0.05)
+        elif (event.name == "pointer_move") and (pointer in self._active_pointer_set):
+            self.value = self._get_pointer_value(event)
+            event.data["handled"] = True
+        elif event.name == "pointer_up":
+            self._active_pointer_set.discard(pointer)
+        elif (event.name == "key_down") and (event.data.get_property("key") in ("Left", "Right")):
+            self.value = self.value + ((-self.KEY_STEP) if (event.data["key"] == "Left") else self.KEY_STEP)
             event.data["handled"] = True

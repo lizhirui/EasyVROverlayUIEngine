@@ -28,8 +28,10 @@ namespace easyvr
     class combobox;
     class item_control;
     class window;
+    class menubar;
     class dialog_future;
     struct event_data_t;
+    struct provider_info_t;
     struct reference_object_t;
     enum class reference_object_type_t;
 
@@ -42,7 +44,8 @@ namespace easyvr
         tracking_option,
         move,
         rotate,
-        resize
+        resize,
+        curvature_adjust
     };
 
     struct ray_hit_t
@@ -66,12 +69,13 @@ namespace easyvr
         pose_t plane;
         pose_t grip;
         vec3_t point;
-        double physical_scale = 0.0;
+        double physical_width = 0.0;
         double distance = 0.0;
         uint64_t text_anchor = 0u;
         bool text_selection = false;
         bool scrollbar_drag = false;
         bool backside = false;
+        double curvature = 0.0;
         optional<reference_object_type_t> tracking_mode;
         optional<size_t> rotation_handle;
     };
@@ -82,6 +86,8 @@ namespace easyvr
         bool release_required = false;
         bool grip_down = false;
         bool grip_release_required = false;
+        uint64_t last_curvature_window = 0u;
+        std::chrono::steady_clock::time_point last_curvature_release{};
         vec3_t origin;
         vec3_t direction{0.0, 0.0, -1.0};
         quat_t rotation;
@@ -96,6 +102,7 @@ namespace easyvr
         private:
             friend class control_base;
             friend class window;
+            friend class menubar;
 
             struct object_record_t
             {
@@ -106,11 +113,20 @@ namespace easyvr
             static constexpr int64_t NO_ITEM_INDEX = -1;
             static constexpr uint64_t MINIMUM_VISIBLE_ROW_COUNT = 1u;
             static constexpr int64_t CARET_BLINK_INTERVAL_MILLISECOND = 500;
+            static constexpr int64_t IDLE_WAKE_INTERVAL_MILLISECOND = 100;
             static constexpr int64_t JOYSTICK_SCROLL_DEAD_ZONE = 16;
             static constexpr double JOYSTICK_SCROLL_MAXIMUM_SPEED = 720.0;
             static constexpr double JOYSTICK_SCROLL_MAXIMUM_ELAPSED = 0.1;
             static constexpr int64_t JOYSTICK_SCROLL_INTERVAL_MILLISECOND = 16;
             static constexpr double ROTATION_HANDLE_MINIMUM_SEPARATION = 0.02;
+            static constexpr double CURVATURE_DRAG_SENSITIVITY = 4.0;
+            static constexpr double MAXIMUM_HANDLE_ARC_DEGREE = 160.0;
+            static constexpr double MINIMUM_RESIZE_PHYSICAL_WIDTH = 0.1;
+            static constexpr double STARTUP_WINDOW_DISTANCE = 1.2;
+            static constexpr double STARTUP_DIALOG_DEPTH_OFFSET = 0.02;
+            static constexpr double JOYSTICK_CURVATURE_ARC_MAXIMUM_SPEED = 2.0;
+            static constexpr double JOYSTICK_PHYSICAL_SCALE_MAXIMUM_FACTOR_PER_SECOND = 2.25;
+            static constexpr std::chrono::milliseconds CURVATURE_DOUBLE_CLICK_INTERVAL{500};
             inline static const u32string WORLD_FRAME_NAME = U"world";
             inline static const u32string HEAD_FRAME_NAME = U"head";
             inline static const u32string BODY_FRAME_NAME = U"body";
@@ -121,7 +137,6 @@ namespace easyvr
             class implementation;
             std::shared_ptr<uint8_t> lifetime = std::make_shared<uint8_t>(uint8_t{});
             std::unique_ptr<implementation> state;
-            // Missing entries permit local resolution; nullopt preserves an unavailable tracking reference.
             unordered_map<uint64_t, optional<pose_t>> reference_pose_map;
             uint64_t input_control = 0u;
             uint64_t input_window = 0u;
@@ -141,11 +156,16 @@ namespace easyvr
 
             static uint64_t get_coordinate_sum(uint64_t first, uint64_t second);
             static bool is_point_in_rectangle(const rectangle_t &rectangle, double left, double top);
+            rectangle_t get_input_area_rectangle(const control &item) const;
             uint64_t get_visible_row_count(const item_control &item) const;
             bool begin_scrollbar_drag(control &item, double left, double top);
             void update_scrollbar_drag(control &item, double left, double top);
             void end_scrollbar_drag(control &item);
             double get_pointer_scroll_speed(const u32string &hand) const;
+            double get_pointer_handle_speed(const u32string &hand) const;
+            static double get_maximum_handle_curvature(double physical_width);
+            void set_window_physical_width(window &item, double physical_width);
+            void update_pointer_handle(const u32string &hand, double amount);
             shared_ptr<control> get_pointer_scroll_target(const u32string &hand) const;
             bool get_has_pointer_scroll() const;
             void update_pointer_scroll(double elapsed);
@@ -162,6 +182,7 @@ namespace easyvr
             void clear_hover(const u32string &hand);
             void cancel_title_interaction(window &item);
             void change_transform(window &item, const pose_t &local, const u32string &reason);
+            bool apply_startup_position(window &item);
             void dispose(shared_ptr<control_base> item);
             void change_text_selection(control &item, uint64_t anchor, uint64_t active_position);
             void move_tab_focus(bool reverse);
@@ -171,6 +192,8 @@ namespace easyvr
             uint64_t get_input_focus() const;
             uint64_t get_input_window() const;
             void apply_window_focus(uint64_t window, uint64_t id, bool select_global);
+            shared_ptr<window> get_blocking_dialog(const window &item) const;
+            void refresh_focus_visual();
             void apply_focus(uint64_t id);
             void set_window_focus(uint64_t window, uint64_t id);
             void reset_input_session(const json &error);
@@ -181,6 +204,9 @@ namespace easyvr
             void refresh_input_selector_list();
             void refresh_input_selector();
             u32string get_input_selector_error(const json &error) const;
+            void show_input_selector_error(const u32string &message);
+            void set_input_selector_pending(bool value);
+            void confirm_input_selector_list(const vector<provider_info_t> &current_provider_list);
             void confirm_input_selector();
             void select_input_provider();
             void finish_input_selector();
@@ -206,6 +232,8 @@ namespace easyvr
             ENGINE_INTERFACE_API ~ui_runtime();
             ENGINE_INTERFACE_API static ui_runtime &get_current();
             ENGINE_INTERFACE_API connection &get_connection();
+            ENGINE_INTERFACE_API void set_session_name(const u32string &session_name);
+            ENGINE_INTERFACE_API const u32string &get_session_name() const;
             ENGINE_INTERFACE_API void register_control(control_base &item);
             ENGINE_INTERFACE_API void unregister_control(control_base &item);
             ENGINE_INTERFACE_API void register_window(window &item);
@@ -214,6 +242,7 @@ namespace easyvr
             ENGINE_INTERFACE_API void pump_message_list();
             ENGINE_INTERFACE_API void wait_for_activity(optional<std::chrono::steady_clock::time_point> deadline = std::nullopt);
             ENGINE_INTERFACE_API void flush_window_list();
+            ENGINE_INTERFACE_API void finish_run();
             ENGINE_INTERFACE_API bool get_has_window() const;
             ENGINE_INTERFACE_API void sync_input_ui();
             ENGINE_INTERFACE_API void show_input_ui(window &item, const rectangle_t &rectangle, reply completion = {});
@@ -251,6 +280,7 @@ namespace easyvr
             ENGINE_INTERFACE_API bool is_blocked(const window &item) const;
             ENGINE_INTERFACE_API bool is_interactable(const window &item) const;
             ENGINE_INTERFACE_API bool is_interactable(const control &item) const;
+            ENGINE_INTERFACE_API bool is_focused(const control &item) const;
             ENGINE_INTERFACE_API bool is_eligible(const window &item, const u32string &hand) const;
             ENGINE_INTERFACE_API rectangle_t get_absolute_rect(const control &item) const;
             ENGINE_INTERFACE_API vector<control *> get_descendant_list(const window &item) const;

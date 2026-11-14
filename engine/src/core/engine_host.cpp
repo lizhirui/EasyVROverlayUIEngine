@@ -1,9 +1,11 @@
 #include "engine_host.h"
+#include "ime_configuration.h"
 #include "common/error.h"
 #include "common/protocol_key.h"
 #include "core/input_provider_manager.h"
 #include "core/engine_configuration.h"
 #include "core/desktop_application.h"
+#include "core/application_registry.h"
 #include "core/service_runtime.h"
 #include "driver/ipc/ipc_server.h"
 #include "driver/steamvr/openvr_runtime.h"
@@ -13,6 +15,8 @@
 #include "driver/process/process_watch.h"
 #include "driver/ipc/bootstrap_server.h"
 #include "driver/clipboard/clipboard.h"
+#include "driver/clipboard/clipboard_image_writer.h"
+#include "driver/steamvr/vr_screenshot.h"
 #include "driver/graphics/graphics_renderer.h"
 #include "driver/keyboard/keyboard_broker.h"
 #include "driver/process/stop_signal.h"
@@ -32,6 +36,20 @@
 
 using namespace std;
 
+chrono::steady_clock::time_point engine_host::get_provider_update_deadline(chrono::steady_clock::time_point now)
+{
+    auto timeout = chrono::duration_cast<chrono::steady_clock::duration>(PROVIDER_UPDATE_INTERVAL);
+    auto latest = chrono::steady_clock::time_point::max() - timeout;
+    return (now >= latest) ? chrono::steady_clock::time_point::max() : (now + timeout);
+}
+
+chrono::steady_clock::time_point engine_host::get_provider_shutdown_deadline(chrono::steady_clock::time_point now)
+{
+    auto timeout = chrono::duration_cast<chrono::steady_clock::duration>(PROVIDER_SHUTDOWN_TIMEOUT);
+    auto latest = chrono::steady_clock::time_point::max() - timeout;
+    return (now >= latest) ? chrono::steady_clock::time_point::max() : (now + timeout);
+}
+
 process_identity_t engine_host::launch_input_provider(const input_provider_configuration_t &definition)
 {
     auto process = make_unique<process_watch>(definition.executable, definition.argument_list);
@@ -46,8 +64,28 @@ void engine_host::stop_input_provider(const process_identity_t &process) noexcep
 
     if((found != provider_process_map.end()) && (found->second->get_creation_time() == process.created))
     {
+        if(provider_shutdown_active)
+        {
+            provider_shutdown_list.push_back(move(found->second));
+        }
+
         provider_process_map.erase(found);
     }
+}
+
+void engine_host::wait_for_input_provider_shutdown() noexcept
+{
+    for(const auto &process : provider_shutdown_list)
+    {
+        auto now = chrono::steady_clock::now();
+
+        if(now < provider_shutdown_deadline)
+        {
+            process->wait_for_exit(chrono::duration_cast<chrono::milliseconds>(provider_shutdown_deadline - now));
+        }
+    }
+
+    provider_shutdown_list.clear();
 }
 
 bool engine_host::is_input_provider_alive(const process_identity_t &process) const
@@ -98,6 +136,23 @@ void engine_host::initialize_runtime()
     runtime->send = [this](uint64_t session, const json &message)
     {
         server->send(session, message);
+    };
+
+    runtime->list_application = [this](uint64_t session, process_identity_t process)
+    {
+        return application->get_snapshot_list(session, process, *runtime);
+    };
+
+    runtime->terminate_application = [this](uint64_t session, process_identity_t process, uint64_t target)
+    {
+        REQUIRE(!runtime->provider.get_role(session).has_value(), error_key_t::invalid_input_provider_role);
+        return application->terminate(session, process, target, *runtime, desktop->get_session_id());
+    };
+
+    runtime->close_application_window = [this](uint64_t session, process_identity_t process, uint64_t target, uint64_t window)
+    {
+        REQUIRE(!runtime->provider.get_role(session).has_value(), error_key_t::invalid_input_provider_role);
+        return application->request_window_close(session, process, target, window, *runtime, desktop->get_session_id());
     };
 }
 
@@ -181,6 +236,16 @@ void engine_host::initialize_input_provider(const vector<input_provider_configur
     };
 
     runtime->provider.configure(configuration_list);
+    const filesystem::path PROFILE_PATH(get_environment_value(USER_PROFILE_ENVIRONMENT_NAME));
+    REQUIRE(!PROFILE_PATH.empty() && PROFILE_PATH.is_absolute(), error_key_t::configuration_read_failed, "USERPROFILE");
+    const filesystem::path CONFIGURATION_PATH = PROFILE_PATH / IME_CONFIGURATION_RELATIVE_PATH;
+    ime_configuration_instance = make_unique<ime_configuration>(CONFIGURATION_PATH, convert_u32str_to_str(get_preferred_language()));
+    runtime->provider.set_default_ime(ime_configuration_instance->get_name(), ime_configuration_instance->get_language());
+
+    runtime->provider.on_default_ime_changed = [this](const u32string &name, const string &language)
+    {
+        ime_configuration_instance->set_default(name, language);
+    };
 }
 
 void engine_host::handle_input_provider()
@@ -192,7 +257,7 @@ void engine_host::handle_input_provider()
         return;
     }
 
-    next_provider_update = now + PROVIDER_UPDATE_INTERVAL;
+    next_provider_update = get_provider_update_deadline(now);
     lock_guard lock(runtime_mutex);
     runtime->update_input();
     runtime->provider.update(now);
@@ -226,9 +291,49 @@ void engine_host::handle_desktop()
     }
 }
 
+void engine_host::discard_missing_window_list()
+{
+    service_frame_t frame;
+    {
+        lock_guard lock(runtime_mutex);
+        frame = runtime->get_frame_snapshot();
+    }
+
+    overlay_manager_instance->discard_missing_window_list(frame);
+}
+
 void engine_host::handle_rendering(const service_frame_t &frame)
 {
     overlay_manager_instance->render(*runtime, frame);
+}
+
+void engine_host::handle_screenshot()
+{
+    if(!screenshot || !screenshot_clipboard)
+    {
+        return;
+    }
+
+    try
+    {
+        if(exchange(screenshot_requested, false))
+        {
+            screenshot->request_capture();
+        }
+
+        if(auto image = screenshot->update())
+        {
+            screenshot_clipboard->submit_image(*image);
+        }
+
+        screenshot_clipboard->update();
+    }
+    catch(...)
+    {
+        screenshot->cancel_capture();
+        screenshot_clipboard->cancel_image();
+        report_server_diagnostic(current_exception());
+    }
 }
 
 bool engine_host::handle_frame()
@@ -266,17 +371,48 @@ void engine_host::shutdown()
         server->close();
     }
 
+    screenshot_requested = false;
+    screenshot_clipboard.reset();
+    screenshot.reset();
     physical_keyboard.reset();
     desktop.reset();
-
-    if(runtime)
+    exception_ptr runtime_shutdown_error;
     {
         lock_guard lock(runtime_mutex);
-        runtime->shutdown();
+        provider_shutdown_list.reserve(provider_process_map.size());
+        provider_shutdown_deadline = get_provider_shutdown_deadline(chrono::steady_clock::now());
+        provider_shutdown_active = true;
+
+        try
+        {
+            if(runtime)
+            {
+                runtime->shutdown();
+            }
+        }
+        catch(...)
+        {
+            runtime_shutdown_error = current_exception();
+        }
+
+        provider_shutdown_active = false;
+
+        for(auto &[id, process] : provider_process_map)
+        {
+            provider_shutdown_list.push_back(move(process));
+        }
+
+        provider_process_map.clear();
     }
 
-    provider_process_map.clear();
+    wait_for_input_provider_shutdown();
+    application.reset();
     shutdown_complete = true;
+
+    if(runtime_shutdown_error)
+    {
+        rethrow_exception(runtime_shutdown_error);
+    }
 }
 
 bool engine_host::initialize()
@@ -293,6 +429,7 @@ bool engine_host::initialize()
 
     engine_configuration configuration(executable_directory / CONFIGURATION_FILE_NAME);
     desktop = make_unique<desktop_application>(configuration.get_desktop_executable(), configuration.get_desktop_argument_list());
+    application = make_unique<application_registry>();
     stop_signal::get_instance();
 
     try
@@ -315,6 +452,11 @@ bool engine_host::initialize()
         {
             runtime->switch_language();
         };
+
+        physical_keyboard->on_screenshot_requested = [this]()
+        {
+            screenshot_requested = true;
+        };
     }
     catch(...)
     {
@@ -326,23 +468,34 @@ bool engine_host::initialize()
     int32_t adapter = static_cast<int32_t>(graphics_renderer::AUTOMATIC_ADAPTER);
     vr->get_system()->GetDXGIOutputInfo(&adapter);
     graphics = make_unique<graphics_renderer>(adapter);
+    screenshot = make_unique<vr_screenshot>(*graphics);
+    screenshot_clipboard = make_unique<clipboard_image_writer>();
     runtime = make_unique<service_runtime>();
     overlay_manager_instance = make_unique<overlay_manager>(*vr, *input, *graphics);
     server = make_unique<ipc_server>(configuration.get_ipc_service_port(), configuration.get_access_credential());
     initialize_runtime();
+
+    if(!handle_tracking())
+    {
+        return false;
+    }
+
     initialize_input_provider(configuration.get_input_provider_list());
 
     auto request_handler = [this](uint64_t session, process_identity_t process, const json &request, ipc_server::reply respond)
     {
         lock_guard lock(runtime_mutex);
-        runtime->execute(session, request, move(respond), process);
+        runtime->subscribe_tracking(session);
+        application->observe_session(session, process, server->get_session_name(session));
         desktop->observe_session(session, process);
+        runtime->execute(session, request, move(respond), process);
     };
 
     auto disconnected_handler = [this](uint64_t session)
     {
         lock_guard lock(runtime_mutex);
         runtime->disconnect(session);
+        application->disconnect_session(session);
         desktop->disconnect_session(session);
     };
 
@@ -400,6 +553,8 @@ int32_t engine_host::run()
 
         if(!frame_ready)
         {
+            discard_missing_window_list();
+            handle_screenshot();
             continue;
         }
 
@@ -407,6 +562,8 @@ int32_t engine_host::run()
         {
             break;
         }
+
+        handle_screenshot();
     }
 
     shutdown();

@@ -12,6 +12,7 @@ namespace easyvr
             static constexpr uint32_t TEXT_FOREGROUND_COLOR = 0xd1def0ffu;
             static constexpr uint32_t SELECTED_TEXT_FOREGROUND_COLOR = 0xffffffffu;
             static constexpr uint32_t WINDOW_BACKGROUND_COLOR = 0x0d1624ffu;
+            static constexpr uint32_t WINDOW_TITLE_BACKGROUND_COLOR = 0x244565ffu;
             static constexpr uint32_t HOVER_OVERLAY_COLOR = 0x469eff55u;
             static constexpr uint32_t FOCUSED_OUTLINE_COLOR = 0x7bc9ffffu;
             static constexpr uint32_t HOVERED_OUTLINE_COLOR = 0x63b4ffffu;
@@ -31,6 +32,7 @@ namespace easyvr
             static constexpr uint64_t DEFAULT_WINDOW_WIDTH = 640u;
             static constexpr uint64_t DEFAULT_WINDOW_HEIGHT = 360u;
             static constexpr uint64_t WINDOW_TITLE_FONT_SIZE = uint64_t{20u};
+            static constexpr double LOGICAL_PIXELS_PER_METER = 1000.0;
             static constexpr double DEFAULT_PHYSICAL_SCALE = 1.0;
             static constexpr double NORMAL_OUTLINE_THICKNESS = 1.0;
             static constexpr double FOCUSED_OUTLINE_THICKNESS = 2.0;
@@ -59,6 +61,8 @@ namespace easyvr
             static constexpr uint32_t SCROLLBAR_THUMB_COLOR = 0x5f87a9ffu;
             static constexpr double WINDOW_TITLE_HEIGHT = 48.0;
             static constexpr double WINDOW_TITLE_LEFT_PADDING = 16.0;
+            static constexpr double WINDOW_TITLE_ICON_SIZE = 28.0;
+            static constexpr double WINDOW_TITLE_ICON_GAP = 10.0;
             static constexpr double WINDOW_TITLE_RIGHT_PADDING = 56.0;
             static constexpr double WINDOW_CLOSE_BUTTON_WIDTH = 48.0;
             static constexpr double WINDOW_TRACKING_BUTTON_WIDTH = 48.0;

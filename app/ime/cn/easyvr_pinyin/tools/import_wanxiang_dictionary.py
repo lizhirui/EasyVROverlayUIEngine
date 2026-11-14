@@ -6,7 +6,7 @@ import tempfile
 import time
 import urllib.request
 from pathlib import Path
-from dictionary_entry import encode_json, normalize_code
+from dictionary_entry import encode_json, normalize_code, replace_file, validate_entry
 UPSTREAM_REPOSITORY = "amzxyz/rime-wanxiang"
 UPSTREAM_COMMIT = "6a676cfdc5718c1da08cbaecf8f4e33a26a15129"
 SOURCE_HASH_MAP = {"LICENSE": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94", "dicts/zi.dict.yaml": "14501560e6fa5d3eb018660f6e74c48a8514756de9f9a05a8b1df94a5a424472", "dicts/jichu.dict.yaml": "c3062ec40ec1142cb8f1e8621b59f77d7007876bd54bf6e20f5a61767457b0e5", "dicts/duoyin.dict.yaml": "f89a50949e93ac60746aa3058f67bc3a6bbd4a9a5c2d43652df0cb2ae973d555", "dicts/diming.dict.yaml": "34939c7ae4bcfa35b311627c0804c955c3ff30d19d4d378420e4570180c1a4e6", "dicts/mingren.dict.yaml": "c4818aeceb18c98ddb0cde4947404c329ade2de69064d9b2729f8dd1ddf1f1eb", "dicts/yiren.dict.yaml": "2fa45bf1ce6dc396e81261903d8bd50eac11c7f18b28d692c18d89790968057c",}
@@ -19,12 +19,12 @@ def get_sha256(data):
 
 def read_source(path, cache_directory, offline):
     cache_file = cache_directory / Path(path).name
+    data = cache_file.read_bytes() if cache_file.is_file() else None
 
-    if cache_file.is_file():
-        data = cache_file.read_bytes()
-    elif offline:
+    if ((data is None) or (get_sha256(data) != SOURCE_HASH_MAP[path])) and offline:
         raise FileNotFoundError("Missing pinned source in offline cache: " + str(cache_file))
-    else:
+
+    if (data is None) or (get_sha256(data) != SOURCE_HASH_MAP[path]):
         request = urllib.request.Request(RAW_BASE_URL + path, headers = {"User-Agent": "EasyVR-Pinyin-Dictionary-Importer"})
 
         with urllib.request.urlopen(request, timeout = 60) as response:
@@ -33,9 +33,10 @@ def read_source(path, cache_directory, offline):
     if get_sha256(data) != SOURCE_HASH_MAP[path]:
         raise ValueError("Pinned source SHA-256 mismatch: " + path)
 
-    if not cache_file.is_file():
-        cache_directory.mkdir(parents = True, exist_ok = True)
-        cache_file.write_bytes(data)
+    cache_directory.mkdir(parents = True, exist_ok = True)
+
+    if (not cache_file.is_file()) or (cache_file.read_bytes() != data):
+        replace_file(cache_file, data)
 
     return data
 
@@ -75,10 +76,11 @@ def import_source(path, data, entry_map):
         if weight_match[1] != weight_text:
             normalized_weight_list.append({"text": word, "original_weight": weight_text, "weight": weight})
 
-        if not word or (word != word.strip()) or (not 0 <= weight <= 2147483647):
-            raise ValueError(((path + ":") + str(line_number)) + ": invalid text or weight")
+        try:
+            word, code, weight = validate_entry(word, source_code, weight)
+        except ValueError as error:
+            raise ValueError((((path + ":") + str(line_number)) + ": ") + str(error)) from error
 
-        code = normalize_code(source_code)
         key = (word, code)
         source_count += 1
 
@@ -105,7 +107,7 @@ def verify_resource(path, data, check):
         if not path.is_file() or (path.read_bytes() != data):
             raise ValueError("Generated resource differs: " + str(path))
     else:
-        path.write_bytes(data)
+        replace_file(path, data)
 
 def run_import():
     parser = argparse.ArgumentParser(description = "Import the pinned CC-BY-4.0 Wanxiang dictionary without Lua or a grammar model.")

@@ -1,5 +1,7 @@
+#include "driver/process/process_instance.h"
+#include "easyvr/application.h"
 #include "japanese_ime.h"
-#include "common/application_environment.h"
+#include "application_environment.h"
 #include "easyvr/common/error_diagnostic.h"
 #include <cstdint>
 #include <exception>
@@ -12,6 +14,14 @@ int32_t main()
 {
     try
     {
+        easyvr::process_instance instance(U"easyvr_japanese");
+
+        if(!instance.get_acquired())
+        {
+            return 0;
+        }
+
+        easyvr::set_session_name(U"easyvr_japanese");
         candidate_window_configuration_t configuration;
         configuration.title = U"EasyVR日本語";
         configuration.native_mode_text = U"かな";

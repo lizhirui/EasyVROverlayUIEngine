@@ -1,4 +1,5 @@
 #include "listbox.h"
+#include "scrollpanel.h"
 #include "render/render_context.h"
 #include "render/render_style.h"
 #include <algorithm>
@@ -14,7 +15,22 @@ namespace easyvr
 
     uint64_t listbox::get_visible_row_count() const
     {
-        return max(uint64_t{1u}, get_rect().height / get_row_height());
+        return max(uint64_t{1u}, static_cast<uint64_t>(scrollpanel::get_unclipped_rectangle(*this).height) / get_row_height());
+    }
+
+    bool listbox::is_blank_at(double local_left, double local_top) const
+    {
+        auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
+        double width = rectangle.width;
+        double height = rectangle.height;
+        double content_width = width - (get_vertical_scrollbar_visible() ? min(width, SCROLLBAR_WIDTH) : 0.0);
+
+        if((!isfinite(local_left) || !isfinite(local_top)) || (((local_left < 0.0) || (local_left >= content_width)) || ((local_top < 0.0) || (local_top >= height))))
+        {
+            return false;
+        }
+
+        return (local_top / static_cast<double>(get_row_height())) >= static_cast<double>(static_cast<uint64_t>(get_item_list().size()) - min(static_cast<uint64_t>(get_item_list().size()), get_scroll_offset()));
     }
 
     uint64_t listbox::get_maximum_scroll_offset() const
@@ -26,8 +42,9 @@ namespace easyvr
 
     listbox::scrollbar_geometry_t listbox::get_scrollbar_geometry() const
     {
-        double width = static_cast<double>(get_rect().width);
-        double height = static_cast<double>(get_rect().height);
+        auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
+        double width = rectangle.width;
+        double height = rectangle.height;
         double strip_width = min(width, SCROLLBAR_WIDTH);
         scrollbar_geometry_t result;
         result.track = {width - strip_width, 0.0, strip_width, height};

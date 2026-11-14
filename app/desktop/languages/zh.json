@@ -1,0 +1,11 @@
+{
+    "apps": "应用",
+    "refresh": "刷新",
+    "online": "网络：已连接",
+    "offline": "网络：未连接",
+    "unknown": "网络：状态未知",
+    "empty": "暂无可用应用",
+    "ready": "点击磁贴启动应用",
+    "failed": "启动失败：",
+    "unavailable": "项不可用"
+}

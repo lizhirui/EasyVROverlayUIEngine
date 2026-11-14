@@ -6,8 +6,11 @@
 #include "control/listbox.h"
 #include "control/button.h"
 #include "control/panel.h"
+#include "control/scrollpanel.h"
 #include "control/window.h"
+#include "render/render_context.h"
 #include "serialization/property_encode.h"
+#include "common/keyboard_key.h"
 #include "common/text_encoding.h"
 #include <json.hpp>
 #include <algorithm>
@@ -265,6 +268,17 @@ namespace easyvr
 
         if(auto hand = payload.find("pointer"); (hand != payload.end()) && hand->is_string())
         {
+            keyboard_modifier_t modifier;
+
+            if(state->physical_keyboard && state->key_modifier)
+            {
+                modifier = *state->key_modifier;
+            }
+
+            payload["ctrl"] = state->physical_keyboard && payload.value("ctrl", modifier.ctrl);
+            payload["shift"] = state->physical_keyboard && payload.value("shift", modifier.shift);
+            payload["alt"] = state->physical_keyboard && payload.value("alt", modifier.alt);
+            payload["meta"] = state->physical_keyboard && payload.value("meta", modifier.meta);
             auto pointer = pointer_map.find(convert_str_to_u32str(hand->get<string>()));
             auto widget = dynamic_cast<control *>(&item);
 
@@ -272,6 +286,22 @@ namespace easyvr
             {
                 auto &pointer_state = pointer->second;
                 auto rectangle = get_absolute_rect(*widget);
+                double origin_left = static_cast<double>(rectangle.left);
+                double origin_top = static_cast<double>(rectangle.top);
+                auto ancestor = dynamic_cast<const control *>(widget->get_parent());
+
+                while(ancestor != nullptr)
+                {
+                    if(dynamic_cast<const scrollpanel *>(ancestor) != nullptr)
+                    {
+                        auto content = scrollpanel::get_unclipped_rectangle(*widget);
+                        origin_left = content.left;
+                        origin_top = content.top;
+                        break;
+                    }
+
+                    ancestor = dynamic_cast<const control *>(ancestor->get_parent());
+                }
 
                 if(pointer_state.hover)
                 {
@@ -286,8 +316,8 @@ namespace easyvr
                     }
                 }
 
-                payload["x"] = payload.value("left", static_cast<double>(rectangle.left)) - static_cast<double>(rectangle.left);
-                payload["y"] = payload.value("top", static_cast<double>(rectangle.top)) - static_cast<double>(rectangle.top);
+                payload["x"] = payload.value("left", origin_left) - origin_left;
+                payload["y"] = payload.value("top", origin_top) - origin_top;
                 payload[get_common_key(common_key_t::hand)] = *hand;
 
                 if(!payload.contains("captured"))
@@ -341,7 +371,7 @@ namespace easyvr
         REQUIRE(!item.closed && !item.closing, error_key_t::window_closing);
         REQUIRE(!(component_session || component_registration_pending) || item.get_auxiliary(), error_key_t::invalid_input_provider_role);
 
-        if(item.get_visible())
+        if(item.get_visible() && item.loaded)
         {
             return;
         }
@@ -353,7 +383,7 @@ namespace easyvr
             object_map.at(get_id(item)) = std::move(retained);
         }
 
-        if(!item.loaded && !item.get_auxiliary())
+        if((!item.loaded && !item.get_auxiliary()) && !item.physical_scale_configured)
         {
             uint64_t source_id = item.owner;
 
@@ -369,15 +399,13 @@ namespace easyvr
 
             if(auto source = get_window_by_id(source_id); ((source && (source.get() != &item)) && !source->get_closed()) && !source->get_disposed())
             {
-                double scale = source->get_physical_scale();
-
-                if((item.dialog && (source->get_rect().width != 0u)) && (source->get_rect().width != item.get_rect().width))
-                {
-                    scale = (scale / static_cast<double>(source->get_rect().width)) * static_cast<double>(item.get_rect().width);
-                }
-
-                item.set_physical_scale(scale);
+                item.set_physical_scale(source->get_physical_scale());
             }
+        }
+
+        if(!state->console_signal)
+        {
+            state->console_signal.emplace();
         }
 
         item.control::set_visible(true);
@@ -386,6 +414,23 @@ namespace easyvr
         {
             item.loaded = true;
             emit_event(item, U"load", item.on_load);
+
+            if((item.get_startup_position() == startup_position_t::center) && !item.get_auxiliary())
+            {
+                item.startup_position_applied = false;
+            }
+        }
+
+        if((item.closed || item.closing) || (item.get_disposed() || !item.get_visible()))
+        {
+            return;
+        }
+
+        apply_startup_position(item);
+
+        if((item.closed || item.closing) || (item.get_disposed() || !item.get_visible()))
+        {
+            return;
         }
 
         notify_changed(item);
@@ -399,9 +444,16 @@ namespace easyvr
             return;
         }
 
+        auto owner = get_window_by_id(item.owner);
         item.dialog_result = result;
         item.dialog = false;
         item.owner = 0u;
+
+        if(owner && !owner->get_disposed())
+        {
+            notify_changed(*owner);
+        }
+
         auto completion = std::move(item.pending_dialog);
 
         if(completion)
@@ -415,10 +467,7 @@ namespace easyvr
 
     void ui_runtime::clear(container_control &item)
     {
-        while(item.get_child_count() > 0u)
-        {
-            remove(item, item.get_child(item.get_child_count() - size_t{1}));
-        }
+        item.clear_child_list();
     }
 
     optional<pose_t> ui_runtime::get_reference(const window &item) const
@@ -519,6 +568,90 @@ namespace easyvr
         }
 
         return transform;
+    }
+
+    bool ui_runtime::apply_startup_position(window &item)
+    {
+        if(item.startup_position_applied)
+        {
+            return true;
+        }
+
+        if((item.get_startup_position() == startup_position_t::none) || item.get_auxiliary())
+        {
+            item.startup_position_applied = true;
+            return true;
+        }
+
+        auto head = frame_map.find(HEAD_FRAME_NAME);
+
+        if((!has_tracking || (head == frame_map.end())) || !head->second)
+        {
+            return false;
+        }
+
+        const auto &reference_object = item.get_reference_object();
+
+        if(reference_object.is_window())
+        {
+            auto parent = get_window_by_id(reference_object.window);
+
+            if(!parent || !parent->startup_position_applied)
+            {
+                return false;
+            }
+        }
+
+        if(item.dialog)
+        {
+            auto owner = get_window_by_id(item.owner);
+
+            if(!owner || !owner->startup_position_applied)
+            {
+                return false;
+            }
+        }
+
+        auto reference = get_reference(item);
+
+        if(!reference)
+        {
+            return false;
+        }
+
+        double distance = max(STARTUP_WINDOW_DISTANCE, max(item.get_physical_width(), item.get_physical_height()));
+
+        if(item.dialog)
+        {
+            auto owner = get_window_by_id(item.owner);
+            auto owner_pose = owner ? get_world_pose(*owner) : optional<pose_t>{};
+
+            if(owner_pose)
+            {
+                double owner_depth = -head->second->get_inverse().transform_point(owner_pose->position).z;
+
+                if(owner_depth > STARTUP_DIALOG_DEPTH_OFFSET)
+                {
+                    distance = min(distance, owner_depth - min(STARTUP_DIALOG_DEPTH_OFFSET, owner_depth * 0.5));
+                }
+            }
+        }
+
+        pose_t offset{vec3_t{-item.get_physical_width() * 0.5, item.get_physical_height() * 0.5, -distance}, quat_t{}};
+        pose_t anchor = (*head->second) * offset;
+        item.startup_position_applied = true;
+
+        try
+        {
+            change_transform(item, reference->get_inverse() * anchor, U"startup_position");
+        }
+        catch(...)
+        {
+            item.startup_position_applied = false;
+            throw;
+        }
+
+        return !item.closed && !item.get_disposed();
     }
 
     void ui_runtime::dispose(shared_ptr<control_base> item)
@@ -664,12 +797,26 @@ namespace easyvr
             }
 
             cancel_window(metadata.id);
-            send_request({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::surface_close)}, {get_common_key(common_key_t::window), metadata.id}});
+            auto surface = state->surface_map.find(metadata.id);
+            bool has_surface = (surface != state->surface_map.end()) && surface->second.submitted;
+
+            if(has_surface)
+            {
+                send_request({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::surface_close)}, {get_common_key(common_key_t::window), metadata.id}});
+            }
+
+            state->surface_map.erase(metadata.id);
             item->closed = true;
             object_map.at(metadata.id) = shared_ptr<control_base>(shared_ptr<control_base>{}, item.get());
             item->closing = false;
             item->control::set_visible(false);
             erase(window_list, metadata.id);
+
+            if(!get_has_window())
+            {
+                state->console_signal.reset();
+            }
+
             finish_dialog(*item, result);
             notify_changed(*item);
             emit_event(*item, U"closed", item->on_closed, {{"reason", convert_u32str_to_str(reason)}});
@@ -695,7 +842,7 @@ namespace easyvr
             return nullopt;
         }
 
-        double width = item.get_physical_scale();
+        double width = item.get_physical_width();
         double height = item.get_physical_height();
         return (*transform) * pose_t{{width * 0.5, -height * 0.5, 0.0}, quat_t{}};
     }
@@ -750,64 +897,36 @@ namespace easyvr
         cancel_window(metadata.id, true);
     }
 
-    bool ui_runtime::is_blocked(const window &item) const
+    shared_ptr<window> ui_runtime::get_blocking_dialog(const window &item) const
     {
         if(item.internal)
         {
-            return false;
+            return {};
         }
 
-        const auto &item_record = get_record(item);
-
-        for(auto id : window_list)
+        for(auto iterator = window_list.rbegin();iterator != window_list.rend();iterator++)
         {
-            auto dialog = get_window_by_id(id);
+            auto dialog = get_window_by_id(*iterator);
 
-            if(!dialog)
+            if(((!dialog || !dialog->dialog) || (!dialog->get_visible() || dialog->closed)) || (dialog->owner != get_id(item)))
             {
                 continue;
             }
 
-            const auto &dialog_record = get_record(*dialog);
-
-            if(!dialog->dialog || !dialog->get_visible())
-            {
-                continue;
-            }
-
-            auto current = get_window_by_id(item_record.id);
-            bool own_branch = false;
-
-            while(current)
-            {
-                const auto &current_record = get_record(*current);
-
-                if(current_record.id == dialog_record.id)
-                {
-                    own_branch = true;
-                    break;
-                }
-
-                if(current_record.id == dialog->owner)
-                {
-                    return true;
-                }
-
-                current = get_window_by_id(current->owner);
-            }
-
-            if(!own_branch)
-            {
-                return true;
-            }
+            return dialog;
         }
 
-        return false;
+        return {};
+    }
+
+    bool ui_runtime::is_blocked(const window &item) const
+    {
+        return get_blocking_dialog(item) != nullptr;
     }
 
     bool ui_runtime::is_interactable(const window &item) const
     {
-        return (((!item.closed && !item.closing) && item.get_visible()) && item.get_enabled()) && !is_blocked(item);
+        return ((((item.loaded && !item.closed) && !item.closing) && item.get_visible()) && item.get_enabled()) && !is_blocked(item);
     }
 
     bool ui_runtime::is_interactable(const control &item) const
@@ -860,6 +979,18 @@ namespace easyvr
         {
             const auto &rectangle = item.get_rect();
             return rectangle_t{0u, 0u, rectangle.width, rectangle.height};
+        }
+
+        auto ancestor = dynamic_cast<const control *>(item.get_parent());
+
+        while(ancestor != nullptr)
+        {
+            if(dynamic_cast<const scrollpanel *>(ancestor) != nullptr)
+            {
+                return scrollpanel::get_clipped_rectangle(item);
+            }
+
+            ancestor = dynamic_cast<const control *>(ancestor->get_parent());
         }
 
         if(item.parent != nullptr)
@@ -1032,9 +1163,20 @@ namespace easyvr
         }
 
         auto retained = std::move(object_map);
-        object_record_map.clear();
         window_list.clear();
         retained.clear();
+
+        try
+        {
+            state->service.close();
+        }
+        catch(...)
+        {
+            if(!failure)
+            {
+                failure = current_exception();
+            }
+        }
 
         if(failure)
         {

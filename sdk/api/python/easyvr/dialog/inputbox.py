@@ -1,0 +1,2 @@
+from easyvr.driver.ipc.native_module import engine_interface_native
+inputbox = engine_interface_native.inputbox

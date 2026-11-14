@@ -26,6 +26,7 @@ namespace wire
 
     static constexpr size_t INITIAL_PATH_CAPACITY = 260u;
     static constexpr size_t PATH_CAPACITY_GROWTH = 2u;
+    static constexpr size_t FRAME_READ_CHUNK_BYTE_COUNT = 16384u;
     static constexpr uint32_t PROTOCOL_VERSION = 1u;
     static constexpr uint16_t DEFAULT_SERVICE_PORT = 49537u;
     static constexpr DWORD PIPE_WAIT_MILLISECOND = 50u;
@@ -207,11 +208,20 @@ namespace wire
                 return {};
             }
 
-            vector<uint8_t> payload(static_cast<size_t>(length));
+            vector<uint8_t> payload;
+            size_t byte_count = static_cast<size_t>(length);
+            easyvr::REQUIRE_TRANSPORT(byte_count <= payload.max_size(), easyvr::language_key_t::invalid_frame_length);
 
-            if(!read_exact(pipe.get_handle(), payload.data(), payload.size(), deadline))
+            while(payload.size() < byte_count)
             {
-                return {};
+                size_t offset = payload.size();
+                size_t count = min(byte_count - offset, FRAME_READ_CHUNK_BYTE_COUNT);
+                payload.resize(offset + count);
+
+                if(!read_exact(pipe.get_handle(), payload.data() + offset, count, deadline))
+                {
+                    return {};
+                }
             }
 
             nlohmann::json value = decode_json(string_view(reinterpret_cast<const char *>(payload.data()), payload.size()));

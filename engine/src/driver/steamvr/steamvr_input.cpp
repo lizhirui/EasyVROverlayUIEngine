@@ -83,23 +83,3 @@ controller_input_t steamvr_input::get_controller_input(const u32string &hand) co
 
     return state;
 }
-
-bool steamvr_input::is_trigger_available(const u32string &hand) const
-{
-    return read_digital_action(trigger_action, hand).bActive;
-}
-
-bool steamvr_input::is_trigger_pressed(const u32string &hand) const
-{
-    return is_action_pressed(trigger_action, hand);
-}
-
-bool steamvr_input::is_grip_available(const u32string &hand) const
-{
-    return read_digital_action(grip_action, hand).bActive;
-}
-
-bool steamvr_input::is_grip_pressed(const u32string &hand) const
-{
-    return is_action_pressed(grip_action, hand);
-}

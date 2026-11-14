@@ -127,6 +127,11 @@ namespace easyvr
         REQUIRE(owner_thread == this_thread::get_id(), error_key_t::owning_thread_required);
     }
 
+    bool control_base::get_has_runtime() const noexcept
+    {
+        return !runtime_lifetime.expired();
+    }
+
     ui_runtime &control_base::get_runtime() const
     {
         require_owner_thread();
@@ -161,16 +166,22 @@ namespace easyvr
 
     void control_base::detach_parent()
     {
-        require_owner_thread();
+        bool has_runtime = get_has_runtime();
+
+        if(has_runtime)
+        {
+            require_owner_thread();
+        }
+
         auto previous = parent;
         parent = nullptr;
 
-        if(previous != nullptr)
+        if(has_runtime && (previous != nullptr))
         {
             previous->invalidate();
         }
 
-        if(!runtime_lifetime.expired())
+        if(has_runtime)
         {
             owner_runtime->cancel_control(get_id());
         }
@@ -191,8 +202,17 @@ namespace easyvr
 
         if(change_depth++ == 0u)
         {
-            previous_property_container = property_container{};
-            get_property_container(previous_property_container);
+            try
+            {
+                property_container previous;
+                get_property_container(previous);
+                previous_property_container = std::move(previous);
+            }
+            catch(...)
+            {
+                change_depth--;
+                throw;
+            }
         }
     }
 

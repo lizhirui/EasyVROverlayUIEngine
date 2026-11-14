@@ -1,5 +1,7 @@
 #include "application.h"
 #include "core/ui_runtime.h"
+#include "client/connection.h"
+#include <exception>
 #include <functional>
 
 namespace easyvr
@@ -22,18 +24,57 @@ namespace easyvr
         runtime.flush_window_list();
     }
 
-    void run()
+    void set_session_name(const std::u32string &session_name)
+    {
+        ui_runtime::get_current().set_session_name(session_name);
+    }
+
+    void run(const std::u32string &session_name)
     {
         auto &runtime = ui_runtime::get_current();
+        runtime.set_session_name(session_name);
 
-        while(runtime.get_has_window() && !runtime.stopped)
+        if(!runtime.get_has_window())
         {
-            pump();
+            return;
+        }
 
-            if(runtime.get_has_window() && !runtime.stopped)
+        try
+        {
+            for(;;)
             {
-                runtime.wait_for_activity();
+                while(runtime.get_has_window() && !runtime.stopped)
+                {
+                    pump();
+
+                    if(runtime.get_has_window() && !runtime.stopped)
+                    {
+                        runtime.wait_for_activity();
+                    }
+                }
+
+                runtime.finish_run();
+
+                if(!runtime.get_has_window() || runtime.stopped)
+                {
+                    return;
+                }
             }
+        }
+        catch(...)
+        {
+            auto failure = std::current_exception();
+
+            try
+            {
+                runtime.finish_run();
+            }
+            catch(...)
+            {
+            }
+
+            runtime.get_connection().close();
+            std::rethrow_exception(failure);
         }
     }
 }

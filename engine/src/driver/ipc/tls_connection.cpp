@@ -185,7 +185,7 @@ class tls_connection::implementation : public enable_shared_from_this<implementa
             }
 
             REQUIRE(extra <= encrypted.size(), error_key_t::tls_operation_failed);
-            vector<uint8_t> remaining((encrypted.end() - static_cast<ptrdiff_t>(extra)), encrypted.end());
+            vector<uint8_t> remaining(encrypted.end() - static_cast<ptrdiff_t>(extra), encrypted.end());
             encrypted = move(remaining);
         }
 

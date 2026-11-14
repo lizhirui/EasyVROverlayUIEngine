@@ -44,6 +44,7 @@ namespace easyvr
         control_has_parent,
         cyclic_control_hierarchy,
         cyclic_reference_object,
+        cyclic_json_container,
         control_not_in_container,
         child_text_unsupported,
         item_not_in_collection,
@@ -60,6 +61,7 @@ namespace easyvr
         tab_font_family_invalid,
         tab_font_size_invalid,
         physical_scale_invalid,
+        curvature_invalid,
         position_invalid,
         rotation_invalid,
         combobox_item_required,
@@ -102,6 +104,16 @@ namespace easyvr
         invalid_base64,
         base64_size_overflow,
         desktop_open_failed,
+        grid_value_required,
+        grid_boolean_required,
+        grid_integer_required,
+        grid_finite_number_required,
+        grid_cell_type_mismatch,
+        grid_provider_read_only,
+        grid_value_rejected,
+        grid_value_type_required,
+        grid_write_result_invalid,
+        process_launch_failed,
         count
     };
 

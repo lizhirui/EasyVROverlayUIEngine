@@ -1,0 +1,11 @@
+{
+    "apps": "Apps",
+    "refresh": "Refresh",
+    "online": "Network: online",
+    "offline": "Network: offline",
+    "unknown": "Network: unknown",
+    "empty": "No available applications",
+    "ready": "Select a tile to launch",
+    "failed": "Launch failed: ",
+    "unavailable": "unavailable"
+}

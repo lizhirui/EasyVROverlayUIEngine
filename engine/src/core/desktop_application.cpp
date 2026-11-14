@@ -17,6 +17,13 @@
 
 using namespace std;
 
+chrono::steady_clock::time_point desktop_application::get_start_deadline(chrono::steady_clock::time_point now)
+{
+    auto timeout = chrono::duration_cast<chrono::steady_clock::duration>(START_TIMEOUT);
+    auto latest = chrono::steady_clock::time_point::max() - timeout;
+    return (now >= latest) ? chrono::steady_clock::time_point::max() : (now + timeout);
+}
+
 void desktop_application::clear_request()
 {
     pending = false;
@@ -62,7 +69,7 @@ void desktop_application::send_visibility(service_runtime &runtime, const window
 
     runtime.send(session, json{{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::event)}, {get_common_key(common_key_t::event_type), get_event_type_key(event_type_key_t::window_visibility)}, {get_common_key(common_key_t::window), surface.local_id}, {get_common_key(common_key_t::visible), *target_visible}});
     command_window = surface.id;
-    deadline = chrono::steady_clock::now() + START_TIMEOUT;
+    deadline = get_start_deadline(chrono::steady_clock::now());
 }
 
 desktop_application::desktop_application(filesystem::path executable, vector<u32string> argument_list) : executable(move(executable)), argument_list(move(argument_list))
@@ -83,7 +90,7 @@ void desktop_application::request_toggle()
 
     if(!pending)
     {
-        deadline = chrono::steady_clock::now() + START_TIMEOUT;
+        deadline = get_start_deadline(chrono::steady_clock::now());
     }
 
     pending = true;
@@ -117,9 +124,14 @@ void desktop_application::disconnect_session(uint64_t id)
 
         if(pending)
         {
-            deadline = chrono::steady_clock::now() + START_TIMEOUT;
+            deadline = get_start_deadline(chrono::steady_clock::now());
         }
     }
+}
+
+uint64_t desktop_application::get_session_id() const
+{
+    return session;
 }
 
 void desktop_application::update(service_runtime &runtime)
@@ -152,7 +164,7 @@ void desktop_application::update(service_runtime &runtime)
 
     if(command_window == 0u)
     {
-        deadline = chrono::steady_clock::now() + START_TIMEOUT;
+        deadline = get_start_deadline(chrono::steady_clock::now());
     }
 
     if((target_visible && (command_window == 0u)) && queued_toggle)

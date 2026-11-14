@@ -1,8 +1,24 @@
 import json
 import math
+import os
 import re
+import tempfile
 import unicodedata
+from pathlib import Path
 CODE_PATTERN = re.compile(r"[a-z]+(?: [a-z]+)*")
+
+def replace_file(path, data):
+    temporary_path = None
+
+    try:
+        with tempfile.NamedTemporaryFile(dir = path.parent, prefix = path.name + ".", suffix = ".tmp", delete = False) as stream:
+            temporary_path = Path(stream.name)
+            stream.write(data)
+
+        os.replace(temporary_path, path)
+    finally:
+        if (temporary_path is not None) and temporary_path.exists():
+            temporary_path.unlink()
 
 def encode_json(value):
     line_list = []
@@ -27,8 +43,8 @@ def normalize_code(code):
     return code
 
 def validate_entry(word, code, weight):
-    if (not word or (word != word.strip()) or word.startswith("#") or any(ord(character) < 32 for character in word) or ("\x7f" in word)):
-        raise ValueError("Dictionary text is empty or contains a control character")
+    if (not word or (word != word.strip()) or word.startswith("#") or any(unicodedata.category(character) in ("Cc", "Cs", "Zl", "Zp") for character in word)):
+        raise ValueError("Dictionary text is empty or contains invalid Unicode")
 
     if isinstance(weight, bool) or not isinstance(weight, int) or (weight < 0):
         raise ValueError("Frequency must be a nonnegative integer")

@@ -10,14 +10,14 @@
 
 using std::exception_ptr;
 using std::function;
+using std::shared_ptr;
 using std::string;
-using std::unique_ptr;
 
 class ipc_server
 {
     private:
         class implementation;
-        unique_ptr<implementation> state;
+        shared_ptr<implementation> state;
 
     public:
         using reply = function<void(const nlohmann::json &)>;
@@ -34,6 +34,7 @@ class ipc_server
         uint16_t get_port() const;
         const string &get_access_credential() const;
         const string &get_public_key_fingerprint() const;
+        string get_session_name(uint64_t session_id) const;
         bool send(uint64_t session_id, const nlohmann::json &message);
         bool disconnect(uint64_t session_id);
 };

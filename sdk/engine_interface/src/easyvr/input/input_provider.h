@@ -36,6 +36,7 @@ namespace easyvr
         input_provider_state_t state = input_provider_state_t::stopped;
         bool configured = false;
         bool active = false;
+        bool default_provider = false;
         uint32_t process_id = 0u;
         std::string error;
 

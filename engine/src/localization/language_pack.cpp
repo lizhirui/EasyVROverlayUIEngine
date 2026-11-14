@@ -40,10 +40,11 @@ u32string language_pack::normalize(const u32string &language)
 
 unordered_map<u32string, u32string> language_pack::load(const filesystem::path &path) const
 {
+    string path_text = convert_u32str_to_str(path.u32string());
     ifstream stream(path, ios::binary);
-    REQUIRE(stream.good(), error_key_t::language_pack_unavailable, path.string());
+    REQUIRE(stream.good(), error_key_t::language_pack_unavailable, path_text);
     auto document = json::parse(stream, nullptr, false);
-    REQUIRE(document.is_object(), error_key_t::language_pack_object_required, path.string());
+    REQUIRE(document.is_object(), error_key_t::language_pack_object_required, path_text);
     unordered_map<u32string, u32string> result;
 
     for(const auto &[key, value] : document.items())

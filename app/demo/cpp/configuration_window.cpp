@@ -32,11 +32,11 @@ configuration_window::configuration_window(const u32string &name) : window(name)
     textbox_value->set_rect(VALUE_RECTANGLE);
     textbox_value->set_text(U"Dialog-local value");
     get_control_list().add(textbox_value);
-    auto button_ok = make_shared<button>(U"button_ok");
+    button_ok = make_shared<button>(U"button_ok");
     button_ok->set_rect(APPLY_RECTANGLE);
     button_ok->set_text(U"Apply");
     get_control_list().add(button_ok);
-    auto button_cancel = make_shared<button>(U"button_cancel");
+    button_cancel = make_shared<button>(U"button_cancel");
     button_cancel->set_rect(CANCEL_RECTANGLE);
     button_cancel->set_text(U"Cancel");
     get_control_list().add(button_cancel);
@@ -50,4 +50,10 @@ configuration_window::configuration_window(const u32string &name) : window(name)
     {
         button_cancel_click(event);
     };
+}
+
+configuration_window::~configuration_window()
+{
+    button_ok->on_click.clear();
+    button_cancel->on_click.clear();
 }

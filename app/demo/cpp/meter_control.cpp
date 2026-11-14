@@ -3,6 +3,7 @@
 #include "easyvr/common/keyboard_key.h"
 #include "easyvr/common/text_encoding.h"
 #include "easyvr/control/property.h"
+#include "easyvr/core/ui_runtime.h"
 #include "easyvr/render/render_context.h"
 #include <algorithm>
 #include <cmath>
@@ -11,6 +12,24 @@
 
 using namespace std;
 using namespace easyvr;
+
+void meter_control::update_pointer_value(const event_data_t &event)
+{
+    double pointer_left = 0.0;
+
+    if(event.data.contains(U"left"))
+    {
+        auto rectangle = get_runtime().get_absolute_rect(*this);
+        pointer_left = event.data.get_property<double>(U"left") - static_cast<double>(rectangle.left);
+    }
+    else
+    {
+        pointer_left = event.data.get_property<double>(U"x");
+    }
+
+    double width = max(1.0, static_cast<double>(get_rect().width) - (CONTENT_INSET * 2.0));
+    set_value((pointer_left - CONTENT_INSET) / width);
+}
 
 meter_control::meter_control(const u32string &name) : control(name)
 {
@@ -52,14 +71,24 @@ void meter_control::render(render_context &context) const
 void meter_control::process_input(event_data_t &event)
 {
     control::process_input(event);
-    bool captured = event.data.contains(U"captured") && event.data.get_property<bool>(U"captured");
+    u32string pointer = event.data.contains(U"pointer") ? event.data.get_property<u32string>(U"pointer") : u32string{};
 
-    if((event.name == U"pointer_down") || ((event.name == U"pointer_move") && captured))
+    if(event.name == U"pointer_down")
     {
-        double width = max(1.0, static_cast<double>(get_rect().width) - (CONTENT_INSET * 2.0));
-        set_value((event.data.get_property<double>(U"x") - CONTENT_INSET) / width);
+        active_pointer_set.insert(pointer);
+        update_pointer_value(event);
         event.data.remove(U"handled");
         event.data.insert(U"handled", true);
+    }
+    else if((event.name == U"pointer_move") && active_pointer_set.contains(pointer))
+    {
+        update_pointer_value(event);
+        event.data.remove(U"handled");
+        event.data.insert(U"handled", true);
+    }
+    else if(event.name == U"pointer_up")
+    {
+        active_pointer_set.erase(pointer);
     }
     else if((event.name == U"key_down") && event.data.contains(U"key"))
     {

@@ -1,5 +1,6 @@
 #include "control_collection.h"
 #include "container_control.h"
+#include "radiobutton.h"
 #include "core/ui_runtime.h"
 #include "common/text_encoding.h"
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include <utility>
 #include <vector>
 #include <cstdint>
+#include <exception>
 
 namespace easyvr
 {
@@ -24,10 +26,47 @@ namespace easyvr
             fail(error_key_t::duplicate_control_name, convert_u32str_to_str(item.get_name()));
         }
 
-        item.attach_parent(*owner);
         index = min(index, entry_list.size());
-        entry_list.insert(entry_list.begin() + static_cast<ptrdiff_t>(index), &item);
         name_map.emplace(item.get_name(), &item);
+
+        try
+        {
+            entry_list.insert(entry_list.begin() + static_cast<ptrdiff_t>(index), &item);
+        }
+        catch(...)
+        {
+            name_map.erase(item.get_name());
+            throw;
+        }
+
+        try
+        {
+            item.attach_parent(*owner);
+        }
+        catch(...)
+        {
+            entry_list.erase(entry_list.begin() + static_cast<ptrdiff_t>(index));
+            name_map.erase(item.get_name());
+
+            if(item.get_parent() == owner)
+            {
+                try
+                {
+                    item.detach_parent();
+                }
+                catch(...)
+                {
+                }
+            }
+
+            throw;
+        }
+
+        if(auto selected = dynamic_cast<radiobutton *>(&item); (selected != nullptr) && selected->get_checked())
+        {
+            selected->set_checked(true);
+        }
+
         owner->invalidate();
         event_data_t event{*owner, {}};
         event.data.insert(U"control", item.get_id());
@@ -42,9 +81,57 @@ namespace easyvr
 
     void control_collection::clear()
     {
-        while(!entry_list.empty())
+        auto change = owner->get_change_guard();
+        auto removed_item_list = std::move(entry_list);
+        auto retained_item_map = std::move(ownership);
+        exception_ptr error;
+        entry_list.clear();
+        name_map.clear();
+        ownership.clear();
+
+        for(size_t index = removed_item_list.size();index > 0u;index--)
         {
-            remove(entry_list.size() - size_t{1});
+            auto item = removed_item_list[index - size_t{1u}];
+            auto retained = retained_item_map.find(item);
+
+            try
+            {
+                item->detach_parent();
+            }
+            catch(...)
+            {
+                if(!error)
+                {
+                    error = current_exception();
+                }
+            }
+
+            try
+            {
+                event_data_t event{*owner, {}};
+                event.data.insert(U"control", item->get_id());
+                event.data.insert(U"index", static_cast<uint64_t>(index - size_t{1u}));
+                owner->on_control_removed.call(*owner, event);
+            }
+            catch(...)
+            {
+                if(!error)
+                {
+                    error = current_exception();
+                }
+            }
+
+            if((retained != retained_item_map.end()) && contains(*item))
+            {
+                ownership.try_emplace(item, retained->second);
+            }
+        }
+
+        retained_item_map.clear();
+
+        if(error)
+        {
+            rethrow_exception(error);
         }
     }
 
@@ -96,6 +183,7 @@ namespace easyvr
         auto change = owner->get_change_guard();
         control &item = get_control(index);
         auto retained = ownership.contains(&item) ? ownership.at(&item) : shared_ptr<control>{};
+        exception_ptr error;
 
         if(static_cast<int64_t>(retained.use_count()) == int64_t{0})
         {
@@ -109,12 +197,42 @@ namespace easyvr
 
         entry_list.erase(entry_list.begin() + static_cast<ptrdiff_t>(index));
         name_map.erase(item.get_name());
-        item.detach_parent();
         ownership.erase(&item);
-        event_data_t event{*owner, {}};
-        event.data.insert(U"control", item.get_id());
-        event.data.insert(U"index", static_cast<uint64_t>(index));
-        owner->on_control_removed.call(*owner, event);
+
+        try
+        {
+            item.detach_parent();
+        }
+        catch(...)
+        {
+            error = current_exception();
+        }
+
+        try
+        {
+            event_data_t event{*owner, {}};
+            event.data.insert(U"control", item.get_id());
+            event.data.insert(U"index", static_cast<uint64_t>(index));
+            owner->on_control_removed.call(*owner, event);
+        }
+        catch(...)
+        {
+            if(!error)
+            {
+                error = current_exception();
+            }
+        }
+
+        if(contains(item) && (static_cast<int64_t>(retained.use_count()) > int64_t{0}))
+        {
+            ownership.try_emplace(&item, retained);
+        }
+
+        if(error)
+        {
+            rethrow_exception(error);
+        }
+
         return retained;
     }
 

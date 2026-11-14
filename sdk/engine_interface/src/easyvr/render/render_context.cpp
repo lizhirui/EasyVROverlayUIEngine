@@ -1,20 +1,35 @@
 #include "render_context.h"
+#include "common/drawing_validation.h"
 #include "control/control.h"
 #include "control/text_control.h"
 #include "render_style.h"
 #include <algorithm>
+#include <array>
 #include <cstdint>
 
 namespace easyvr
 {
     using namespace std;
 
+    void render_context::render_control(const control &item)
+    {
+        item.render(*this);
+    }
+
+    void render_context::render_control_overlay(const control &item)
+    {
+        item.render_overlay(*this);
+    }
+
     render_rectangle_t render_context::get_inset_rectangle(render_rectangle_t rectangle, double left_padding, double right_padding, double top_padding, double bottom_padding)
     {
+        validate_drawing_rectangle(rectangle.left, rectangle.top, rectangle.width, rectangle.height);
+        validate_drawing_coordinate_list(array<double, 4u>{left_padding, right_padding, top_padding, bottom_padding});
         rectangle.left += min(left_padding, rectangle.width);
         rectangle.top += min(top_padding, rectangle.height);
         rectangle.width = max(0.0, rectangle.width - (left_padding + right_padding));
         rectangle.height = max(0.0, rectangle.height - (top_padding + bottom_padding));
+        validate_drawing_rectangle(rectangle.left, rectangle.top, rectangle.width, rectangle.height);
         return rectangle;
     }
 

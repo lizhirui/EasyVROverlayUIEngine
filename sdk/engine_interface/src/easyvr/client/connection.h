@@ -4,6 +4,7 @@
 #include "common/value.h"
 #include <chrono>
 #include <cstdint>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -20,6 +21,8 @@ namespace easyvr
             std::shared_ptr<implementation> state;
 
             void retire_connection();
+            std::exception_ptr pump_message_list();
+            void drain();
 
         public:
             std::function<void(const json &)> event_callback;
@@ -29,6 +32,8 @@ namespace easyvr
             connection(const connection &) = delete;
             connection &operator=(const connection &) = delete;
             ENGINE_INTERFACE_API void open();
+            ENGINE_INTERFACE_API void set_session_name(const std::u32string &session_name);
+            ENGINE_INTERFACE_API const std::u32string &get_session_name() const;
             ENGINE_INTERFACE_API void close();
             ENGINE_INTERFACE_API bool get_connected() const;
             ENGINE_INTERFACE_API json request(json message, std::chrono::milliseconds timeout = std::chrono::seconds(15));

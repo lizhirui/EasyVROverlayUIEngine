@@ -1,0 +1,28 @@
+include_guard(GLOBAL)
+option(EASYVR_PYTHON_LINK_SHARED "Link the Python API through engine_interface.dll" OFF)
+include("${CMAKE_CURRENT_LIST_DIR}/EngineInterfaceApplication.cmake")
+get_filename_component(EASYVR_PYTHON_API_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/../../api/python" ABSOLUTE)
+if(NOT EXISTS "${EASYVR_PYTHON_API_DIRECTORY}/third_party/pybind11/include/pybind11/pybind11.h")
+    message(FATAL_ERROR "Missing pybind11 headers; run python tools/fetch_cpp_binding.py from the workspace first")
+endif()
+find_package(Python3 3.11 COMPONENTS Interpreter Development.Module REQUIRED)
+file(GLOB API_PYTHON_SOURCE_LIST CONFIGURE_DEPENDS "${EASYVR_PYTHON_API_DIRECTORY}/src/*.cpp")
+Python3_add_library(engine_interface_native MODULE WITH_SOABI ${API_PYTHON_SOURCE_LIST})
+target_include_directories(engine_interface_native PRIVATE "${EASYVR_PYTHON_API_DIRECTORY}/src")
+target_include_directories(engine_interface_native SYSTEM PRIVATE "${EASYVR_PYTHON_API_DIRECTORY}/third_party/pybind11/include")
+if(EASYVR_PYTHON_LINK_SHARED)
+    easyvr_link_api(engine_interface_native shared)
+else()
+    easyvr_link_api(engine_interface_native static)
+endif()
+target_link_libraries(engine_interface_native PRIVATE Python3::Module)
+set_target_properties(engine_interface_native PROPERTIES SUFFIX ".pyd" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+target_compile_options(engine_interface_native PRIVATE /W4 /permissive- /utf-8 /EHsc /bigobj)
+easyvr_deploy_runtime(engine_interface_native "${EASYVR_PYTHON_LINK_SHARED}")
+install(TARGETS engine_interface_native LIBRARY DESTINATION bin)
+string(CONFIGURE [=[
+{
+    "link_shared": $<IF:$<BOOL:@EASYVR_PYTHON_LINK_SHARED@>,true,false>
+}
+]=] ENGINE_INTERFACE_NATIVE_DESCRIPTOR @ONLY)
+file(GENERATE OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/engine_interface_native.json" CONTENT "${ENGINE_INTERFACE_NATIVE_DESCRIPTOR}")

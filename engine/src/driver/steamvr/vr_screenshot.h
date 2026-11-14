@@ -1,0 +1,45 @@
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+
+class graphics_renderer;
+
+struct screenshot_image_t
+{
+    uint32_t width = 0u;
+    uint32_t height = 0u;
+    std::vector<uint8_t> bgra_data;
+};
+
+class vr_screenshot
+{
+    private:
+        friend class screenshot_probe;
+        class implementation;
+        using acquire_t = std::function<void *(void *)>;
+        using release_t = std::function<void(void *)>;
+        graphics_renderer &renderer;
+        acquire_t acquire;
+        release_t release;
+        std::unique_ptr<implementation> state;
+        bool requested = false;
+
+        static void *acquire_mirror_texture(void *device);
+        static void release_mirror_texture(void *texture);
+        void discard_outdated_device(uint64_t generation);
+        vr_screenshot(graphics_renderer &renderer, acquire_t acquire, release_t release);
+
+    public:
+        explicit vr_screenshot(graphics_renderer &renderer);
+        ~vr_screenshot();
+        vr_screenshot(const vr_screenshot &) = delete;
+        vr_screenshot &operator=(const vr_screenshot &) = delete;
+        void request_capture();
+        void cancel_capture();
+        std::optional<screenshot_image_t> update(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+};

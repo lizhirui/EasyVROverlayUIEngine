@@ -56,6 +56,14 @@ class input_provider_manager
             std::deque<uint64_t> fallback_list;
         };
 
+        struct ime_selection_t
+        {
+            uint64_t id = 0u;
+            std::u32string name;
+            std::string language;
+            std::unordered_map<std::string, uint64_t> language_provider_map;
+        };
+
         static constexpr std::chrono::seconds REGISTRATION_TIMEOUT{10};
         uint64_t next_id = 1u;
         bool stopping = false;
@@ -70,9 +78,18 @@ class input_provider_manager
         std::unordered_set<provider_role_key_t> exhausted_role_set;
         std::string active_language = "en";
         std::unordered_map<std::string, uint64_t> language_provider_map;
+        uint64_t selection_owner = 0u;
+        std::unordered_map<uint64_t, ime_selection_t> ime_selection_map;
+        std::u32string default_ime_name;
+        std::string default_ime_language = "en";
 
+        static std::chrono::steady_clock::time_point get_registration_deadline(std::chrono::steady_clock::time_point now);
         void notify_changed();
         bool is_running(const record_t &record) const;
+        uint64_t find_ime(const std::u32string &name, const std::string &language, bool running) const;
+        uint64_t get_session_ime(uint64_t owner) const;
+        void save_ime_selection(uint64_t owner, uint64_t id);
+        void remember_ime_selection();
         void commit_active(provider_role_key_t role, uint64_t id);
         void set_active(provider_role_key_t role, uint64_t id);
         uint64_t get_selection_cursor(provider_role_key_t role) const;
@@ -96,6 +113,7 @@ class input_provider_manager
         std::function<void(provider_role_key_t, uint64_t, uint64_t)> on_active_changed;
         std::function<void()> on_changed;
         std::function<void(provider_role_key_t)> on_exhausted;
+        std::function<void(const std::u32string &, const std::string &)> on_default_ime_changed;
 
         input_provider_manager();
         input_provider_manager(const input_provider_manager &) = delete;
@@ -104,9 +122,14 @@ class input_provider_manager
         void start_all(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         bool start_provider(uint64_t id, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         bool select_provider(uint64_t id, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now(), uint64_t owner = 0u);
+        bool select_session_provider(uint64_t owner, uint64_t id, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+        void observe_session(uint64_t owner);
+        void set_selection_owner(uint64_t owner);
+        void set_default_ime(const std::u32string &name, const std::string &language);
+        void set_default_provider(uint64_t id);
         bool select_next_provider(provider_role_key_t role, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         bool select_next_language(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
-        void cancel_selection(uint64_t owner);
+        void cancel_selection(uint64_t owner, std::optional<provider_role_key_t> role_filter = std::nullopt);
         bool activate_session(provider_role_key_t role, uint64_t session);
         void cancel_activation(provider_role_key_t role, uint64_t session);
         void register_provider(uint64_t session, process_identity_t process, provider_role_key_t role, const std::u32string &name, bool default_provider, const std::string &language = "en");
@@ -116,6 +139,7 @@ class input_provider_manager
         bool is_active(uint64_t session) const;
         std::optional<provider_role_key_t> get_role(uint64_t session) const;
         uint64_t get_active_session(provider_role_key_t role) const;
+        uint64_t get_selected_ime_session(uint64_t owner) const;
         std::vector<uint64_t> get_session_list() const;
-        nlohmann::json get_provider_list() const;
+        nlohmann::json get_provider_list(uint64_t owner = 0u) const;
 };

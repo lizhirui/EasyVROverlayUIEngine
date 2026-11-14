@@ -1,6 +1,8 @@
 #include "english_ime.h"
 #include "easyvr/common/keyboard_key.h"
 #include "easyvr/serialization/protocol_key.h"
+#include <exception>
+#include <utility>
 
 void english_ime::process_input(easyvr::input_event_t &event)
 {
@@ -8,12 +10,18 @@ void english_ime::process_input(easyvr::input_event_t &event)
 
     if(event_type == easyvr::event_type_key_t::key_up)
     {
-        auto found = key_consumption_map.find(event.key);
-        event.handled = (found != key_consumption_map.end()) && found->second;
-
-        if(found != key_consumption_map.end())
+        if(event.key.empty())
         {
-            key_consumption_map.erase(found);
+            event.handled = true;
+            return;
+        }
+
+        auto found = key_state_map.find(event.key);
+        event.handled = (found != key_state_map.end()) && found->second.consumed;
+
+        if(found != key_state_map.end())
+        {
+            key_state_map.erase(found);
         }
 
         return;
@@ -26,8 +34,21 @@ void english_ime::process_input(easyvr::input_event_t &event)
 
     auto key = easyvr::parse_keyboard_key(event.key);
     bool can_commit = ((!event.ctrl && !event.alt) && !event.meta) && (!event.text.empty() || (key == easyvr::keyboard_key_t::space));
-    auto found = key_consumption_map.try_emplace(event.key, can_commit).first;
-    event.handled = found->second;
+
+    if(event.key.empty())
+    {
+        event.handled = true;
+
+        if(can_commit)
+        {
+            commit_text(event.text);
+        }
+
+        return;
+    }
+
+    auto found = key_state_map.try_emplace(event.key, key_state_t{event, can_commit}).first;
+    event.handled = found->second.consumed;
 
     if(event.handled && can_commit)
     {
@@ -37,5 +58,39 @@ void english_ime::process_input(easyvr::input_event_t &event)
 
 void english_ime::process_drain()
 {
-    key_consumption_map.clear();
+    auto key_state_table = std::move(key_state_map);
+    key_state_map.clear();
+    std::exception_ptr error;
+
+    for(const auto &[key, key_state] : key_state_table)
+    {
+        if(!key_state.consumed)
+        {
+            auto event = key_state.event;
+            event.event_type = easyvr::get_event_type_key(easyvr::event_type_key_t::key_up);
+            event.text.clear();
+            event.shift = false;
+            event.ctrl = false;
+            event.alt = false;
+            event.meta = false;
+            event.handled = false;
+
+            try
+            {
+                send_event(event);
+            }
+            catch(...)
+            {
+                if(!error)
+                {
+                    error = std::current_exception();
+                }
+            }
+        }
+    }
+
+    if(error)
+    {
+        std::rethrow_exception(error);
+    }
 }

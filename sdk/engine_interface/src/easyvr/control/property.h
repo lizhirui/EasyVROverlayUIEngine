@@ -45,8 +45,10 @@ namespace easyvr
     using std::variant;
     using std::vector;
     enum class tab_position_t;
+    enum class grid_selection_mode_t;
+    enum class startup_position_t;
     using property_error_list_t = vector<exception_ptr>;
-    using property_value = variant<monostate, u32string, uint32_t, uint64_t, int32_t, int64_t, double, bool, vector<uint32_t>, vector<uint64_t>, vector<int32_t>, vector<int64_t>, vector<double>, vector<u32string>, list<uint32_t>, list<u32string>, font_t, rectangle_t, vec3_t, reference_object_t, tab_position_t, std::set<reference_object_type_t>>;
+    using property_value = variant<monostate, u32string, uint32_t, uint64_t, int32_t, int64_t, double, bool, vector<uint32_t>, vector<uint64_t>, vector<int32_t>, vector<int64_t>, vector<double>, vector<u32string>, list<uint32_t>, list<u32string>, font_t, rectangle_t, vec3_t, reference_object_t, tab_position_t, std::set<reference_object_type_t>, grid_selection_mode_t, startup_position_t>;
 
     template <typename callback_type>
     void set_property_value(property_error_list_t *error_list, callback_type callback)

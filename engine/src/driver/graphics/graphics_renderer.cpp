@@ -1,5 +1,6 @@
 #include "graphics_renderer.h"
 #include "graphics_error.h"
+#include "screen_capture.h"
 #include "common/error.h"
 #include "common/text_encoding.h"
 #include "common/value.h"
@@ -14,6 +15,7 @@
 #include "render/command/fill_rounded_rectangle_command.h"
 #include "render/command/outline_rounded_rectangle_command.h"
 #include "render/command/draw_image_command.h"
+#include "render/command/draw_screen_command.h"
 #include "render/command/fill_path_command.h"
 #include "render/command/outline_path_command.h"
 #include "render/drawing_context.h"
@@ -36,6 +38,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -65,6 +68,12 @@ class graphics_renderer::implementation
         };
 
         struct render_target_t
+        {
+            shared_ptr<void> texture;
+            ComPtr<ID2D1Bitmap1> bitmap;
+        };
+
+        struct screen_bitmap_t
         {
             shared_ptr<void> texture;
             ComPtr<ID2D1Bitmap1> bitmap;
@@ -121,6 +130,7 @@ class graphics_renderer::implementation
         static constexpr chrono::milliseconds MAXIMUM_RECOVERY_DELAY{4000};
         static constexpr char CHECK_DEVICE_OPERATION[] = "ID3D11Device::GetDeviceRemovedReason";
         int32_t adapter;
+        device_mode_t mode;
         bool recovery_pending = false;
         chrono::steady_clock::time_point next_recovery{};
         chrono::milliseconds recovery_delay = INITIAL_RECOVERY_DELAY;
@@ -140,6 +150,91 @@ class graphics_renderer::implementation
         unordered_map<uint64_t, render_target_t> staging_target_map;
         size_t allocated = 0u;
         unordered_map<uint64_t, unordered_map<uint64_t, unique_ptr<node_renderer>>> window_node_cache;
+        screen_capture *capture = nullptr;
+        unordered_map<uint64_t, screen_surface_t> frame_screen_map;
+        unordered_map<uint64_t, unordered_map<uint64_t, screen_surface_t>> window_screen_map;
+        unordered_map<uint64_t, vector<uint64_t>> window_screen_id_map;
+        unordered_map<uint64_t, uint64_t> window_source_revision_map;
+        unordered_map<uint64_t, screen_bitmap_t> screen_bitmap_map;
+        vector<screen_state_t> screen_state_list;
+
+        const screen_surface_t &get_screen_surface(uint64_t screen_id)
+        {
+            auto found = frame_screen_map.find(screen_id);
+
+            if(found == frame_screen_map.end())
+            {
+                found = frame_screen_map.emplace(screen_id, capture->capture_screen(screen_id)).first;
+            }
+
+            return found->second;
+        }
+
+        bool update_window_screen_state(const window_surface_t &item)
+        {
+            bool source_changed = !window_source_revision_map.contains(item.id) || (window_source_revision_map.at(item.id) != item.revision);
+
+            if(source_changed)
+            {
+                unordered_set<uint64_t> screen_id_set;
+
+                for(const auto &[node_id, command_list] : item.node_map)
+                {
+                    for(const auto &command : *command_list)
+                    {
+                        auto screen_command = dynamic_cast<const draw_screen_command *>(command.get());
+
+                        if(screen_command != nullptr)
+                        {
+                            screen_id_set.insert(screen_command->SCREEN_ID);
+                        }
+                    }
+                }
+
+                auto &id_list = window_screen_id_map[item.id];
+                id_list.assign(screen_id_set.begin(), screen_id_set.end());
+                window_source_revision_map[item.id] = item.revision;
+            }
+
+            unordered_map<uint64_t, screen_surface_t> current;
+
+            for(uint64_t screen_id : window_screen_id_map[item.id])
+            {
+                current.emplace(screen_id, get_screen_surface(screen_id));
+            }
+
+            auto &previous = window_screen_map[item.id];
+            bool changed = current.size() != previous.size();
+
+            for(const auto &[screen_id, surface] : current)
+            {
+                auto found = previous.find(screen_id);
+
+                if((((found == previous.end()) || (found->second.revision != surface.revision)) || (found->second.texture.get() != surface.texture.get())) || (found->second.available != surface.available))
+                {
+                    changed = true;
+                }
+
+                if((source_changed || (found == previous.end())) || (found->second.available != surface.available))
+                {
+                    screen_state_list.push_back(screen_state_t{item.id, screen_id, surface.available, surface.error_code});
+                }
+            }
+
+            return changed;
+        }
+
+        void commit_window_screen_state(uint64_t window)
+        {
+            unordered_map<uint64_t, screen_surface_t> current;
+
+            for(uint64_t screen_id : window_screen_id_map.at(window))
+            {
+                current.emplace(screen_id, get_screen_surface(screen_id));
+            }
+
+            window_screen_map.insert_or_assign(window, move(current));
+        }
 
         void check_hresult_condition(HRESULT result, string_view expression, const char *operation, const source_location &location = source_location::current())
         {
@@ -199,6 +294,14 @@ class graphics_renderer::implementation
             return static_cast<UINT32>(value.size());
         }
 
+        static uint32_t get_texture_row_pitch(uint64_t width, uint64_t height)
+        {
+            REQUIRE((width > 0u) && (height > 0u), error_key_t::invalid_texture_size);
+            REQUIRE((width <= static_cast<uint64_t>(MAXIMUM_TEXTURE_API_VALUE)) && (height <= static_cast<uint64_t>(MAXIMUM_TEXTURE_API_VALUE)), error_key_t::texture_address_range);
+            REQUIRE(width <= (static_cast<uint64_t>(MAXIMUM_TEXTURE_API_VALUE) / static_cast<uint64_t>(TEXTURE_PIXEL_BYTE_COUNT)), error_key_t::texture_address_range);
+            return static_cast<uint32_t>(width * static_cast<uint64_t>(TEXTURE_PIXEL_BYTE_COUNT));
+        }
+
         static size_t get_texture_byte_count(size_t width, size_t height)
         {
             if((width == 0u) || (height == 0u))
@@ -206,8 +309,7 @@ class graphics_renderer::implementation
                 return 0u;
             }
 
-            REQUIRE((width <= (MAXIMUM_TEXTURE_API_VALUE / TEXTURE_PIXEL_BYTE_COUNT)) && (height <= MAXIMUM_TEXTURE_API_VALUE), error_key_t::texture_address_range);
-            size_t row = width * TEXTURE_PIXEL_BYTE_COUNT;
+            size_t row = static_cast<size_t>(get_texture_row_pitch(static_cast<uint64_t>(width), static_cast<uint64_t>(height)));
             REQUIRE(height <= (numeric_limits<size_t>::max() / row), error_key_t::texture_address_range);
             return row * height;
         }
@@ -363,10 +465,9 @@ class graphics_renderer::implementation
 
         ComPtr<ID2D1Bitmap1> create_image_bitmap(const draw_image_command &command)
         {
-            REQUIRE((command.IMAGE_WIDTH <= static_cast<uint64_t>(numeric_limits<size_t>::max())) && (command.IMAGE_HEIGHT <= static_cast<uint64_t>(numeric_limits<size_t>::max())), error_key_t::texture_address_range);
+            uint32_t row_pitch = get_texture_row_pitch(command.IMAGE_WIDTH, command.IMAGE_HEIGHT);
             size_t width = static_cast<size_t>(command.IMAGE_WIDTH);
             size_t height = static_cast<size_t>(command.IMAGE_HEIGHT);
-            REQUIRE((width > 0u) && (height > 0u), error_key_t::invalid_texture_size);
             REQUIRE(command.PIXEL_DATA.size() == get_texture_byte_count(width, height), error_key_t::invalid_texture_pixel_count);
             vector<uint8_t> pixel_data(command.PIXEL_DATA.size());
 
@@ -381,7 +482,7 @@ class graphics_renderer::implementation
 
             auto bitmap_property = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
             ComPtr<ID2D1Bitmap1> bitmap;
-            CHECK_HRESULT(drawing->CreateBitmap(D2D1::SizeU(static_cast<uint32_t>(width), static_cast<uint32_t>(height)), pixel_data.data(), static_cast<uint32_t>(width * TEXTURE_PIXEL_BYTE_COUNT), &bitmap_property, bitmap.GetAddressOf()), CREATE_IMAGE_BITMAP_OPERATION);
+            CHECK_HRESULT(drawing->CreateBitmap(D2D1::SizeU(static_cast<uint32_t>(width), static_cast<uint32_t>(height)), pixel_data.data(), row_pitch, &bitmap_property, bitmap.GetAddressOf()), CREATE_IMAGE_BITMAP_OPERATION);
             return bitmap;
         }
 
@@ -389,6 +490,34 @@ class graphics_renderer::implementation
         {
             auto rectangle = convert_to_d2d_rectangle(command.RECTANGLE);
             drawing->DrawBitmap(bitmap, &rectangle, convert_to_d2d_scalar(command.OPACITY), D2D1_INTERPOLATION_MODE_LINEAR, nullptr, nullptr);
+        }
+
+        void draw_screen(const draw_screen_command &command)
+        {
+            const auto &surface = get_screen_surface(command.SCREEN_ID);
+
+            if(!surface.available || !surface.texture)
+            {
+                screen_bitmap_map.erase(command.SCREEN_ID);
+                return;
+            }
+
+            auto &cached = screen_bitmap_map[command.SCREEN_ID];
+
+            if((cached.texture.get() != surface.texture.get()) || !cached.bitmap)
+            {
+                ComPtr<IDXGISurface> source;
+                auto texture = static_cast<ID3D11Texture2D *>(surface.texture.get());
+                CHECK_HRESULT(texture->QueryInterface(IID_PPV_ARGS(&source)), QUERY_WINDOW_SURFACE_OPERATION);
+                auto property = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
+                ComPtr<ID2D1Bitmap1> bitmap;
+                CHECK_HRESULT(drawing->CreateBitmapFromDxgiSurface(source.Get(), &property, (&bitmap)), CREATE_WINDOW_TARGET_OPERATION);
+                cached.texture = surface.texture;
+                cached.bitmap = move(bitmap);
+            }
+
+            auto rectangle = convert_to_d2d_rectangle(command.RECTANGLE);
+            drawing->DrawBitmap(cached.bitmap.Get(), &rectangle, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR, nullptr, nullptr);
         }
 
         ComPtr<ID2D1PathGeometry> create_path_geometry(const drawing_path_t &path)
@@ -493,6 +622,15 @@ class graphics_renderer::implementation
                 unordered_map<const drawing_path_t *, ComPtr<ID2D1PathGeometry>> path_cache;
                 size_t clip_depth = 0u;
 
+                void clear_clip_stack()
+                {
+                    while(clip_depth > 0u)
+                    {
+                        renderer.pop_clip();
+                        clip_depth--;
+                    }
+                }
+
                 ID2D1PathGeometry *get_path_geometry(const drawing_path_t &path)
                 {
                     auto found = path_cache.find(&path);
@@ -552,6 +690,11 @@ class graphics_renderer::implementation
 
                 void pop_clip() override
                 {
+                    if(clip_depth == 0u)
+                    {
+                        return;
+                    }
+
                     renderer.pop_clip();
                     clip_depth--;
                 }
@@ -589,6 +732,11 @@ class graphics_renderer::implementation
                     renderer.draw_image(command, found->second.Get());
                 }
 
+                void draw_screen(const draw_screen_command &command) override
+                {
+                    renderer.draw_screen(command);
+                }
+
                 void fill_path(const fill_path_command &command) override
                 {
                     renderer.fill_path(command, get_path_geometry(command.PATH));
@@ -623,14 +771,11 @@ class graphics_renderer::implementation
                     }
                     catch(...)
                     {
-                        while(clip_depth > 0u)
-                        {
-                            renderer.pop_clip();
-                            clip_depth--;
-                        }
-
+                        clear_clip_stack();
                         throw;
                     }
+
+                    clear_clip_stack();
                 }
         };
 
@@ -665,6 +810,12 @@ class graphics_renderer::implementation
             }
 
             window_node_cache.clear();
+            frame_screen_map.clear();
+            window_screen_map.clear();
+            window_screen_id_map.clear();
+            window_source_revision_map.clear();
+            screen_bitmap_map.clear();
+            screen_state_list.clear();
             format_cache.clear();
             surface_map.clear();
             target_map.clear();
@@ -690,7 +841,7 @@ class graphics_renderer::implementation
         {
             ComPtr<IDXGIAdapter1> selected;
 
-            if(adapter >= FIRST_ADAPTER_INDEX)
+            if((mode == device_mode_t::hardware) && (adapter >= FIRST_ADAPTER_INDEX))
             {
                 ComPtr<IDXGIFactory1> adapter_factory;
                 CHECK_HRESULT(CreateDXGIFactory1(IID_PPV_ARGS(&adapter_factory)), CREATE_DXGI_FACTORY_OPERATION);
@@ -698,7 +849,8 @@ class graphics_renderer::implementation
             }
 
             D3D_FEATURE_LEVEL level{};
-            CHECK_HRESULT(D3D11CreateDevice(selected.Get(), selected ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0u, D3D11_SDK_VERSION, (&gpu), &level, (&gpu_context)), CREATE_D3D_DEVICE_OPERATION);
+            D3D_DRIVER_TYPE driver_type = (mode == device_mode_t::software) ? D3D_DRIVER_TYPE_WARP : (selected ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE);
+            CHECK_HRESULT(D3D11CreateDevice(selected.Get(), driver_type, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0u, D3D11_SDK_VERSION, (&gpu), &level, (&gpu_context)), CREATE_D3D_DEVICE_OPERATION);
             D2D1_FACTORY_OPTIONS factory_option{};
             CHECK_HRESULT(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory_option, factory.GetAddressOf()), CREATE_D2D_FACTORY_OPERATION);
             ComPtr<IDXGIDevice> dxgi;
@@ -711,7 +863,7 @@ class graphics_renderer::implementation
         }
 
     public:
-        explicit implementation(int32_t adapter) : adapter(adapter)
+        explicit implementation(int32_t adapter, device_mode_t mode = device_mode_t::hardware) : adapter(adapter), mode(mode)
         {
             create_device();
         }
@@ -719,6 +871,16 @@ class graphics_renderer::implementation
         ~implementation()
         {
             release_device();
+        }
+
+        void set_capture(screen_capture &value)
+        {
+            capture = &value;
+        }
+
+        bool is_recovery_pending() const
+        {
+            return recovery_pending;
         }
 
         void check_device()
@@ -733,6 +895,9 @@ class graphics_renderer::implementation
 
         bool prepare_frame()
         {
+            frame_screen_map.clear();
+            screen_state_list.clear();
+
             if(!recovery_pending)
             {
                 check_device();
@@ -746,7 +911,6 @@ class graphics_renderer::implementation
                 return false;
             }
 
-            next_recovery = now + recovery_delay;
             recovery_delay = min(recovery_delay * int32_t{2}, MAXIMUM_RECOVERY_DELAY);
             release_device();
 
@@ -757,6 +921,7 @@ class graphics_renderer::implementation
             catch(...)
             {
                 release_device();
+                next_recovery = chrono::steady_clock::now() + recovery_delay;
                 throw;
             }
 
@@ -777,15 +942,27 @@ class graphics_renderer::implementation
             return device_generation;
         }
 
+        shared_ptr<void> get_capture_device() const
+        {
+            gpu->AddRef();
+
+            return shared_ptr<void>(gpu.Get(), [](void *device)
+            {
+                static_cast<ID3D11Device *>(device)->Release();
+            });
+        }
+
         gpu_surface_t &get_surface(const window_surface_t &item)
         {
             check_device();
+            get_texture_row_pitch(static_cast<uint64_t>(item.width), static_cast<uint64_t>(item.height));
             auto &surface = surface_map[item.id];
             size_t width = static_cast<size_t>(item.width);
             size_t height = static_cast<size_t>(item.height);
             bool changed = !is_texture_size(surface.texture, width, height);
+            bool screen_changed = update_window_screen_state(item);
 
-            if(changed || (surface.revision != item.revision))
+            if((changed || (surface.revision != item.revision)) || screen_changed)
             {
                 auto &target = target_map[item.id];
                 auto &back = staging_target_map[item.id];
@@ -823,6 +1000,7 @@ class graphics_renderer::implementation
                 surface.revision = item.revision;
                 surface_generation++;
                 surface.generation = surface_generation;
+                commit_window_screen_state(item.id);
             }
 
             return surface;
@@ -835,19 +1013,23 @@ class graphics_renderer::implementation
             if(found != surface_map.end())
             {
                 allocated -= get_texture_byte_count(found->second.texture);
-                auto back = staging_target_map.find(window);
-
-                if(back != staging_target_map.end())
-                {
-                    allocated -= get_texture_byte_count(back->second.texture);
-                    staging_target_map.erase(back);
-                }
-
                 surface_map.erase(found);
-                target_map.erase(window);
-                window_node_cache.erase(window);
-                format_cache.clear();
             }
+
+            auto back = staging_target_map.find(window);
+
+            if(back != staging_target_map.end())
+            {
+                allocated -= get_texture_byte_count(back->second.texture);
+                staging_target_map.erase(back);
+            }
+
+            target_map.erase(window);
+            window_node_cache.erase(window);
+            window_screen_map.erase(window);
+            window_screen_id_map.erase(window);
+            window_source_revision_map.erase(window);
+            format_cache.clear();
         }
 
         size_t get_byte_count() const
@@ -866,6 +1048,11 @@ class graphics_renderer::implementation
             }
 
             return total;
+        }
+
+        vector<screen_state_t> take_screen_state_list()
+        {
+            return exchange(screen_state_list, {});
         }
 
         shared_ptr<void> create_texture(size_t width, size_t height, const vector<uint8_t> &pixel_data)
@@ -919,15 +1106,34 @@ class graphics_renderer::implementation
         }
 };
 
-graphics_renderer::graphics_renderer(int32_t adapter) : state(make_unique<implementation>(adapter))
+graphics_renderer::graphics_renderer(int32_t adapter, device_mode_t mode) : state(make_unique<implementation>(adapter, mode)), capture(make_unique<screen_capture>(*this))
 {
+    state->set_capture(*capture);
 }
 
 graphics_renderer::~graphics_renderer() = default;
 
+shared_ptr<void> graphics_renderer::get_capture_device() const
+{
+    return state->get_capture_device();
+}
+
 bool graphics_renderer::prepare_frame()
 {
-    return state->prepare_frame();
+    if(state->is_recovery_pending())
+    {
+        capture.reset();
+    }
+
+    bool ready = state->prepare_frame();
+
+    if(ready && !capture)
+    {
+        capture = make_unique<screen_capture>(*this);
+        state->set_capture(*capture);
+    }
+
+    return ready;
 }
 
 void graphics_renderer::check_device()
@@ -968,6 +1174,11 @@ shared_ptr<void> graphics_renderer::create_texture(size_t width, size_t height, 
 vector<uint8_t> graphics_renderer::read_back(const gpu_surface_t &surface)
 {
     return state->read_back(surface);
+}
+
+vector<screen_state_t> graphics_renderer::take_screen_state_list()
+{
+    return state->take_screen_state_list();
 }
 
 #undef CHECK_HRESULT

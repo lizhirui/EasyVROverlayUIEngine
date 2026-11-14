@@ -13,6 +13,7 @@ namespace easyvr
     using std::string;
     using std::u32string;
     using std::wstring;
+    ENGINE_INTERFACE_API bool is_valid_unicode_scalar(char32_t value);
     ENGINE_INTERFACE_API size_t get_base64_encoded_size(size_t byte_count);
     ENGINE_INTERFACE_API string encode_base64(std::span<const uint8_t> byte_buffer);
     ENGINE_INTERFACE_API std::vector<uint8_t> decode_base64(std::string_view text);

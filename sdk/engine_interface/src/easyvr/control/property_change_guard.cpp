@@ -4,7 +4,7 @@
 
 namespace easyvr
 {
-    property_change_guard::property_change_guard(control_base &owner) : owner(owner), exception_count(std::uncaught_exceptions())
+    property_change_guard::property_change_guard(control_base &owner) : owner(owner), retained_owner(owner.weak_from_this().lock()), exception_count(std::uncaught_exceptions())
     {
         owner.begin_change();
     }

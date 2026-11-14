@@ -21,6 +21,7 @@ enum class error_key_t
     finite_number_required,
     unsigned_integer_required,
     array_required,
+    string_required,
     object_required,
     three_component_required,
     duplicate_property,
@@ -37,6 +38,7 @@ enum class error_key_t
     font_family_invalid,
     font_size_invalid,
     physical_scale_invalid,
+    curvature_invalid,
     invalid_reference_object_type,
     invalid_rotation,
     zero_direction,
@@ -110,6 +112,9 @@ enum class error_key_t
     invalid_base64,
     base64_size_overflow,
     desktop_open_failed,
+    screenshot_capture_failed,
+    screenshot_capture_timeout,
+    clipboard_image_failed,
     count
 };
 

@@ -3,6 +3,7 @@
 #include "common/value.h"
 #include "render/render_context.h"
 #include "render/render_style.h"
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -24,9 +25,35 @@ namespace easyvr
         return false;
     }
 
+    size_t control::get_focus_target_count() const
+    {
+        return is_focusable() ? size_t{1u} : size_t{0u};
+    }
+
+    size_t control::get_focus_target_index() const
+    {
+        return focus_target_index;
+    }
+
+    void control::set_focus_target_index(size_t value)
+    {
+        REQUIRE(value < get_focus_target_count(), error_key_t::control_focus_failed);
+
+        if(focus_target_index != value)
+        {
+            focus_target_index = value;
+            invalidate();
+        }
+    }
+
     const rectangle_t &control::get_rect() const
     {
         return rect;
+    }
+
+    rectangle_t control::get_input_rectangle() const
+    {
+        return rectangle_t{0u, 0u, rect.width, rect.height};
     }
 
     void control::set_rect(const rectangle_t &value)
@@ -174,6 +201,11 @@ namespace easyvr
 
     control::~control()
     {
+        if(!get_has_runtime())
+        {
+            return;
+        }
+
         try
         {
             get_runtime().detach_control(*this);
@@ -195,6 +227,7 @@ namespace easyvr
 
     void control::focus()
     {
+        set_focus_target_index(0u);
         get_runtime().set_focus(get_id());
     }
 

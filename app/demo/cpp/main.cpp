@@ -11,9 +11,10 @@ int32_t main()
 {
     try
     {
+        easyvr::set_session_name(U"demo_cpp");
         demo_scene demo;
         demo.set_up_scene();
-        easyvr::run();
+        easyvr::run(U"demo_cpp");
         return 0;
     }
     catch(const exception &error)

@@ -2,6 +2,7 @@
 
 #include "engine_interface_api.h"
 #include <cstdint>
+#include <memory>
 
 namespace easyvr
 {
@@ -11,6 +12,7 @@ namespace easyvr
     {
         private:
             control_base &owner;
+            std::shared_ptr<control_base> retained_owner;
             int32_t exception_count;
 
         public:

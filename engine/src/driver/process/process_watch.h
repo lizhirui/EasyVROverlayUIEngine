@@ -1,10 +1,12 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
 #include <memory>
+#include <utility>
 
 using std::unique_ptr;
 
@@ -16,6 +18,12 @@ struct process_identity_t
     bool operator==(const process_identity_t &other) const = default;
 };
 
+struct process_launch_option_t
+{
+    std::filesystem::path working_directory;
+    std::vector<std::pair<std::wstring, std::wstring>> environment_list;
+};
+
 class process_watch
 {
     private:
@@ -24,11 +32,12 @@ class process_watch
 
     public:
         explicit process_watch(uint32_t pid);
-        process_watch(const std::filesystem::path &executable, const std::vector<std::u32string> &argument_list);
+        process_watch(const std::filesystem::path &executable, const std::vector<std::u32string> &argument_list, const process_launch_option_t &option = {});
         process_watch(const process_watch &) = delete;
         ~process_watch();
         process_watch &operator=(const process_watch &) = delete;
         bool is_alive() const;
+        bool wait_for_exit(std::chrono::milliseconds timeout) const noexcept;
         bool terminate() noexcept;
         std::filesystem::path get_executable_path() const;
         uint32_t get_pid() const;

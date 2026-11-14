@@ -35,14 +35,15 @@ namespace easyvr
         protected:
             ENGINE_INTERFACE_API uint64_t get_maximum_scroll_offset() const override;
             ENGINE_INTERFACE_API void process_property_change(event_data_t &event) override;
+            ENGINE_INTERFACE_API void render(render_context &context) const override;
 
         public:
             ENGINE_INTERFACE_API explicit listbox(const u32string &name);
-            ENGINE_INTERFACE_API void end_scrollbar_drag();
-            ENGINE_INTERFACE_API bool get_vertical_scrollbar_visible() const;
-            ENGINE_INTERFACE_API bool is_scrollbar_at(double local_x, double local_y) const;
-            ENGINE_INTERFACE_API bool begin_scrollbar_drag(double local_x, double local_y);
-            ENGINE_INTERFACE_API void update_scrollbar_drag(double local_x, double local_y);
-            ENGINE_INTERFACE_API void render(render_context &context) const override;
+            ENGINE_INTERFACE_API bool is_blank_at(double local_left, double local_top) const override;
+            ENGINE_INTERFACE_API virtual void end_scrollbar_drag();
+            ENGINE_INTERFACE_API virtual bool get_vertical_scrollbar_visible() const;
+            ENGINE_INTERFACE_API virtual bool is_scrollbar_at(double local_x, double local_y) const;
+            ENGINE_INTERFACE_API virtual bool begin_scrollbar_drag(double local_x, double local_y);
+            ENGINE_INTERFACE_API virtual void update_scrollbar_drag(double local_x, double local_y);
     };
 }

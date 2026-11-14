@@ -20,16 +20,16 @@ using namespace std;
 
 u32string keyboard_decoder::get_key_name(uint32_t key)
 {
-    static constexpr uint32_t FIRST_DIGIT_KEY = static_cast<uint32_t>('0');
-    static constexpr uint32_t LAST_DIGIT_KEY = static_cast<uint32_t>('9');
-    static constexpr uint32_t FIRST_LETTER_KEY = static_cast<uint32_t>('A');
-    static constexpr uint32_t LAST_LETTER_KEY = static_cast<uint32_t>('Z');
+    static constexpr uint32_t KEYBOARD_KEY_FIRST_DIGIT = static_cast<uint32_t>('0');
+    static constexpr uint32_t KEYBOARD_KEY_LAST_DIGIT = static_cast<uint32_t>('9');
+    static constexpr uint32_t KEYBOARD_KEY_FIRST_LETTER = static_cast<uint32_t>('A');
+    static constexpr uint32_t KEYBOARD_KEY_LAST_LETTER = static_cast<uint32_t>('Z');
     static constexpr uint32_t LOWERCASE_KEY_OFFSET = static_cast<uint32_t>('a' - 'A');
     static const unordered_map<uint32_t, u32string> NAME_MAP{{VK_BACK, U"Backspace"}, {VK_TAB, U"Tab"}, {VK_RETURN, U"Enter"}, {VK_SHIFT, U"Shift"}, {VK_LSHIFT, U"Shift"}, {VK_RSHIFT, U"Shift"}, {VK_CONTROL, U"Ctrl"}, {VK_LCONTROL, U"Ctrl"}, {VK_RCONTROL, U"Ctrl"}, {VK_MENU, U"Alt"}, {VK_LMENU, U"Alt"}, {VK_RMENU, U"Alt"}, {VK_LWIN, U"Meta"}, {VK_RWIN, U"Meta"}, {VK_CAPITAL, U"CapsLock"}, {VK_NUMLOCK, U"NumLock"}, {VK_SCROLL, U"ScrollLock"}, {VK_PAUSE, U"Pause"}, {VK_SNAPSHOT, U"PrintScreen"}, {VK_ESCAPE, U"Escape"}, {VK_SPACE, U"Space"}, {VK_PRIOR, U"PageUp"}, {VK_NEXT, U"PageDown"}, {VK_END, U"End"}, {VK_HOME, U"Home"}, {VK_LEFT, U"Left"}, {VK_UP, U"Up"}, {VK_RIGHT, U"Right"}, {VK_DOWN, U"Down"}, {VK_INSERT, U"Insert"}, {VK_DELETE, U"Delete"}};
 
-    if(((key >= FIRST_DIGIT_KEY) && (key <= LAST_DIGIT_KEY)) || ((key >= FIRST_LETTER_KEY) && (key <= LAST_LETTER_KEY)))
+    if(((key >= KEYBOARD_KEY_FIRST_DIGIT) && (key <= KEYBOARD_KEY_LAST_DIGIT)) || ((key >= KEYBOARD_KEY_FIRST_LETTER) && (key <= KEYBOARD_KEY_LAST_LETTER)))
     {
-        return u32string(1u, static_cast<char32_t>((key >= FIRST_LETTER_KEY) ? (key + LOWERCASE_KEY_OFFSET) : key));
+        return u32string(1u, static_cast<char32_t>((key >= KEYBOARD_KEY_FIRST_LETTER) ? (key + LOWERCASE_KEY_OFFSET) : key));
     }
 
     if((key >= VK_F1) && (key <= VK_F24))
@@ -239,6 +239,11 @@ class keyboard_decoder::implementation
         {
             uint8_t result = 0u;
 
+            if(table->pCharModifiers->pVkToBit == nullptr)
+            {
+                return result;
+            }
+
             for(auto entry = table->pCharModifiers->pVkToBit;entry->Vk != 0u;entry++)
             {
                 if((((entry->Vk == VK_SHIFT) && packet.shift) || ((entry->Vk == VK_CONTROL) && packet.ctrl)) || ((entry->Vk == VK_MENU) && packet.alt))
@@ -425,13 +430,12 @@ class keyboard_decoder::implementation
 
         u32string translate_packet(const keyboard_packet_t &packet, HKL layout)
         {
-            select_layout(layout);
-
             if((((!packet.down || packet.win) || ((packet.ctrl || packet.alt) && !packet.alt_gr)) || (packet.key < FIRST_PRINTABLE_CHARACTER)) || (static_cast<size_t>(packet.key) >= KEYBOARD_STATE_SIZE))
             {
                 return {};
             }
 
+            select_layout(layout);
             wstring result;
 
             if((table == nullptr) || ((table->pCharModifiers == nullptr) || (table->pVkToWcharTable == nullptr)))

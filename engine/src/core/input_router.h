@@ -92,6 +92,7 @@ class input_router
         std::unordered_set<std::u32string> suppressed_key_set;
         friend class service_runtime;
 
+        static std::chrono::steady_clock::time_point get_drain_deadline(std::chrono::steady_clock::time_point now);
         std::shared_ptr<bool> get_session_lifetime(uint64_t session) const;
         bool is_session_live(uint64_t session) const;
         json create_event(event_type_key_t type) const;

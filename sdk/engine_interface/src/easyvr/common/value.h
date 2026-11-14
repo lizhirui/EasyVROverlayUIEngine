@@ -36,5 +36,6 @@ namespace easyvr
     using json = nlohmann::json;
     ENGINE_INTERFACE_API string encode_json(const json &value);
     ENGINE_INTERFACE_API double read_number(const json &value, const string &field);
+    ENGINE_INTERFACE_API uint64_t convert_to_coordinate(double value);
     ENGINE_INTERFACE_API void validate_name(const u32string &name);
 }

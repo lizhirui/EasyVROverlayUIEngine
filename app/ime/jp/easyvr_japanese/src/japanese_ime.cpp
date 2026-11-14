@@ -1,5 +1,6 @@
 #include "japanese_ime.h"
 #include <cstddef>
+#include <exception>
 #include <filesystem>
 #include <memory>
 #include <utility>
@@ -73,15 +74,64 @@ void japanese_ime::process_input(easyvr::input_event_t &event)
 
 void japanese_ime::process_drain()
 {
+    exception_ptr error;
+
     for(const auto &event : engine.release_key_state())
     {
-        send_event(event);
+        try
+        {
+            send_event(event);
+        }
+        catch(...)
+        {
+            if(!error)
+            {
+                error = current_exception();
+            }
+        }
     }
 
-    engine.commit_visible();
-    submit_commit();
-    engine.clear();
-    panel->set_input_state(easyvr::input_ui_state_t{});
+    try
+    {
+        engine.commit_visible();
+        submit_commit();
+    }
+    catch(...)
+    {
+        if(!error)
+        {
+            error = current_exception();
+        }
+    }
+
+    try
+    {
+        engine.clear();
+    }
+    catch(...)
+    {
+        if(!error)
+        {
+            error = current_exception();
+        }
+    }
+
+    try
+    {
+        panel->set_input_state(easyvr::input_ui_state_t{});
+    }
+    catch(...)
+    {
+        if(!error)
+        {
+            error = current_exception();
+        }
+    }
+
+    if(error)
+    {
+        rethrow_exception(error);
+    }
 }
 
 japanese_ime::japanese_ime(const filesystem::path &resource_directory, const filesystem::path &user_directory, candidate_window_configuration_t configuration) : engine(resource_directory, user_directory), panel(make_shared<candidate_window>(move(configuration)))
@@ -109,6 +159,13 @@ japanese_ime::~japanese_ime()
     try
     {
         panel->hide();
+    }
+    catch(...)
+    {
+    }
+
+    try
+    {
         panel->close("cancel", true);
     }
     catch(...)

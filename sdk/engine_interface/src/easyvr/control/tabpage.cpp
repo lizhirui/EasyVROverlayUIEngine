@@ -11,6 +11,11 @@ namespace easyvr
 
     tabpage::~tabpage()
     {
+        if(!get_has_runtime())
+        {
+            return;
+        }
+
         try
         {
             get_runtime().detach_control(*this);

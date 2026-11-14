@@ -8,6 +8,7 @@
 #include "input/input_provider.h"
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace easyvr
 {

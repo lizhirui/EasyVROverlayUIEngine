@@ -93,7 +93,7 @@ namespace easyvr
 
     const u32string &container_control::get_child_collection_name() const
     {
-        static const u32string COLLECTION_NAME = U"children";
+        static const u32string COLLECTION_NAME = U"control_list";
         return COLLECTION_NAME;
     }
 

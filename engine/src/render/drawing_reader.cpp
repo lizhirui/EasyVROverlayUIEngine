@@ -4,6 +4,7 @@
 #include "command/fill_rounded_rectangle_command.h"
 #include "command/outline_rounded_rectangle_command.h"
 #include "command/draw_image_command.h"
+#include "command/draw_screen_command.h"
 #include "command/fill_path_command.h"
 #include "command/outline_path_command.h"
 #include "command/draw_line_command.h"
@@ -227,6 +228,12 @@ drawing_command_list drawing_reader::decode(const json &command_list)
             double opacity = read_coordinate(value, "opacity");
             REQUIRE((opacity >= 0.0) && (opacity <= 1.0), error_key_t::invalid_drawing_opacity);
             result.push_back(make_unique<draw_image_command>(rectangle, width, height, move(pixel_data), opacity));
+        }
+        else if(type == command_type_t::draw_screen)
+        {
+            auto rectangle = read_rectangle(get_field(value, "rectangle"));
+            uint64_t screen_id = read_unsigned(get_field(value, "screen_id"), "screen_id");
+            result.push_back(make_unique<draw_screen_command>(rectangle, screen_id));
         }
         else if(type == command_type_t::fill_path)
         {

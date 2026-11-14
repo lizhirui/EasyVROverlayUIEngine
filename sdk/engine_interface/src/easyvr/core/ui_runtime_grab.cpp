@@ -90,7 +90,7 @@ namespace easyvr
 
         vec3_t first = left.origin + (left.direction * left.capture->distance);
         vec3_t second = right.origin + (right.direction * right.capture->distance);
-        vec3_t offset{item.get_physical_scale() * 0.5, -item.get_physical_height() * 0.5, 0.0};
+        vec3_t offset{item.get_physical_width() * 0.5, -item.get_physical_height() * 0.5, 0.0};
         auto found = state->window_rotation_map.find(id);
 
         if(found == state->window_rotation_map.end())

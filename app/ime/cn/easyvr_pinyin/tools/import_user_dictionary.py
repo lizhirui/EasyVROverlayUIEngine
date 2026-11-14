@@ -1,11 +1,9 @@
 import argparse
 import hashlib
 import json
-import os
 import re
-import tempfile
 from pathlib import Path
-from dictionary_entry import encode_json, merge_entry, parse_tsv
+from dictionary_entry import encode_json, merge_entry, parse_tsv, replace_file
 from scel_reader import scel_reader
 DICTIONARY_NAME = "easyvr_user"
 RESOURCE_DIRECTORY = Path(__file__).resolve().parent.parent / "resources"
@@ -44,19 +42,6 @@ def read_source(path, encoding, default_weight):
 
     return entry_list, {"name": path.name, "sha256": hashlib.sha256(data).hexdigest(), "format": source_format, "entry_count": len(entry_list),}
 
-def replace_file(path, data):
-    temporary_path = None
-
-    try:
-        with tempfile.NamedTemporaryFile(dir = path.parent, prefix = path.name + ".", suffix = ".tmp", delete = False) as stream:
-            temporary_path = Path(stream.name)
-            stream.write(data)
-
-        os.replace(temporary_path, path)
-    finally:
-        if (temporary_path is not None) and temporary_path.exists():
-            temporary_path.unlink()
-
 def import_dictionary(source_path_list, user_directory, encoding = None, default_weight = 1):
     user_directory = user_directory.resolve()
 
@@ -74,7 +59,16 @@ def import_dictionary(source_path_list, user_directory, encoding = None, default
 
     if origin_path.is_file():
         existing_origin = json.loads(origin_path.read_text(encoding = "utf-8"))
-        source_record_list.extend(existing_origin.get("source_file_list", []))
+
+        if not isinstance(existing_origin, dict):
+            raise ValueError("Existing dictionary origin must be a JSON object")
+
+        existing_source_record_list = existing_origin.get("source_file_list", [])
+
+        if not isinstance(existing_source_record_list, list) or any(not isinstance(record, dict) for record in existing_source_record_list):
+            raise ValueError("Existing dictionary source_file_list must be an array of objects")
+
+        source_record_list.extend(existing_source_record_list)
 
     for path in source_path_list:
         entry_list, source_record = read_source(path, encoding, default_weight)
@@ -89,8 +83,19 @@ def import_dictionary(source_path_list, user_directory, encoding = None, default
     dictionary_data = (DICTIONARY_HEADER.format(version = version) + body).encode("utf-8")
     origin = {"dictionary": DICTIONARY_NAME, "sha256": hashlib.sha256(dictionary_data).hexdigest(), "entry_count": len(entry_map), "source_file_list": source_record_list, "source_policy": "Only user-supplied local files; the importer does not grant rights to the data or distribute original files.", "frequency_policy": "Retain TSV integer frequencies and the SCEL unsigned little-endian 16-bit value at the start of each extension exactly. The SCEL field is commonly treated as frequency; its vendor semantics are undocumented. Use the highest weight for identical text and normalized pinyin; use default_weight only when TSV omits frequency.", "activation": "Restart the Chinese IME to deploy the user dictionary through pinyin_simp import_tables.", "format_reference_url": "https://github.com/lewangdev/scel2txt#readme",}
     user_directory.mkdir(parents = True, exist_ok = True)
-    replace_file(origin_path, encode_json(origin))
+    previous_dictionary = target_path.read_bytes() if target_path.is_file() else None
     replace_file(target_path, dictionary_data)
+
+    try:
+        replace_file(origin_path, encode_json(origin))
+    except OSError:
+        if previous_dictionary is None:
+            target_path.unlink(missing_ok = True)
+        else:
+            replace_file(target_path, previous_dictionary)
+
+        raise
+
     return origin
 
 def run_import():

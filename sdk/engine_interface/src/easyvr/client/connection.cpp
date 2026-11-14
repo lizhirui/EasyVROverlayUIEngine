@@ -3,7 +3,11 @@
 #include "engine_interface.h"
 #include "localization/request_error.h"
 #include "common/error.h"
+#include "common/text_encoding.h"
+#include "driver/process/application_environment.h"
+#include "driver/process/module_lifetime.h"
 #include "serialization/error_encode.h"
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -28,9 +32,16 @@ namespace easyvr
     {
         private:
             friend class connection;
+#if !defined(ENGINE_INTERFACE_STATIC)
+            module_lifetime module_guard;
+
+#endif
+
             void *client = nullptr;
             json identity;
+            u32string session_name;
             uint64_t next_id = 1u;
+            uint64_t session_generation = 0u;
             jthread reader;
             mutex gate;
             condition_variable ready;
@@ -40,6 +51,8 @@ namespace easyvr
             exception_ptr failure;
             bool disconnected = false;
             bool accept_callback_flag = true;
+            bool cleanup_requested = false;
+            static constexpr chrono::seconds DRAIN_TIMEOUT{15};
             thread::id owner = this_thread::get_id();
 
             void enqueue_message(json message)
@@ -59,83 +72,11 @@ namespace easyvr
                 message_list.clear();
             }
 
-            class cleanup_queue
+            uint64_t get_session_generation()
             {
-                private:
-                    mutex gate;
-                    condition_variable ready;
-                    deque<shared_ptr<implementation>> item_list;
-                    bool stopping = false;
-                    jthread worker;
-
-                    cleanup_queue() : worker([this]()
-                    {
-                        run_cleanup();
-
-                    })
-                    {
-                    }
-
-                    void run_cleanup()
-                    {
-                        while(true)
-                        {
-                            shared_ptr<implementation> item;
-                            {
-                                unique_lock lock(gate);
-
-                                ready.wait(lock, [this]()
-                                {
-                                    return stopping || !item_list.empty();
-                                });
-
-                                if(item_list.empty())
-                                {
-                                    return;
-                                }
-
-                                item = move(item_list.front());
-                                item_list.pop_front();
-                            }
-
-                            if(item->reader.joinable())
-                            {
-                                item->reader.join();
-                            }
-
-                            engine_interface_close(item->client);
-                            item->client = nullptr;
-                        }
-                    }
-
-                public:
-                    ~cleanup_queue()
-                    {
-                        {
-                            lock_guard lock(gate);
-                            stopping = true;
-                        }
-
-                        ready.notify_one();
-                        worker.join();
-                    }
-
-                    static cleanup_queue &get_current()
-                    {
-                        static cleanup_queue queue;
-                        return queue;
-                    }
-
-                    void post_cleanup(shared_ptr<implementation> item)
-                    {
-                        {
-                            lock_guard lock(gate);
-                            item_list.push_back(move(item));
-                        }
-
-                        ready.notify_one();
-                    }
-            };
+                lock_guard lock(gate);
+                return session_generation;
+            }
 
             void require_owner() const
             {
@@ -250,8 +191,34 @@ namespace easyvr
                 }
             }
 
+            void release_client()
+            {
+                {
+                    unique_lock lock(gate);
+
+                    ready.wait(lock, [this]()
+                    {
+                        return cleanup_requested;
+                    });
+                }
+
+                engine_interface_close(client);
+                {
+                    lock_guard lock(gate);
+                    client = nullptr;
+                }
+            }
+
         public:
             implementation() = default;
+
+            ~implementation()
+            {
+                if(client != nullptr)
+                {
+                    engine_interface_close(client);
+                }
+            }
     };
 
     connection::connection() : state(make_shared<implementation>())
@@ -263,6 +230,25 @@ namespace easyvr
         close();
     }
 
+    void connection::set_session_name(const u32string &session_name)
+    {
+        state->require_owner();
+        REQUIRE(!session_name.empty() && (session_name.find(U'\0') == u32string::npos), error_key_t::name_invalid);
+
+        if(state->client != nullptr)
+        {
+            REQUIRE(session_name == state->session_name, error_key_t::name_invalid);
+            return;
+        }
+
+        state->session_name = session_name;
+    }
+
+    const u32string &connection::get_session_name() const
+    {
+        return state->session_name;
+    }
+
     void connection::open()
     {
         state->require_owner();
@@ -272,7 +258,9 @@ namespace easyvr
             return;
         }
 
-        if(engine_interface_open(&state->client) != 0)
+        REQUIRE(!state->session_name.empty(), error_key_t::name_invalid);
+
+        if(engine_interface_open(state->session_name.data(), state->session_name.size(), &state->client) != 0)
         {
             implementation::throw_native_error();
         }
@@ -287,18 +275,19 @@ namespace easyvr
             }
 
             state->identity = state->read_buffer(identity);
-            implementation::cleanup_queue::get_current();
             {
                 lock_guard lock(state->gate);
                 state->disconnected = false;
                 state->failure = nullptr;
                 state->accept_callback_flag = true;
+                state->cleanup_requested = false;
                 state->clear_message_queue();
             }
 
             state->reader = jthread([owner = state](stop_token stop)
             {
                 owner->receive_message_list(stop);
+                owner->release_client();
             });
         }
         catch(...)
@@ -321,6 +310,7 @@ namespace easyvr
             lock_guard lock(state->gate);
             state->accept_callback_flag = false;
             state->disconnected = true;
+            state->session_generation++;
             abandoned.swap(state->callback_list);
         }
 
@@ -334,14 +324,18 @@ namespace easyvr
 
         state->reader.request_stop();
         engine_interface_shutdown(state->client);
+        {
+            lock_guard lock(state->gate);
+            state->cleanup_requested = true;
+        }
+
+        state->ready.notify_all();
 
         if(state->reader.joinable())
         {
             state->reader.join();
         }
 
-        engine_interface_close(state->client);
-        state->client = nullptr;
         state->pending.clear();
         {
             lock_guard lock(state->gate);
@@ -357,17 +351,23 @@ namespace easyvr
             return;
         }
 
-        auto retired = move(state);
+        auto retired = state;
         deque<function<void()>> abandoned;
         {
             lock_guard lock(retired->gate);
             retired->accept_callback_flag = false;
             retired->disconnected = true;
+            retired->session_generation++;
             abandoned.swap(retired->callback_list);
         }
 
         retired->ready.notify_all();
+        auto pending = move(retired->pending);
         retired->pending.clear();
+        abandoned.clear();
+        pending.clear();
+        event_callback = {};
+        state.reset();
 
         if(retired->client == nullptr)
         {
@@ -376,7 +376,17 @@ namespace easyvr
 
         retired->reader.request_stop();
         engine_interface_shutdown(retired->client);
-        implementation::cleanup_queue::get_current().post_cleanup(move(retired));
+
+        if(retired->reader.joinable())
+        {
+            retired->reader.detach();
+        }
+        {
+            lock_guard lock(retired->gate);
+            retired->cleanup_requested = true;
+        }
+
+        retired->ready.notify_all();
     }
 
     bool connection::get_connected() const
@@ -426,25 +436,42 @@ namespace easyvr
             result->ready = true;
         });
 
-        auto deadline = chrono::steady_clock::now() + timeout;
+        auto owner = state;
+        const auto GENERATION = owner->get_session_generation();
+        auto now = chrono::steady_clock::now();
+        auto maximum_timeout = chrono::duration_cast<chrono::milliseconds>(chrono::steady_clock::time_point::max() - now);
+        auto deadline = (timeout >= maximum_timeout) ? chrono::steady_clock::time_point::max() : (now + max(timeout, chrono::milliseconds::zero()));
 
-        while(!result->ready)
+        try
         {
-            pump();
-
-            if(result->ready)
+            while(!result->ready)
             {
-                break;
-            }
+                auto failure = pump_message_list();
 
-            if(chrono::steady_clock::now() >= deadline)
-            {
-                state->pending.erase(id);
-                fail(error_key_t::service_request_timeout);
-            }
+                if(result->ready)
+                {
+                    break;
+                }
 
-            REQUIRE(get_connected(), error_key_t::service_disconnected);
-            wait_until(deadline);
+                if(failure)
+                {
+                    rethrow_exception(failure);
+                }
+
+                REQUIRE(owner->get_session_generation() == GENERATION, error_key_t::service_disconnected);
+
+                if(chrono::steady_clock::now() >= deadline)
+                {
+                    fail(error_key_t::service_request_timeout);
+                }
+
+                wait_until(deadline);
+            }
+        }
+        catch(...)
+        {
+            owner->pending.erase(id);
+            throw;
         }
 
         if(!result->response.value(get_response_key(response_key_t::ok), false))
@@ -457,6 +484,7 @@ namespace easyvr
 
     void connection::post(function<void()> callback)
     {
+        REQUIRE(static_cast<bool>(callback), error_key_t::callable_required, "post");
         lock_guard lock(state->gate);
 
         if(state->accept_callback_flag)
@@ -472,6 +500,8 @@ namespace easyvr
 
         return [owner](function<void()> callback)
         {
+            REQUIRE(static_cast<bool>(callback), error_key_t::callable_required, "dispatcher");
+
             if(auto dispatcher = owner.lock())
             {
                 lock_guard lock(dispatcher->gate);
@@ -485,47 +515,55 @@ namespace easyvr
         };
     }
 
-    void connection::pump()
+    exception_ptr connection::pump_message_list()
     {
-        state->require_owner();
+        auto owner = state;
+        owner->require_owner();
+        uint64_t generation = 0u;
         size_t message_count = 0u;
         size_t callback_count = 0u;
         exception_ptr failure;
         {
-            lock_guard lock(state->gate);
-            message_count = state->message_list.size();
-            callback_count = state->callback_list.size();
-            failure = state->failure;
+            lock_guard lock(owner->gate);
+            generation = owner->session_generation;
+            message_count = owner->message_list.size();
+            callback_count = owner->callback_list.size();
+            failure = owner->failure;
         }
 
         for(size_t index = 0u;index < message_count;index++)
         {
             json message;
             {
-                lock_guard lock(state->gate);
+                lock_guard lock(owner->gate);
 
-                if(state->message_list.empty())
+                if(owner->session_generation != generation)
+                {
+                    return {};
+                }
+
+                if(owner->message_list.empty())
                 {
                     break;
                 }
 
-                message = state->take_front_message();
+                message = owner->take_front_message();
             }
 
             if(parse_message_type_key(message.value(get_common_key(common_key_t::message_type), string())) == message_type_key_t::response)
             {
-                auto found = state->pending.find(message.value(get_common_key(common_key_t::id), uint64_t{}));
+                auto found = owner->pending.find(message.value(get_common_key(common_key_t::id), uint64_t{}));
 
-                if(found != state->pending.end())
+                if(found != owner->pending.end())
                 {
                     auto callback = move(found->second);
-                    state->pending.erase(found);
+                    owner->pending.erase(found);
                     callback(message);
                 }
             }
-            else if(event_callback)
+            else if(auto callback = event_callback)
             {
-                event_callback(message);
+                callback(message);
             }
         }
 
@@ -533,23 +571,139 @@ namespace easyvr
         {
             function<void()> callback;
             {
-                lock_guard lock(state->gate);
+                lock_guard lock(owner->gate);
 
-                if(!state->accept_callback_flag || state->callback_list.empty())
+                if(owner->session_generation != generation)
+                {
+                    return {};
+                }
+
+                if(!owner->accept_callback_flag || owner->callback_list.empty())
                 {
                     break;
                 }
 
-                callback = move(state->callback_list.front());
-                state->callback_list.pop_front();
+                callback = move(owner->callback_list.front());
+                owner->callback_list.pop_front();
             }
 
             callback();
         }
+        {
+            lock_guard lock(owner->gate);
 
-        if(failure)
+            if(owner->session_generation != generation)
+            {
+                return {};
+            }
+        }
+
+        return failure;
+    }
+
+    void connection::pump()
+    {
+        if(auto failure = pump_message_list())
         {
             rethrow_exception(failure);
+        }
+    }
+
+    void connection::drain()
+    {
+        auto owner = state;
+        owner->require_owner();
+        const auto DEADLINE = chrono::steady_clock::now() + implementation::DRAIN_TIMEOUT;
+        exception_ptr first_failure;
+
+        for(;;)
+        {
+            bool has_callback;
+            {
+                lock_guard lock(owner->gate);
+                has_callback = !owner->callback_list.empty();
+            }
+
+            if(owner->pending.empty() && !has_callback)
+            {
+                break;
+            }
+
+            exception_ptr failure;
+
+            try
+            {
+                failure = pump_message_list();
+            }
+            catch(...)
+            {
+                if(!first_failure)
+                {
+                    first_failure = current_exception();
+                }
+            }
+
+            if(!failure && (chrono::steady_clock::now() >= DEADLINE))
+            {
+                failure = make_exception_ptr(engine_error(error_key_t::service_request_timeout));
+            }
+
+            if(failure)
+            {
+                if(!first_failure)
+                {
+                    first_failure = failure;
+                }
+
+                json error;
+
+                try
+                {
+                    rethrow_exception(failure);
+                }
+                catch(const exception &detail)
+                {
+                    error = encode_error_payload(detail);
+                }
+                catch(...)
+                {
+                    error = json{{get_common_key(common_key_t::language_key), get_language_key(error_key_t::operation_failed)}};
+                }
+
+                auto pending = move(owner->pending);
+                owner->pending.clear();
+
+                for(auto &[id, callback] : pending)
+                {
+                    try
+                    {
+                        callback(json{{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::response)}, {get_common_key(common_key_t::id), id}, {get_response_key(response_key_t::ok), false}, {get_response_key(response_key_t::error), error}});
+                    }
+                    catch(...)
+                    {
+                        if(!first_failure)
+                        {
+                            first_failure = current_exception();
+                        }
+                    }
+                }
+            }
+
+            bool work_ready;
+            {
+                lock_guard lock(owner->gate);
+                work_ready = !owner->message_list.empty() || !owner->callback_list.empty();
+            }
+
+            if(!owner->pending.empty() && !work_ready)
+            {
+                wait_until(DEADLINE);
+            }
+        }
+
+        if(first_failure)
+        {
+            rethrow_exception(first_failure);
         }
     }
 

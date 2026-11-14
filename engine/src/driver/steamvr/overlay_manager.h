@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/protocol_key.h"
+#include "core/service_runtime.h"
 #include "openvr_runtime.h"
 #include "steamvr_input.h"
 #include "driver/graphics/graphics_renderer.h"
@@ -32,7 +32,6 @@ class overlay_manager
         static constexpr uint8_t BEAM_CORE_BLUE = 225u;
         static constexpr uint8_t BEAM_EDGE_BLUE = 65u;
         static constexpr float TRACKING_PREDICTION_SECOND = 0.015f;
-        static constexpr double INITIAL_WINDOW_DISTANCE = 1.2;
         static constexpr double POINTER_PITCH_DEGREE = -35.0;
         static constexpr double POINTER_FORWARD_OFFSET = 0.050;
         static constexpr double POINTER_SIDE_OFFSET = 0.030;
@@ -47,6 +46,8 @@ class overlay_manager
         static constexpr double MINIMUM_BEAM_ASPECT = 0.01;
         static constexpr double MAXIMUM_BEAM_ASPECT = 100.0;
         static constexpr double BEAM_NORMAL_AXIS_THRESHOLD = 0.9;
+        static constexpr double MAXIMUM_BACK_SAG_ERROR_METERS = 0.001;
+        static constexpr uint32_t RESERVED_FRONT_AND_LASER_OVERLAY_COUNT = 3u;
         inline static const u32string LEFT_HAND = U"left";
         inline static const u32string RIGHT_HAND = U"right";
         inline static const u32string HEAD_FRAME = U"head";
@@ -63,7 +64,9 @@ class overlay_manager
         static constexpr char SET_WINDOW_INPUT_OPERATION[] = "IVROverlay::SetOverlayInputMethod(window)";
         static constexpr char SET_WINDOW_ALPHA_OPERATION[] = "IVROverlay::SetOverlayFlag";
         static constexpr char SET_BACK_TEXTURE_BOUNDS_OPERATION[] = "IVROverlay::SetOverlayTextureBounds(back)";
+        static constexpr char SET_BACK_TEXEL_ASPECT_OPERATION[] = "IVROverlay::SetOverlayTexelAspect(back)";
         static constexpr char SET_WINDOW_WIDTH_OPERATION[] = "IVROverlay::SetOverlayWidthInMeters(window)";
+        static constexpr char SET_WINDOW_CURVATURE_OPERATION[] = "IVROverlay::SetOverlayCurvature(window)";
         static constexpr char MOVE_WINDOW_OPERATION[] = "IVROverlay::SetOverlayTransformAbsolute(window)";
         static constexpr char SET_WINDOW_ORDER_OPERATION[] = "IVROverlay::SetOverlaySortOrder(window)";
         static constexpr char SHOW_WINDOW_OPERATION[] = "IVROverlay::ShowOverlay(window)";
@@ -94,6 +97,7 @@ class overlay_manager
         overlay_manager(openvr_runtime &vr, steamvr_input &input, graphics_renderer &graphics);
         ~overlay_manager();
         bool update_tracking(service_runtime &runtime);
+        void discard_missing_window_list(const service_frame_t &frame);
         void render(service_runtime &runtime, const service_frame_t &frame);
         void discard(uint64_t window);
         size_t get_count() const;

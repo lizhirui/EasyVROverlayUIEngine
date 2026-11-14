@@ -17,17 +17,37 @@ struct gpu_surface_t
     uint64_t generation = 0u;
 };
 
+struct screen_state_t
+{
+    uint64_t window = 0u;
+    uint64_t screen_id = 0u;
+    bool available = false;
+    int32_t error_code = 0;
+};
+
 class graphics_renderer
 {
     private:
         friend class graphics_recovery_probe;
+        friend class screen_capture;
+        friend class vr_screenshot;
+        friend class screenshot_probe;
         class implementation;
         unique_ptr<implementation> state;
+        unique_ptr<screen_capture> capture;
+
+        shared_ptr<void> get_capture_device() const;
 
     public:
+        enum class device_mode_t
+        {
+            hardware,
+            software
+        };
+
         static constexpr int32_t AUTOMATIC_ADAPTER = -1;
 
-        explicit graphics_renderer(int32_t adapter = AUTOMATIC_ADAPTER);
+        explicit graphics_renderer(int32_t adapter = AUTOMATIC_ADAPTER, device_mode_t mode = device_mode_t::hardware);
         graphics_renderer(const graphics_renderer &) = delete;
         ~graphics_renderer();
         graphics_renderer &operator=(const graphics_renderer &) = delete;
@@ -40,4 +60,5 @@ class graphics_renderer
         size_t get_byte_count() const;
         shared_ptr<void> create_texture(size_t width, size_t height, const vector<uint8_t> &pixel_data);
         vector<uint8_t> read_back(const gpu_surface_t &surface);
+        vector<screen_state_t> take_screen_state_list();
 };

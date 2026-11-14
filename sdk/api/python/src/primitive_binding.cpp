@@ -7,11 +7,13 @@
 #include "drawing_path.h"
 #include "driver/process/application_environment.h"
 #include "driver/text/text_engine.h"
+#include "easyvr/common/error.h"
 #include "easyvr/localization/error.h"
 #include <Python.h>
 #include <json.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
 #include <exception>
 #include <limits>
 #include <memory>
@@ -156,6 +158,11 @@ class primitive_binding::implementation
 
         static uint64_t get_integer(PyObject *value)
         {
+            if((PyLong_Check(value) == 0) || (PyBool_Check(value) != 0))
+            {
+                fail_conversion();
+            }
+
             uint64_t result = static_cast<uint64_t>(PyLong_AsUnsignedLongLong(value));
 
             if(PyErr_Occurred())
@@ -168,9 +175,14 @@ class primitive_binding::implementation
 
         static double get_number(PyObject *value)
         {
+            if(((PyFloat_Check(value) == 0) && (PyLong_Check(value) == 0)) || (PyBool_Check(value) != 0))
+            {
+                fail_conversion();
+            }
+
             double result = PyFloat_AsDouble(value);
 
-            if(PyErr_Occurred())
+            if((PyErr_Occurred() != nullptr) || !isfinite(result))
             {
                 fail_conversion();
             }
@@ -180,14 +192,12 @@ class primitive_binding::implementation
 
         static bool get_boolean(PyObject *value)
         {
-            int32_t result = PyObject_IsTrue(value);
-
-            if(result < 0)
+            if(PyBool_Check(value) == 0)
             {
                 fail_conversion();
             }
 
-            return result != 0;
+            return value == Py_True;
         }
 
         static string_view get_text(PyObject *value)
@@ -226,79 +236,7 @@ class primitive_binding::implementation
 
         static nlohmann::json convert_value(PyObject *value)
         {
-            if(value == Py_None)
-            {
-                return nullptr;
-            }
-
-            if(PyBool_Check(value))
-            {
-                return value == Py_True;
-            }
-
-            if(PyUnicode_Check(value))
-            {
-                return string(get_text(value));
-            }
-
-            if(PyLong_Check(value))
-            {
-                int32_t overflow = 0;
-                int64_t signed_value = static_cast<int64_t>(PyLong_AsLongLongAndOverflow(value, &overflow));
-
-                if((overflow > 0) || ((overflow == 0) && (signed_value >= int64_t{0})))
-                {
-                    return get_integer(value);
-                }
-
-                if((overflow < 0) || (PyErr_Occurred() != nullptr))
-                {
-                    fail_conversion();
-                }
-
-                return signed_value;
-            }
-
-            if(PyFloat_Check(value))
-            {
-                return get_number(value);
-            }
-
-            if(PyBytes_Check(value))
-            {
-                const auto *begin = reinterpret_cast<const uint8_t *>(PyBytes_AS_STRING(value));
-                size_t size = static_cast<size_t>(PyBytes_GET_SIZE(value));
-                return nlohmann::json::binary(vector<uint8_t>(begin, begin + size));
-            }
-
-            if(PyList_Check(value) || PyTuple_Check(value))
-            {
-                auto result = nlohmann::json::array();
-
-                for(size_t i = 0u;i < get_size(value);i++)
-                {
-                    result.push_back(convert_value(get_item(value, i)));
-                }
-
-                return result;
-            }
-
-            if(PyDict_Check(value))
-            {
-                auto result = nlohmann::json::object();
-                Py_ssize_t position = 0;
-                PyObject *key = nullptr;
-                PyObject *item = nullptr;
-
-                while(PyDict_Next(value, &position, &key, &item))
-                {
-                    result[string(get_text(key))] = convert_value(item);
-                }
-
-                return result;
-            }
-
-            fail_conversion();
+            return python_property_binding::convert_to_json(pybind11::handle(value));
         }
 
         static PyObject *create_byte_buffer(span<const uint8_t> byte_buffer)
@@ -470,16 +408,7 @@ class primitive_binding::implementation
                             fail_conversion();
                         }
 
-                        try
-                        {
-                            append_extended_command(result, static_cast<operation_t>(raw_operation), command);
-                        }
-                        catch(...)
-                        {
-                            PyErr_Clear();
-                            throw;
-                        }
-
+                        append_extended_command(result, static_cast<operation_t>(raw_operation), command);
                         continue;
                     }
 

@@ -7,7 +7,11 @@
 
 namespace easyvr
 {
-    button::button(const u32string &name) : text_control(name, U"button")
+    button::button(const u32string &name) : button(name, U"button")
+    {
+    }
+
+    button::button(const u32string &name, const u32string &type) : text_control(name, type)
     {
     }
 
@@ -30,6 +34,7 @@ namespace easyvr
     void button::render(render_context &context) const
     {
         auto rectangle = context.get_rectangle(*this);
+        context.push_clip(rectangle);
         context.fill(rectangle, get_background_color());
         bool hover = get_enabled() && context.is_hovered(*this);
 
@@ -49,6 +54,7 @@ namespace easyvr
         context.draw_text(get_text(), get_font(), inside, foreground, true);
         bool focus = context.is_focused(*this);
         context.outline(rectangle, focus ? render_style::FOCUSED_OUTLINE_COLOR : (hover ? render_style::HOVERED_OUTLINE_COLOR : render_style::NORMAL_OUTLINE_COLOR), focus ? render_style::FOCUSED_OUTLINE_THICKNESS : render_style::NORMAL_OUTLINE_THICKNESS);
+        context.pop_clip();
     }
 
     void button::get_property_container(property_container &result) const

@@ -36,12 +36,23 @@ std::string_view get_response_key(response_key_t value);
 
 enum class common_key_t
 {
+    application,
+    cpu_percent,
+    gpu_percent,
+    icon_path,
+    memory_bytes,
+    single_instance,
+    window_count,
+    window_list,
     active,
+    available,
     alt,
     argument_list,
     auxiliary,
     ctrl,
+    curvature,
     direction,
+    distance,
     trigger,
     grip,
     joystick,
@@ -65,6 +76,7 @@ enum class common_key_t
     event_type,
     rectangle,
     meta,
+    title,
     name,
     origin,
     owner_created,
@@ -77,8 +89,10 @@ enum class common_key_t
     reference_map,
     reference_window,
     rotation,
+    screen_id,
     server_nonce,
     session_id,
+    target_session_id,
     session_token,
     shift,
     text,
@@ -102,13 +116,16 @@ enum class common_key_t
     executable,
     provider_id,
     language,
-    desktop
+    desktop,
+    lock_position
 };
 
 std::string_view get_common_key(common_key_t value);
 
 enum class operation_key_t
 {
+    application_list,
+    application_terminate,
     body_reset,
     clipboard_get,
     clipboard_set,
@@ -159,7 +176,9 @@ enum class event_type_key_t
     pointer,
     tracking,
     window_visibility,
-    render_error
+    window_close,
+    render_error,
+    screen_state
 };
 
 std::string_view get_event_type_key(event_type_key_t value);

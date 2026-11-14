@@ -2,13 +2,18 @@
 #include "drawing_image.h"
 #include "drawing_path.h"
 #include "easyvr/common/drawing_validation.h"
+#include "easyvr/common/text_encoding.h"
 #include "easyvr/localization/error.h"
 #include <Python.h>
+#include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <memory>
+#include <span>
+#include <string>
 #include <vector>
 
 using namespace std;
@@ -31,8 +36,7 @@ vector<uint8_t> python_drawing_resource_binding::get_pixel_data(pybind11::handle
 
     if(PyObject_GetBuffer(value.ptr(), &buffer, PyBUF_CONTIG_RO) != 0)
     {
-        PyErr_Clear();
-        throw easyvr::localized_invalid_argument(easyvr::language_key_t::operation_failed);
+        throw pybind11::error_already_set();
     }
 
     try
@@ -90,7 +94,34 @@ void python_drawing_resource_binding::bind_type_list(pybind11::module_ &module)
         return make_shared<drawing_image>(width, height, get_pixel_data(pixel_data, width, height));
     }),
     pybind11::arg("width"), pybind11::arg("height"), pybind11::arg("pixel_data"))
+
+    .def_static("load_file", [](const u32string &path)
+    {
+        return drawing_image::load_file(filesystem::path(easyvr::convert_u32str_to_wstr(path)));
+    },
+    pybind11::arg("path"))
     .def("get_width", &drawing_image::get_width)
+
+    .def_static("load_memory", [](const pybind11::bytes &data)
+    {
+        string buffer = data;
+        return drawing_image::load_memory(span<const uint8_t>(reinterpret_cast<const uint8_t *>(buffer.data()), buffer.size()));
+    },
+    pybind11::arg("data"))
+
+    .def_static("load_ico", [](const pybind11::bytes &data)
+    {
+        string buffer = data;
+        return drawing_image::load_ico(span<const uint8_t>(reinterpret_cast<const uint8_t *>(buffer.data()), buffer.size()));
+    },
+    pybind11::arg("data"))
+
+    .def("encode_ico", [](const drawing_image &image)
+    {
+        auto buffer = image.encode_ico();
+        return pybind11::bytes(reinterpret_cast<const char *>(buffer.data()), buffer.size());
+    })
+
     .def("get_height", &drawing_image::get_height)
     .def("get_pixel_data", &get_image_pixel_data)
     .def_property_readonly("width", &drawing_image::get_width)

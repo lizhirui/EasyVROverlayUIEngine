@@ -1,5 +1,7 @@
 #include "serialization/property_encode.h"
 #include "control/tabcontrol.h"
+#include "control/grid.h"
+#include "control/window.h"
 #include "serialization/protocol_key.h"
 #include <json.hpp>
 #include <magic_enum/magic_enum.hpp>
@@ -56,6 +58,7 @@ namespace easyvr
             info.state = *state;
             info.configured = item.at(get_common_key(common_key_t::configured)).get<bool>();
             info.active = item.at(get_common_key(common_key_t::active)).get<bool>();
+            info.default_provider = item.value(get_request_key(request_key_t::default_provider), false);
             uint64_t process_id = decode_unsigned_property(item.at(get_common_key(common_key_t::process_id)), "process_id");
             REQUIRE(process_id <= static_cast<uint64_t>(numeric_limits<uint32_t>::max()), error_key_t::property_type_mismatch);
             info.process_id = static_cast<uint32_t>(process_id);
@@ -251,6 +254,17 @@ namespace easyvr
             {
                 return encode_tab_position_property(item);
             }
+            else if constexpr(is_same_v<item_type, startup_position_t>)
+            {
+                auto name = magic_enum::enum_name(item);
+                REQUIRE(!name.empty(), error_key_t::property_type_mismatch, "startup_position");
+                return string(name);
+            }
+            else if constexpr(is_same_v<item_type, grid_selection_mode_t>)
+            {
+                REQUIRE((item == grid_selection_mode_t::cell) || (item == grid_selection_mode_t::row), error_key_t::property_type_mismatch, "selection_mode");
+                return (item == grid_selection_mode_t::cell) ? "cell" : "row";
+            }
             else
             {
                 return item;
@@ -304,7 +318,7 @@ namespace easyvr
 
         for(const auto &[key, item] : value.items())
         {
-            result.insert(decode_wire_property_name(key), decode_event_property(item));
+            result.insert(convert_str_to_u32str(key), decode_event_property(item));
         }
 
         return result;

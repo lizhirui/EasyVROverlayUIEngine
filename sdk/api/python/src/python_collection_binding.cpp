@@ -5,6 +5,7 @@
 #include "easyvr/control/item_collection.h"
 #include "easyvr/control/tabpage.h"
 #include "easyvr/control/tabpage_collection.h"
+#include <Python.h>
 #include <pybind11/stl.h>
 #include <algorithm>
 #include <cstddef>

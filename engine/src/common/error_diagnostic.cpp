@@ -108,7 +108,7 @@ string error_diagnostic::get_message(string_view key, string_view detail) const
         result += get_single_line(condition);
     }
 
-    bool has_unknown_condition = has_condition && (key == UNKNOWN_KEY);
+    bool has_unknown_condition = has_condition && (key == ERROR_KEY_UNKNOWN);
     bool has_key = !key.empty() && !has_unknown_condition;
 
     if(has_key)

@@ -1,5 +1,7 @@
 # Engine
 
+应用清单读取和进程启动由SDK在调用程序所在机器执行。`launch_application()`是SDK本地函数；Engine的应用管理请求为`application_list`和`application_terminate`。每个应用在会话握手中提供自己的非空`name`，单实例由app自身协调。远程应用访问本机文件和启动本机程序时，使用其所在机器的SDK和资源路径。
+
 该程序是整个UI框架的引擎，运行宿主称为`engine_host`，可执行文件为`easyvr_engine.exe`。Engine负责VR跟踪、激光命中、窗口表面、图形资源及输入路由，SDK负责控件、绘图指令和应用事件处理。
 
 示例中尖括号包裹的字符串为占位符，接入时替换为实际配置及握手数据。
@@ -92,7 +94,7 @@ TLS完成后，应用层鉴权另有5秒总期限。下面四个JSON对象分别
 
 #### 客户端问候：`client_hello`
 
-客户端声明协议版本、本次随机nonce和自己的PID：
+客户端声明协议版本、本次随机nonce、自己的PID和会话名称：
 
 客户端 → Engine：
 
@@ -101,11 +103,12 @@ TLS完成后，应用层鉴权另有5秒总期限。下面四个JSON对象分别
     "message_type": "client_hello",
     "version": 1,
     "client_nonce": "0000000000000000000000000000000000000000000000000000000000000000",
-    "process_id": 23456
+    "process_id": 23456,
+    "name": "demo"
 }
 ```
 
-`version`固定为整数`1`。标准SDK用32个随机字节生成`client_nonce`，再编码为十六进制字符串；当前服务端检查该字段为字符串。`process_id`是uint32 PID。Engine取得真实本机连接进程后，会校验申报PID一致；远程PID作为客户端申报信息记录。
+`version`固定为整数`1`。标准SDK用32个随机字节生成`client_nonce`，再编码为十六进制字符串；当前服务端检查该字段为字符串。`process_id`是uint32 PID。Engine取得真实本机连接进程后，会校验申报PID一致；远程PID作为客户端申报信息记录。`name`是会话名称，必填且为非空UTF-8字符串，Engine按该名称在应用列表中显示会话，名称缺失或为空时握手失败并关闭连接。
 
 #### 服务端挑战：`challenge`
 
@@ -383,13 +386,16 @@ Engine → 客户端：
 | 字段 | 类型 | 初始值或约束 |
 |---|---|---|
 | `width`、`height` | uint64 | 首次创建必填，均大于零 |
-| `physical_scale` | 有限数值 | 首次创建必填，大于零，表示窗口实际宽度，单位米 |
+| `physical_scale` | 有限数值 | 首次创建必填，大于零，表示逻辑像素物理尺寸的缩放倍数；1倍时每逻辑像素为0.001米 |
 | `position`、`rotation` | 长度为3的有限数值数组 | 均默认为`[0.0,0.0,0.0]`，单位分别为米和度 |
 | `visible`、`enabled` | 布尔值 | 均默认为`true` |
 | `auxiliary` | 布尔值 | 默认为`false` |
+| `title` | 字符串 | 默认为`""`，保存SDK窗口标题，与`name`一样作为Engine窗体状态的固定属性，支持增量更新 |
 | `name` | 字符串 | 默认为`""`，保存SDK窗口名称 |
 | `reference` | 字符串 | 默认为`world`，取值见空间参考对象章节 |
 | `reference_window` | uint64 | 默认为`0`，使用`window`参考对象时解析为同会话窗口局部ID |
+
+`name`和`title`均保存在Engine窗体状态中。应用列表返回的每个窗口包含`id`、`name`、`title`和`visible`；`title`随SDK窗口标题更新，任务管理器使用它显示窗口标题。
 
 `window_list`须为数组，`[]`表示空更新。窗口ID在所属会话内解析，节点ID在所属窗口内解析；关闭后重新创建的窗口使用独立资源生命周期。窗口实例存活期间保留其局部ID。
 
@@ -500,7 +506,11 @@ Engine先准备本次各窗口的数据，通过处理后再写入表面状态�
 
 #### 捕获激光：`pointer_capture`
 
-`hand`为`left`或`right`，`window`须为本会话已存在的窗口局部ID。只有当前手的扳机或侧握键处于有效按下状态、不需要先释放、且命中指定窗口时才捕获。捕获后离开窗口边界仍可继续收到坐标，坐标可能超出逻辑矩形。合法目标未满足捕获条件时返回`false`；手别非法、窗口不存在或属于其它会话时返回业务错误。
+`hand`为`left`或`right`，`window`须为本会话已存在的窗口局部ID。只有当前手的扳机或侧握键处于有效按下状态、不需要先释放、且命中指定窗口时才捕获。捕获后离开窗口边界仍可继续收到坐标，坐标可能超出逻辑矩形。
+
+`lock_position`为可选布尔值，默认`false`。设为`true`时，可视激光端点固定在捕获时的窗口逻辑坐标，每帧随窗口当前尺寸、曲率和姿态重新定位；投递SDK的坐标与射线仍根据实际手柄输入更新。扳机与侧握捕获采用相同的锁定规则。SDK为窗口移动、旋转、缩放和曲率调节显式启用端点锁定，普通控件拖动保持默认值。捕获释放或失效时同时清除端点锁定。
+
+合法目标未满足捕获条件时返回`false`；手别非法、窗口不存在或属于其它会话时返回业务错误。
 
 请求：
 
@@ -511,6 +521,7 @@ Engine先准备本次各窗口的数据，通过处理后再写入表面状态�
     "session_id": 1,
     "session_token": "<会话令牌>",
     "op": "pointer_capture",
+    "lock_position": false,
     "hand": "right",
     "window": 100
 }
@@ -582,11 +593,11 @@ SDK的本地窗口激活与控件焦点维护应用状态。Engine通过激光�
 
 激光事件按当前命中或捕获的窗口路由。输入区关闭时，Engine将按键直接送至当前窗口所属SDK；输入区开启时，按键先经活动IME处理，最终文本以`ime_submit`提交给SDK。SDK负责窗口内的控件焦点、按键分发、文字编辑、选区、字符限制和Tab导航。`tab_index`为SDK本地属性，默认`0`：非零项按升序优先，零值项按`top/left`排列；Shift+Tab反向，跳过隐藏、禁用及label等不可聚焦项。
 
-启动时采用虚拟键盘模式，实体键盘只响应单独按下的Pause以进入实体模式。实体模式下Pause切回虚拟模式，其它实体键盘快捷键在实体模式下启用；退出时清除尚未派发的快捷键请求。当前窗口失效时解除拦截，Pause选定的键盘模式保留；后续选中有效窗口时按该模式恢复路由。实体模式下，Engine按输入区开关选择直接送SDK或先送IME。按钮等非文本控件通过当前窗口SDK接收按键。
+启动时采用虚拟键盘模式，单独按下Pause切换实体模式。Ctrl+Pause和Ctrl+Alt+Pause是全局快捷键，在两种模式及没有当前窗口时均有效；Alt+Shift、Ctrl+Shift仅在实体模式且存在有效当前窗口时处理。退出实体模式时清除尚未派发的输入法切换请求。当前窗口失效时解除拦截，Pause选定的键盘模式保留；后续选中有效窗口时按该模式恢复路由。实体模式下，Engine按输入区开关选择直接送SDK或先送IME。按钮等非文本控件通过当前窗口SDK接收按键。
 
-实体键盘模式下，Ctrl+Alt+Pause执行全局body reset，在窗口已选中或未选中时均生效，并保留当前键盘模式。Windows将该组合报告为Ctrl+Alt+Break时采用相同处理。头显暂时失去跟踪时，快捷键请求在实体模式下保留到有效姿态恢复后执行；切回虚拟模式时取消。
+Ctrl+Alt+Pause执行全局Body中心和World偏移重置，在两种键盘模式及窗口已选中或未选中时均生效，并保留当前键盘模式。Windows将该组合报告为Ctrl+Alt+Break时采用相同处理。头显暂时失去跟踪时，请求保留到有效姿态恢复后执行。
 
-实体键盘模式下，Ctrl+Pause切换配置中Desktop应用窗口的显示与隐藏。首次调用启动程序，后续调用复用仍在运行的进程和窗口；每次显示时在当前头显正前方定位一次，采用world参考对象，然后提升并选中窗口。显示期间窗口保持该世界姿态。Desktop通过普通SDK会话创建窗口，配置和生命周期见“Desktop应用”。
+Ctrl+Pause切换配置中Desktop应用窗口的显示与隐藏。首次调用启动程序，后续调用复用仍在运行的进程和窗口；每次显示时在当前头显正前方定位一次，采用world参考对象，然后提升并选中窗口。显示期间窗口保持该世界姿态。Desktop通过普通SDK会话创建窗口，配置和生命周期见“Desktop应用”。
 
 实体键盘模式且存在有效当前窗口时，Alt+Shift循环切换IME语言，并恢复目标语言上次使用的IME；Ctrl+Shift只在当前语言内循环切换IME。切换按组件选择与排空流程执行，layout独立选择，键盘模式保持当前值。
 
@@ -1300,6 +1311,74 @@ Engine仅接受当前等待确认的那条组件连接提交此操作。组件�
 }
 ```
 
+#### 查询应用列表：`application_list`
+
+该操作要求本机已验证的会话发起，没有参数。返回的`value`是引擎本机已验证应用的快照数组，每项包含`session_id/process_id/name/memory_bytes/cpu_percent/gpu_percent/window_list`。`name`是会话注册时上报的会话名称。`memory_bytes`是常驻内存字节数，`cpu_percent`与`gpu_percent`是采样窗口内的占用百分比。`window_list`是该会话拥有的窗口数组，每项包含`id/name/title/visible`，其中`id`是全局窗口ID。列表包含Desktop；输入组件和进程已退出的会话被过滤。远程会话的PID是客户端申报值，不用于查询引擎本机进程指标。
+
+请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 57,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "application_list"
+}
+```
+
+成功响应：
+
+```json
+{
+    "message_type": "response",
+    "id": 57,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value":
+    [
+        {
+            "session_id": 2,
+            "process_id": 23457,
+            "name": "demo_cpp",
+            "memory_bytes": 52428800,
+            "cpu_percent": 3.5,
+            "gpu_percent": 1.2,
+            "window_list":
+            [
+                {
+                    "id": 100,
+                    "name": "translator_01",
+                    "title": "Translator 01",
+                    "visible": true
+                }
+            ]
+        }
+    ]
+}
+```
+
+#### 结束应用或关闭窗口：`application_terminate`
+
+该操作要求本机已验证的会话发起。请求公共字段中的`session_id`始终是调用方会话；`target_session_id`是目标应用会话ID。省略`window`时，Engine结束目标应用进程。提供`window`时，其值是应用列表返回的全局窗口ID，Engine核对窗口属于目标会话后发送`window_close`事件，目标SDK调用正常窗口关闭流程。Desktop和输入组件会话不能作为目标。
+
+关闭窗口请求：
+
+```json
+{
+    "message_type": "request",
+    "id": 56,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "op": "application_terminate",
+    "target_session_id": 2,
+    "window": 100
+}
+```
+
+结束整个应用时省略`window`。成功响应的`value`是布尔值：`true`表示结束进程成功，或窗口关闭事件已送达目标会话；`false`表示目标无效或窗口归属不符。窗口是否最终关闭取决于目标SDK的`on_closing`处理结果，可通过后续应用列表确认。
+
 ### Engine主动推送
 
 所有事件统一使用`message_type="event"`，通过`event_type`区分具体类型，并包含接收连接的`session_id/session_token`。事件与响应共用帧流，心跳结构见前述章节。
@@ -1315,6 +1394,7 @@ Engine仅接受当前等待确认的那条组件连接提交此操作。组件�
 | `focus_in`、`focus_out` | 窗口获焦与失焦 |
 | `window_visibility` | 要求SDK设置指定窗口的可见性 |
 | `render_error` | 异步绘图错误 |
+| `screen_state` | 屏幕内容可用性变化 |
 
 连续移动和跟踪快照可以在尚未发送的同一合并区间内替换为最新值。按下、释放、目标丢失、窗口焦点变化、窗口可见性要求、排空通知及排空确认构成顺序边界；边界两侧的事件各自保持所属区间。按键和文本提交按入队顺序投递。
 
@@ -1322,7 +1402,7 @@ Engine仅接受当前等待确认的那条组件连接提交此操作。组件�
 
 发送给当前命中或捕获窗口的所属会话。`left/top`是窗口逻辑坐标；`origin/direction/rotation`是世界射线及手柄激光姿态。`world_position/world_rotation`在窗口世界姿态可解析时附带，表示窗口几何中心姿态，其中旋转使用四元数。
 
-命中检测使用窗口的完整逻辑矩形，透明像素也参与命中。多个窗口与射线相交时选择距离最近的窗口，距离相同时选择后创建的窗口。隐藏、禁用、空间姿态失效或手别不符合参考对象限制的窗口跳过检测。捕获后按捕获规则继续投递。
+命中检测使用窗口的完整逻辑矩形，透明像素也参与命中。多个窗口与射线相交时选择距离最近的窗口，距离相同时选择后创建的窗口。隐藏、禁用、空间姿态失效或手别不符合参考对象限制的窗口跳过检测。捕获后按捕获规则继续投递。窗口边缘外扩64逻辑像素的区域仅用于延续激光显示，不产生悬停、点击或捕获；实际窗口命中优先于边缘显示目标。
 
 示例窗口左上角的世界位置为`[0,1.6,-1]`，每逻辑单位对应0.001米。`left=120`、`top=80`的世界交点为`[0.12,1.52,-1]`，与示例射线相交。
 
@@ -1833,6 +1913,20 @@ Engine → 窗口SDK，隐藏同一窗口：
 
 Desktop通过该事件切换现有窗口的显示与隐藏，显示时的定位及选择规则见“Desktop应用”。
 
+#### 请求正常关闭窗口：`window_close`
+
+Engine向目标窗口所属SDK发送该事件。`window`是目标会话内的局部窗口ID。SDK调用正常关闭流程，触发`on_closing`；处理函数可取消关闭。关闭成功后SDK提交`surface_close`，Engine释放对应表面。
+
+```json
+{
+    "message_type": "event",
+    "event_type": "window_close",
+    "session_id": 2,
+    "session_token": "<目标会话令牌>",
+    "window": 7
+}
+```
+
 #### 异步绘制错误：`render_error`
 
 发送给出错表面所属会话，错误字段直接放在推送顶层，结构如下：
@@ -1862,6 +1956,22 @@ Desktop通过该事件切换现有窗口的显示与隐藏，显示时的定位�
 
 成功接收`present`后仍可能出现异步图形错误，通过该推送报告。可重试的纹理提交或GPU恢复由引擎处理。
 
+#### 屏幕内容状态：`screen_state`
+
+窗口所引用的显示器首次采样、显示器来源变化或可用性状态变化时发送给该窗口所属会话。`window`是接收会话内的局部窗口ID，`screen_id`是`screen`控件申报的显示器序号。`available=true`表示当前采集内容可用，`false`表示当前采集不可用，原因可包括显示器断开、采集访问丢失或图形设备故障。SDK据此更新该窗口内绑定相同`screen_id`的控件状态；屏幕像素由Engine本地采集和绘制。
+
+```json
+{
+    "message_type": "event",
+    "event_type": "screen_state",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "window": 3,
+    "screen_id": 0,
+    "available": false
+}
+```
+
 ### 空间参考对象与坐标
 
 `present.metadata`表达SDK提交的表面空间属性。窗口局部左上角是定位基准，二维绘图与激光坐标从左上角向右、向下递增。
@@ -1874,7 +1984,7 @@ Desktop通过该事件切换现有窗口的显示与隐藏，显示时的定位�
 
 跟踪消息中pose的`rotation`、激光`rotation`和`world_rotation`使用`[x,y,z,w]`四元数，单位四元数`[0,0,0,1]`表示无旋转。`direction`是三维射线方向向量。各字段按所属消息规定的编码解释。
 
-`physical_scale`是窗口实际宽度，实际高度为`physical_scale × height / width`。Engine的Overlay变换以几何中心定位，窗口metadata以左上角定位，转换时需计入半宽、半高偏移。
+`physical_scale`是缩放倍数。固定基准为1000逻辑像素对应1米，实际宽度为`width × physical_scale / 1000`，实际高度为`height × physical_scale / 1000`。相同倍率下，相同逻辑尺寸的控件具有相同物理尺寸。Engine的Overlay变换以几何中心定位，窗口metadata以左上角定位，转换时需计入半宽、半高偏移。
 
 #### reference取值
 
@@ -1890,7 +2000,7 @@ Desktop通过该事件切换现有窗口的显示与隐藏，显示时的定位�
 
 窗口参考关系用于姿态计算，各表面的`visible/enabled`和生命周期分别维护。引用目标被销毁或其姿态失效时，依赖表面的世界姿态暂时失效；检测到失效时结束对应捕获和输入路由，后续有效引用使表面恢复定位。
 
-输入区的米制换算比例为`s = 关联窗口.physical_scale / 关联窗口.width`。每个`input_ui`表面沿用该逻辑像素到米的比例，有效物理宽度为`W = 关联窗口.physical_scale × (表面.width / 关联窗口.width)`，物理高度为`H = (表面.height / 表面.width) × W`。
+输入区的米制换算比例为`s = 关联窗口.physical_scale / 1000`。每个`input_ui`表面沿用该逻辑像素到米的比例，有效物理宽度为`W = 表面.width × s`，物理高度为`H = 表面.height × s`。
 
 `input_ui`参考原点相对关联窗口左上角的偏移为`[(rectangle.left + (rectangle.width × 0.5)) × s - (W × 0.5), -((rectangle.top + rectangle.height) × s + ΣH), depth]`，再通过关联窗口姿态转换到世界空间。参与堆叠的表面须为`reference="input_ui"`、`auxiliary=true`、`visible=true`且满足上述当前应用或组件活动条件。先排列当前应用的辅助表面，再排列活动IME表面，最后排列虚拟模式下的活动layout表面；同一组内按Engine窗口ID递增。
 
@@ -2164,7 +2274,7 @@ Engine启动时加载配置列表并尝试启动全部配置程序。列表ID在
 
 省略`desktop`时生成上面的默认配置。`executable`为非空路径字符串，相对路径以配置文件所在目录为基准；`argument_list`为字符串数组，省略时为`[]`。
 
-Engine首次响应Ctrl+Pause时启动配置程序；后续按下在Desktop窗口的显示与隐藏之间切换，复用仍在运行的进程及窗口实例。程序退出后，下次调用可重新启动。默认Desktop通过SDK创建采用world参考对象的基本空窗口，其窗口、事件和会话采用普通应用规则。Engine退出时关闭自己启动并拥有的Desktop子进程。
+Engine首次响应Ctrl+Pause时启动配置程序；后续按下在Desktop窗口的显示与隐藏之间切换，复用仍在运行的进程及窗口实例。程序退出后，下次调用可重新启动。默认Desktop通过SDK创建采用world参考对象的应用列表窗口，显示应用图标、日期时间和网络状态，其窗口、事件和会话采用普通应用规则。Engine退出时关闭自己启动并拥有的Desktop子进程。
 
 每次显示时，以当前有效头显姿态在正前方定位一次，然后保持该world姿态。再次唤出时重新以当时的头显姿态定位。Desktop与内置输入方式选择对话框默认采用world参考对象；输入条、IME与layout按`input_ui`规则定位，应用自定义对话框按SDK及应用配置确定参考关系。
 

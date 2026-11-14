@@ -1,6 +1,7 @@
 #include "ui_runtime.h"
 #include "ui_runtime_state.h"
 #include "control/button.h"
+#include "control/checkbox.h"
 #include "control/control.h"
 #include "control/control_collection.h"
 #include "control/label.h"
@@ -16,6 +17,7 @@
 #include "localization/language_pack.h"
 #include "render/render_style.h"
 #include "serialization/error_encode.h"
+#include "serialization/property_encode.h"
 #include "serialization/protocol_key.h"
 #include <json.hpp>
 #include <algorithm>
@@ -35,17 +37,24 @@ namespace easyvr
 
     void ui_runtime::show_input_selector()
     {
+        if(auto existing = state->input_selector.surface; existing && !(existing->get_closed() || existing->get_disposed()))
+        {
+            activate(get_id(*existing));
+            refresh_input_selector();
+            return;
+        }
+
         if(!is_input_bar_available())
         {
             return;
         }
 
         static constexpr uint64_t WINDOW_WIDTH = 480u;
-        static constexpr uint64_t WINDOW_HEIGHT = 600u;
+        static constexpr uint64_t WINDOW_HEIGHT = 640u;
         static constexpr uint64_t MARGIN = 12u;
         static constexpr uint64_t LABEL_HEIGHT = 36u;
         static constexpr uint64_t LIST_HEIGHT = 192u;
-        static constexpr uint64_t STATUS_HEIGHT = 32u;
+        static constexpr uint64_t CHECKBOX_HEIGHT = 32u;
         static constexpr uint64_t ACTION_WIDTH = 120u;
         static constexpr uint64_t ACTION_HEIGHT = 36u;
         static constexpr uint64_t CONTENT_TOP = static_cast<uint64_t>(render_style::WINDOW_TITLE_HEIGHT);
@@ -56,7 +65,6 @@ namespace easyvr
         static constexpr uint64_t LANGUAGE_WIDTH = 144u;
         static constexpr uint64_t IME_LEFT = (MARGIN + LANGUAGE_WIDTH) + MARGIN;
         static constexpr uint64_t IME_WIDTH = (WINDOW_WIDTH - IME_LEFT) - MARGIN;
-        static constexpr uint64_t STATUS_TOP = (IME_LIST_TOP + LIST_HEIGHT) + MARGIN;
         auto &language = language_pack::get_current();
         auto owner = get_window_by_id(input_window);
         auto &selector = state->input_selector;
@@ -71,6 +79,7 @@ namespace easyvr
         surface->set_size(WINDOW_WIDTH, WINDOW_HEIGHT);
         surface->set_movable(false);
         surface->set_resizable(false);
+        surface->set_curvature_adjustable(false);
         surface->set_tracking_mode_set({});
         auto layout_label = make_shared<label>(U"input_selector_layout_label");
         layout_label->set_text(language.get_text(U"keyboard_layout_provider"));
@@ -93,10 +102,10 @@ namespace easyvr
         selector.ime = make_shared<listbox>(U"input_selector_ime");
         selector.ime->set_rect({IME_LEFT, IME_LIST_TOP, IME_WIDTH, LIST_HEIGHT});
         surface->get_control_list().add(selector.ime);
-        selector.status = make_shared<label>(U"input_selector_status");
-        selector.status->set_rect({MARGIN, STATUS_TOP, CONTENT_WIDTH, STATUS_HEIGHT});
-        selector.status->set_text(language.get_text(U"input_selector_hint"));
-        surface->get_control_list().add(selector.status);
+        selector.default_ime = make_shared<checkbox>(U"input_selector_default_ime");
+        selector.default_ime->set_text(language.get_text(U"input_selector_default_ime"));
+        selector.default_ime->set_rect({MARGIN, (IME_LIST_TOP + LIST_HEIGHT) + MARGIN, CONTENT_WIDTH, CHECKBOX_HEIGHT});
+        surface->get_control_list().add(selector.default_ime);
         selector.refresh = make_shared<button>(U"input_selector_refresh");
         selector.refresh->set_text(language.get_text(U"input_selector_refresh"));
         selector.refresh->set_rect({MARGIN, (WINDOW_HEIGHT - MARGIN) - ACTION_HEIGHT, ACTION_WIDTH, ACTION_HEIGHT});
@@ -142,6 +151,12 @@ namespace easyvr
 
                         if(role == input_role_t::ime)
                         {
+                            if(state->input_selector.checkbox_ime_id != provider.id)
+                            {
+                                state->input_selector.default_ime->set_checked(provider.default_provider);
+                                state->input_selector.checkbox_ime_id = provider.id;
+                            }
+
                             state->input_selector.language_ime_map[provider.language] = provider.id;
                         }
 
@@ -153,9 +168,11 @@ namespace easyvr
             };
         }
 
-        selector.language->on_selected_index_changed += [this, token](control_base &, event_data_t &)
+        selector.language->on_selected_index_changed += [this, token, target](control_base &, event_data_t &)
         {
-            if((token.expired() || state->input_selector.pending) || state->input_selector.refreshing)
+            auto surface = target.lock();
+
+            if((((token.expired() || !surface) || (state->input_selector.surface != surface)) || state->input_selector.pending) || state->input_selector.refreshing)
             {
                 return;
             }
@@ -174,17 +191,21 @@ namespace easyvr
             refresh_input_selector_list();
         };
 
-        selector.refresh->on_click += [this, token](control_base &, event_data_t &)
+        selector.refresh->on_click += [this, token, target](control_base &, event_data_t &)
         {
-            if(!token.expired())
+            auto surface = target.lock();
+
+            if((!token.expired() && surface) && (state->input_selector.surface == surface))
             {
                 refresh_input_selector();
             }
         };
 
-        selector.confirm->on_click += [this, token](control_base &, event_data_t &)
+        selector.confirm->on_click += [this, token, target](control_base &, event_data_t &)
         {
-            if(!token.expired())
+            auto surface = target.lock();
+
+            if((!token.expired() && surface) && (state->input_selector.surface == surface))
             {
                 confirm_input_selector();
             }
@@ -194,7 +215,7 @@ namespace easyvr
         {
             auto surface = target.lock();
 
-            if((!token.expired() && surface) && !state->input_selector.pending)
+            if(((!token.expired() && surface) && (state->input_selector.surface == surface)) && !state->input_selector.pending)
             {
                 close(surface, "cancel", U"input_selector_cancel", false);
             }
@@ -208,9 +229,11 @@ namespace easyvr
             }
         };
 
-        surface->on_closing += [this, token](control_base &, event_data_t &event)
+        surface->on_closing += [this, token, target](control_base &, event_data_t &event)
         {
-            if(!token.expired() && state->input_selector.pending)
+            auto surface = target.lock();
+
+            if(((!token.expired() && surface) && (state->input_selector.surface == surface)) && state->input_selector.pending)
             {
                 event.data.insert(U"cancel", true);
             }
@@ -263,10 +286,10 @@ namespace easyvr
         static constexpr char32_t STATE_PREFIX[] = U" (";
         static constexpr char32_t STATE_SUFFIX[] = U")";
         static constexpr char32_t ERROR_SEPARATOR[] = U" - ";
-        static constexpr char32_t STARTING_KEY[] = U"input_provider_starting";
-        static constexpr char32_t START_AND_SWITCH_KEY[] = U"input_selector_start_and_switch";
-        static constexpr char32_t UNAVAILABLE_KEY[] = U"input_selector_unavailable";
-        static constexpr char32_t PROVIDER_ERROR_KEY[] = U"input_selector_provider_error";
+        static constexpr char32_t LANGUAGE_KEY_INPUT_PROVIDER_STARTING[] = U"input_provider_starting";
+        static constexpr char32_t LANGUAGE_KEY_INPUT_SELECTOR_START_AND_SWITCH[] = U"input_selector_start_and_switch";
+        static constexpr char32_t LANGUAGE_KEY_INPUT_SELECTOR_UNAVAILABLE[] = U"input_selector_unavailable";
+        static constexpr char32_t LANGUAGE_KEY_INPUT_SELECTOR_PROVIDER_ERROR[] = U"input_selector_provider_error";
         auto &language = language_pack::get_current();
         auto &selector = state->input_selector;
 
@@ -398,16 +421,16 @@ namespace easyvr
 
                     if(provider.state == input_provider_state_t::starting)
                     {
-                        text += (u32string(STATE_PREFIX) + language.get_text(STARTING_KEY)) + STATE_SUFFIX;
+                        text += (u32string(STATE_PREFIX) + language.get_text(LANGUAGE_KEY_INPUT_PROVIDER_STARTING)) + STATE_SUFFIX;
                     }
                     else if(provider.state == input_provider_state_t::stopped)
                     {
-                        text += (u32string(STATE_PREFIX) + language.get_text(provider.configured ? START_AND_SWITCH_KEY : UNAVAILABLE_KEY)) + STATE_SUFFIX;
+                        text += (u32string(STATE_PREFIX) + language.get_text(provider.configured ? LANGUAGE_KEY_INPUT_SELECTOR_START_AND_SWITCH : LANGUAGE_KEY_INPUT_SELECTOR_UNAVAILABLE)) + STATE_SUFFIX;
                     }
 
                     if(!provider.error.empty())
                     {
-                        text += u32string(ERROR_SEPARATOR) + language.get_text(PROVIDER_ERROR_KEY);
+                        text += u32string(ERROR_SEPARATOR) + language.get_text(LANGUAGE_KEY_INPUT_SELECTOR_PROVIDER_ERROR);
                     }
 
                     text_list.push_back(move(text));
@@ -429,6 +452,18 @@ namespace easyvr
                 selector.language_ime_map[selector.selected_language] = selector.ime_id;
             }
 
+            auto selected_ime = find_if(selector.provider_list.begin(), selector.provider_list.end(), [&](const provider_info_t &provider)
+            {
+                return (provider.role == input_role_t::ime) && (provider.id == selector.ime_id);
+            });
+
+            if(selector.checkbox_ime_id != selector.ime_id)
+            {
+                selector.default_ime->set_checked((selected_ime != selector.provider_list.end()) && selected_ime->default_provider);
+                selector.checkbox_ime_id = selector.ime_id;
+            }
+
+            selector.default_ime->set_enabled(selected_ime != selector.provider_list.end());
             selector.refreshing = false;
         }
         catch(...)
@@ -450,40 +485,75 @@ namespace easyvr
         try
         {
             auto surface = selector.surface;
-            auto provider_list = engine_configuration::get_current().get_input_provider_list();
+            selector.provider_revision++;
+            uint64_t revision = selector.provider_revision;
+            weak_ptr<uint8_t> token = lifetime;
 
-            if((selector.surface != surface) || surface->get_closed())
+            state->service.send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::input_provider_list)}}, [this, token, surface, revision](const json &response)
             {
-                return;
-            }
+                if(((token.expired() || surface->get_closed()) || (state->input_selector.surface != surface)) || ((state->input_selector.provider_revision != revision) || state->input_selector.pending))
+                {
+                    return;
+                }
 
-            selector.provider_list = move(provider_list);
-            refresh_input_selector_list();
+                if(response.value(get_response_key(response_key_t::ok), false))
+                {
+                    state->input_selector.provider_list = decode_input_provider_list(response.at(get_response_key(response_key_t::value)));
+                    refresh_input_selector_list();
+                }
+                else
+                {
+                    show_input_selector_error(get_input_selector_error(response.value(get_response_key(response_key_t::error), json::object())));
+                }
+            });
         }
         catch(const exception &error)
         {
-            if((selector.status && selector.surface) && !selector.surface->get_closed())
+            if((selector.surface) && !selector.surface->get_closed())
             {
-                selector.status->set_text(get_input_selector_error(encode_error_payload(error)));
+                show_input_selector_error(get_input_selector_error(encode_error_payload(error)));
             }
         }
     }
 
+    void ui_runtime::show_input_selector_error(const u32string &message)
+    {
+        auto &selector = state->input_selector;
+
+        if(!selector.surface || selector.surface->get_closed())
+        {
+            return;
+        }
+
+        if(!selector.error)
+        {
+            static constexpr uint64_t ERROR_MARGIN = 12u;
+            static constexpr uint64_t ERROR_HEIGHT = 32u;
+            static constexpr uint64_t ACTION_HEIGHT = 36u;
+            const auto &rectangle = selector.surface->get_rect();
+            selector.error = make_shared<label>(U"input_selector_error");
+            selector.error->set_rect({ERROR_MARGIN, ((rectangle.height - (ERROR_MARGIN * uint64_t{2u})) - ACTION_HEIGHT) - ERROR_HEIGHT, rectangle.width - (ERROR_MARGIN * uint64_t{2u}), ERROR_HEIGHT});
+            selector.surface->get_control_list().add(selector.error);
+        }
+
+        selector.error->set_text(message);
+    }
+
     u32string ui_runtime::get_input_selector_error(const json &error) const
     {
-        static constexpr char32_t FAILURE_KEY[] = U"input_provider_select_failed";
+        static constexpr char32_t LANGUAGE_KEY_INPUT_PROVIDER_SELECT_FAILED[] = U"input_provider_select_failed";
         auto &language = language_pack::get_current();
 
         if(!error.is_object())
         {
-            return language.get_text(FAILURE_KEY);
+            return language.get_text(LANGUAGE_KEY_INPUT_PROVIDER_SELECT_FAILED);
         }
 
         auto key = error.find(get_common_key(common_key_t::language_key));
 
         if((key == error.end()) || !key->is_string())
         {
-            return language.get_text(FAILURE_KEY);
+            return language.get_text(LANGUAGE_KEY_INPUT_PROVIDER_SELECT_FAILED);
         }
 
         auto name = key->get<string>();
@@ -491,7 +561,7 @@ namespace easyvr
 
         if((translated == convert_str_to_u32str(name)) || (name == get_language_key(error_key_t::unknown)))
         {
-            return language.get_text(FAILURE_KEY);
+            return language.get_text(LANGUAGE_KEY_INPUT_PROVIDER_SELECT_FAILED);
         }
 
         vector<string> argument_list;
@@ -520,23 +590,58 @@ namespace easyvr
         }
 
         auto surface = selector.surface;
-        vector<provider_info_t> current_provider_list;
+        weak_ptr<uint8_t> token = lifetime;
+        set_input_selector_pending(true);
 
         try
         {
-            current_provider_list = engine_configuration::get_current().get_input_provider_list();
+            state->service.send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::input_provider_list)}}, [this, token, surface](const json &response)
+            {
+                if((token.expired() || surface->get_closed()) || (state->input_selector.surface != surface))
+                {
+                    return;
+                }
+
+                set_input_selector_pending(false);
+
+                if(response.value(get_response_key(response_key_t::ok), false))
+                {
+                    confirm_input_selector_list(decode_input_provider_list(response.at(get_response_key(response_key_t::value))));
+                }
+                else
+                {
+                    show_input_selector_error(get_input_selector_error(response.value(get_response_key(response_key_t::error), json::object())));
+                }
+            });
         }
         catch(const exception &error)
         {
             if((selector.surface == surface) && !surface->get_closed())
             {
-                selector.status->set_text(get_input_selector_error(encode_error_payload(error)));
+                set_input_selector_pending(false);
+                show_input_selector_error(get_input_selector_error(encode_error_payload(error)));
             }
-
-            return;
         }
+    }
 
-        if((selector.surface != surface) || surface->get_closed())
+    void ui_runtime::set_input_selector_pending(bool value)
+    {
+        auto &selector = state->input_selector;
+        selector.pending = value;
+        selector.layout->set_enabled(!value && !selector.layout->get_item_list().empty());
+        selector.language->set_enabled(!value && !selector.language->get_item_list().empty());
+        selector.ime->set_enabled(!value && !selector.ime->get_item_list().empty());
+        selector.default_ime->set_enabled(!value && (selector.ime_id != 0u));
+        selector.confirm->set_enabled(!value);
+        selector.cancel->set_enabled(!value);
+        selector.refresh->set_enabled(!value);
+    }
+
+    void ui_runtime::confirm_input_selector_list(const vector<provider_info_t> &current_provider_list)
+    {
+        auto &selector = state->input_selector;
+
+        if((!selector.surface || selector.surface->get_closed()) || selector.pending)
         {
             return;
         }
@@ -583,15 +688,17 @@ namespace easyvr
 
             if(current == current_provider_list.end())
             {
-                selector.status->set_text(language_pack::get_current().get_text(U"input_selector_unavailable"));
+                show_input_selector_error(language_pack::get_current().get_text(U"input_selector_unavailable"));
                 return;
             }
 
-            if(!current->active)
+            bool use_default = (role == input_role_t::ime) && selector.default_ime->get_checked();
+
+            if(!current->active || use_default)
             {
                 if(!current->configured && (current->state != input_provider_state_t::running))
                 {
-                    selector.status->set_text(language_pack::get_current().get_text(U"input_selector_unavailable"));
+                    show_input_selector_error(language_pack::get_current().get_text(U"input_selector_unavailable"));
                     return;
                 }
 
@@ -599,14 +706,15 @@ namespace easyvr
             }
         }
 
+        selector.default_provider_id = selector.default_ime->get_checked() ? selector.ime_id : uint64_t{0u};
         selector.pending = true;
+        selector.default_ime->set_enabled(false);
         selector.layout->set_enabled(false);
         selector.language->set_enabled(false);
         selector.ime->set_enabled(false);
         selector.confirm->set_enabled(false);
         selector.cancel->set_enabled(false);
         selector.refresh->set_enabled(false);
-        selector.status->set_text(language_pack::get_current().get_text(U"input_selector_switching"));
         select_input_provider();
     }
 
@@ -650,9 +758,11 @@ namespace easyvr
                 selector.confirm->set_enabled(true);
                 selector.cancel->set_enabled(true);
                 selector.refresh->set_enabled(true);
+                selector.default_ime->set_enabled(selector.ime_id != 0u);
                 refresh_input_selector();
-                selector.status->set_text(get_input_selector_error(response.value(get_response_key(response_key_t::error), json::object())));
-            });
+                show_input_selector_error(get_input_selector_error(response.value(get_response_key(response_key_t::error), json::object())));
+            },
+            id == selector.default_provider_id);
         }
         catch(const exception &error)
         {
@@ -660,8 +770,9 @@ namespace easyvr
             selector.confirm->set_enabled(true);
             selector.cancel->set_enabled(true);
             selector.refresh->set_enabled(true);
+            selector.default_ime->set_enabled(selector.ime_id != 0u);
             refresh_input_selector();
-            selector.status->set_text(get_input_selector_error(encode_error_payload(error)));
+            show_input_selector_error(get_input_selector_error(encode_error_payload(error)));
         }
     }
 
@@ -695,11 +806,9 @@ namespace easyvr
         }
 
         auto surface = selector.surface;
-        auto input = get_widget(selector.control);
         auto owner = get_window_by_id(selector.owner);
-        auto editor = input ? input->get_editor() : nullptr;
 
-        if((((((((surface->get_closed() || !input) || !owner) || !editor) || editor->get_read_only()) || !owner->get_visible()) || !owner->get_enabled()) || (owner->get_closed() || owner->get_disposed())) || (((component_session || component_registration_pending) || input->get_disposed()) || (get_owning_window(*input) != owner)))
+        if((!owner || surface->get_closed()) || ((component_session || component_registration_pending) || ((!owner->get_visible() || !owner->get_enabled()) || (owner->get_closed() || owner->get_disposed()))))
         {
             if(!surface->get_closed())
             {

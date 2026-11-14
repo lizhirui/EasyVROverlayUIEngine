@@ -58,6 +58,12 @@ namespace easyvr
     {
         REQUIRE((selected_role == input_role_t::layout) || (selected_role == input_role_t::ime), error_key_t::invalid_input_provider_role);
         REQUIRE((!registered && !registering) && (get_current_provider() == nullptr), error_key_t::invalid_input_provider_role);
+
+        if((!name.empty()) && ui_runtime::get_current().get_session_name().empty())
+        {
+            ui_runtime::get_current().set_session_name(name);
+        }
+
         role = selected_role;
         registering = true;
         get_current_provider() = this;

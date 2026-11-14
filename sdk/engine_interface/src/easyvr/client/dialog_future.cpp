@@ -28,7 +28,15 @@ namespace easyvr
     bool dialog_future::wait_for(chrono::milliseconds timeout)
     {
         require_owner_thread();
-        auto deadline = chrono::steady_clock::now() + timeout;
+
+        if(timeout <= chrono::milliseconds::zero())
+        {
+            return complete;
+        }
+
+        auto now = chrono::steady_clock::now();
+        auto maximum_timeout = chrono::duration_cast<chrono::milliseconds>(chrono::steady_clock::time_point::max() - now);
+        auto deadline = (timeout >= maximum_timeout) ? chrono::steady_clock::time_point::max() : (now + timeout);
 
         while(!complete)
         {

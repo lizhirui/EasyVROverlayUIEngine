@@ -13,6 +13,7 @@ namespace wire
 {
     using std::function;
     using std::string;
+    using std::u32string;
 
     class service_link
     {
@@ -32,6 +33,6 @@ namespace wire
             uint32_t server_process_id = 0u;
             string session_token;
 
-            ENGINE_INTERFACE_API explicit service_link(function<bool()> cancelled = nullptr);
+            ENGINE_INTERFACE_API service_link(const u32string &session_name, function<bool()> cancelled = nullptr);
     };
 }

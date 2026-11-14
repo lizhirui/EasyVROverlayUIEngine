@@ -13,6 +13,21 @@
 template <typename base_type>
 class python_container_trampoline : public python_control_trampoline<base_type>
 {
+    protected:
+        std::optional<easyvr::rectangle_t> get_managed_child_rectangle(const easyvr::control &child, const easyvr::rectangle_t &rectangle) const override
+        {
+            pybind11::gil_scoped_acquire lock;
+            auto callback = pybind11::get_override(static_cast<const base_type *>(this), "get_managed_child_rectangle");
+
+            if(callback)
+            {
+                auto result = callback(pybind11::cast(&child, pybind11::return_value_policy::reference), python_rect(rectangle));
+                return result.is_none() ? std::nullopt : std::optional<easyvr::rectangle_t>(result.template cast<python_rect>().get_value());
+            }
+
+            return base_type::get_managed_child_rectangle(child, rectangle);
+        }
+
     public:
         using python_control_trampoline<base_type>::python_control_trampoline;
 
@@ -29,19 +44,5 @@ class python_container_trampoline : public python_control_trampoline<base_type>
         bool is_child_active(const easyvr::control &child) const override
         {
             PYBIND11_OVERRIDE(bool, base_type, is_child_active, child);
-        }
-
-        std::optional<easyvr::rectangle_t> get_managed_child_rectangle(const easyvr::control &child, const easyvr::rectangle_t &rectangle) const override
-        {
-            pybind11::gil_scoped_acquire lock;
-            auto callback = pybind11::get_override(static_cast<const base_type *>(this), "get_managed_child_rectangle");
-
-            if(callback)
-            {
-                auto result = callback(pybind11::cast(&child, pybind11::return_value_policy::reference), python_rect(rectangle));
-                return result.is_none() ? std::nullopt : std::optional<easyvr::rectangle_t>(result.template cast<python_rect>().get_value());
-            }
-
-            return base_type::get_managed_child_rectangle(child, rectangle);
         }
 };

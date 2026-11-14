@@ -22,6 +22,7 @@ class drawing_reader
             fill_rounded_rectangle,
             outline_rounded_rectangle,
             draw_image,
+            draw_screen,
             fill_path,
             outline_path
         };

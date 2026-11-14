@@ -29,8 +29,9 @@ python_render_context::python_render_context(easyvr::render_context &context, co
 {
 }
 
-easyvr::render_context &python_render_context::get_native_context() const
+easyvr::render_context &python_render_context::get_native_context(const easyvr::control &expected_owner) const
 {
+    easyvr::REQUIRE(owner == &expected_owner, easyvr::error_key_t::operation_failed, "Render context belongs to another control");
     return get_context();
 }
 

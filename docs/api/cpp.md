@@ -1,6 +1,94 @@
 # C++API接口参考
 
-本文对应`repo/sdk/api/cpp/include`中的58个公开头文件，介绍声明、参数、返回值、事件与调用约束。头文件路径以该公开包含目录为基准；例如`easyvr/control/window.h`可写成`#include "easyvr/control/window.h"`。
+本文对应`repo/sdk/api/cpp/include`中的公开头文件，介绍声明、参数、返回值、事件与调用约束。头文件路径以该公开包含目录为基准；例如`easyvr/control/window.h`可写成`#include "easyvr/control/window.h"`。
+
+## 图标工具栏与悬停提示
+
+`easyvr/control/toolbar.h`、`easyvr/control/toolbutton.h`和`easyvr/control/tooltip.h`声明三个通用组件，也可通过`easyvr/easyvr.h`包含。三个构造函数都只接收`const u32string &name`。
+
+|类型|接口与用途|
+|---|---|
+|`toolbar : container_control`|通过继承的`get_control_list()`维护子控件，按集合顺序横排|
+|`toolbutton : button`|整个按钮区域响应点击；仅绘制图标，说明通过悬停提示显示|
+|`tooltip : text_control`|独立提示组件，可关联button、label、textbox等普通control|
+
+`toolbar::get_tool_size()/set_tool_size(size_t)`读写正方形工具格边长，默认40，必须大于0。`get_spacing()/set_spacing(double)`读写间距，默认6.0，必须为有限非负数；布局向上取整为像素。可见子控件连续排列，隐藏项不占位置。工具格在栏内垂直居中；空间不足的完整工具格从绘制、命中和Tab焦点候选中排除。工具栏尺寸由继承的`set_rect()`设置，子控件的实际矩形由工具栏管理。
+
+`toolbutton::get_icon_source()`返回`const shared_ptr<const drawing_image> &`，`set_icon_source(shared_ptr<const drawing_image>)`保存图像引用，空指针清除图标，引用变化触发`on_icon_source_changed`。图像保持宽高比，居中绘制在按钮内侧6像素的区域。`get_tooltip_text()/set_tooltip_text(const u32string &)`读写说明，空字符串关闭提示。按钮继承`on_click`、`enabled`、`tab_index`、悬停和焦点行为；禁用状态降低图标不透明度。文字说明使用`tooltip_text`，按钮的显示内容为图标。
+
+`tooltip::set_target(control *)`关联目标，`nullptr`清除关联；`get_target()`返回当前有效目标，目标销毁或dispose后返回空指针。关联目标须属于同一运行时。`get_text()/set_text(const u32string &)`读写说明，字体与前景、背景颜色通过继承的text_control/control接口设置。将tooltip加入目标所属窗口或该窗口中的容器，即可在窗口overlay阶段显示。组件默认矩形为零，不增加指针命中区域或Tab焦点。
+
+提示在目标悬停时出现，离开、隐藏、禁用或解除关联后消失。提示按字素边界换行，保持原字号，位置约束在窗口内容区域；高度不足时末行显示省略号。`toolbutton`自动使用同一提示绘制逻辑，应用直接设置`tooltip_text`即可。
+
+`toolbar`的`tool_size/spacing`、`toolbutton`的`tooltip_text`及`tooltip`的`text`参与属性容器读写，变化通过继承的`on_property_changed`通知。图像资源和目标关联使用各自setter设置。
+
+`control::get_input_rectangle() const`返回控件本地坐标的输入区域`rectangle_t`；默认覆盖整个控件，派生编辑控件可覆写为当前编辑区域。`combobox::open_dropdown()`、`close_dropdown()`和`get_is_dropdown_open() const`用于展开、收起和查询下拉列表。
+
+## 菜单与可编辑表格
+
+### 菜单头文件与继承
+
+|头文件|类型与用途|
+|---|---|
+|`easyvr/control/menu_container.h`|`menu_container : container_control`，菜单集合的共同基类|
+|`easyvr/control/menuitem_collection.h`|`menuitem_collection`，维护菜单项次序、名称索引和所有权|
+|`easyvr/control/menuitem.h`|`menuitem : menu_container`，菜单项及其子菜单|
+|`easyvr/control/menubar.h`|`menubar : menu_container`，窗口菜单栏和弹出菜单|
+|`easyvr/control/grid.h`|`grid : selection_control`，二维数据、编辑、选择和滚动|
+|`easyvr/control/listview.h`|`listview : grid`，带图标和稳定行ID的列表视图|
+
+`window::get_menu()/set_menu(shared_ptr<menubar>)`读写窗口固有菜单，空指针表示空菜单，变化触发`on_menu_changed`。菜单占据标题栏下方区域，`get_content_top()`包含菜单高度。`menubar(name)`和`menuitem(name)`仅要求不可变的名称。
+
+`menu_container`公开`item_list`、`get_menubar()`、`on_item_added`和`on_item_removed`，并实现容器的子项查询、插入、删除及渲染接口。`menuitem::get_submenu()`返回同一子菜单集合。
+
+|集合方法|用途|
+|---|---|
+|`get_size()`、`is_empty()`|查询数量和空状态|
+|`contains(item/name)`、`get_index(item)`|成员检查及次序查询|
+|`get_item(index/name)`、`operator[](index/name)`|按索引或名称取得菜单项|
+|`get_item_list()`|只读菜单项指针序列|
+|`add(item)`、`insert(index, item)`|添加或插入引用、shared_ptr形式的菜单项；名称在集合内唯一|
+|`remove(index/item/name)`、`clear()`|移除或清空；remove返回所持有的shared_ptr|
+
+`menuitem`的`text`、`shortcut`、`checkable`、`checked`、`separator`分别使用同名`get_*/set_*`访问，`icon`通过`get_icon()/set_icon(shared_ptr<const drawing_image>)`设置。上述属性分别触发`on_text_changed`、`on_shortcut_changed`、`on_checkable_changed`、`on_checked_changed`、`on_separator_changed`和`on_icon_changed`。展开及关闭通知为`on_opening/on_closed`，执行菜单项使用继承的`on_click`。
+
+`menubar`的`font`和`row_height`使用`get_*/set_*`访问，分别触发`on_font_changed/on_row_height_changed`。`open()`进入菜单模式，`close(restore_focus = true)`关闭菜单并按参数恢复焦点；`get_is_open()`与`get_is_submenu_open(item)`查询展开状态。`invoke_item(item)`执行菜单项，`hover_item(item)`更新指向项，`handle_key(key, shift, ctrl, alt, meta)`处理键盘并返回是否消费；四个修饰参数默认false。`get_item_rectangle(item)`、`get_popup_rectangle(item)`、`get_item_at(left, top)`和`contains_point(left, top)`用于布局与命中，`notify_structure_changed()`刷新结构。菜单整体使用`on_opening/on_closed`通知。
+
+### grid数据类型
+
+|类型|字段或取值|
+|---|---|
+|`grid_value_t`|`variant<u32string, int64_t, double, bool>`|
+|`grid_column_t`|`text`、`width = 160u`、`editable = true`|
+|`grid_cell_t`|从0开始的`row/column`及相等比较|
+|`grid_selection_mode_t`|`cell`或`row`|
+|`grid_cell_render_t`|`cell/rectangle/value/selected/hovered/editing`，提供给单元格绘制回调|
+
+`grid(name)`只要求名称。下列读写属性使用同名`get_*/set_*`：`column_list`、`row_count`、`selection_mode`、`multi_select`、`selected_index`、`scroll_offset`、`horizontal_scroll_offset`、`row_height`、`header_height`、`read_only`和`edit_text`。
+
+|方法|用途|
+|---|---|
+|`get_cell_value(row, column)`、`set_cell_value(row, column, value)`|读取或更新单元格|
+|`set_data_provider(row_count, reader, writer = {})`|使用外部数据；reader返回grid_value_t，writer接收行列、值和错误字符串引用并返回bool|
+|`refresh_data()`|外部数据更新后刷新显示|
+|`set_cell_renderer(renderer)`|自定义可见单元格绘制，参数为render_context和grid_cell_render_t|
+|`set_edit_validator(validator)`|提交前校验，接收单元格、值和错误字符串引用并返回bool|
+|`get_value_text(value)`|静态方法，将值转换为显示文本|
+|`get_cell_at(left, top)`、`get_cell_rectangle(row, column)`|局部坐标命中及单元格矩形|
+|`select_cell(row, column, extend = false, toggle = false)`、`clear_selection()`|更新选择|
+|`get_selected_cell_list()`、`get_cell_selected(row, column)`|查询选择|
+|`get_visible_row_count()`、`get_maximum_scroll_offset()`、`get_maximum_horizontal_scroll_offset()`|查询可视范围和滚动上限|
+|`get_vertical_scrollbar_visible()`、`get_horizontal_scrollbar_visible()`|查询滚动条可见性|
+|`set_column_width(column, value)`|调整列宽|
+|`begin_scrollbar_drag(left, top)`、`update_scrollbar_drag(left, top)`、`end_scrollbar_drag()`|滚动条拖动|
+|`begin_edit(row, column)`、`commit_edit()`、`commit_edit(value)`、`cancel_edit()`|开始、提交或取消编辑；begin/commit返回bool|
+|`get_editing()`、`get_edit_cell()`、`get_edit_error()`|查询编辑状态、可选单元格和错误文本|
+|`get_editor()`|访问当前文本编辑器|
+|`get_property_container()`、`set_property_container()`|通用属性容器读写|
+
+事件为`on_column_list_changed`、`on_column_width_changed`、`on_column_click`、`on_selection_changed`、`on_cell_double_click`、`on_cell_value_changed`、`on_scroll_offset_changed`、`on_horizontal_scroll_offset_changed`、`on_row_height_changed`、`on_header_height_changed`、`on_edit_started`、`on_edit_committed`、`on_edit_cancelled`和`on_edit_failed`，均采用`event_container<event_data_t &>`。
+
+派生grid可覆盖`read_cell_value`、`write_cell_value`、`get_cell_value_choice_list`、`get_row_icon`和`render_cell`，分别实现数据读取、写入、可选值、图标和绘制。单击可编辑单元格即可开始编辑，可选值由grid显示选择菜单。IME定位使用当前编辑单元格的可见矩形。Form Designer的propertygrid由container_control组合grid、textbox和combobox。listview复用grid的滚动、选择和绘制基础，并提供自己的`listview_column_t/listview_row_t`及`get_row_list()/set_row_list()`、`on_row_list_changed/on_row_double_click`。
 
 ## 使用约定
 
@@ -23,7 +111,7 @@ API头文件与预编译的`engine_interface`库组合使用。静态库调用�
 |`render_rectangle_t`|double逻辑坐标，允许绘图使用浮点位置|
 |`window.position`|相对于参考目标的偏移，单位米|
 |`window.rotation`与欧拉角接口|XYZ旋转，单位度；组合顺序为Rz×Ry×Rx|
-|`physical_scale`|窗口实际宽度，单位米；高度根据逻辑矩形宽高比计算|
+|`physical_scale`|逻辑像素物理尺寸的缩放倍数；1倍时每逻辑像素对应1毫米|
 |`index`、`start`|通常从0开始，具体参见对应接口|
 |文本选择位置|UTF-32码点偏移；实际选择、移动和删除会对齐字素边界|
 |`optional<T>`|有值时提供T，无值时为`nullopt`|
@@ -60,7 +148,7 @@ int main()
 
     window_main->get_control_list().add(button_ok);
     window_main->show();
-    easyvr::run();
+    easyvr::run(U"demo");
 }
 ```
 
@@ -73,9 +161,13 @@ control_base
     │   ├── label
     │   ├── button
     │   ├── textbox
-    │   └── item_control
-    │       ├── combobox
-    │       └── listbox
+    │   └── selection_control
+    │       ├── item_control
+    │       │   ├── combobox
+    │       │   └── listbox
+    │       ├── grid
+    │       │   └── listview
+    │       └── treeview
     └── container_control
         ├── panel
         │   └── tabpage
@@ -89,7 +181,7 @@ control_base
 
 Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面的控件。正数tab_index先按数值升序排列；0排在其后。同组按窗口绝对top升序、再按left升序排列，位置相同保留遍历顺序。Tab向前、Shift+Tab向后，首尾循环。Pause切换实体键盘拦截模式；文本焦点控制IME/layout的显示，其他可聚焦控件仍可接收按键。
 
-仅激活输入界面的编辑控件显示右端输入方式按钮。点击后先排空并收起输入界面，再打开模态对话框；layout独立选择，语言列表决定IME列表的过滤范围。各语言暂选在点击“确定”后应用，取消时丢弃；关闭后返回原编辑控件。Alt+Shift切换语言并恢复该语言上次使用的IME，Ctrl+Shift切换当前语言内的IME。
+激活编辑控件后，输入区下方的辅助输入条显示语言、IME名称和“输入法切换”按钮。点击按钮后先排空并收起输入界面，再打开模态对话框；layout独立选择，语言列表决定IME列表的过滤范围。各语言暂选在点击“确定”后应用，取消时丢弃；关闭后返回原编辑控件。实体键盘模式且存在有效当前窗口时，Alt+Shift切换语言并恢复该语言上次使用的IME，Ctrl+Shift切换当前语言内的IME。
 
 ### 事件数据
 
@@ -121,7 +213,7 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 |`--easyvr-access-credential=凭据`|远程接入凭据，必填|
 |`--easyvr-public-key-fingerprint=指纹`|服务公钥SHA-256十六进制指纹，必填|
 
-应用自己的启动参数可以直接同时提供。本地程序使用自动发现；普通控件创建和`run()`入口使用当前连接。低层`connection`也遵循同一连接配置。协议消息定义见`repo/docs/engine.md`。
+应用自己的启动参数可以直接同时提供。本地程序使用自动发现；普通控件创建和`run(session_name)`入口使用当前连接。低层`connection`也遵循同一连接配置。协议消息定义见`repo/docs/engine.md`。
 
 ## 公开头文件索引
 
@@ -160,7 +252,8 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 |---|---|
 |`void show_input_ui(window &item, const rectangle_t &rectangle, std::function<void(const json &)> completion = {})`|为item窗口的逻辑输入区rectangle唤起IME/layout；completion接收操作响应。|
 |`void hide_input_ui(std::function<void(const json &)> completion = {})`|收起当前输入区及关联IME/layout；completion在操作响应后执行。|
-|`void run()`|运行应用事件循环；窗口应用在没有可运行窗口或停止后返回，输入组件使用其组件运行入口。|
+|`void run(const std::u32string &session_name)`|以session_name注册会话后运行应用事件循环；名称必填且不得为空。窗口应用在没有可运行窗口或停止后返回，输入组件使用其组件运行入口。|
+|`void set_session_name(const std::u32string &session_name)`|设置建立连接前使用的会话名称；名称不得为空，连接已建立后只能提供与已注册名称一致的值。|
 |`void pump()`|分派当前可用的消息和回调；application版本同时更新并提交需要刷新的窗口。|
 
 ### `easyvr/engine_configuration.h`
@@ -184,7 +277,25 @@ get_current()提供配置入口，默认构造函数也公开。偏移getter/set
 |`bool reset_body_center()`|按当前头部姿态重置Body参考中心，返回操作结果。|
 |`std::vector<provider_info_t> get_input_provider_list() const`|查询引擎已登记的输入组件及其运行和选择状态。|
 |`bool start_input_provider(uint64_t id)`|尝试启动指定id的已配置输入组件，返回操作结果。|
-|`void select_input_provider(uint64_t id, std::function<void(const json &)> completion = {})`|选择指定id的输入组件；completion接收选择响应。|
+|`void select_input_provider(uint64_t id, std::function<void(const json &)> completion = {}, bool default_provider = false)`|选择指定id的输入组件；completion接收选择响应。|
+
+### `easyvr/application_catalog.h`
+
+`application_entry_t.name`保存匹配后的名称，`icon_path`保存图标路径，`icon_data`保存内嵌图片的原始文件字节。`language`为空时匹配系统语言并回退`en`。清单字段见[应用清单](../application_manifest.md)。
+
+应用清单读取、本机启动、应用快照查询与结束入口。
+
+#### 自由函数与类型别名
+
+|声明|用途与返回值|
+|---|---|
+|`application_entry_t read_application_entry(const std::filesystem::path &manifest_path, const std::u32string &language = {})`|读取`.easyvr`清单并解析为启动描述，清单缺失或字段非法时抛出异常。|
+|`uint32_t launch_application(const std::filesystem::path &manifest_path, const std::vector<std::u32string> &extra_argument_list = {})`|在调用进程所在机器上读取清单并启动该应用，返回新进程PID；extra_argument_list追加到清单声明的参数之后。Python条目通过解释器环境变量与模块参数启动。启动失败抛出异常。|
+|`std::vector<application_snapshot_t> get_application_snapshot_list()`|查询引擎返回的本机已验证应用快照列表，含会话名称与窗口列表。|
+|`bool terminate_application(uint64_t session_id)`|结束目标会话对应的进程，返回引擎给出的操作结果。|
+|`bool close_application_window(uint64_t session_id, uint64_t window_id)`|请求目标会话正常关闭指定窗口，返回事件是否送达。|
+
+清单解析与启动都在SDK本地完成，因此程序与引擎可以位于不同机器。单实例由应用自身实现。清单中的`single_instance`作为描述信息读取，实例协调由目标app执行。应用列表与结束操作要求经验证的引擎本机会话；列表包含Desktop，过滤输入组件。Desktop和输入组件受结束操作保护。
 
 ## 基础值与空间几何
 
@@ -396,7 +507,7 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |声明|用途与返回值|
 |---|---|
 |`using property_error_list_t = vector<exception_ptr>`|异常指针列表；传入set_property_container以收集赋值错误。|
-|`using property_value = variant<monostate, u32string, uint32_t, uint64_t, int32_t, int64_t, double, bool, vector<uint32_t>, vector<uint64_t>, vector<int32_t>, vector<int64_t>, vector<double>, vector<u32string>, list<uint32_t>, list<u32string>, font_t, rectangle_t, vec3_t, reference_object_t, tab_position_t, std::set<reference_object_type_t>>`|属性支持的值类型全集，字段实际类型严格匹配，monostate表示空值。|
+|`using property_value = variant<monostate, u32string, uint32_t, uint64_t, int32_t, int64_t, double, bool, vector<uint32_t>, vector<uint64_t>, vector<int32_t>, vector<int64_t>, vector<double>, vector<u32string>, list<uint32_t>, list<u32string>, font_t, rectangle_t, vec3_t, reference_object_t, tab_position_t, std::set<reference_object_type_t>, grid_selection_mode_t, startup_position_t>`|属性支持的值类型全集，字段实际类型严格匹配，monostate表示空值。|
 
 
 三个属性访问模板供派生控件注册与读写属性。它们属于公开配套函数：
@@ -496,6 +607,7 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |---|---|
 |`control_base(const u32string &name, const u32string &type)`|构造对象；参数、默认状态和约束见本类型说明。|
 |`ui_runtime &get_runtime() const`|取得所属运行时引用，供派生控件扩展使用。|
+|`bool get_has_runtime() const noexcept`|判断所属运行时是否仍存活，供派生类在析构清理前检查。|
 |`void initialize_text_editor(text_editor &editor)`|为组合的text_editor安装所属运行时的文字测量与命中接口。|
 |`virtual void process_property_change(event_data_t &event)`|处理当前类负责的单项属性变化；派生扩展需按继承关系保留基类处理。|
 |`virtual void process_change_completed(const property_container &previous, const property_container &current)`|在一轮属性变化完成后对previous/current属性快照执行派生处理。|
@@ -1233,11 +1345,21 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 
 VR顶层容器、空间参考、显示、模态及窗口交互。
 
+#### `startup_position_t`
+
+声明：`enum class startup_position_t`，成员为`none`和`center`。
+
+`none`使用配置的初始位置和姿态；`center`在首次获得有效头显姿态时将窗口中心对准视线，窗口平面垂直于视线。距离为`max(1.2, max(physical_width, physical_height))`米，最小1.2m，大窗口自适应放远。启动定位只应用一次，后续隐藏和显示保留当前位姿。模态窗口再置于父窗口前方；辅助输入窗口保持input_ui定位。
+
+在`startup_position_t::none`且position和rotation均为零时，world窗口左上角使用初始正前方参考中心。默认center在首次有效头显姿态到达后按头显姿态定位。
+
 #### `window`
 
 声明：`class window : public container_control`。
 
-继承container_control。默认rect={0,0,640,360}、visible=false、title=name、标题字体Segoe UI/20、physical_scale=1.0米、position和rotation全0、reference_object为world；标题栏、关闭按钮、移动和缩放均开启，跟踪菜单默认包含world/body/left/right/head。rect.left/top对顶层空间位置无作用。窗口实际宽度为physical_scale，高度按rect比例计算。可移动且尺寸足够时，正文外侧预留控制环；正文起点通过get_content_top()查询。普通单手侧握执行远距离移动与旋转，双手分别抓住两个控制环块执行受约束旋转。关闭与隐藏是不同生命周期操作，get_closed()用于判断关闭结果。
+继承container_control。默认rect={0,0,640,360}、visible=false、title=name、标题字体Segoe UI/20、physical_scale=1.0倍、position和rotation全0、reference_object为world；标题栏、关闭按钮、移动和缩放均开启，跟踪菜单默认包含world/body/left/right/head。rect.left/top对顶层空间位置无作用。窗口实际宽度为`rect.width * physical_scale / 1000`米，高度为`rect.height * physical_scale / 1000`米。可移动且尺寸足够时，正文外侧预留控制环；正文起点通过get_content_top()查询。普通单手侧握执行远距离移动与旋转，双手分别抓住两个控制环块执行受约束旋转。关闭与隐藏是不同生命周期操作，get_closed()用于判断关闭结果。
+
+首次show仅在未显式调用set_physical_scale时继承创建来源窗口的缩放。显式设置的值优先，包括1.0。show_dialog只禁用直接父窗口；取消关闭时保持模态关系，成功关闭后恢复父窗口交互。模态窗口在World中置于前方，可独立拖动。
 
 继承`container_control`的全部public属性访问、方法和事件；下表列出本类型自身声明或覆盖的成员。
 
@@ -1247,6 +1369,7 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`event_container<event_data_t &> on_title_foreground_color_changed`|窗口标题文字前景色改变时触发，属性变化事件通常含property、old和new。|
 |`event_container<event_data_t &> on_title_background_color_changed`|窗口标题栏背景色改变时触发，属性变化事件通常含property、old和new。|
 |`event_container<event_data_t &> on_title_font_changed`|窗口标题字体改变时触发，属性变化事件通常含property、old和new。|
+|`event_container<event_data_t &> on_icon_changed`|标题图标对象改变或清空时触发。|
 |`event_container<event_data_t &> on_rotation_changed`|相对reference_object的XYZ欧拉旋转，单位度改变时触发，属性变化事件通常含property、old和new。|
 |`event_container<event_data_t &> on_reference_object_changed`|空间参考目标改变时触发，属性变化事件通常含property、old和new。|
 |`event_container<event_data_t &> on_show_title_bar_changed`|是否显示窗口标题栏改变时触发，属性变化事件通常含property、old和new。|
@@ -1254,6 +1377,7 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`event_container<event_data_t &> on_show_close_button_changed`|是否显示标题栏关闭按钮改变时触发，属性变化事件通常含property、old和new。|
 |`event_container<event_data_t &> on_movable_changed`|是否允许交互移动和控制环旋转改变时触发，属性变化事件通常含property、old和new。|
 |`event_container<event_data_t &> on_resizable_changed`|是否允许交互改变逻辑尺寸改变时触发，属性变化事件通常含property、old和new。|
+|`event_container<event_data_t &> on_curvature_adjustable_changed`|曲率交互开关变化时触发。|
 |`event_container<event_data_t &> on_load`|窗口首次显示加载时触发一次。|
 |`event_container<event_data_t &> on_shown`|窗口显示时触发。|
 |`event_container<event_data_t &> on_hidden`|窗口隐藏时触发。|
@@ -1279,8 +1403,18 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`void set_title_background_color(uint32_t value)`|设置窗口标题栏背景色。|
 |`const font_t &get_title_font() const`|读取窗口标题字体。|
 |`void set_title_font(const font_t &value)`|设置窗口标题字体。|
-|`double get_physical_scale() const`|读取窗口实际宽度，单位米；必须为有限正数。|
-|`void set_physical_scale(double value)`|设置窗口实际宽度，单位米；必须为有限正数。|
+|`const std::shared_ptr<const drawing_image> &get_icon() const`|读取标题栏左侧的图标对象，默认使用原生图标。|
+|`void set_icon(std::shared_ptr<const drawing_image> value)`|设置图标；图像等比缩放并垂直居中，为标题文字保留其后的区域；传入nullptr清空图标并恢复标题左侧布局。|
+|`static std::shared_ptr<const drawing_image> get_default_icon()`|读取原生默认图标；传给set_icon恢复默认值。|
+|`double get_physical_scale() const`|读取缩放倍数，必须为有限正数。|
+|`void set_physical_scale(double value)`|设置缩放倍数，必须为有限正数。|
+|`double get_physical_width() const`|读取实际宽度，单位米，等于`rect.width * physical_scale / 1000`。|
+|`startup_position_t get_startup_position() const`|读取启动定位方式，默认center。|
+|`void set_startup_position(startup_position_t value)`|设置启动定位方式，接受none或center。|
+|`bool get_curvature_adjustable() const`|读取是否允许交互调整曲率，默认true。|
+|`void set_curvature_adjustable(bool value)`|设置曲率调整开关，控制左下角调整入口。|
+|`event_container<event_data_t &> on_startup_position_changed`|启动定位方式改变时触发。|
+|`event_container<event_data_t &> on_curvature_adjustable_changed`|曲率交互调整开关改变时触发。|
 |`const vec3_t &get_position() const`|读取相对reference_object的位置偏移，单位米。|
 |`void set_position(const vec3_t &value)`|设置相对reference_object的位置偏移，单位米。|
 |`const vec3_t &get_rotation() const`|读取相对reference_object的XYZ欧拉旋转，单位度。|
@@ -1298,6 +1432,8 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`void set_movable(bool value)`|设置是否允许交互移动和控制环旋转。|
 |`bool get_resizable() const`|读取是否允许交互改变逻辑尺寸。|
 |`void set_resizable(bool value)`|设置是否允许交互改变逻辑尺寸。|
+|`bool get_curvature_adjustable() const`|读取曲率交互开关，默认true。|
+|`void set_curvature_adjustable(bool value)`|设置左下角曲率按钮的显示与交互；关闭时立即取消当前曲率拖动和摇杆调整，重新开启后松开trigger再按可开始调整。|
 |`double get_physical_height() const`|读取按rect宽高比计算的实际高度，单位米。|
 |`void render(render_context &context) const override`|使用context绘制控件正文。派生类可重载以实现自定义外观。|
 |`void get_property_container(property_container &result) const override`|将本对象及基类属性表中登记的可读属性写入result。推荐传入空容器，避免重复键。|
@@ -1307,7 +1443,7 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`void hide()`|隐藏窗口并释放相关捕获、焦点和输入界面；保留控件对象供再次显示。|
 |`bool close(const json &result = "cancel", bool force = false)`|请求关闭窗口，result默认为JSON字符串cancel；force=true时忽略closing事件的取消标记。返回窗口是否实际关闭。|
 |`void activate()`|激活本对象所属窗口；窗口重载激活自身。|
-|`std::shared_ptr<dialog_future> show_dialog(window &owner_window)`|以owner_window为所属窗口显示模态窗口，返回shared_ptr<dialog_future>。模态范围为同一应用所属窗口分支。|
+|`std::shared_ptr<dialog_future> show_dialog(window &owner_window)`|以owner_window为所属窗口显示模态窗口，返回shared_ptr<dialog_future>。模态窗口只禁用直接父窗口；其它同会话窗口继续交互。|
 |`bool get_loaded() const`|读取窗口是否完成首次加载。|
 |`bool get_closed() const`|读取窗口是否已关闭。|
 |`bool get_dialog_active() const`|读取窗口是否正在模态显示。|
@@ -1327,9 +1463,10 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |---|---|
 |`u32string title`|派生类可访问的窗口标题文字，默认等于name；常规赋值使用setter以产生变化通知。|
 |`uint32_t title_foreground_color = render_style::SELECTED_TEXT_FOREGROUND_COLOR`|派生类可访问的窗口标题文字前景色；常规赋值使用setter以产生变化通知。|
-|`uint32_t title_background_color = render_style::WINDOW_BACKGROUND_COLOR`|派生类可访问的窗口标题栏背景色；常规赋值使用setter以产生变化通知。|
+|`uint32_t title_background_color = render_style::WINDOW_TITLE_BACKGROUND_COLOR`|派生类可访问的窗口标题栏背景色；常规赋值使用setter以产生变化通知。|
 |`font_t title_font`|派生类可访问的窗口标题字体；常规赋值使用setter以产生变化通知。|
-|`double physical_scale = render_style::DEFAULT_PHYSICAL_SCALE`|派生类可访问的窗口实际宽度，单位米；必须为有限正数；常规赋值使用setter以产生变化通知。|
+|`std::shared_ptr<const drawing_image> icon`|标题图标，默认使用原生图标；派生类通过set_icon赋值以更新绘制并触发事件。|
+|`double physical_scale = render_style::DEFAULT_PHYSICAL_SCALE`|派生类可访问的缩放倍数；必须为有限正数；常规赋值使用setter以产生变化通知。|
 |`vec3_t position`|派生类可访问的相对reference_object的位置偏移，单位米；常规赋值使用setter以产生变化通知。|
 |`vec3_t rotation`|派生类可访问的相对reference_object的XYZ欧拉旋转，单位度；常规赋值使用setter以产生变化通知。|
 |`reference_object_t reference_object`|派生类可访问的空间参考目标；常规赋值使用setter以产生变化通知。|
@@ -1338,8 +1475,10 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`bool show_close_button = true`|派生类可访问的是否显示标题栏关闭按钮；常规赋值使用setter以产生变化通知。|
 |`bool movable = true`|派生类可访问的是否允许交互移动和控制环旋转；常规赋值使用setter以产生变化通知。|
 |`bool resizable = true`|派生类可访问的是否允许交互改变逻辑尺寸；常规赋值使用setter以产生变化通知。|
+|`bool curvature_adjustable = true`|曲率交互开关；派生类通过set_curvature_adjustable赋值以同步取消捕获并触发事件。|
 |`void process_property_change(event_data_t &event) override`|处理当前类负责的单项属性变化；派生扩展需按继承关系保留基类处理。|
 |`bool get_is_visual_property(const u32string &key) const override`|判断指定属性是否影响绘图，供派生类区分空间更新和内容更新。|
+|`void render_window_frame(render_context &context, bool spatial_handle) const`|复用标题、图标、参考选择器、角部按钮及正文绘制；spatial_handle控制八个VR旋转块，设计预览传false。|
 
 参考目标支持world、body、head、left、right、window和input_ui。标题栏tracking_mode_set面向world/body/head/left/right；引用其他窗口时使用reference_object_t。world/body下可执行普通窗口抓取。正文布局应查询get_content_top()，以适配标题栏和控制环占用。
 
@@ -1392,7 +1531,7 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`virtual render_rectangle_t get_popup_rectangle(const item_control &item) const = 0`|取得项目控件弹出区域矩形。|
 |`virtual bool is_hovered(const control &item) const = 0`|查询激光是否悬停在控件或其指定矩形内。|
 |`virtual bool is_hovered(const control &item, const render_rectangle_t &rectangle) const = 0`|查询激光是否悬停在控件或其指定矩形内。|
-|`virtual bool is_focused(const control &item) const = 0`|查询控件是否拥有键盘焦点。|
+|`virtual bool is_focused(const control &item) const = 0`|查询控件的视觉焦点；输入排空等待期间可为false，此时逻辑焦点仍可能保留。|
 |`virtual bool is_blinking() const = 0`|查询本帧插入点是否处于显示周期。|
 |`virtual bool is_active(const window &item) const = 0`|查询窗口是否为当前激活窗口。|
 |`virtual bool is_blocked(const window &item) const = 0`|查询窗口是否受模态关系阻挡。|
@@ -1434,6 +1573,10 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |声明|用途与调用语义|
 |---|---|
 |`drawing_image(uint64_t width, uint64_t height, std::vector<uint8_t> pixel_data)`|构造对象；参数、默认状态和约束见本类型说明。|
+|`static std::shared_ptr<drawing_image> load_file(const std::filesystem::path &path)`|加载系统支持的图像文件，ICO选取最大图像帧。|
+|`static std::shared_ptr<drawing_image> load_memory(std::span<const uint8_t> data)`|从完整编码图像字节加载。|
+|`static std::shared_ptr<drawing_image> load_ico(std::span<const uint8_t> data)`|检查ICO文件头并从内存加载图标。|
+|`std::vector<uint8_t> encode_ico() const`|无损编码PNG并封入单图ICO，保留RGBA像素；宽高各为1～256像素。|
 |`uint64_t get_width() const`|读取图像像素宽度。|
 |`uint64_t get_height() const`|读取图像像素高度。|
 |`const std::vector<uint8_t> &get_pixel_data() const`|读取RGBA像素字节数组。|
@@ -1557,7 +1700,7 @@ render_context的具体记录器及绘图节点类型。
 |`render_rectangle_t get_popup_rectangle(const item_control &item) const override`|取得项目控件弹出区域矩形。|
 |`bool is_hovered(const control &item) const override`|查询激光是否悬停在控件或其指定矩形内。|
 |`bool is_hovered(const control &item, const render_rectangle_t &rectangle) const override`|查询激光是否悬停在控件或其指定矩形内。|
-|`bool is_focused(const control &item) const override`|查询控件是否拥有键盘焦点。|
+|`bool is_focused(const control &item) const override`|查询控件的视觉焦点；输入排空等待期间可为false，此时逻辑焦点仍可能保留。|
 |`bool is_blinking() const override`|查询本帧插入点是否处于显示周期。|
 |`bool is_active(const window &item) const override`|查询窗口是否为当前激活窗口。|
 |`bool is_blocked(const window &item) const override`|查询窗口是否受模态关系阻挡。|
@@ -1690,7 +1833,8 @@ render_context的具体记录器及绘图节点类型。
 |`input_role_t role = input_role_t::ime`|layout或IME角色。|
 |`input_provider_state_t state = input_provider_state_t::stopped`|组件stopped、starting或running状态。|
 |`bool configured = false`|是否来自引擎固定配置。|
-|`bool active = false`|组件是否为相应角色当前选择的全局活动项；输入路径是否启用由input_ui_state_t::active表示。|
+|`bool active = false`|组件是否为查询会话相应角色当前选择的活动项；输入路径是否启用由input_ui_state_t::active表示。|
+|`bool default_provider = false`|该IME是否为持久默认项。|
 |`uint32_t process_id = 0u`|组件进程编号。|
 |`std::string error`|组件最近的错误说明。|
 |`bool operator==(const provider_info_t &other) const = default`|按对应成员值比较是否相等，返回bool。|
@@ -1747,7 +1891,7 @@ on_input的回调签名为void(input_provider &source, input_event_t &event)。p
 |`void send_event(const input_event_t &event)`|发送组件输出的按键事件；typed重载使用input_event_t，JSON重载使用事件对象。|
 |`void send_event(json event)`|发送组件输出的按键事件；typed重载使用input_event_t，JSON重载使用事件对象。|
 |`void commit_text(const std::u32string &text)`|作为IME提交最终文字，由引擎转发至当前输入窗口。|
-|`void run()`|运行应用事件循环；窗口应用在没有可运行窗口或停止后返回，输入组件使用其组件运行入口。|
+|`void run()`|运行输入组件事件循环；未注册时先按默认IME角色发起注册，注册未成功或组件注销后返回。|
 |`static bool dispatch_message(const json &message)`|尝试处理输入组件协议消息；属于组件接口的消息返回true。|
 
 ##### 派生扩展成员（protected）
@@ -1836,7 +1980,7 @@ JSON请求连接，构造后尚未打开，可调用open或由send自动打开�
 |`pose_t plane`|捕获开始时的表面参考位姿。|
 |`pose_t grip`|捕获开始时的抓取相对位姿。|
 |`vec3_t point`|捕获的局部交点。|
-|`double physical_scale = 0.0`|捕获开始时的窗口实际宽度，单位米。|
+|`double physical_width = 0.0`|捕获开始时的窗口实际宽度，单位米。|
 |`double distance = 0.0`|射线起点到命中点或抓取参考的距离，单位米。|
 |`uint64_t text_anchor = 0u`|文本拖动选择的码点锚点。|
 |`bool text_selection = false`|捕获是否用于文本选择。|
@@ -2049,14 +2193,37 @@ Unicode、Base64、十六进制和占位文本格式转换。
 
 应用参数、应用目录、资源目录和系统界面语言查询。
 
+`easyvr::keyboard_modifier_t`定义在`easyvr/common/keyboard_key.h`，由`driver/process/application_environment.h`包含。该结构体保存`bool ctrl`、`shift`、`alt`、`meta`，默认均为false。`easyvr::get_keyboard_modifier()`读取本机Windows当前的修饰键状态并返回该结构体。该查询用于本地交互判断。`ui_runtime::read_local_keyboard_modifier`的类型为`function<keyboard_modifier_t()>`，可注入本地虚拟输入的修饰键回退查询；远程输入和实体输入采用已收到的修饰状态。
+
 #### 自由函数与类型别名
 
 |声明|用途与返回值|
 |---|---|
+|`easyvr::keyboard_modifier_t easyvr::get_keyboard_modifier()`|读取当前本机Ctrl、Shift、Alt与Windows键状态。|
 |`std::string get_preferred_ui_language()`|优先返回EASYVR_LANGUAGE指定的语言，否则查询系统首选界面语言；查询失败时为en。|
 |`std::vector<std::wstring> get_command_argument_list()`|返回当前进程启动参数，使用Windows宽字符串，省略可执行文件名。|
 |`std::filesystem::path get_application_directory()`|返回当前应用可执行文件所在目录。|
 |`std::filesystem::path get_framework_resource_directory()`|返回框架语言等资源所在目录。|
+|`std::filesystem::path get_process_image_path()`|返回当前进程可执行文件的完整路径。|
+
+### `driver/process/process_launcher.h`
+
+本机进程启动接口。
+
+#### 自由函数与类型别名
+
+|声明|用途与返回值|
+|---|---|
+|`uint32_t launch_process(const std::filesystem::path &executable, const std::vector<std::u32string> &argument_list, const process_launch_option_t &option = {})`|在当前机器上创建隐藏控制台进程，返回新进程PID；option可指定工作目录与附加环境变量。失败抛出异常。|
+
+#### `process_launch_option_t`
+
+声明：`struct process_launch_option_t`。
+
+|字段|用途|
+|---|---|
+|`working_directory`|新进程工作目录，为空时使用当前进程目录。|
+|`environment_list`|以宽字符串键值对追加或覆盖的环境变量。|
 
 ## 错误与语言
 
@@ -2152,7 +2319,7 @@ Unicode、Base64、十六进制和占位文本格式转换。
 |`title_font_size_invalid`|窗口标题字号无效。|
 |`tab_font_family_invalid`|页签字体家族无效。|
 |`tab_font_size_invalid`|页签字号无效。|
-|`physical_scale_invalid`|物理宽度无效。|
+|`physical_scale_invalid`|物理缩放倍数无效。|
 |`position_invalid`|位置无效。|
 |`rotation_invalid`|欧拉旋转无效。|
 |`combobox_item_required`|只读组合框文字必须匹配列表项目。|
@@ -2459,7 +2626,7 @@ JSON字段、操作和事件名称枚举及字符串转换。
 |`owner_created`|所属进程创建时间字段。|
 |`owner_process_id`|所属进程编号字段。|
 |`physical`|实体键盘模式标记字段。|
-|`physical_scale`|窗口实际宽度字段。|
+|`physical_scale`|窗口缩放倍数字段。|
 |`position`|空间位置字段。|
 |`process_id`|进程编号字段。|
 |`reference`|参考目标字段。|
@@ -2654,3 +2821,174 @@ JSON字段、操作和事件名称枚举及字符串转换。
 |手动集成应用循环|周期调用easyvr::pump；宿主负责安排调用时机与其他工作|
 
 示例应用目录为`repo/app/demo/cpp`；应用负责把API头文件和已编译的engine_interface库组合为可执行程序。Python示例位于`repo/app/demo/python`。
+
+## 标准对话框
+
+对话框在VR窗口中显示。各实例的构造函数只接收`const std::u32string &name`，名称在实例存活期间固定。调用`show_dialog(window &owner)`返回`shared_ptr<dialog_future>`；继续运行应用事件循环，通过`on_closed`读取结果。应用持有对话框引用直到关闭。模态对话框禁用直接父窗口，同一会话的其它窗口可继续操作。对话框继承父窗口的`physical_scale`，在World中置于现有窗口前方，并可独立拖动。
+
+### `easyvr/dialog/dialog_window.h`
+
+`dialog_window : window`是标准对话框的基类，构造函数供派生类使用。`shared_ptr<dialog_future> show_dialog(window &owner_window)`显示模态窗口。通用窗口的标题、位置、事件和`get_dialog_result()`仍可使用。
+
+### `easyvr/dialog/color_dialog.h`
+
+`color_dialog : dialog_window`提供二维饱和度／亮度色域、独立色相条和透明度条、RGB与HSB／HSV数值模式、新旧颜色预览及默认值按钮。激光按住色域或通道条时连续选色。所有颜色参数采用32位无符号整数`0xRRGGBBAA`，每个RGBA通道范围0～255；色相范围0～360°，饱和度和亮度范围0～100%。RGB与HSB切换保留当前颜色与alpha。
+
+|接口|用途|
+|---|---|
+|`explicit color_dialog(const u32string &name)`|创建颜色选择对话框|
+|`uint32_t get_color() const`|读取当前选择的颜色|
+|`void set_color(uint32_t value)`|设置初始颜色，也可在显示期间同步颜色|
+|`uint32_t get_default_color() const`|读取默认值按钮使用的颜色，初始为不透明白色|
+|`void set_default_color(uint32_t value)`|设置该属性对应的默认颜色，保持当前待选颜色不变|
+|`bool get_accepted() const`|确定返回true；取消或关闭返回false|
+|`shared_ptr<dialog_future> show_dialog(window &owner_window)`|保存打开时的颜色并显示对话框|
+
+确定时保留颜色，窗口结果为`"ok"`；取消时恢复打开时的颜色，结果为`"cancel"`。`on_closed`回调中可读取`get_accepted()`和`get_color()`。默认值按钮仅将待选颜色调整到`get_default_color()`；调用者在确定后提交属性。新旧颜色预览和透明度条使用棋盘显示alpha。
+
+```cpp
+auto dialog = make_shared<easyvr::color_dialog>(U"choose_color");
+dialog->set_color(0x4080c0ffu);
+dialog->show_dialog(owner);
+```
+
+### `easyvr/dialog/font_dialog.h`
+
+`font_dialog : dialog_window`选择系统已安装字体。上方可输入字体名称，下方列出全部系统字体；右侧编辑整数字号、粗体和斜体，底部实时预览。字体名称按系统字体集合校验，忽略大小写和两侧空白，返回系统规范名称。无效名称、零字号、溢出数值或渲染器无法处理的字号会显示错误并禁止确定。
+
+|接口|用途|
+|---|---|
+|`explicit font_dialog(const u32string &name)`|创建字体对话框|
+|`const font_t &get_font() const`、`void set_font(const font_t &value)`|读取或设置字体；`font_t`包含family、uint64_t类型的size、bold和italic|
+|`const font_t &get_default_font() const`、`void set_default_font(const font_t &value)`|配置“默认值”按钮恢复的字体|
+|`bool get_accepted() const`|是否通过确定接受修改|
+|`const vector<u32string> &get_font_family_list() const`|读取系统字体名称列表|
+|`shared_ptr<dialog_future> show_dialog(window &owner_window)`|记录原始字体并以模态方式显示|
+
+取消、关闭或隐藏对话框时恢复原始字体。确定后保留字体，可在on_closed事件中读取。大字号的预览会缩小以适应预览区，返回值保留所选字号。
+
+```cpp
+auto dialog = make_shared<easyvr::font_dialog>(U"choose_font");
+dialog->set_font(easyvr::font_t{U"Segoe UI", 24u, true, false});
+dialog->set_default_font(easyvr::font_t{});
+dialog->show_dialog(owner);
+```
+
+### `easyvr/dialog/messagebox.h`
+
+`messagebox : dialog_window`显示消息、Windows系统图标和操作按钮。
+
+消息按照当前字体自动换行，优先在单词／路径分隔处折行，长连续字符按字素边界折行。窗口随内容适度增高，超长消息通过滚动条或指向正文的手柄摇杆阅读，字号保持原值。`get_message()`始终返回输入原文，保留原有CRLF和完整路径；显示折行独立于原文。正文为只读显示区，操作按钮位于正文下方。
+
+
+
+|类型|成员与含义|
+|---|---|
+|`messagebox_icon_t`|`none=0`、`error=0x10`、`question=0x20`、`warning=0x30`、`information=0x40`|
+|`messagebox_button_set_t`|`ok=0`、`ok_cancel=1`、`abort_retry_ignore=2`、`yes_no_cancel=3`、`yes_no=4`、`retry_cancel=5`|
+|`messagebox_result_t`|`none=0`、`ok=1`、`cancel=2`、`abort=3`、`retry=4`、`ignore=5`、`yes=6`、`no=7`|
+|`messagebox_button_t`|公开字段`u32string result`和`u32string text`，用于自定义按钮|
+
+|接口|用途|
+|---|---|
+|`explicit messagebox(const u32string &name)`|创建实例，默认一个确定按钮|
+|`const u32string &get_message() const`、`set_message(const u32string &)`|读写消息文字|
+|`messagebox_icon_t get_icon() const`、`set_icon(messagebox_icon_t)`|读写系统图标；实例默认none|
+|`const vector<messagebox_button_t> &get_button_list() const`、`set_button_list(const vector<messagebox_button_t> &)`|读写自定义按钮列表；结果和文字非空，结果唯一|
+|`const shared_ptr<dialog_future> &get_result_future() const`|读取show_dialog或便捷show所创建的异步结果；显示前为空|
+|`void set_button_set(messagebox_button_set_t value)`|使用本地化的标准按钮组合|
+|`messagebox_result_t get_result_enum() const`|将标准窗口结果转换为枚举；自定义结果返回none|
+|`static shared_ptr<messagebox> show(window &owner,const u32string &message,const u32string &title = U"",messagebox_button_set_t button_set = messagebox_button_set_t::ok,messagebox_icon_t icon = messagebox_icon_t::information)`|创建、配置并显示消息框，返回可继续订阅事件的实例|
+
+实例`dialog.show()`调用继承的零参数窗口显示接口，`dialog.show_dialog(owner)`显示模态窗口；静态便利重载`messagebox::show(owner,message,...)`创建新的模态消息框。InputBox同样保留零参数实例show。
+
+三个消息框枚举的数值与VB／Win32一致。C++底层类型显式为uint32_t。
+
+空标题使用系统语言的默认标题。按钮结果同时保存在继承的`get_dialog_result()`中；标题栏关闭返回`"cancel"`。便捷调用返回后继续运行应用主循环，使用`on_closed`或`get_result_future()->is_done()`读取完成状态，再调用`get_result_enum()`；事件回调内继续异步处理。原有实例的`show()`和`show_dialog(owner)`可继续使用。
+
+```cpp
+auto notification = easyvr::messagebox::show(owner, U"导出成功", U"导出", easyvr::messagebox_button_set_t::ok, easyvr::messagebox_icon_t::information);
+```
+
+### `easyvr/dialog/inputbox.h`
+
+`inputbox : dialog_window`显示提示、单行输入框、确定和取消按钮。
+
+|接口|用途|
+|---|---|
+|`explicit inputbox(const u32string &name)`|创建输入对话框|
+|`get_prompt()/set_prompt(const u32string &)`|读写提示文字|
+|`const u32string &get_text() const`、`set_text(const u32string &)`|读写输入值|
+|`bool get_accepted() const`|区分确认的空字符串与取消|
+|`get_max_length()/set_max_length(uint64_t)`|读写输入长度约束|
+|`get_charset()/set_charset(const u32string &)`|读写允许输入的字符集合|
+|`static shared_ptr<inputbox> show(window &owner,const u32string &prompt,const u32string &title = U"",const u32string &initial_text = U"")`|创建并显示输入框；返回实例供`on_closed`读取accepted和text|
+
+确定后的窗口结果是UTF-8输入字符串，取消结果为`"cancel"`。判断是否确定应读取`get_accepted()`，输入文字本身可以等于cancel。
+
+### `easyvr/dialog/file_dialog.h`
+
+`file_dialog : dialog_window`是打开／保存对话框的公共基类。界面顶部为紧凑的后退、前进、上一级系统字形按钮、地址栏和Go图标。导航按钮和列表行高为40逻辑像素，图标具有悬停提示；地址栏Enter可跳转。后退／前进恢复访问历史，新目录导航清除前进分支。下方保留快捷位置、带系统图标的文件详细列表，底部文件名与文件类型左对齐两行，打开／保存与取消按钮在右侧竖排。目录和图标后台加载，读取失败显示错误。实际选择使用文件真实路径，显示名可以来自Windows Shell和`desktop.ini`。
+
+`file_filter_t`包含`u32string name`和`vector<u32string> pattern_list`。名称用于文件类型显示，模式支持`*`和`?`，大小写按Windows规则比较；`*.*`表示所有文件。每个类型可包含多个模式，文件夹始终显示。
+
+|接口|用途|
+|---|---|
+|`u32string get_directory() const`|读取当前目录|
+|`bool set_directory(const u32string &value)`|切换到有效目录；失败保留当前目录并设置错误说明|
+|`const u32string &get_filename() const`、`set_filename(const u32string &)`|读写文件名，允许相对当前目录的路径|
+|`const u32string &get_selected_path() const`|确定后的完整路径；取消为空|
+|`const u32string &get_status_text() const`|读取实际状态或错误说明|
+|`bool get_loading() const`|查询当前目录后台请求是否正在处理|
+|`const vector<file_filter_t> &get_filter_list() const`、`set_filter_list(const vector<file_filter_t> &)`|配置非空文件类型列表；默认所有文件，设置后选择第0项|
+|`size_t get_filter_index() const`、`set_filter_index(size_t value)`|读写从0开始的类型索引；切换后刷新列表并保留文件名|
+
+类型名称和模式列表必须非空，模式只描述文件名。用户输入显式文件名仍可打开或保存其它扩展名；类型列表决定浏览时显示哪些文件。
+
+### `easyvr/dialog/file_open_dialog.h`
+
+`file_open_dialog : file_dialog`通过`explicit file_open_dialog(const u32string &name)`创建。确定时检查所选路径是实际存在的普通文件。双击文件夹进入该目录；双击文件执行打开。确定后的窗口结果为UTF-8完整路径。
+
+### `easyvr/dialog/file_save_dialog.h`
+
+`file_save_dialog : file_dialog`通过`explicit file_save_dialog(const u32string &name)`创建。确定后返回路径，由调用者执行写入。
+
+覆盖已有文件时弹出模态messagebox。只有选择Yes后返回路径；No或Cancel保留保存对话框、文件名和文件类型供继续编辑。确认期间文件发生变化会重新请求确认，取消或关闭父窗口会完成相关模态结果。应用直接保存当前文件时可直接写入；通过保存对话框选择其他已有文件时使用默认覆盖确认。
+
+|接口|用途|
+|---|---|
+|`bool get_confirm_overwrite() const`、`set_confirm_overwrite(bool value)`|启用或关闭已有文件的覆盖确认，默认true|
+|`const u32string &get_default_extension() const`、`set_default_extension(const u32string &value)`|配置默认扩展名，可传`easyvrui`或`.easyvrui`；空值从选定类型中推导|
+
+文件名缺少扩展名时追加默认扩展名。类型推导使用第一个形如`*.easyvrui`的具体模式。显式文件扩展名保留。
+
+```cpp
+auto dialog = make_shared<easyvr::file_save_dialog>(U"save_design");
+dialog->set_filter_list({easyvr::file_filter_t{U"EasyVR UI", {U"*.easyvrui"}}, easyvr::file_filter_t{U"All files", {U"*.*"}}});
+dialog->set_filename(U"window1");
+dialog->show_dialog(owner);
+```
+
+## 编辑与页签关闭接口
+
+`tabcontrol::get_page_close_button_visible()/set_page_close_button_visible(bool)`控制页签关闭图标，默认false。`on_page_close`发出关闭请求，事件数据包含`page_id:uint64_t`和`index:int64_t`；应用确认保存后移除对应页面。激光点击关闭图标或聚焦页签时按Delete均可请求关闭。
+
+`text_editor::undo()`和`redo()`返回bool，表示是否恢复了一项编辑。具有编辑器焦点时，Ctrl+Z、Ctrl+Y和Ctrl+Shift+Z优先处理文本撤销／恢复。菜单项可通过`submenu`继续嵌套，分隔线使用菜单项的separator属性；`&A`和`(&A)`表示助记键。
+
+应用存在显示中的窗口时，SDK保护本进程控制台的Ctrl+C，使其作为界面快捷键处理。最后一个显示窗口关闭后释放保护；Ctrl+Break保持控制台原有行为。
+
+## 集合控件空白点击与默认输入法
+
+`easyvr/control/selection_control.h`声明`selection_control : text_control`，是`item_control`、`grid`和`treeview`的公共基类；`listbox/combobox`继承`item_control`，`listview`继承`grid`。
+
+|接口|用途|
+|---|---|
+|`bool get_clear_selection_on_blank_click() const`|读取空白点击是否清除项选择，默认false|
+|`void set_clear_selection_on_blank_click(bool value)`|设置空白点击的选择规则，参与属性容器读写|
+|`on_clear_selection_on_blank_click_changed`|布尔配置变化事件，沿用`property/old/new`事件数据|
+|`virtual bool is_blank_at(double local_left, double local_top) const`|判断控件本地坐标是否为项目区域内的空白；派生控件可覆盖|
+|`virtual void clear_selection()`|清除当前项选择；自定义派生类负责实现|
+
+listbox、treeview、grid和listview点击项目区域的空白时，退出单元格文本编辑，释放原文本焦点并收起IME/layout，同时保留集合控件的键盘导航焦点。`clear_selection_on_blank_click = true`时还会清除项选择；false时保留项选择。表头、列宽调节区、滚动条和弹出选项属于各自的交互区域。点击其它控件时，焦点按实际点击目标转移；Tab和Shift+Tab继续参与正常导航。
+
+`engine_configuration::select_input_provider(id, completion, default_provider)`的第三个参数默认false。选择IME时传true，请求成功后将其设为持久默认输入法；配置保存在`%USERPROFILE%\easyvr\ime.json`。`provider_info_t::default_provider`是默认false的bool字段，表示该IME是否为持久默认项；`active`表示查询会话当前使用的组件，各会话分别记忆选择。切换对话框的“设为默认输入法”复选框反映选中IME的默认状态，点击确定才提交；取消保留原默认配置。已经激活的IME同样可以设为默认项。

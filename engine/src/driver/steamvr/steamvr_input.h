@@ -45,8 +45,4 @@ class steamvr_input
         steamvr_input(vr::IVRInput &input, const path &manifest);
         void update();
         controller_input_t get_controller_input(const u32string &hand) const;
-        bool is_trigger_available(const u32string &hand) const;
-        bool is_trigger_pressed(const u32string &hand) const;
-        bool is_grip_available(const u32string &hand) const;
-        bool is_grip_pressed(const u32string &hand) const;
 };

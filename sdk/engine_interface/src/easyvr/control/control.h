@@ -5,6 +5,7 @@
 #include "common/value.h"
 #include "render/render_style.h"
 #include "event/event_container.h"
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -15,15 +16,32 @@ namespace easyvr
 
     class control : public control_base
     {
+        private:
+            friend class control_access;
+            friend class command_renderer;
+            friend class ui_runtime;
+            friend class text_editor;
+            friend class render_context;
+
         protected:
             rectangle_t rect;
             uint32_t background_color = render_style::CONTROL_BACKGROUND_COLOR;
             bool visible = true;
             bool enabled = true;
             uint64_t tab_index = 0u;
+            size_t focus_target_index = 0u;
 
+            ENGINE_INTERFACE_API virtual size_t get_focus_target_count() const;
+            ENGINE_INTERFACE_API virtual size_t get_focus_target_index() const;
+            ENGINE_INTERFACE_API virtual void set_focus_target_index(size_t value);
+            ENGINE_INTERFACE_API void get_property_container(property_container &result) const override;
+            ENGINE_INTERFACE_API void set_property_container(const property_container &property_map, property_error_list_t *error_list = nullptr) override;
             ENGINE_INTERFACE_API control(const u32string &name, const u32string &type);
             ENGINE_INTERFACE_API void process_property_change(event_data_t &event) override;
+            ENGINE_INTERFACE_API virtual rectangle_t get_input_rectangle() const;
+            ENGINE_INTERFACE_API virtual double get_content_top() const;
+            ENGINE_INTERFACE_API virtual void render(render_context &context) const;
+            ENGINE_INTERFACE_API virtual void render_overlay(render_context &context) const;
 
         public:
             event_container<event_data_t &> on_background_color_changed;
@@ -46,26 +64,21 @@ namespace easyvr
 
             ENGINE_INTERFACE_API explicit control(const u32string &name);
             ENGINE_INTERFACE_API virtual bool is_focusable() const;
-            ENGINE_INTERFACE_API const rectangle_t &get_rect() const;
-            ENGINE_INTERFACE_API void set_rect(const rectangle_t &value);
-            ENGINE_INTERFACE_API uint32_t get_background_color() const;
-            ENGINE_INTERFACE_API void set_background_color(uint32_t value);
-            ENGINE_INTERFACE_API bool get_visible() const;
+            ENGINE_INTERFACE_API virtual const rectangle_t &get_rect() const;
+            ENGINE_INTERFACE_API virtual void set_rect(const rectangle_t &value);
+            ENGINE_INTERFACE_API virtual uint32_t get_background_color() const;
+            ENGINE_INTERFACE_API virtual void set_background_color(uint32_t value);
+            ENGINE_INTERFACE_API virtual bool get_visible() const;
             ENGINE_INTERFACE_API virtual void set_visible(bool value);
-            ENGINE_INTERFACE_API bool get_enabled() const;
-            ENGINE_INTERFACE_API void set_enabled(bool value);
-            ENGINE_INTERFACE_API uint64_t get_tab_index() const;
-            ENGINE_INTERFACE_API void set_tab_index(uint64_t value);
-            ENGINE_INTERFACE_API virtual double get_content_top() const;
-            ENGINE_INTERFACE_API virtual void render(render_context &context) const;
-            ENGINE_INTERFACE_API virtual void render_overlay(render_context &context) const;
-            ENGINE_INTERFACE_API void get_property_container(property_container &result) const override;
-            ENGINE_INTERFACE_API void set_property_container(const property_container &property_map, property_error_list_t *error_list = nullptr) override;
+            ENGINE_INTERFACE_API virtual bool get_enabled() const;
+            ENGINE_INTERFACE_API virtual void set_enabled(bool value);
+            ENGINE_INTERFACE_API virtual uint64_t get_tab_index() const;
+            ENGINE_INTERFACE_API virtual void set_tab_index(uint64_t value);
             ENGINE_INTERFACE_API ~control() override;
-            ENGINE_INTERFACE_API void show();
-            ENGINE_INTERFACE_API void hide();
-            ENGINE_INTERFACE_API void focus();
-            ENGINE_INTERFACE_API void activate();
+            ENGINE_INTERFACE_API virtual void show();
+            ENGINE_INTERFACE_API virtual void hide();
+            ENGINE_INTERFACE_API virtual void focus();
+            ENGINE_INTERFACE_API virtual void activate();
 
             template <typename callback_type>
             static constexpr void visit_property_table(callback_type &&callback)

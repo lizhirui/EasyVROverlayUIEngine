@@ -61,7 +61,6 @@ namespace easyvr
         REQUIRE(scale > 0.0, error_key_t::zero_direction);
         vec3_t direction{x / scale, y / scale, z / scale};
         double size = direction.get_length();
-        REQUIRE(scale > (numeric_limits<double>::epsilon() / size), error_key_t::zero_direction);
         return direction * (1.0 / size);
     }
 }

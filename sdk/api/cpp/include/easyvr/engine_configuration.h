@@ -3,6 +3,9 @@
 #include "engine_interface_api.h"
 #include "geometry/vec3.h"
 #include "input/input_provider.h"
+#include <cstdint>
+#include <functional>
+#include <vector>
 
 namespace easyvr
 {
@@ -18,6 +21,6 @@ namespace easyvr
             ENGINE_INTERFACE_API bool reset_body_center();
             ENGINE_INTERFACE_API std::vector<provider_info_t> get_input_provider_list() const;
             ENGINE_INTERFACE_API bool start_input_provider(uint64_t id);
-            ENGINE_INTERFACE_API void select_input_provider(uint64_t id, std::function<void(const json &)> completion = {});
+            ENGINE_INTERFACE_API void select_input_provider(uint64_t id, std::function<void(const json &)> completion = {}, bool default_provider = false);
     };
 }

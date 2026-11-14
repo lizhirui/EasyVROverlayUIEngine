@@ -40,7 +40,9 @@ class drawing_control : public easyvr::control
         static constexpr double PATH_ARC_ROTATION = 5.0;
         drawing_image image;
 
+    protected:
+        void render(easyvr::render_context &context) const override;
+
     public:
         explicit drawing_control(const std::u32string &name);
-        void render(easyvr::render_context &context) const override;
 };

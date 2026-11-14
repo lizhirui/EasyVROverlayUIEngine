@@ -2,7 +2,7 @@
 
 #include "easyvr/control/window.h"
 #include "easyvr/input/input_provider.h"
-#include "easyvr/localization/language_pack.h"
+#include "keyboard_language.h"
 #include "easyvr/common/value.h"
 #include <cstdint>
 #include <memory>
@@ -29,7 +29,7 @@ class virtual_keyboard : public input_provider
         static constexpr double PANEL_PHYSICAL_SCALE = 1.05;
         class implementation;
         shared_ptr<implementation> state;
-        easyvr::language_pack &translation_table = easyvr::language_pack::get_current();
+        keyboard_language translation_table;
         uint64_t uniform_font_size = KEY_FONT_SIZE;
         bool active = false;
         shared_ptr<window> panel;
@@ -48,6 +48,7 @@ class virtual_keyboard : public input_provider
         void add_command(const char *name, const char *caption, const char *command, uint64_t left, uint64_t top, uint64_t width = DEFAULT_KEY_WIDTH, uint64_t height = DEFAULT_KEY_HEIGHT, const char *language_key = "");
         void add_numpad(const char *name, const char *caption, const char *text, const char *alternate, uint64_t left, uint64_t top, uint64_t width = NUMPAD_KEY_WIDTH, uint64_t height = DEFAULT_KEY_HEIGHT);
         void build_keyboard();
+        void close_keyboard() noexcept;
         void refresh_language();
         void refresh_keyboard();
         void release_modifier_state(bool send_release = true);

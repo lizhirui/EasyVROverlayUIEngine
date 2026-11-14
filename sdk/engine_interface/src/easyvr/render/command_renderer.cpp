@@ -2,13 +2,19 @@
 #include "drawing_image.h"
 #include "drawing_path.h"
 #include "common/text_encoding.h"
+#include "common/drawing_validation.h"
+#include "common/error.h"
 #include "core/ui_runtime.h"
 #include "control/window.h"
+#include "control/menu_container.h"
+#include "control/scrollpanel.h"
 #include "control/item_control.h"
 #include <algorithm>
 #include <utility>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -18,6 +24,13 @@ namespace easyvr
 
     command_renderer::command_renderer(ui_runtime &runtime, const window &surface, bool blink) : runtime(runtime), surface(surface), blink(blink)
     {
+    }
+
+    uint64_t command_renderer::get_node_id(uint64_t object_id, uint64_t segment)
+    {
+        REQUIRE((object_id > 0u) && (segment < NODE_SEGMENT_COUNT), error_key_t::window_render_failed);
+        REQUIRE(object_id <= ((numeric_limits<uint64_t>::max() - segment) / NODE_SEGMENT_COUNT), error_key_t::window_render_failed);
+        return (object_id * NODE_SEGMENT_COUNT) + segment;
     }
 
     void command_renderer::begin_node(uint64_t id)
@@ -49,15 +62,47 @@ namespace easyvr
 
     vector<render_node_t> command_renderer::get_node_list()
     {
-        begin_node(runtime.get_id(surface) * NODE_SEGMENT_COUNT);
-        buffer.fill(0.0, 0.0, static_cast<double>(surface.get_rect().width), static_cast<double>(surface.get_rect().height), surface.get_background_color());
-        surface.render(*this);
-        finish_node();
-        return move(node_list);
+        REQUIRE(!rendering, error_key_t::window_render_failed);
+        rendering = true;
+
+        try
+        {
+            node_list.clear();
+            begin_node(get_node_id(runtime.get_id(surface), 0u));
+            buffer.fill(0.0, 0.0, static_cast<double>(surface.get_rect().width), static_cast<double>(surface.get_rect().height), surface.get_background_color());
+            surface.render(*this);
+            finish_node();
+            clip_list.clear();
+            rendering = false;
+            return move(node_list);
+        }
+        catch(...)
+        {
+            rendering = false;
+            rendering_child = false;
+            node = 0u;
+            node_list.clear();
+            clip_list.clear();
+            clip_floor = 0u;
+            buffer.clear();
+            throw;
+        }
     }
 
     render_rectangle_t command_renderer::get_rectangle(const control &item) const
     {
+        auto ancestor = dynamic_cast<const control *>(item.get_parent());
+
+        while(ancestor != nullptr)
+        {
+            if(dynamic_cast<const scrollpanel *>(ancestor) != nullptr)
+            {
+                return scrollpanel::get_unclipped_rectangle(item);
+            }
+
+            ancestor = dynamic_cast<const control *>(ancestor->get_parent());
+        }
+
         auto rectangle = runtime.get_absolute_rect(item);
         return {static_cast<double>(rectangle.left), static_cast<double>(rectangle.top), static_cast<double>(rectangle.width), static_cast<double>(rectangle.height)};
     }
@@ -74,7 +119,7 @@ namespace easyvr
 
         return ranges::any_of(runtime.pointer_map, [id](const auto &entry)
         {
-            return entry.second.hover && entry.second.hover->control == id;
+            return (entry.second.hover && !entry.second.hover->blocked) && (entry.second.hover->control == id);
         });
     }
 
@@ -101,15 +146,15 @@ namespace easyvr
                 return false;
             }
 
-            bool horizontal = (hover->left >= rectangle.left) && hover->left < rectangle.left + rectangle.width;
-            bool vertical = (hover->top >= rectangle.top) && hover->top < rectangle.top + rectangle.height;
+            bool horizontal = (hover->left >= rectangle.left) && (hover->left < (rectangle.left + rectangle.width));
+            bool vertical = (hover->top >= rectangle.top) && (hover->top < (rectangle.top + rectangle.height));
             return horizontal && vertical;
         });
     }
 
     bool command_renderer::is_focused(const control &item) const
     {
-        return runtime.focus == runtime.get_id(item);
+        return runtime.is_focused(item);
     }
 
     bool command_renderer::is_blinking() const
@@ -133,7 +178,7 @@ namespace easyvr
 
         return ranges::any_of(runtime.pointer_map, [id](const auto &entry)
         {
-            return entry.second.hover && entry.second.hover->window == id && entry.second.hover->target == interaction_target_t::close_button;
+            return ((entry.second.hover && !entry.second.hover->blocked) && (entry.second.hover->window == id)) && (entry.second.hover->target == interaction_target_t::close_button);
         });
     }
 
@@ -141,7 +186,7 @@ namespace easyvr
     {
         for(const auto &[hand, pointer] : runtime.pointer_map)
         {
-            if(pointer.hover && (pointer.hover->control == runtime.get_id(item)))
+            if((pointer.hover && !pointer.hover->blocked) && (pointer.hover->control == runtime.get_id(item)))
             {
                 return runtime.get_item_at(item, pointer.hover->left, pointer.hover->top);
             }
@@ -177,36 +222,80 @@ namespace easyvr
 
     void command_renderer::push_clip(const render_rectangle_t &rectangle)
     {
+        validate_drawing_rectangle(rectangle.left, rectangle.top, rectangle.width, rectangle.height);
         clip_list.push_back(rectangle);
-        buffer.push_clip(rectangle.left, rectangle.top, rectangle.width, rectangle.height);
+
+        try
+        {
+            buffer.push_clip(rectangle.left, rectangle.top, rectangle.width, rectangle.height);
+        }
+        catch(...)
+        {
+            clip_list.pop_back();
+            throw;
+        }
     }
 
     void command_renderer::pop_clip()
     {
-        REQUIRE(!clip_list.empty(), error_key_t::window_render_failed);
-        clip_list.pop_back();
+        REQUIRE(clip_list.size() > clip_floor, error_key_t::window_render_failed);
         buffer.pop_clip();
+        clip_list.pop_back();
     }
 
     void command_renderer::render_child_list(const window &item)
     {
+        REQUIRE((rendering && !rendering_child) && (&item == &surface), error_key_t::window_render_failed);
         finish_node();
-        auto inherited = clip_list;
+        size_t inherited_clip_count = clip_list.size();
+        vector<shared_ptr<control>> child_list;
 
         for(auto child : runtime.get_descendant_list(item))
         {
-            begin_node(runtime.get_id(*child) * NODE_SEGMENT_COUNT);
+            child_list.push_back(runtime.get_widget(runtime.get_id(*child)));
+        }
+
+        for(const auto &child : child_list)
+        {
+            if((!child || dynamic_pointer_cast<menu_container>(child)) || (runtime.get_owning_window(*child).get() != &item))
+            {
+                continue;
+            }
+
+            begin_node(get_node_id(runtime.get_id(*child), 0u));
             auto ancestor = dynamic_cast<control *>(child->get_parent());
 
             while((ancestor != nullptr) && (ancestor != &item))
             {
-                push_clip(get_rectangle(*ancestor));
+                auto rectangle = get_rectangle(*ancestor);
+
+                if(auto panel = dynamic_cast<scrollpanel *>(ancestor))
+                {
+                    rectangle = panel->get_viewport_rectangle(rectangle);
+                }
+
+                push_clip(rectangle);
                 ancestor = dynamic_cast<control *>(ancestor->get_parent());
             }
 
-            child->render(*this);
+            clip_floor = clip_list.size();
+            rendering_child = true;
 
-            while(clip_list.size() > inherited.size())
+            try
+            {
+                child->render(*this);
+            }
+            catch(...)
+            {
+                rendering_child = false;
+                clip_floor = 0u;
+                throw;
+            }
+
+            rendering_child = false;
+            clip_floor = 0u;
+
+            while(clip_list.size() > inherited_clip_count)
             {
                 pop_clip();
             }
@@ -214,21 +303,55 @@ namespace easyvr
             finish_node();
         }
 
-        begin_node((runtime.get_id(item) * NODE_SEGMENT_COUNT) + MIDDLE_SEGMENT);
+        begin_node(get_node_id(runtime.get_id(item), MIDDLE_SEGMENT));
     }
 
     void command_renderer::render_overlay_list(const window &item)
     {
+        REQUIRE((rendering && !rendering_child) && (&item == &surface), error_key_t::window_render_failed);
         finish_node();
+        size_t inherited_clip_count = clip_list.size();
+        vector<shared_ptr<control>> child_list;
 
         for(auto child : runtime.get_descendant_list(item))
         {
-            begin_node((runtime.get_id(*child) * NODE_SEGMENT_COUNT) + OVERLAY_SEGMENT);
-            child->render_overlay(*this);
+            child_list.push_back(runtime.get_widget(runtime.get_id(*child)));
+        }
+
+        for(const auto &child : child_list)
+        {
+            if((!child || dynamic_pointer_cast<menu_container>(child)) || (runtime.get_owning_window(*child).get() != &item))
+            {
+                continue;
+            }
+
+            begin_node(get_node_id(runtime.get_id(*child), OVERLAY_SEGMENT));
+            clip_floor = inherited_clip_count;
+            rendering_child = true;
+
+            try
+            {
+                child->render_overlay(*this);
+            }
+            catch(...)
+            {
+                rendering_child = false;
+                clip_floor = 0u;
+                throw;
+            }
+
+            rendering_child = false;
+            clip_floor = 0u;
+
+            while(clip_list.size() > inherited_clip_count)
+            {
+                pop_clip();
+            }
+
             finish_node();
         }
 
-        begin_node((runtime.get_id(item) * NODE_SEGMENT_COUNT) + TRAILING_SEGMENT);
+        begin_node(get_node_id(runtime.get_id(item), TRAILING_SEGMENT));
     }
 
     void command_renderer::fill_ellipse(double center_x, double center_y, double radius_x, double radius_y, uint32_t color)
@@ -254,6 +377,11 @@ namespace easyvr
     void command_renderer::draw_image(const drawing_image &image, const render_rectangle_t &rectangle, double opacity)
     {
         buffer.draw_image(rectangle.left, rectangle.top, rectangle.width, rectangle.height, image.get_width(), image.get_height(), image.get_pixel_data(), opacity);
+    }
+
+    void command_renderer::draw_screen(uint64_t screen_id, const render_rectangle_t &rectangle)
+    {
+        buffer.draw_screen(rectangle.left, rectangle.top, rectangle.width, rectangle.height, screen_id);
     }
 
     void command_renderer::fill_path(const drawing_path &path, uint32_t color)

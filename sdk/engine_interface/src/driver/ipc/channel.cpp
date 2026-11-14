@@ -44,6 +44,7 @@ namespace wire
             static constexpr uint32_t MILLISECOND_COUNT_PER_SECOND = 1000u;
             static constexpr uint32_t MICROSECOND_COUNT_PER_MILLISECOND = 1000u;
             static constexpr size_t TLS_RECEIVE_BLOCK_SIZE = 16384u;
+            static constexpr size_t FRAME_READ_CHUNK_BYTE_COUNT = 16384u;
             static constexpr size_t RECORD_BUFFER_COUNT = 4u;
             static constexpr size_t HANDSHAKE_BUFFER_COUNT = 2u;
             static constexpr uint32_t HANDSHAKE_WRITE_POLL_MILLISECOND = 10u;
@@ -286,7 +287,7 @@ namespace wire
                 }
 
                 easyvr::REQUIRE_TRANSPORT(extra <= encrypted.size(), easyvr::language_key_t::tls_operation_failed);
-                vector<uint8_t> remaining((encrypted.end() - static_cast<ptrdiff_t>(extra)), encrypted.end());
+                vector<uint8_t> remaining(encrypted.end() - static_cast<ptrdiff_t>(extra), encrypted.end());
                 encrypted = move(remaining);
             }
 
@@ -608,7 +609,7 @@ namespace wire
 
             bool is_readable(uint32_t timeout_millisecond) const
             {
-                if(plaintext_offset < plaintext.size())
+                if((plaintext_offset < plaintext.size()) || !encrypted.empty())
                 {
                     return true;
                 }
@@ -748,11 +749,20 @@ namespace wire
 
         uint64_t length = decode_frame_size(header);
         easyvr::REQUIRE_TRANSPORT((length != 0u) && (length <= static_cast<uint64_t>(numeric_limits<size_t>::max())), easyvr::language_key_t::invalid_frame_length);
-        string payload(static_cast<size_t>(length), char{});
+        string payload;
+        size_t byte_count = static_cast<size_t>(length);
+        easyvr::REQUIRE_TRANSPORT(byte_count <= payload.max_size(), easyvr::language_key_t::invalid_frame_length);
 
-        if(!state->read_exact(reinterpret_cast<uint8_t *>(payload.data()), payload.size()))
+        while(payload.size() < byte_count)
         {
-            return {};
+            size_t offset = payload.size();
+            size_t count = min(byte_count - offset, implementation::FRAME_READ_CHUNK_BYTE_COUNT);
+            payload.resize(offset + count);
+
+            if(!state->read_exact(reinterpret_cast<uint8_t *>(payload.data()) + offset, count))
+            {
+                return {};
+            }
         }
 
         return payload;

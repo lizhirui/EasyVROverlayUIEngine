@@ -1,0 +1,352 @@
+{
+    "format": "easyvruifrm",
+    "next_key": 13,
+    "root":
+    {
+        "child_list":
+        [
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 2,
+                "name": "button_computer",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 40,
+                            "left": 20,
+                            "top": 72,
+                            "width": 118
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Computer"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 3,
+                "name": "button_up",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 40,
+                            "left": 146,
+                            "top": 72,
+                            "width": 72
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Up"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 4,
+                "name": "textbox_path",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 40,
+                            "left": 226,
+                            "top": 72,
+                            "width": 650
+                        }
+                    }
+                },
+                "type": "textbox"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 5,
+                "name": "button_go",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 40,
+                            "left": 884,
+                            "top": 72,
+                            "width": 70
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Go"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 6,
+                "name": "combobox_view",
+                "property_map":
+                {
+                    "item_list":
+                    {
+                        "type": "vector_string",
+                        "value":
+                        [
+                            "Details",
+                            "List",
+                            "Small icons",
+                            "Medium icons",
+                            "Large icons",
+                            "Extra large icons",
+                            "Tiles",
+                            "Content"
+                        ]
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 40,
+                            "left": 962,
+                            "top": 72,
+                            "width": 236
+                        }
+                    }
+                },
+                "type": "combobox"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "column_list":
+                [
+                    {
+                        "editable": false,
+                        "text": "Navigation",
+                        "width": 220
+                    }
+                ],
+                "key": 7,
+                "name": "listview_navigation",
+                "property_map":
+                {
+                    "header_height":
+                    {
+                        "type": "uint64",
+                        "value": 32
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 568,
+                            "left": 20,
+                            "top": 124,
+                            "width": 246
+                        }
+                    },
+                    "row_height":
+                    {
+                        "type": "uint64",
+                        "value": 40
+                    }
+                },
+                "row_list": [],
+                "type": "listview"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "column_list": [],
+                "key": 8,
+                "name": "listview_entry",
+                "property_map":
+                {
+                    "header_height":
+                    {
+                        "type": "uint64",
+                        "value": 32
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 568,
+                            "left": 278,
+                            "top": 124,
+                            "width": 920
+                        }
+                    },
+                    "row_height":
+                    {
+                        "type": "uint64",
+                        "value": 32
+                    }
+                },
+                "row_list": [],
+                "type": "listview"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 9,
+                "name": "blank_iconview_entry",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 568,
+                            "left": 278,
+                            "top": 124,
+                            "width": 920
+                        }
+                    }
+                },
+                "type": "blank"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 10,
+                "name": "label_error",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 48,
+                            "left": 278,
+                            "top": 702,
+                            "width": 618
+                        }
+                    },
+                    "visible":
+                    {
+                        "type": "bool",
+                        "value": false
+                    }
+                },
+                "type": "label"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 11,
+                "name": "button_open",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 44,
+                            "left": 906,
+                            "top": 702,
+                            "width": 138
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Open"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 12,
+                "name": "button_refresh",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 44,
+                            "left": 1052,
+                            "top": 702,
+                            "width": 146
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Refresh"
+                    }
+                },
+                "type": "button"
+            }
+        ],
+        "collection_name": "",
+        "collection_text": "",
+        "key": 1,
+        "name": "file_manager_window_ui",
+        "property_map":
+        {
+            "rect":
+            {
+                "type": "rect",
+                "value":
+                {
+                    "height": 780,
+                    "left": 0,
+                    "top": 0,
+                    "width": 1220
+                }
+            },
+            "title":
+            {
+                "type": "string",
+                "value": "File Manager - Computer"
+            }
+        },
+        "type": "window"
+    }
+}

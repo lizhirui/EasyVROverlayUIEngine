@@ -1,18 +1,18 @@
 #pragma once
 
+#include "designer_image_dialog_ui.h"
 #include "designer_language.h"
-#include "easyvr/control/window.h"
+#include <easyvrui.h>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
 
-namespace easyvr
+namespace easyvrui
 {
     class button;
     class image;
     class label;
-    class file_open_dialog;
 }
 
 class drawing_image;
@@ -23,27 +23,16 @@ enum class designer_image_dialog_mode_t
     image
 };
 
-class designer_image_dialog : public easyvr::window
+class designer_image_dialog : public designer_image_dialog_ui
 {
     private:
-        static constexpr uint64_t WINDOW_WIDTH = 760u;
-        static constexpr uint64_t WINDOW_HEIGHT = 500u;
-        static constexpr uint64_t MARGIN = 36u;
-        static constexpr uint64_t PREVIEW_TOP = 96u;
-        static constexpr uint64_t PREVIEW_SIZE = 256u;
-        static constexpr uint64_t ACTION_TOP = 402u;
-        static constexpr uint64_t ACTION_WIDTH = 124u;
-        static constexpr uint64_t ACTION_GAP = 16u;
-        static constexpr uint64_t ACTION_HEIGHT = 44u;
         designer_language language;
-        std::shared_ptr<easyvr::image> image_preview;
-        std::shared_ptr<easyvr::label> label_dimension;
-        std::shared_ptr<easyvr::button> button_default;
-        std::shared_ptr<easyvr::button> button_confirm;
-        std::shared_ptr<easyvr::button> button_cancel;
-        std::shared_ptr<easyvr::file_open_dialog> image_picker;
+        easyvrui::rectangle_t confirm_rectangle;
+        easyvrui::rectangle_t cancel_rectangle;
         std::u32string encoded_data;
         designer_image_dialog_mode_t mode = designer_image_dialog_mode_t::icon;
+        bool image_picker_open = false;
+        uint64_t image_picker_revision = 0u;
         bool accepted = false;
 
         void set_image(std::shared_ptr<const drawing_image> value, const std::u32string &data);
@@ -51,7 +40,7 @@ class designer_image_dialog : public easyvr::window
         void restore_default_icon();
         void choose_image();
         void execute_action(const std::u32string &action);
-        std::shared_ptr<easyvr::button> create_action(const std::u32string &action, uint64_t index);
+        std::shared_ptr<easyvrui::button> bind_action(const std::u32string &action);
         void update_mode();
 
     public:

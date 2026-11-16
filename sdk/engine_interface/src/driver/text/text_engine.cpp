@@ -1,7 +1,7 @@
 #include "text_engine.h"
-#include "easyvr/common/error.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/localization/error.h"
+#include "easyvrui/common/error.h"
+#include "easyvrui/common/text_encoding.h"
+#include "easyvrui/localization/error.h"
 #include <uni_algo/ranges_grapheme.h>
 #include <Windows.h>
 #include <dwrite.h>
@@ -54,7 +54,7 @@ class text_engine::implementation
         {
             if(FAILED(result))
             {
-                throw easyvr::localized_runtime_error(easyvr::language_key_t::operation_failed, vector<string>{to_string(static_cast<int32_t>(result)), string(expression)}, location, (("SUCCEEDED(" + string(expression)) + ")"));
+                throw easyvrui::localized_runtime_error(easyvrui::language_key_t::operation_failed, vector<string>{to_string(static_cast<int32_t>(result)), string(expression)}, location, (("SUCCEEDED(" + string(expression)) + ")"));
             }
         }
 
@@ -67,7 +67,7 @@ class text_engine::implementation
             {
                 if((value > UNICODE_LAST) || ((value >= SURROGATE_FIRST) && (value <= SURROGATE_LAST)))
                 {
-                    throw easyvr::localized_invalid_argument(easyvr::language_key_t::invalid_utf32_scalar);
+                    throw easyvrui::localized_invalid_argument(easyvrui::language_key_t::invalid_utf32_scalar);
                 }
 
                 if(value <= BASIC_PLANE_LAST)
@@ -126,7 +126,7 @@ class text_engine::implementation
 
         ComPtr<IDWriteTextLayout> get_layout(u32string_view text, u32string_view family, uint64_t size, bool bold, bool italic)
         {
-            easyvr::REQUIRE(size > 0u, easyvr::error_key_t::font_size_invalid);
+            easyvrui::REQUIRE(size > 0u, easyvrui::error_key_t::font_size_invalid);
 
             if(((((cached_layout && (cached_text == text)) && (get<0>(cached_font) == family)) && (get<1>(cached_font) == size)) && (get<2>(cached_font) == bold)) && (get<3>(cached_font) == italic))
             {
@@ -149,7 +149,7 @@ class text_engine::implementation
 
             if(utf16.size() > static_cast<size_t>(numeric_limits<uint32_t>::max()))
             {
-                throw easyvr::localized_invalid_argument(easyvr::language_key_t::invalid_frame_length);
+                throw easyvrui::localized_invalid_argument(easyvrui::language_key_t::invalid_frame_length);
             }
 
             ComPtr<IDWriteTextLayout> layout;
@@ -200,7 +200,7 @@ class text_engine::implementation
             wstring result(static_cast<size_t>(length) + size_t{1u}, L'\0');
             CHECK_RESULT(name_list->GetString(index, result.data(), length + uint32_t{1u}));
             result.resize(length);
-            return easyvr::convert_wstr_to_u32str(result);
+            return easyvrui::convert_wstr_to_u32str(result);
         }
 
         vector<u32string> get_system_font_family_list()
@@ -298,7 +298,7 @@ class text_engine::implementation
 
         uint64_t get_text_index(u32string_view text, u32string_view family, uint64_t size, bool bold, bool italic, double x)
         {
-            easyvr::REQUIRE(isfinite(x), easyvr::error_key_t::finite_number_required);
+            easyvrui::REQUIRE(isfinite(x), easyvrui::error_key_t::finite_number_required);
             lock_guard lock(state_mutex);
             auto layout = get_layout(text, family, size, bold, italic);
 

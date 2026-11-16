@@ -1,7 +1,7 @@
 #include "designer_configuration.h"
+#include "driver/application_environment.h"
 #include "driver/design_file.h"
-#include "driver/process/application_environment.h"
-#include "easyvr/common/text_encoding.h"
+#include <easyvrui.h>
 #include <json.hpp>
 #include <exception>
 #include <filesystem>
@@ -12,15 +12,8 @@ using namespace std;
 
 filesystem::path designer_configuration::get_default_path()
 {
-    auto directory = easyvr::get_environment_variable(USER_PROFILE_ENVIRONMENT);
-
-    if(directory.empty())
-    {
-        directory = easyvr::get_environment_variable(HOME_ENVIRONMENT);
-    }
-
-    filesystem::path root(directory);
-    return root.is_absolute() ? (((root / CONFIG_ROOT_DIRECTORY) / CONFIG_APP_DIRECTORY) / CONFIG_FILE_NAME) : filesystem::path{};
+    auto directory = application_environment::get_user_directory();
+    return directory.is_absolute() ? (((directory / CONFIG_ROOT_DIRECTORY) / CONFIG_APP_DIRECTORY) / CONFIG_FILE_NAME) : filesystem::path{};
 }
 
 void designer_configuration::load_configuration()
@@ -53,7 +46,7 @@ void designer_configuration::load_configuration()
             return;
         }
 
-        filesystem::path candidate(easyvr::convert_str_to_u32str(directory.get<string>()));
+        filesystem::path candidate(easyvrui::convert_str_to_u32str(directory.get<string>()));
 
         if((candidate.is_absolute() && filesystem::is_directory(candidate, error)) && !error)
         {
@@ -95,7 +88,7 @@ bool designer_configuration::set_last_directory(const filesystem::path &path)
         }
 
         filesystem::create_directories(config_path.parent_path());
-        nlohmann::json value{{CONFIG_KEY_LAST_DIRECTORY, easyvr::convert_u32str_to_str(directory.u32string())}};
+        nlohmann::json value{{CONFIG_KEY_LAST_DIRECTORY, easyvrui::convert_u32str_to_str(directory.u32string())}};
         return design_file::write_text(config_path, value.dump(4));
     }
     catch(const exception &)

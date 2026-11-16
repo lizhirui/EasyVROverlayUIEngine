@@ -949,13 +949,7 @@ void overlay_manager::get_tracking(service_runtime &runtime)
     array<vr::TrackedDevicePose_t, vr::k_unMaxTrackedDeviceCount> pose_list;
     vr.get_system()->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, TRACKING_PREDICTION_SECOND, pose_list.data(), static_cast<uint32_t>(pose_list.size()));
     runtime.update_head_pose(openvr_runtime::create_from_tracking(pose_list[vr::k_unTrackedDeviceIndex_Hmd]));
-
-    if(!runtime.calibrated && runtime.frame_map[HEAD_FRAME])
-    {
-        auto head = runtime.frame_map[HEAD_FRAME]->position;
-        runtime.world_origin = pose_t{vec3_t{head.x, head.y, head.z - service_runtime::DEFAULT_WORLD_DISTANCE}, quat_t{}};
-        runtime.calibrated = true;
-    }
+    runtime.initialize_world_origin();
 
     for(const u32string &hand : {LEFT_HAND, RIGHT_HAND})
     {

@@ -24,6 +24,9 @@ struct drive_entry_t
     uint64_t free_byte_count = 0u;
     bool capacity_available = false;
     bool volume_pending = false;
+    std::u32string display_name;
+    std::u32string network_target;
+    bool volume_query_completed = false;
 };
 
 class drive_catalog

@@ -1,14 +1,13 @@
 #include "python_property_binding.h"
 #include "python_rect.h"
-#include "easyvr/common/color.h"
-#include "easyvr/common/error.h"
-#include "easyvr/common/value.h"
-#include "easyvr/control/reference_object.h"
-#include "easyvr/control/tabcontrol.h"
-#include "easyvr/control/grid.h"
-#include "easyvr/control/window.h"
-#include "easyvr/core/ui_runtime.h"
-#include "easyvr/geometry/vec3.h"
+#include "easyvrui/common/color.h"
+#include "easyvrui/common/error.h"
+#include "easyvrui/common/value.h"
+#include "easyvrui/control/reference_object.h"
+#include "easyvrui/control/tabcontrol.h"
+#include "easyvrui/control/grid.h"
+#include "easyvrui/control/window.h"
+#include "easyvrui/geometry/vec3.h"
 #include <Python.h>
 #include <pybind11/stl.h>
 #include <cmath>
@@ -22,73 +21,74 @@
 
 using namespace std;
 
-pybind11::object python_property_binding::get_reference_value(const easyvr::reference_object_t &value)
+pybind11::object python_property_binding::get_reference_value(const easyvrui::reference_object_t &value)
 {
-    if(value.is_window())
-    {
-        auto window = easyvr::ui_runtime::get_current().get_window_by_id(value.window);
-        return window ? pybind11::cast(window) : pybind11::none();
-    }
-
-    return pybind11::cast(easyvr::get_reference_object_type_name(value.type));
+    return pybind11::cast(value);
 }
 
-easyvr::tab_position_t python_property_binding::get_tab_position(pybind11::handle value)
+easyvrui::tab_position_t python_property_binding::get_tab_position(pybind11::handle value)
 {
     if(!pybind11::isinstance<pybind11::str>(value))
     {
-        return value.cast<easyvr::tab_position_t>();
+        easyvrui::REQUIRE(pybind11::isinstance<easyvrui::tab_position_t>(value), easyvrui::error_key_t::property_type_mismatch);
+        return value.cast<easyvrui::tab_position_t>();
     }
 
     auto text = value.cast<string>();
 
     if(text == "top")
     {
-        return easyvr::tab_position_t::top;
+        return easyvrui::tab_position_t::top;
     }
 
     if(text == "bottom")
     {
-        return easyvr::tab_position_t::bottom;
+        return easyvrui::tab_position_t::bottom;
     }
 
     if(text == "left")
     {
-        return easyvr::tab_position_t::left;
+        return easyvrui::tab_position_t::left;
     }
 
     if(text == "right")
     {
-        return easyvr::tab_position_t::right;
+        return easyvrui::tab_position_t::right;
     }
 
-    easyvr::fail(easyvr::error_key_t::property_type_mismatch);
+    easyvrui::fail(easyvrui::error_key_t::property_type_mismatch);
 }
 
-easyvr::startup_position_t python_property_binding::get_startup_position(pybind11::handle value)
+easyvrui::startup_position_t python_property_binding::get_startup_position(pybind11::handle value)
 {
     if(!pybind11::isinstance<pybind11::str>(value))
     {
-        easyvr::REQUIRE(pybind11::isinstance<easyvr::startup_position_t>(value), easyvr::error_key_t::property_type_mismatch);
-        return value.cast<easyvr::startup_position_t>();
+        easyvrui::REQUIRE(pybind11::isinstance<easyvrui::startup_position_t>(value), easyvrui::error_key_t::property_type_mismatch);
+        return value.cast<easyvrui::startup_position_t>();
     }
 
     auto text = value.cast<string>();
-    easyvr::REQUIRE((text == "none") || (text == "center"), easyvr::error_key_t::property_type_mismatch);
-    return (text == "none") ? easyvr::startup_position_t::none : easyvr::startup_position_t::center;
+    easyvrui::REQUIRE((text == "none") || (text == "center"), easyvrui::error_key_t::property_type_mismatch);
+    return (text == "none") ? easyvrui::startup_position_t::none : easyvrui::startup_position_t::center;
 }
 
-easyvr::reference_object_t python_property_binding::get_reference(pybind11::handle value)
+easyvrui::reference_object_t python_property_binding::get_reference(pybind11::handle value)
 {
-    if(pybind11::isinstance<pybind11::str>(value))
+    if(pybind11::isinstance<easyvrui::reference_object_t>(value))
     {
-        return {easyvr::parse_reference_object_type(value.cast<u32string>()), 0u};
+        return value.cast<easyvrui::reference_object_t>();
     }
 
-    return {easyvr::reference_object_type_t::window, value.cast<easyvr::window &>().get_id()};
+    if(pybind11::isinstance<easyvrui::reference_object_type_t>(value))
+    {
+        return easyvrui::reference_object_t{value.cast<easyvrui::reference_object_type_t>()};
+    }
+
+    easyvrui::REQUIRE(pybind11::isinstance<pybind11::str>(value), easyvrui::error_key_t::property_type_mismatch);
+    return easyvrui::reference_object_t{easyvrui::parse_reference_object_type(value.cast<u32string>())};
 }
 
-pybind11::object python_property_binding::encode_value(const easyvr::property_value &value)
+pybind11::object python_property_binding::encode_value(const easyvrui::property_value &value)
 {
     return visit([](const auto &item) -> pybind11::object
     {
@@ -98,21 +98,21 @@ pybind11::object python_property_binding::encode_value(const easyvr::property_va
         {
             return pybind11::none();
         }
-        else if constexpr(is_same_v<value_type, easyvr::rectangle_t>)
+        else if constexpr(is_same_v<value_type, easyvrui::rectangle_t>)
         {
             return pybind11::cast(python_rect(item));
         }
-        else if constexpr(is_same_v<value_type, easyvr::reference_object_t>)
+        else if constexpr(is_same_v<value_type, easyvrui::reference_object_t>)
         {
             return get_reference_value(item);
         }
-        else if constexpr(is_same_v<value_type, set<easyvr::reference_object_type_t>>)
+        else if constexpr(is_same_v<value_type, set<easyvrui::reference_object_type_t>>)
         {
             pybind11::set result;
 
             for(auto mode : item)
             {
-                result.add(pybind11::cast(easyvr::get_reference_object_type_name(mode)));
+                result.add(pybind11::cast(mode));
             }
 
             return result;
@@ -125,7 +125,7 @@ pybind11::object python_property_binding::encode_value(const easyvr::property_va
     value);
 }
 
-easyvr::property_value python_property_binding::decode_value(pybind11::handle value)
+easyvrui::property_value python_property_binding::decode_value(pybind11::handle value)
 {
     if(value.is_none())
     {
@@ -151,20 +151,25 @@ easyvr::property_value python_property_binding::decode_value(pybind11::handle va
             throw pybind11::error_already_set();
         }
 
-        return (negative != 0) ? easyvr::property_value(value.cast<int64_t>()) : easyvr::property_value(value.cast<uint64_t>());
+        return (negative != 0) ? easyvrui::property_value(value.cast<int64_t>()) : easyvrui::property_value(value.cast<uint64_t>());
     }
 
     if(pybind11::isinstance<pybind11::float_>(value))
     {
         constexpr string_view JSON_VALUE_NAME = "value";
         double number = value.cast<double>();
-        easyvr::REQUIRE(isfinite(number), easyvr::error_key_t::finite_number_required, string(JSON_VALUE_NAME));
+        easyvrui::REQUIRE(isfinite(number), easyvrui::error_key_t::finite_number_required, string(JSON_VALUE_NAME));
         return number;
     }
 
-    if(pybind11::isinstance<easyvr::font_t>(value))
+    if(pybind11::isinstance<easyvrui::reference_object_t>(value))
     {
-        return value.cast<easyvr::font_t>();
+        return value.cast<easyvrui::reference_object_t>();
+    }
+
+    if(pybind11::isinstance<easyvrui::font_t>(value))
+    {
+        return value.cast<easyvrui::font_t>();
     }
 
     if(pybind11::isinstance<python_rect>(value))
@@ -172,34 +177,34 @@ easyvr::property_value python_property_binding::decode_value(pybind11::handle va
         return value.cast<const python_rect &>().get_value();
     }
 
-    if(pybind11::isinstance<easyvr::vec3_t>(value))
+    if(pybind11::isinstance<easyvrui::vec3_t>(value))
     {
-        return value.cast<easyvr::vec3_t>();
+        return value.cast<easyvrui::vec3_t>();
     }
 
-    if(pybind11::isinstance<easyvr::color_t>(value))
+    if(pybind11::isinstance<easyvrui::color_t>(value))
     {
-        return value.cast<easyvr::color_t>().value;
+        return value.cast<easyvrui::color_t>().value;
     }
 
-    if(pybind11::isinstance<easyvr::tab_position_t>(value))
+    if(pybind11::isinstance<easyvrui::tab_position_t>(value))
     {
-        return value.cast<easyvr::tab_position_t>();
+        return value.cast<easyvrui::tab_position_t>();
     }
 
-    if(pybind11::isinstance<easyvr::startup_position_t>(value))
+    if(pybind11::isinstance<easyvrui::startup_position_t>(value))
     {
-        return value.cast<easyvr::startup_position_t>();
+        return value.cast<easyvrui::startup_position_t>();
     }
 
-    if(pybind11::isinstance<easyvr::grid_selection_mode_t>(value))
+    if(pybind11::isinstance<easyvrui::grid_selection_mode_t>(value))
     {
-        return value.cast<easyvr::grid_selection_mode_t>();
+        return value.cast<easyvrui::grid_selection_mode_t>();
     }
 
     if(pybind11::isinstance<pybind11::set>(value) || (PyFrozenSet_Check(value.ptr()) != 0))
     {
-        set<easyvr::reference_object_type_t> result;
+        set<easyvrui::reference_object_type_t> result;
 
         for(auto item : pybind11::reinterpret_borrow<pybind11::iterable>(value))
         {
@@ -221,7 +226,7 @@ easyvr::property_value python_property_binding::decode_value(pybind11::handle va
             bool is_boolean = pybind11::isinstance<pybind11::bool_>(item);
             is_string_list = is_string_list && pybind11::isinstance<pybind11::str>(item);
             is_integer_list = is_integer_list && (pybind11::isinstance<pybind11::int_>(item) && !is_boolean);
-            easyvr::REQUIRE(!is_boolean, easyvr::error_key_t::property_type_mismatch);
+            easyvrui::REQUIRE(!is_boolean, easyvrui::error_key_t::property_type_mismatch);
 
             if(is_integer_list)
             {
@@ -243,7 +248,7 @@ easyvr::property_value python_property_binding::decode_value(pybind11::handle va
 
         if(is_integer_list)
         {
-            return has_negative_integer ? easyvr::property_value(item_list.cast<vector<int64_t>>()) : easyvr::property_value(item_list.cast<vector<uint64_t>>());
+            return has_negative_integer ? easyvrui::property_value(item_list.cast<vector<int64_t>>()) : easyvrui::property_value(item_list.cast<vector<uint64_t>>());
         }
 
         constexpr string_view JSON_VALUE_NAME = "value";
@@ -251,82 +256,21 @@ easyvr::property_value python_property_binding::decode_value(pybind11::handle va
 
         for(double item : result)
         {
-            easyvr::REQUIRE(isfinite(item), easyvr::error_key_t::finite_number_required, string(JSON_VALUE_NAME));
+            easyvrui::REQUIRE(isfinite(item), easyvrui::error_key_t::finite_number_required, string(JSON_VALUE_NAME));
         }
 
         return result;
     }
 
-    easyvr::fail(easyvr::error_key_t::property_type_mismatch);
+    easyvrui::fail(easyvrui::error_key_t::property_type_mismatch);
 }
 
-easyvr::property_value python_property_binding::convert_value(const easyvr::property_value &value, const easyvr::property_value &expected)
-{
-    if((value.index() == expected.index()) || holds_alternative<monostate>(expected))
-    {
-        return value;
-    }
-
-    return visit([&](const auto &sample) -> easyvr::property_value
-    {
-        using value_type = remove_cvref_t<decltype(sample)>;
-
-        if constexpr(is_arithmetic_v<value_type> && !is_same_v<value_type, bool>)
-        {
-            bool numeric = visit([](const auto &item)
-            {
-                using source_type = remove_cvref_t<decltype(item)>;
-                return is_arithmetic_v<source_type> && !is_same_v<source_type, bool>;
-            },
-            value);
-            easyvr::REQUIRE(numeric, easyvr::error_key_t::property_type_mismatch);
-            return encode_value(value).cast<value_type>();
-        }
-        else if constexpr(is_same_v<value_type, easyvr::reference_object_t>)
-        {
-            return get_reference(encode_value(value));
-        }
-        else if constexpr(is_same_v<value_type, easyvr::tab_position_t>)
-        {
-            return get_tab_position(encode_value(value));
-        }
-        else if constexpr(is_same_v<value_type, easyvr::startup_position_t>)
-        {
-            return get_startup_position(encode_value(value));
-        }
-        else if constexpr(is_same_v<value_type, easyvr::grid_selection_mode_t>)
-        {
-            easyvr::REQUIRE(holds_alternative<u32string>(value), easyvr::error_key_t::property_type_mismatch);
-            const auto &mode = get<u32string>(value);
-            easyvr::REQUIRE((mode == U"cell") || (mode == U"row"), easyvr::error_key_t::property_type_mismatch);
-            return (mode == U"cell") ? easyvr::grid_selection_mode_t::cell : easyvr::grid_selection_mode_t::row;
-        }
-        else
-        {
-            return value;
-        }
-    },
-    expected);
-}
-
-easyvr::property_container python_property_binding::convert_property_container(const easyvr::property_container &value_list, const easyvr::property_container &schema)
-{
-    easyvr::property_container result;
-
-    for(const auto &[key, value] : value_list.get_item_list())
-    {
-        result.insert(key, schema.contains(key) ? convert_value(value, schema.get_value(key)) : value);
-    }
-
-    return result;
-}
-
-easyvr::json python_property_binding::convert_to_json(pybind11::handle value)
+easyvrui::json python_property_binding::convert_to_json(pybind11::handle value)
 {
     struct conversion_frame_t
     {
         PyObject *source;
-        easyvr::json result;
+        easyvrui::json result;
         size_t index = 0u;
         Py_ssize_t position = 0;
         string key;
@@ -345,7 +289,7 @@ easyvr::json python_property_binding::convert_to_json(pybind11::handle value)
     vector<conversion_frame_t> frame_list;
     unordered_set<PyObject *> active_container_set;
     active_container_set.insert(value.ptr());
-    frame_list.push_back(conversion_frame_t{value.ptr(), PyDict_Check(value.ptr()) ? easyvr::json::object() : easyvr::json::array()});
+    frame_list.push_back(conversion_frame_t{value.ptr(), PyDict_Check(value.ptr()) ? easyvrui::json::object() : easyvrui::json::array()});
 
     while(!frame_list.empty())
     {
@@ -406,8 +350,8 @@ easyvr::json python_property_binding::convert_to_json(pybind11::handle value)
         if(is_container(child))
         {
             bool inserted = active_container_set.insert(child).second;
-            easyvr::REQUIRE(inserted, easyvr::error_key_t::cyclic_json_container);
-            frame_list.push_back(conversion_frame_t{child, PyDict_Check(child) ? easyvr::json::object() : easyvr::json::array(), 0u, 0, std::move(child_key)});
+            easyvrui::REQUIRE(inserted, easyvrui::error_key_t::cyclic_json_container);
+            frame_list.push_back(conversion_frame_t{child, PyDict_Check(child) ? easyvrui::json::object() : easyvrui::json::array(), 0u, 0, std::move(child_key)});
             continue;
         }
 
@@ -426,7 +370,7 @@ easyvr::json python_property_binding::convert_to_json(pybind11::handle value)
     return nullptr;
 }
 
-easyvr::json python_property_binding::convert_json_scalar(pybind11::handle value)
+easyvrui::json python_property_binding::convert_json_scalar(pybind11::handle value)
 {
     if(value.is_none())
     {
@@ -446,32 +390,32 @@ easyvr::json python_property_binding::convert_json_scalar(pybind11::handle value
     if(pybind11::isinstance<pybind11::int_>(value))
     {
         auto number = decode_value(value);
-        return holds_alternative<int64_t>(number) ? easyvr::json(get<int64_t>(number)) : easyvr::json(get<uint64_t>(number));
+        return holds_alternative<int64_t>(number) ? easyvrui::json(get<int64_t>(number)) : easyvrui::json(get<uint64_t>(number));
     }
 
     if(pybind11::isinstance<pybind11::float_>(value))
     {
         constexpr string_view JSON_VALUE_NAME = "value";
         double number = value.cast<double>();
-        easyvr::REQUIRE(isfinite(number), easyvr::error_key_t::finite_number_required, string(JSON_VALUE_NAME));
+        easyvrui::REQUIRE(isfinite(number), easyvrui::error_key_t::finite_number_required, string(JSON_VALUE_NAME));
         return number;
     }
 
     if(pybind11::isinstance<pybind11::bytes>(value))
     {
         string byte_buffer = value.cast<string>();
-        return easyvr::json::binary(vector<uint8_t>(byte_buffer.begin(), byte_buffer.end()));
+        return easyvrui::json::binary(vector<uint8_t>(byte_buffer.begin(), byte_buffer.end()));
     }
 
-    easyvr::fail(easyvr::error_key_t::property_type_mismatch);
+    easyvrui::fail(easyvrui::error_key_t::property_type_mismatch);
 }
 
-pybind11::object python_property_binding::convert_from_json(const easyvr::json &value)
+pybind11::object python_property_binding::convert_from_json(const easyvrui::json &value)
 {
     struct conversion_frame_t
     {
-        const easyvr::json *source;
-        easyvr::json::const_iterator iterator;
+        const easyvrui::json *source;
+        easyvrui::json::const_iterator iterator;
         pybind11::object result;
     };
 
@@ -517,7 +461,7 @@ pybind11::object python_property_binding::convert_from_json(const easyvr::json &
     return result;
 }
 
-pybind11::object python_property_binding::convert_json_scalar(const easyvr::json &value)
+pybind11::object python_property_binding::convert_json_scalar(const easyvrui::json &value)
 {
     if(value.is_null())
     {
@@ -555,5 +499,5 @@ pybind11::object python_property_binding::convert_json_scalar(const easyvr::json
         return pybind11::bytes(reinterpret_cast<const char *>(byte_buffer.data()), byte_buffer.size());
     }
 
-    easyvr::fail(easyvr::error_key_t::property_type_mismatch);
+    easyvrui::fail(easyvrui::error_key_t::property_type_mismatch);
 }

@@ -1,9 +1,5 @@
 #include "demo_scene.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/control/control_collection.h"
-#include "easyvr/control/property.h"
-#include "easyvr/control/menubar.h"
-#include "easyvr/control/menuitem.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <cstdint>
 #include <memory>
@@ -12,7 +8,7 @@
 #include <utility>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 u32string demo_scene::get_window_title() const
 {
@@ -140,29 +136,44 @@ demo_scene::~demo_scene()
 
                 if(auto bar = translator->get_menu())
                 {
-                    auto &file = bar->item_list[U"menu_file"].get_submenu();
-                    file[U"menu_new"].on_click.clear();
-                    file[U"menu_settings"].on_click.clear();
-                    file[U"menu_screen"].on_click.clear();
+                    auto &file = dynamic_cast<easyvrui::menuitem &>(bar->get_control_list()[U"menuitem_file"]).get_control_list();
+                    file[U"menuitem_new"].on_click.clear();
+                    file[U"menuitem_settings"].on_click.clear();
+                    file[U"menuitem_screen"].on_click.clear();
                 }
             }
         }
     }
 }
 
-shared_ptr<translator_window> demo_scene::create_window(const reference_object_t &reference, optional<vec3_t> position)
+shared_ptr<translator_window> demo_scene::create_window(const reference_object_t &reference, optional<vec3_t> position, optional<vec3_t> rotation, optional<startup_position_t> startup, optional<double> physical_scale, bool lock_world)
 {
     counter++;
     auto window_instance = make_shared<translator_window>(U"translator");
     window_instance->set_title(get_window_title());
     window_instance->select_reference_object(reference);
 
-    if(position && ((reference.type == reference_object_type_t::left) || (reference.type == reference_object_type_t::right)))
+    if(startup)
+    {
+        window_instance->set_startup_position(*startup);
+    }
+    else if(position && ((reference.type == reference_object_type_t::left) || (reference.type == reference_object_type_t::right)))
     {
         window_instance->set_startup_position(startup_position_t::none);
     }
 
     window_instance->set_position(position.value_or(vec3_t{DEFAULT_LEFT + (static_cast<double>(counter % DEFAULT_COLUMN_COUNT) * DEFAULT_HORIZONTAL_STEP), DEFAULT_TOP, DEFAULT_DEPTH}));
+    window_instance->set_rotation(rotation.value_or((reference.type == reference_object_type_t::right) ? RIGHT_ROTATION : vec3_t{}));
+
+    if(physical_scale)
+    {
+        window_instance->set_physical_scale(*physical_scale);
+    }
+    else if(reference.type == reference_object_type_t::right)
+    {
+        window_instance->set_physical_scale(RIGHT_PHYSICAL_SCALE);
+    }
+
     weak_ptr<translator_window> owner = window_instance;
 
     window_instance->get_control_list()[U"button_dialog"].on_click += [this, owner](control_base &, event_data_t &)
@@ -180,25 +191,40 @@ shared_ptr<translator_window> demo_scene::create_window(const reference_object_t
         button_screen_viewer_click(owner);
     };
 
-    auto &file = window_instance->get_menu()->item_list[U"menu_file"].get_submenu();
+    auto &file = dynamic_cast<easyvrui::menuitem &>(window_instance->get_menu()->get_control_list()[U"menuitem_file"]).get_control_list();
 
-    file[U"menu_new"].on_click += [this, owner](control_base &, event_data_t &)
+    file[U"menuitem_new"].on_click += [this, owner](control_base &, event_data_t &)
     {
         button_duplicate_click(owner);
     };
 
-    file[U"menu_settings"].on_click += [this, owner](control_base &, event_data_t &)
+    file[U"menuitem_settings"].on_click += [this, owner](control_base &, event_data_t &)
     {
         button_dialog_click(owner);
     };
 
-    file[U"menu_screen"].on_click += [this, owner](control_base &, event_data_t &)
+    file[U"menuitem_screen"].on_click += [this, owner](control_base &, event_data_t &)
     {
         button_screen_viewer_click(owner);
     };
 
-    track_window(window_instance);
-    window_instance->show();
+    try
+    {
+        if(lock_world)
+        {
+            window_instance->reparent(reference_object_t{reference_object_type_t::world}, true);
+            window_instance->select_reference_object(reference_object_t{reference_object_type_t::world});
+        }
+
+        track_window(window_instance);
+        window_instance->show();
+    }
+    catch(...)
+    {
+        window_instance->dispose();
+        throw;
+    }
+
     return window_instance;
 }
 
@@ -209,11 +235,12 @@ shared_ptr<translator_window> demo_scene::duplicate_window(translator_window &so
         return {};
     }
 
-    uint64_t &count = duplicate_count_map[source.get_id()];
-    count++;
+    uint64_t count = duplicate_count_map[source.get_id()] + uint64_t{1u};
     double gap = source.get_physical_width() + DUPLICATE_GAP;
-    auto window_instance = create_window(reference_object_t{reference_object_type_t::window, source.get_id()}, vec3_t{gap * static_cast<double>(count), 0.0, DUPLICATE_DEPTH});
-    window_instance->reparent(reference_object_t{reference_object_type_t::world, 0u}, true);
+    pose_t source_pose{source.get_position(), quat_t::create_from_euler(source.get_rotation())};
+    auto initial_pose = source_pose * pose_t{vec3_t{gap * static_cast<double>(count), 0.0, DUPLICATE_DEPTH}, quat_t{}};
+    auto window_instance = create_window(source.get_reference_object(), initial_pose.position, initial_pose.rotation.get_euler_angle_vector(), startup_position_t::none, source.get_physical_scale(), true);
+    duplicate_count_map[source.get_id()] = count;
     return window_instance;
 }
 
@@ -230,8 +257,13 @@ shared_ptr<configuration_window> demo_scene::show_configuration_dialog(const sha
     }
 
     auto window_dialog = make_shared<configuration_window>(U"configuration");
-    window_dialog->set_reference_object(reference_object_t{reference_object_type_t::window, owner->get_id()});
-    window_dialog->set_position(DIALOG_POSITION);
+    pose_t owner_pose{owner->get_position(), quat_t::create_from_euler(owner->get_rotation())};
+    auto initial_pose = owner_pose * pose_t{DIALOG_POSITION, quat_t{}};
+    window_dialog->set_startup_position(startup_position_t::none);
+    window_dialog->set_reference_object(owner->get_reference_object());
+    window_dialog->set_position(initial_pose.position);
+    window_dialog->set_rotation(initial_pose.rotation.get_euler_angle_vector());
+    window_dialog->set_physical_scale(owner->get_physical_scale());
     dialog_map[owner->get_id()] = window_dialog;
     weak_ptr<translator_window> weak_owner = owner;
     uint64_t owner_id = owner->get_id();
@@ -273,16 +305,24 @@ shared_ptr<screen_window> demo_scene::show_screen_window(const shared_ptr<transl
 
     try
     {
-        viewer->set_startup_position(startup_position_t::none);
         viewer->set_title(U"Screen viewer " + number);
         auto owner_pose = owner->get_world_transform();
         viewer->set_physical_scale(owner->get_physical_scale());
-        viewer->set_position(SCREEN_WINDOW_POSITION);
+        viewer->set_reference_object(reference_object_t{reference_object_type_t::world});
 
         if(owner_pose)
         {
-            viewer->set_reference_object(reference_object_t{reference_object_type_t::window, owner_id});
-            viewer->reparent(reference_object_t{reference_object_type_t::world, 0u}, true);
+            pose_t source_pose{owner->get_position(), quat_t::create_from_euler(owner->get_rotation())};
+            auto initial_pose = source_pose * pose_t{SCREEN_WINDOW_POSITION, quat_t{}};
+            viewer->set_startup_position(startup_position_t::none);
+            viewer->set_reference_object(owner->get_reference_object());
+            viewer->set_position(initial_pose.position);
+            viewer->set_rotation(initial_pose.rotation.get_euler_angle_vector());
+            viewer->reparent(reference_object_t{reference_object_type_t::world}, true);
+        }
+        else
+        {
+            viewer->set_startup_position(startup_position_t::center);
         }
 
         remove_screen_window(owner_id, viewer_id);
@@ -309,8 +349,6 @@ shared_ptr<screen_window> demo_scene::show_screen_window(const shared_ptr<transl
 
 void demo_scene::set_up_scene()
 {
-    create_window(reference_object_t{reference_object_type_t::world, 0u}, vec3_t{});
-    auto window_right = create_window(reference_object_t{reference_object_type_t::right, 0u}, RIGHT_POSITION);
-    window_right->set_rotation(RIGHT_ROTATION);
-    window_right->set_physical_scale(RIGHT_PHYSICAL_SCALE);
+    create_window(reference_object_t{reference_object_type_t::world}, vec3_t{});
+    create_window(reference_object_t{reference_object_type_t::right}, RIGHT_POSITION, RIGHT_ROTATION, startup_position_t::none, RIGHT_PHYSICAL_SCALE);
 }

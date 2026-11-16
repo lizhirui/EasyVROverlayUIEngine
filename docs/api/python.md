@@ -1,87 +1,98 @@
 # Python API参考
 
+普通控件的name采用`type_用途`，例如`button_ok`。设计器导出的公开控件成员与对应name同名，可直接通过`button_ok`访问；窗体类名对应设计文件名。
+
 ## 图标工具栏与悬停提示
 
-`toolbar`、`toolbutton`、`tooltip`可从`easyvr`、`easyvr.control`或各自同名子模块导入。构造函数均为`组件名(name)`，只接收不可变的名称。`toolbar`继承`container_control`，`toolbutton`继承`button`，`tooltip`继承`text_control`。
+`toolbar`、`toolbar_button`、`toolbar_button_collection`、`tooltip`可从`easyvrui`或`easyvrui.control`导入，也可从各自同名子模块导入。`toolbar/tooltip`构造函数只接收不可变的`name`。`toolbar`继承`container_control`；`tooltip`继承`text_control`。
 
-|组件|读写属性及方法|
+`toolbar_button(name)`继承`button`，是工具栏项目，由`toolbar.button_list`管理。每个按钮将图标、点击区域和悬停提示作为一个整体显示。
+
+|对象|属性及对应方法|
 |---|---|
-|`toolbar`|`tool_size`、`get_tool_size()/set_tool_size(value)`：正方形工具格边长，默认40，必须为正整数|
-|`toolbar`|`spacing`、`get_spacing()/set_spacing(value)`：有限非负间距，默认6.0，布局向上取整为像素|
-|`toolbutton`|`icon_source`、`get_icon_source()/set_icon_source(value)`：drawing_image或None，图像变化触发`on_icon_source_changed`|
-|`toolbutton`|`tooltip_text`、`get_tooltip_text()/set_tooltip_text(value)`：悬停说明，空字符串关闭提示|
-|`tooltip`|`target`、`get_target()/set_target(value)`：同一运行时的control或None；目标销毁或dispose后查询返回None|
-|`tooltip`|`text`、`get_text()/set_text(value)`：说明内容；`font/foreground_color/background_color`设置提示样式|
+|`toolbar`|`tool_size: int = 40`、`get_tool_size()/set_tool_size(value)`：正方形工具格边长，必须为正整数|
+|`toolbar`|`spacing: float = 6.0`、`get_spacing()/set_spacing(value)`：有限非负间距|
+|`toolbar`|只读`button_list: toolbar_button_collection`：工具按钮及分隔线的活集合|
+|`toolbar_button`|`icon: drawing_image \| None`、`get_icon()/set_icon(value)`：工具图标|
+|`toolbar_button`|`tooltip_text: str = ""`、`get_tooltip_text()/set_tooltip_text(value)`：悬停提示，空字符串关闭提示|
+|`toolbar_button`|`enabled: bool = True`、`get_enabled()/set_enabled(value)`：是否可执行|
+|`toolbar_button`|`separator: bool = False`、`get_separator()/set_separator(value)`：显示为细分隔线|
+|`tooltip`|`target: control \| None`、`get_target()/set_target(value)`：关联目标|
+|`tooltip`|`text: str = ""`、`get_text()/set_text(value)`：说明内容；继承字体及颜色样式|
 
-通过`toolbar.control_list.add(item)`等集合操作组装工具栏，并设置工具栏的`rect`。可见子控件按集合顺序横排，隐藏项不占位，工具格垂直居中。空间不足时只显示可完整容纳的工具格，溢出项也从命中和Tab焦点候选中排除。工具按钮仅显示居中、保持宽高比的图标，内边距为6像素；整个按钮区域响应`on_click`，并继承禁用、悬停和焦点行为。
+`toolbar`提供`on_tool_size_changed/on_spacing_changed`；`toolbar_button`提供`on_click/on_icon_changed`以及继承的对象事件。工具栏背景承担布局，按钮各自响应悬停和点击。
 
 ```python
-from easyvr import drawing_image, toolbar, toolbutton, tooltip
-bar = toolbar("main_toolbar")
-bar.rect.width = 200
-bar.rect.height = 40
-item = toolbutton("tool_add")
-item.icon_source = drawing_image(1, 1, bytes([120, 210, 255, 255]))
-item.tooltip_text = "Add an item"
-bar.control_list.add(item)
-window_main.control_list.add(bar)
-help = tooltip("entry_help")
-help.target = textbox_entry
-help.text = "Enter the text to translate."
-window_main.control_list.add(help)
+from easyvrui import drawing_image, toolbar, toolbar_button, tooltip
+
+toolbar_main = toolbar("toolbar_main")
+toolbar_main.rect.width = 200
+toolbar_main.rect.height = 40
+button_add = toolbar_button("add")
+button_add.icon = drawing_image(1, 1, bytes([120, 210, 255, 255]))
+button_add.tooltip_text = "Add an item"
+toolbar_main.button_list.add(button_add)
+button_separator = toolbar_button("separator")
+button_separator.separator = True
+toolbar_main.button_list.add(button_separator)
+window_main.get_control_list().add(toolbar_main)
+tooltip_entry = tooltip("tooltip_entry")
+tooltip_entry.target = textbox_entry
+tooltip_entry.text = "Enter the text to translate."
+window_main.get_control_list().add(tooltip_entry)
 ```
 
-示例中的`window_main`和`textbox_entry`由应用创建，textbox_entry属于window_main。独立tooltip默认零矩形，不增加指针命中区域或Tab焦点；将其加入目标所属窗口中的容器即可。提示随悬停显示和消失，隐藏或禁用目标也会收起提示。文本按字素边界换行并保持字号，提示框约束在窗口内容区域，高度不足时显示省略号。工具按钮自动使用同一套提示行为。
+示例中的`window_main`和`textbox_entry`由应用创建，目标文本框属于该窗口。独立tooltip默认零矩形，随目标悬停显示和消失。文本按字素边界换行，提示框限制在窗口内容区域内，高度不足时显示省略号。
 
-`toolbar.tool_size/spacing`、`toolbutton.tooltip_text`和`tooltip.text`参与属性容器读写，并通过继承的`on_property_changed`通知变化。图像及目标关联使用对应属性或setter设置。
+`toolbar_button_collection`由`toolbar.button_list`提供实例。支持`add/append(item)`、`insert(index, item)`、`remove(item/name/index)`、`pop(index = -1)`、`clear()`、`get_item(name/index)`、`get_item_list()`、`get_index(item)`、`contains(item/name)`、`get_size()`、`is_empty()`及`len/in/[]/del/iter`。添加和插入也可直接传名称字符串，返回创建的`toolbar_button`；同一集合内名称唯一。读取和删除支持负索引，迭代使用快照。
 
-`control.get_input_rectangle()`返回脱离控件的`rect`值对象，坐标相对控件本地输入区，默认覆盖整个控件。Python派生类可覆写同名方法并返回`rect`。`combobox.open_dropdown()`、`close_dropdown()`和`get_is_dropdown_open()`分别展开、收起和查询下拉列表。
+`control.get_input_rectangle()`返回独立`rect`，描述控件本地输入区域。Python派生类可覆写该方法。`combobox.open_dropdown()`、`close_dropdown()`和`get_is_dropdown_open()`分别展开、收起和查询下拉列表。
 
 ## 菜单与grid
 
-以下类型可从`easyvr`或`easyvr.control`导入。`menu_container`派生自`container_control`；`menubar/menuitem`派生自`menu_container`。`grid`派生自`selection_control`，`listview`派生自`grid`。`menubar(name)`、`menuitem(name)`和`grid(name)`仅要求不可变的名称。
+以下类型可从`easyvrui`或`easyvrui.control`导入。`menu_container`派生自`container_control`；`menubar/menuitem`派生自`menu_container`。`grid`派生自`selection_control`，`listview`派生自`grid`。`menubar(name)`、`menuitem(name)`和`grid(name)`仅要求不可变的名称。
 
 ### 窗口菜单
 
-`window.menu`读写`menubar`或`None`，也可调用`get_menu()/set_menu(value)`，变化触发`on_menu_changed`。菜单栏位于标题栏下方，参与窗口内容区域布局。
+`window.menu`读写`menubar`或`None`，也可调用`get_menu()/set_menu(value)`，变化触发`on_menu_changed`。菜单栏位于标题栏下方。它同时属于窗口的`control_list`：通过集合添加菜单栏、移出当前菜单栏或清空集合时，`menu`关联同步更新；设置`menu`也同步集合归属。菜单位置使用集合中的实际索引，每个窗口使用一个菜单栏。
 
 ```python
-from easyvr import menubar, menuitem
+from easyvrui import menubar, menuitem
 
-menubar_main = menubar("main_menu")
-menuitem_file = menuitem("file")
+menubar_main = menubar("menubar_main")
+menuitem_file = menuitem("menuitem_file")
 menuitem_file.text = "File"
-menuitem_save = menuitem("save")
+menuitem_save = menuitem("menuitem_save")
 menuitem_save.text = "Save"
 menuitem_save.shortcut = "Ctrl+S"
-menuitem_file.submenu.add(menuitem_save)
-menubar_main.item_list.add(menuitem_file)
+menuitem_file.get_control_list().add(menuitem_save)
+menubar_main.get_control_list().add(menuitem_file)
 window_main.menu = menubar_main
 ```
 
-示例中的`window_main`是应用已创建的窗口；菜单执行回调通过`menuitem_save.on_click += handler`注册。
+示例中的`window_main`由应用创建；执行回调通过`menuitem_save.on_click += handler`注册。
 
 |对象|属性、方法及用途|
 |---|---|
-|`menu_container`|只读`item_list`；`get_menubar()`取得所属菜单栏；`on_item_added/on_item_removed`通知集合变化；继承通用容器子项接口|
-|`menuitem`|读写`text/shortcut/checkable/checked/separator/icon`，具有对应`get_*/set_*`；只读`submenu`与`get_submenu()`取得子菜单集合|
+|`menu_container`|继承普通`get_control_list()/control_list`；集合只接收`menuitem`；`get_menubar()`取得所属菜单栏；`on_item_added/on_item_removed`通知集合变化|
+|`menuitem`|读写`text/shortcut/checkable/checked/separator/icon`及对应`get_*/set_*`；通过自己的`get_control_list()`管理下级菜单|
 |`menubar`|读写`font/row_height`及对应`get_*/set_*`；`open()`、`close(restore_focus = True)`、`get_is_open()`、`get_is_submenu_open(item)`控制和查询展开状态|
 |`menubar`|`invoke_item(item)`执行，`hover_item(item)`更新指向项；`handle_key(key, shift = False, ctrl = False, alt = False, meta = False)`返回按键是否消费|
 
-菜单项提供`on_text_changed/on_icon_changed/on_shortcut_changed/on_checkable_changed/on_checked_changed/on_separator_changed`；菜单栏提供`on_font_changed/on_row_height_changed`。两者均有`on_opening/on_closed`，菜单项执行使用继承的`on_click`。
+菜单使用与普通容器相同的`control_collection`，支持按名称或索引查找，以及`add/insert/remove/clear`。多级菜单由菜单项嵌套组成。`separator = True`显示分隔线；`checkable/checked`控制勾选；`shortcut`记录快捷键，`&A`或`(&A)`表示助记键。
 
-`menuitem_collection`通过菜单的`item_list/submenu`获取，支持`len()`、迭代、`in`、`[index/name]`和`del`。方法包括`get_size()`、`is_empty()`、`contains(item/name)`、`get_item(index/name)`、`get_index(item/name/index)`、`get_item_list()`、`add/append(item)`、`insert(index, item)`、`extend(item_list)`、`remove(item/name/index)`、`pop(index = -1)`和`clear()`。名称在集合内唯一；索引读取支持Python负索引。
+菜单项提供`on_text_changed/on_icon_changed/on_shortcut_changed/on_checkable_changed/on_checked_changed/on_separator_changed`；菜单栏提供`on_font_changed/on_row_height_changed`。两者均有`on_opening/on_closed`，菜单项执行使用继承的`on_click`。
 
 ### grid数据与编辑
 
 |类型|接口|
 |---|---|
-|`grid_column(text = "", width = 160, editable = True)`|可写字段`text/width/editable`|
+|`grid_column(text = "", width = 100, editable = True)`|可写字段`text/width/editable`|
 |`grid_cell(row = 0, column = 0)`|可写字段`row/column`，索引从0开始|
 |`grid_selection_mode`|`cell/row`|
 |`grid_cell_render`|回调数据，只读`cell/rectangle/value/selected/hovered/editing`；rectangle为left、top、width、height四元组|
 
-单元格值支持`str`、有符号64位范围的`int`、有限`float`和`bool`。`grid(name)`的可写属性为`column_list/row_count/selected_index/selection_mode/multi_select/scroll_offset/horizontal_scroll_offset/row_height/header_height/read_only/edit_text`；只读属性为`editing/edit_cell/edit_error/selected_cell_list`。
+单元格值支持`str`、有符号64位范围的`int`、有限`float`和`bool`。`grid(name)`的可写属性为`column_list/row_count/selected_index/selection_mode/multi_select/row_height/header_height/read_only/edit_text`；只读属性为`editing/edit_cell/edit_error/selected_cell_list`。
 
 |方法|用途|
 |---|---|
@@ -95,7 +106,7 @@ window_main.menu = menubar_main
 |`select_cell(row, column, extend = False, toggle = False)`、`clear_selection()`、`get_cell_selected(row, column)`|选择控制|
 |`get_cell_at(left, top)`、`get_cell_rectangle(row, column)`|命中和矩形查询；矩形为四元组|
 |`get_vertical_scrollbar_visible()/get_horizontal_scrollbar_visible()`|滚动条状态|
-|`get_visible_row_count()/get_maximum_scroll_offset()/get_maximum_horizontal_scroll_offset()`|可见行数及滚动上限|
+|`get_visible_row_count()`|当前可见行数|
 |`set_column_width(column, value)`|调整列宽|
 |`begin_scrollbar_drag(left, top)/update_scrollbar_drag(left, top)/end_scrollbar_drag()`|滚动条拖动|
 |`begin_edit(row, column)`、`commit_edit()`、`commit_edit(value)`、`cancel_edit()`|编辑生命周期，begin/commit返回bool|
@@ -104,28 +115,32 @@ writer和validator可返回`None`表示成功、bool表示结果、字符串表�
 
 事件为`on_column_list_changed/on_column_width_changed/on_column_click/on_selection_changed/on_cell_double_click/on_cell_value_changed/on_scroll_offset_changed/on_horizontal_scroll_offset_changed/on_row_height_changed/on_header_height_changed/on_edit_started/on_edit_committed/on_edit_cancelled/on_edit_failed`。事件使用与其它控件相同的`+=/-=`订阅方式。
 
-单击可编辑单元格即可编辑，IME定位到当前编辑单元格的可见矩形。只读列用于选择和查看。`selection_mode`在属性容器中使用`grid_selection_mode.cell/row`枚举值。
+单击可编辑单元格即可编辑，IME定位到当前编辑单元格的可见矩形。只读列用于选择和查看。`selection_mode`接受`grid_selection_mode.cell/row`或`"cell"/"row"`字符串。表头背景铺满控件宽度，列标题超长时显示省略号；`header_height = 0`隐藏表头。
+
+列宽默认100。列记录的`width`、`set_column_list()`和`set_column_width()`都要求正整数，且不超过有符号64位整数上限。`bool`或非整数被拒绝；负数及超出无符号64位范围的值引发`OverflowError`，零及超出列布局范围的值引发`ValueError`。整批列设置会先校验所有列；失败时保留原列列表，单列修改失败时保留原宽度，且不会发出变更事件。
+
+读取`column_list`得到快照，修改后需重新赋回。Grid单元格只读时用于选择和查看；可编辑单元格单击进入编辑，切换单元格协调焦点及输入界面。多选通过`multi_select`启用，Ctrl逐项切换、Shift扩展选择；实体键盘修饰键仅在实体捕获模式参与交互。
 
 ### 设计器接口边界
 
-Form Designer是独立app，设计文件扩展名为`.easyvrui`，可导出Python和C++设计代码。属性面板propertygrid属于该app内部派生控件，普通应用使用通用grid。生成的Python设计类通过本节所述API创建控件、配置属性并组装容器。
+Form Designer是独立app，设计文件扩展名为`.easyvruifrm`，可导出Python和C++设计代码。属性面板propertygrid属于该app内部派生控件，普通应用使用通用grid。生成的Python设计类通过本节所述API创建控件、配置属性并组装容器。
 
-本文描述Python接入层公开的模块、类型、属性、方法、事件及调用规则。接口名称以当前`easyvr`包和`engine_interface_native`扩展的实际导出为准。下文签名中的`self`省略，`-> None`表示调用完成后返回`None`。
+本文描述Python接入层公开的模块、类型、属性、方法、事件及调用规则。接口名称以当前`easyvrui`包和`engine_interface_native`扩展的实际导出为准。下文签名中的`self`省略，`-> None`表示调用完成后返回`None`。
 
 ## 1.导入与运行约定
 
 ### 1.1.应用组成
 
-Python应用需要能够导入`repo/sdk/api/python`下的`easyvr`包，以及与当前Python版本、位数匹配的预编译`engine_interface_native.pyd`。扩展采用DLL链接时，还需匹配的`engine_interface.dll`；采用静态链接时，原生库已包含在扩展内。API源码通过`PYTHONPATH`或应用自行设置的模块搜索路径引入。`EASYVR_NATIVE_DIR`可指定原生扩展所在目录；`EASYVR_ENGINE_INTERFACE`可指定原生库路径，加载器会同时使用其父目录搜索扩展。它们是本地模块加载配置。
+Python应用需要能够导入`repo/sdk/api/python`下的`easyvrui`包，以及与当前Python版本、位数匹配的预编译`engine_interface_native.pyd`。扩展采用DLL链接时，还需匹配的`engine_interface.dll`；采用静态链接时，原生库已包含在扩展内。API源码通过`PYTHONPATH`或应用自行设置的模块搜索路径引入。`EASYVRUI_NATIVE_DIR`可指定原生扩展所在目录；`EASYVRUI_ENGINE_INTERFACE`可指定原生库路径，加载器会同时使用其父目录搜索扩展。它们是本地模块加载配置。
 
 Python API运行部分使用标准库和预编译扩展。应用自己的Python依赖记录在对应应用目录的`requirements.txt`。示例应用位于`repo/app/demo/python`，其控件派生类属于应用示例。
 
 ```python
-from easyvr import button, rect, run, window
+from easyvrui import button, rect, run, window
 
-window_main = window("main")
+window_main = window("window_main")
 window_main.title = "Example"
-button_ok = button("ok")
+button_ok = button("button_ok")
 button_ok.rect = rect(40, 90, 180, 44)
 button_ok.text = "OK"
 window_main.control_list.add(button_ok)
@@ -135,43 +150,137 @@ run("example")
 
 ### 1.2.模块与命名空间
 
-Python中这些名称都是模块或包。各模块重新导出的类与原生扩展中的同名类是同一个Python类型。
+`import easyvrui`提供公开入口。子模块中的控件和值类型引用同一原生类。
 
-|导入位置|公开名称与用途|
+|导入位置|公开接口|
 |---|---|
-|`easyvr`|顶层便捷入口；导出基础值、主要控件、运行函数、配置对象和输入组件类型，完整清单见下表|
-|`easyvr.application`|`run`、`set_session_name`、`pump`、`show_input_ui`、`hide_input_ui`、`launch_application`、`get_application_snapshot_list`、`terminate_application`、`close_application_window`|
-|`easyvr.engine_configuration`|配置类`engine_configuration`和共享配置对象`configuration`|
-|`easyvr.common.color`|`color`|
-|`easyvr.common.rect`|`rect`|
-|`easyvr.common.font`|`font`|
-|`easyvr.common.error`|`get_error_language`、`select_error_language`、`get_localized_error`、`create_language_error`|
-|`easyvr.geometry`|`vec3`、`quat`、`pose`；各类型也可从同名子模块导入|
-|`easyvr.control`|全部控件类型和三种控件集合；各类型也可从同名子模块导入|
-|`easyvr.event`|`event_data`、`event_hook`、`event_source`；各名称也可从同名子模块导入|
-|`easyvr.render`|`render_context`、`drawing_path`、`drawing_image`、`drawing_fill_rule`；各名称也可从同名子模块导入|
-|`easyvr.client.drawing_context`|`drawing_context`|
-|`easyvr.client.dialog_future`|`dialog_future`|
-|`easyvr.input`、`easyvr.input.input_provider`|`input_provider`、`input_role`、`input_provider_state`、`provider_info`、`input_ui_state`、`input_event`|
-|`engine_interface_native`|上述类型，以及属性容器、枚举、事件容器、绘图记录和文本测量等扩展入口|
-|`easyvr.driver.ipc.native_module`|公开加载后的`engine_interface_native`模块对象，供需要扩展入口的代码使用|
+|`easyvrui`|控件、值类型、事件、绘图、对话框、应用函数和输入组件|
+|`easyvrui.application`|`run`、`set_application_name`、`pump`、输入界面及应用管理函数|
+|`easyvrui.control`|控件及其集合|
+|`easyvrui.common.color/rect/font`|颜色、矩形和字体|
+|`easyvrui.common.error`|语言选择和本地化异常|
+|`easyvrui.geometry`|`vec3`、`quat`、`pose`|
+|`easyvrui.dialog`|标准对话框函数、选项、文件筛选及消息框枚举|
+|`easyvrui.event`|`event_data`、`event_container`|
+|`easyvrui.render`|`render_context`、`drawing_path`、`drawing_image`、`drawing_fill_rule`|
+|`easyvrui.input`|`input_provider`、角色、输入事件和组件状态|
 
-`easyvr.common`、`easyvr.client`、`easyvr.driver`及`easyvr.driver.ipc`包本身没有额外的便捷类型导出；使用表中的具体模块。
+顶层公开名称如下：
 
-顶层`easyvr`的`__all__`如下：
+|名称|
+|---|
+|`measure_text`|
+|`get_application_directory`|
+|`request_close_application_window`|
+|`request_terminate_application`|
+|`request_application_snapshot_list`|
+|`font_dialog`|
+|`color_dialog`|
+|`file_filter`|
+|`messagebox_icon`|
+|`messagebox_button_set`|
+|`messagebox_result`|
+|`rect`|
+|`color`|
+|`font`|
+|`pose`|
+|`quat`|
+|`vec3`|
+|`view_state`|
+|`input_event_type`|
+|`control_base`|
+|`control`|
+|`blank`|
+|`text_control`|
+|`selection_control`|
+|`item_control`|
+|`control_collection`|
+|`item_collection`|
+|`event_container`|
+|`dialog_future`|
+|`file_dialog_option`|
+|`file_open_dialog_option`|
+|`file_save_dialog_option`|
+|`container_control`|
+|`panel`|
+|`tabpage`|
+|`tabpage_collection`|
+|`tabcontrol`|
+|`window`|
+|`startup_position`|
+|`tab_position`|
+|`menu_container`|
+|`menubar`|
+|`menuitem`|
+|`label`|
+|`textbox`|
+|`combobox`|
+|`listbox`|
+|`grid`|
+|`grid_column`|
+|`grid_cell`|
+|`grid_selection_mode`|
+|`grid_cell_render`|
+|`render_rectangle`|
+|`listview`|
+|`listview_column`|
+|`listview_row`|
+|`button`|
+|`toolbar`|
+|`toolbar_button`|
+|`toolbar_button_collection`|
+|`tooltip`|
+|`checkbox`|
+|`radiobutton`|
+|`numericupdown`|
+|`slider`|
+|`progressbar`|
+|`tree_node`|
+|`treeview`|
+|`scrollpanel`|
+|`image`|
+|`splitter`|
+|`screen`|
+|`file_open_dialog`|
+|`file_save_dialog`|
+|`inputbox`|
+|`messagebox`|
+|`messagebox_button`|
+|`event_data`|
+|`input_role`|
+|`input_provider`|
+|`input_provider_state`|
+|`provider_info`|
+|`render_context`|
+|`drawing_path`|
+|`drawing_image`|
+|`drawing_fill_rule`|
+|`application_window`|
+|`application_snapshot`|
+|`get_application_snapshot_list`|
+|`terminate_application`|
+|`close_application_window`|
+|`launch_application`|
+|`run`|
+|`set_application_name`|
+|`get_preferred_ui_language`|
+|`pump`|
+|`show_input_ui`|
+|`hide_input_ui`|
+|`input_ui_state`|
+|`input_event`|
+|`get_error_language`|
+|`select_error_language`|
+|`create_language_error`|
+|`get_localized_error`|
 
-|类别|名称|
-|---|---|
-|基础值|`rect`、`color`、`font`、`pose`、`quat`、`vec3`|
-|控件|`control_base`、`control`、`text_control`、`item_control`、`container_control`、`panel`、`tabpage`、`tabcontrol`、`window`、`label`、`textbox`、`combobox`、`listbox`、`button`|
-|控件集合|`control_collection`、`tabpage_collection`|
-|事件|`event_data`|
-|配置|`engine_configuration`、`configuration`|
-|输入组件|`input_role`、`input_provider`、`input_provider_state`、`provider_info`、`input_ui_state`、`input_event`|
-|绘图|`drawing_context`、`drawing_path`、`drawing_image`、`drawing_fill_rule`|
-|运行及语言|`run`、`set_session_name`、`pump`、`show_input_ui`、`hide_input_ui`、`launch_application`、`get_application_snapshot_list`、`terminate_application`、`close_application_window`、`get_error_language`、`select_error_language`|
+### 设计文件导出布局
 
-例如，`control_item_collection`从`easyvr.control`导入，`event_hook`从`easyvr.event`导入，`render_context`从`easyvr.render`导入。`property_container`、`tab_position`、`drawing_path_segment`和`drawing_path_operation`使用`engine_interface_native`入口。
+生成的Python布局文件使用`import easyvrui`。全部非root控件以`self.<control.name>`公开，属性名与控件name完全一致；名称在整份设计中唯一，符合C++与Python标识符规则，并避开root SDK公开入口。
+
+生成类自身只有`__init__`，默认name直接使用设计rootname字面量，例如`def __init__(self, name = "sample_form"):`。构造函数按顺序创建控件、逐个赋值属性、直接构造rect/font/vec3及集合值记录，再通过control_list或page_list安排归属。
+
+图像与图标调用`easyvrui.drawing_image.load_file()`等SDK绘图资源接口。属性初始化、值记录构造和集合组装均直接写在__init__中。应用派生类通过同名属性绑定事件并实现业务逻辑。
 
 ### 1.3.参数、返回值与数据类型
 
@@ -201,7 +310,7 @@ Python中这些名称都是模块或包。各模块重新导出的类与原生�
 
 ### 2.1.rect
 
-导入：`from easyvr import rect`。
+导入：`from easyvrui import rect`。
 
 构造：`rect(left: int = 0, top: int = 60, width: int = 160, height: int = 40)`。
 
@@ -305,64 +414,75 @@ Python中这些名称都是模块或包。各模块重新导出的类与原生�
 
 ```text
 control_base
-└─control
-  ├─text_control
-  │ ├─label
-  │ ├─button
-  │ ├─textbox
-  │ └─selection_control
-  │   ├─item_control
-  │   │ ├─combobox
-  │   │ └─listbox
-  │   ├─grid
-  │   │ └─listview
-  │   └─treeview
-  └─container_control
-    ├─panel
-    ├─tabpage
-    ├─tabcontrol
-    └─window
+└── control
+    ├── blank
+    ├── text_control
+    │   ├── button
+    │   │   └── toolbar_button（工具栏按钮）
+    │   ├── checkbox
+    │   ├── selection_control
+    │   │   ├── item_control
+    │   │   │   ├── combobox
+    │   │   │   └── listbox
+    │   │   ├── grid
+    │   │   │   └── listview
+    │   │   └── treeview
+    │   ├── label
+    │   ├── numericupdown
+    │   ├── radiobutton
+    │   ├── textbox
+    │   └── tooltip
+    ├── container_control
+    │   ├── menu_container
+    │   │   ├── menubar
+    │   │   └── menuitem
+    │   ├── panel
+    │   │   └── tabpage
+    │   ├── scrollpanel
+    │   ├── splitter
+    │   ├── tabcontrol
+    │   ├── toolbar
+    │   └── window
+    ├── image
+    ├── progressbar
+    ├── screen
+    └── slider
 ```
 
-派生类继承其所有祖先公开的属性、方法和事件。各节只新增本层成员，默认值也只描述本层新增或明确覆盖的值。
+派生类继承祖先公开的属性、方法和事件；blank的实例隐藏规则见对应章节。普通控件通过`类型(name: str)`创建。`control_base`为Python派生类提供`super().__init__(name: str, type: str)`，直接创建control_base实例会抛TypeError。`menu_container(name: str, type: str)`提供菜单容器基类的构造入口。Python控件派生方式见第7节。
 
-除`control_base`外，继承树上的类型均可使用`类型(name: str)`创建，也可在Python中派生。`control_base`是公共对象接口，由具体控件构造。
+Python接入适配提供`control/text_control/selection_control/item_control/container_control`的`(name: str, type: str)`构造重载，供自定义派生类型指定类型名；这些类型的单参数构造仍使用各自原生类型名。
 
 ### 3.1.属性访问方法
 
-属性表注册的每个可读属性`p`同时提供`get_p() -> T`；可写属性同时提供`set_p(value: T, /) -> None`。后文每一行属性都适用此规则，例如`get_background_color()`、`set_background_color(value)`。只读属性仅提供对应getter。
+通过绑定属性读写值，例如`textbox_entry.text = "Hello"`。使用属性绑定辅助接口注册的值同时提供`get_属性名()/set_属性名(value, /)`；只读项仅提供getter。直接绑定的状态和记录字段按各节说明访问。
 
-`item_list`使用专门的可修改集合视图，并有显式的`get_item_list()/set_item_list()`。`name/type/parent/disposed`和窗口状态等直接绑定属性的实际getter见对应方法表。事件属性用于订阅，不能替换成另一个事件容器。
+`control_list`和`page_list`为活集合入口，通过集合方法修改归属；`item_list`是字符串项目活集合，整体赋值可替换文本列表。其他普通列表或集合属性通常返回快照，修改后需要重新赋回。事件成员通过`+=/-=`订阅。
 
 ### 3.2.control_base
+
+Python派生类在构造函数中调用`super().__init__(name, type)`完成原生基类初始化。
 
 |属性|读写|用途|
 |---|---|---|
 |`name: str`|只读|构造时确定的对象名称|
 |`type: str`|只读|对象的控件类型名称；Python派生类沿用对应原生控件类型|
-|`parent: control_base \| None`|只读|所属控件容器；顶层对象为`None`|
 |`disposed: bool`|只读|是否已经释放，初始为`False`|
 
 |签名|用途|
 |---|---|
 |`get_name() -> str`|读取`name`|
 |`get_type() -> str`|读取`type`|
-|`get_parent() -> control_base \| None`|读取`parent`|
 |`get_disposed() -> bool`|读取`disposed`|
 |`invalidate() -> None`|请求重新绘制|
 |`dispose() -> None`|释放对象及其相关资源；容器会连带处理子对象|
 |`begin_invoke(callback: Callable[[], None], /) -> None`|安排在对象创建线程执行回调；对象失效后尚未执行的调用会取消|
 |`process_input(event: event_data, /) -> None`|处理分发给对象的输入；可由派生类覆盖|
-|`get_property_container(destination: property_container \| None = None) -> property_container`|将本类型及祖先的已注册属性写入容器并返回；省略目标时创建新容器|
-|`set_property_container(value_list: property_container, /) -> None`|按各属性的类型与约束批量赋值；仅处理已出现的可写属性|
-
-批量设置使用`property_container`对象。只读项和未注册项不会写入控件；派生类可处理自己增加的属性。赋值校验失败会抛出异常，已完成的先前赋值可能保留，调用者应在提交前准备合法值。
 
 |事件|用途|
 |---|---|
 |`on_disposed`|对象释放|
-|`on_property_changed`|注册属性发生变化；`event.data`包含`property`、`old`、`new`|
-|`on_controller_input`|来自手柄的连续状态和按键信息|
+|`on_property_changed`|属性发生变化；`event.data`包含`property`、`old`、`new`|
 
 ### 3.3.control
 
@@ -386,8 +506,8 @@ control_base
 |`activate() -> None`|执行控件的程序化激活动作，例如触发按钮点击或项目选择|
 |`is_focusable() -> bool`|查询是否可获得键盘焦点；普通`control`默认`False`，派生类可覆盖|
 |`get_content_top() -> float`|取得顶部内容偏移；普通控件为`0.0`，窗口会计入标题栏及控制环|
-|`render(context: drawing_context, /) -> None`|绘制控件主体，可覆盖|
-|`render_overlay(context: drawing_context, /) -> None`|绘制弹出菜单等覆盖内容，可覆盖|
+|`render(context: render_context, /) -> None`|绘制控件主体，可覆盖|
+|`render_overlay(context: render_context, /) -> None`|绘制弹出菜单等覆盖内容，可覆盖|
 
 Tab导航只选择当前窗口可见、可用、可聚焦的控件，`Tab`前进、`Shift+Tab`后退。`tab_index = 0`按坐标排序；可显式指定正值控制顺序。具体排序及循环规则见后面的焦点章节。
 
@@ -411,6 +531,33 @@ Tab导航只选择当前窗口可见、可用、可聚焦的控件，`Tab`前进
 |`on_key_down`|键盘按下|
 |`on_key_up`|键盘松开|
 
+### 3.3.1.blank
+
+`blank(name: str)`可从`easyvrui`、`easyvrui.control`、`easyvrui.control.blank`或`engine_interface_native`导入，继承control，用于保存命名矩形占位。
+
+|基本属性|调用规则|
+|---|---|
+|`name: str`|构造时指定，只读；通过get_name()读取|
+|`rect: rect`|可读写；提供get_rect()/set_rect(value)，可更新矩形子字段|
+
+on_moved、on_size_changed、on_property_changed和on_disposed保持可用；dispose()、get_disposed()、invalidate()和begin_invoke(callback)沿用基类生命周期与调度规则。对象标识与释放状态查询遵循control_base约定。
+
+|实例隐藏入口|行为|
+|---|---|
+|`visible/enabled/background_color/tab_index`及其get_/set_方法|读取或赋值均抛出AttributeError|
+|`show/hide/focus/activate/is_focusable`|实例访问抛出AttributeError|
+|`render/render_overlay/process_input/get_input_rectangle/get_content_top`|实例访问抛出AttributeError|
+|背景色、可见性、可用性、Tab顺序变化事件，以及激光、点击、滚动、焦点、键盘和手柄事件|实例访问抛出AttributeError|
+
+原生对象仍可由框架经control基类接口管理；普通基类虚调用读取到的visible和enabled永久为False，相关setter保持该状态。Python实例通过blank的属性访问入口遵守上表的隐藏规则。
+
+```python
+from easyvrui import blank, rect
+
+blank_content = blank("blank_content")
+blank_content.rect = rect(24, 80, 600, 320)
+```
+
 ### 3.4.text_control
 
 提供文字显示相关样式。该基类只增加样式；具体的`text`由`label/button/textbox/combobox`等类型提供。
@@ -430,29 +577,39 @@ Tab导航只选择当前窗口可见、可用、可聚焦的控件，`Tab`前进
 
 |属性|类型与初始值|读写及用途|
 |---|---|---|
-|`item_list`|`control_item_collection`，初始为空|可修改集合；整体赋值接受`list[str]`|
+|`item_list`|`item_collection`，初始为空|可修改集合；整体赋值接受`list[str]`|
 |`selected_index`|`int = -1`|读写；`-1`表示未选择，其余值须是已有项目下标|
-|`selected_item`|`str \| None = None`|只读；当前选中项目|
-|`scroll_offset`|`int = 0`|读写；顶部项目的行偏移，超出可滚动范围时裁剪|
+|`selected_item`|`str = ""`|只读；当前选中项目，未选择时为空字符串|
 |`row_height`|`int = 32`|读写；每行的逻辑高度，须大于`0`|
 
-对应方法：`get_item_list() -> list[str]`返回字符串快照，`set_item_list(value_list: list[str], /) -> None`替换全部项目；其余属性提供`get_selected_index()/set_selected_index()`、`get_selected_item()`、`get_scroll_offset()/set_scroll_offset()`、`get_row_height()/set_row_height()`。
+对应方法：`get_item_list() -> list[str]`返回字符串快照，`set_item_list(value_list: list[str], /) -> None`替换全部项目；其余属性提供`get_selected_index()/set_selected_index()`、`get_selected_item()`、`get_row_height()/set_row_height()`。
 
 修改项目集合可能清除超出范围的选中项，并将滚动位置重置为起始处。事件为`on_item_list_changed`、`on_selected_index_changed`、`on_selection_changed`、`on_scroll_offset_changed`、`on_row_height_changed`，分别通知项目、索引、选择、滚动和行高变化。
 
 ### 3.6.container_control、panel和tabpage
 
-`container_control`继承`control`，拥有子控件集合。
+`container_control`继承`control`。普通子控件统一由活集合管理：
 
 |成员|用途|
 |---|---|
-|`control_list: control_collection`|只读集合入口；使用集合的`add/insert/remove/clear`维护子控件|
-|`get_child_list() -> list[control]`|返回全部子控件的快照|
-|`get_active_child_list() -> list[control]`|返回当前活动的子控件快照；`tabcontrol`会按选中页筛选|
-|`on_control_added`|子控件加入|
-|`on_control_removed`|子控件移出|
+|`get_control_list() -> control_collection`|取得实际集合|
+|`control_list: control_collection`|只读集合入口，与`get_control_list()`为同一集合|
+|`on_control_added`|控件加入，事件数据包含`control/index`|
+|`on_control_removed`|控件移出，事件数据包含`control/index`|
 
-`panel(name)`是普通容器；`tabpage(name)`是选项卡的内容容器。两者继承全部`container_control`接口，本层没有额外属性和事件。`tabpage`的页签文字由所属`tabcontrol.tabpage_list`保存，页面通过`control_list`添加内容。
+```python
+from easyvrui import button, panel
+
+panel_main = panel("panel_main")
+button_ok = button("button_ok")
+button_ok.text = "OK"
+panel_main.get_control_list().add(button_ok)
+button_same = panel_main.get_control_list()["button_ok"]
+button_removed = panel_main.get_control_list().remove(button_ok)
+panel_main.get_control_list().add(button_removed)
+```
+
+`panel(name)`是普通容器；`tabpage(name)`是选项卡的内容容器，页面正文通过自己的`get_control_list()`组装。两者本层没有额外属性或事件。页签标题和页面归属由`tabcontrol.page_list`管理。
 
 ## 4.具体控件
 
@@ -491,18 +648,16 @@ Tab导航只选择当前窗口可见、可用、可聚焦的控件，`Tab`前进
 |---|---|---|
 |`text`|`str = ""`|读写；文本内容|
 |`read_only`|`bool = False`|读写；限制交互编辑|
+|`selectable`|`bool = True`|读写；是否允许光标、选择和交互输入|
 |`multiline`|`bool = False`|读写；开启多行编辑与Enter换行|
 |`horizontal_scrollbar_visible`|`bool = False`|读写；横向滚动条显示开关|
 |`vertical_scrollbar_visible`|`bool = False`|读写；纵向滚动条显示开关|
 |`max_length`|`int = 0`|读写；码点数量上限，`0`表示不限制|
-|`charset`|`str = ""`|读写；允许输入的字符集合，空字符串表示不限制|
 |`selection_start`|`int = 0`|读写；选区较小端位置|
 |`selection_length`|`int = 0`|读写；选区码点长度|
-|`selection_anchor`|`int = 0`|只读；选择开始端，用于保留拖选方向|
-|`selection_active`|`int = 0`|只读；选择活动端，即当前插入位置所在端|
 |`selected_text`|`str = ""`|只读；当前选区文本|
 
-本表每项都有`get_属性名()`；可写项都有`set_属性名(value, /)`。例如`get_multiline()/set_multiline()`、`get_charset()/set_charset()`、`get_selection_start()/set_selection_start()`。字体、颜色和矩形使用继承属性。
+本表每项都有`get_属性名()`；可写项都有`set_属性名(value, /)`。例如`get_multiline()/set_multiline()`、`get_selection_start()/set_selection_start()`。字体、颜色和矩形使用继承属性。
 
 |签名|用途|
 |---|---|
@@ -512,20 +667,21 @@ Tab导航只选择当前窗口可见、可用、可聚焦的控件，`Tab`前进
 |`replace_selected_text(value: str, /) -> None`|执行选中文本替换|
 |`get_selected_text() -> str`|读取当前选区文本|
 
-文本设置和替换会应用多行、字符集与长度约束；`\r\n`和`\r`归一化为`\n`，单行模式移除换行。过滤及截断保留完整的文本边界，不在组合字符内部截断。改变`max_length/charset`也会重新整理已有文本。选区位置会限制在有效范围内；非边界位置按选区方向向边界调整，零长度选择向前取边界。`charset`限制字符本身，不是正则表达式。启用多行且限制字符集时，需要允许`\n`。滚动条显示开关不会改变文本是否允许换行；需要多行编辑时同时设置`multiline = True`。
+文本设置和替换应用多行及长度约束；`\r\n`和`\r`归一化为`\n`，单行模式移除换行。过滤及截断保留完整文本边界。选区位置限制在有效范围内，非边界位置按选择方向调整。滚动条开关与`multiline`分别控制显示和换行能力。
+
+`read_only = True`允许保留光标、选择和复制，交互输入及删除保持文本不变。`selectable = False`时控件仍可获得焦点，文本光标、选择、输入编辑和IME/layout界面均停用；应用仍可通过`text`属性更新显示内容。
 
 |事件|用途|
 |---|---|
 |`on_text_changed`|文本内容变化|
 |`on_read_only_changed`|只读开关变化|
+|`on_selectable_changed`|选择及交互输入开关变化|
 |`on_selection_changed`|选区或插入位置变化|
 |`on_max_length_changed`|长度限制变化|
-|`on_charset_changed`|允许字符集合变化|
 |`on_multiline_changed`|多行开关变化|
 |`on_horizontal_scrollbar_visible_changed`|横向滚动条开关变化|
 |`on_vertical_scrollbar_visible_changed`|纵向滚动条开关变化|
 |`on_text_input`|文本编辑输入通知|
-|`on_composition_changed`|组合文本状态通知；该事件是当前公开绑定的一部分|
 
 纵向内容可滚动时，将激光指向文本框后，使用对应手柄摇杆上下滚动，偏转幅度决定速度；也可拖动滚动条。
 
@@ -538,15 +694,15 @@ Tab导航只选择当前窗口可见、可用、可聚焦的控件，`Tab`前进
 |`editable`|`bool = False`|允许输入列表中不存在的新文本|
 |`text`|`str = ""`|显示或编辑的文本；选择已有项时同步为该项目|
 
-对应方法：`get_editable()/set_editable(value, /)`、`get_text()/set_text(value, /)`。事件为`on_editable_changed`、`on_text_changed`，以及`on_text_input`、`on_composition_changed`；项目和选择事件继承自`item_control`。
+对应方法：`get_editable()/set_editable(value, /)`、`get_text()/set_text(value, /)`。事件为`on_editable_changed`、`on_text_changed`；项目和选择事件继承自`item_control`。
 
-`editable = False`时，非空`text`必须匹配已有项目；设为空字符串可清除选择。`editable = True`时，新文本可以使`selected_index`变为`-1`。选中项目始终通过`selected_index/selected_item`读取。下拉展开由交互管理。
+`editable = False`时，非空`text`必须匹配已有项目；设为空字符串可清除选择。`editable = True`时，新文本可以使`selected_index`变为`-1`。选中项目始终通过`selected_index/selected_item`读取。下拉列表由单击展开；仅激光当前指向项显示悬停高亮。
 
 ### 4.5.listbox
 
 继承`item_control`。构造：`listbox(name: str)`。本层将默认`row_height`改为`30`，其余公开属性、方法和事件使用继承接口。
 
-超过可显示行数时自动提供纵向滚动条。`scroll_offset`按项目行计数；激光指向列表时，可用对应手柄摇杆上下滚动，也可拖动滚动条。`selected_index = -1`取消选择。
+超过可显示行数时自动提供纵向滚动条。激光指向列表时，可用对应手柄摇杆上下滚动，也可拖动滚动条。`selected_index = -1`取消选择。
 
 ### 4.6.tabcontrol
 
@@ -554,8 +710,9 @@ Tab导航只选择当前窗口可见、可用、可聚焦的控件，`Tab`前进
 
 |属性|类型与初始值|读写及用途|
 |---|---|---|
-|`tabpage_list`|`tabpage_collection`，初始为空|只读集合入口，管理页面及页签文字|
+|`page_list`|`tabpage_collection`，初始为空|只读集合入口，管理页面及页签文字|
 |`selected_index`|`int = -1`|读写；当前页面下标，`-1`表示无选中页|
+|`page_close_button_visible`|`bool = False`|读写；是否显示页签关闭按钮|
 |`selected_page`|`tabpage \| None`|只读；当前页面对象|
 |`tab_position`|`tab_position.top`|读写；接受枚举或`"top"/"bottom"/"left"/"right"`字符串|
 |`tab_size`|`int = 36`|读写；页签栏厚度，须大于`0`|
@@ -565,9 +722,9 @@ Tab导航只选择当前窗口可见、可用、可聚焦的控件，`Tab`前进
 |`selected_tab_foreground_color`|`int = 0xFFFFFFFF`|读写；选中页签文字颜色|
 |`selected_tab_background_color`|`int = 0x316B9AFF`|读写；选中页签背景色|
 
-除集合入口和`selected_page`外，本表属性提供`get_属性名()/set_属性名(value, /)`。`selected_page`只有属性入口。`tab_position`枚举从`engine_interface_native`导入，成员为`top/bottom/left/right`。
+除集合入口和`selected_page`外，本表属性提供`get_属性名()/set_属性名(value, /)`。`selected_page`只有属性入口。`tab_position`枚举可从`easyvrui`直接导入，也可从`engine_interface_native`取得，成员为`top/bottom/left/right`。
 
-页面通过`tabpage_list.add(page, text)`添加。`tabcontrol`负责页签外观、切换和页面内容区域的安排；页面负责自己的子控件。`get_child_list()`返回全部页面，`get_active_child_list()`返回活动页面。主内容区域沿用容器背景，悬停效果作用于具体页签。
+页面通过`page_list.add(page, text)`添加，页签外观和活动页面由`tabcontrol`管理。主内容区域沿用容器背景，悬停效果作用于具体页签。`tabcontrol`统一使用`page_list`；访问其`control_list/get_control_list()`，包括经基类入口调用，会抛出包含`page_list_required`诊断的`RuntimeError`。
 
 |事件|用途|
 |---|---|
@@ -587,16 +744,16 @@ Tab导航只选择当前窗口可见、可用、可聚焦的控件，`Tab`前进
 `page`事件字段为页面对象的数值标识，`index`从`0`开始。通过集合获得页面对象。
 
 ```python
-from easyvr import label, rect, tabcontrol, tabpage
+from easyvrui import label, rect, tabcontrol, tabpage
 
-tabcontrol_main = tabcontrol("main_tab")
+tabcontrol_main = tabcontrol("tabcontrol_main")
 tabcontrol_main.rect = rect(20, 80, 560, 260)
-tabpage_general = tabpage("general")
-label_info = label("info")
+tabpage_general = tabpage("tabpage_general")
+label_info = label("label_info")
 label_info.rect = rect(20, 20, 300, 36)
 label_info.text = "General settings"
 tabpage_general.control_list.add(label_info)
-tabcontrol_main.tabpage_list.add(tabpage_general, "General")
+tabcontrol_main.page_list.add(tabpage_general, "General")
 tabcontrol_main.selected_index = 0
 ```
 
@@ -604,9 +761,9 @@ tabcontrol_main.selected_index = 0
 
 继承`container_control`。构造：`window(name: str)`。窗口初始隐藏，`title`初始为`name`，`rect`初始为`rect(0, 0, 640, 360)`，`background_color`初始为`0x0D1624FF`。
 
-`startup_position`枚举可从`easyvr`、`easyvr.control`、`easyvr.control.window`和`engine_interface_native`导入，成员为`none/center`。
+`startup_position`枚举可从`easyvrui`、`easyvrui.control`、`easyvrui.control.window`和`engine_interface_native`导入，成员为`none/center`。
 
-center在首次获得有效头显姿态时居中，平面垂直于视线。距离为`max(1.2, max(physical_width, physical_height))`米，最小1.2m，大窗口自适应放远。启动定位只应用一次，后续隐藏和显示保留当前位姿。none使用配置位姿；模态窗口再置于父窗口前方，辅助输入窗口保持input_ui定位。
+center首次定位与来源窗口平行、中心对齐，并沿朝向头显的法线前移；模态窗口使用直接父窗口。没有有效来源时按头显居中，初始距离取`max(1.2, max(physical_width, physical_height))`米。Engine结合各会话可见普通窗口安排初始深度，响应由SDK事件循环同步到position/rotation。启动定位只应用一次，后续隐藏和显示保留当前位姿。none使用配置的参考对象与位姿。输入组件辅助窗口由Engine关联输入区定位。
 
 |属性|类型与初始值|读写及用途|
 |---|---|---|
@@ -616,22 +773,26 @@ center在首次获得有效头显姿态时居中，平面垂直于视线。距�
 |`title_font`|`font("Segoe UI", 20)`|读写；标题字体|
 |`icon`|`drawing_image \| None，默认原生图标`|读写；标题栏左侧图标，等比缩放并垂直居中；设为None时标题直接使用左侧空间|
 |`window.get_default_icon() -> drawing_image`|静态方法，读取原生默认图标；赋给icon恢复默认值|
+|`curvature`|`float = 0.0`|读写；圆柱曲面的曲率，单位为米的倒数，0表示平面|
 |`physical_scale`|`float = 1.0`|读写；逻辑像素物理尺寸的缩放倍数，须为正有限数；1倍时每逻辑像素为1毫米|
 |`position`|`vec3()`|读写；窗口左上角相对于参考对象的位置偏移，单位为米|
 |`rotation`|`vec3()`|读写；XYZ欧拉角，单位为度|
-|`reference_object`|`str = "world"`|读写；跟踪参考对象，也可设为另一个`window`|
+|`reference_object`|`reference_object()`|读写；包含`type: reference_object_type`的参考目标记录，默认world|
 |`show_title_bar`|`bool = True`|读写；是否显示标题栏|
-|`tracking_mode_set`|`set[str]`|读写；标题栏跟踪选择器中的模式集合，初始包含`world/body/left/right/head`|
+|`tracking_mode_set`|`set[reference_object_type]`|读写；标题栏跟踪选择器中的模式集合，初始包含`world/body/left/right/head`|
 |`show_close_button`|`bool = True`|读写；标题栏关闭按钮|
 |`movable`|`bool = True`|读写；是否允许通过手柄移动和旋转|
 |`resizable`|`bool = True`|读写；是否允许交互缩放|
-|`startup_position`|`startup_position.center`|读写；接受枚举或`"none"/"center"`字符串。none使用初始位置和姿态；center首次显示时按头显姿态居中并朝向视线|
-|`curvature_adjustable`|`bool = True`|读写；是否允许通过左下角入口调整曲率|
+|`startup_position`|`startup_position.center`|读写；接受枚举或`"none"/"center"`字符串。none使用初始位置和姿态；center首次显示时优先与来源窗口平行居中并向头显前移，无有效来源时按头显居中|
 |`curvature_adjustable`|`bool = True`|读写；控制左下角曲率按钮的显示和交互，关闭时立即取消当前拖动及摇杆调整，重新启用后松开trigger再按可开始调整|
 
 本表全部属性提供`get_属性名()/set_属性名(value, /)`，包括`get_position()/set_position()`、`get_rotation()/set_rotation()`、`get_reference_object()/set_reference_object()`和`get_physical_scale()/set_physical_scale()`。
 
-`tracking_mode_set`赋值接受`set`或`frozenset`，元素使用五种跟踪模式字符串。空集合隐藏切换按钮。读取返回集合快照，需要添加模式时整体赋回。
+`physical_scale = 1.0`时每逻辑像素对应1毫米。`rect.width * physical_scale / 1000.0`是表面展开宽度，曲面窗口中对应展开弧长。`curvature`记为k、展开宽度记为W：属性合法域为有限`k >= 0`且`k * W < 2π`；设置曲率和缩放时均须满足这一关系。通过窗口左下角手柄入口交互调节时，采用160°的安全弧角上限；该交互上限与属性合法域分别处理。左右下角入口由trigger按住，直到松开保持选中和激光捕获；曲率用摇杆左右调节，大小用摇杆上下调节，左下角双击恢复平面。
+
+`reference_object_type`枚举包含`world/body/head/left/right`。`reference_object()`构造默认world记录，`reference_object(type)`接收该枚举；记录的`type`可读写。`get_reference_object_type_name(value: reference_object_type) -> str`返回名称，`parse_reference_object_type(value: str) -> reference_object_type`解析名称。两个reference_object记录按type比较；与枚举比较时使用`item.reference_object.type`，与名称比较时使用`get_reference_object_type_name(item.reference_object.type)`。
+
+Python接入适配允许`reference_object`赋值及`reparent()`参数使用reference_object记录、reference_object_type枚举或五种模式名称字符串；读取reference_object始终返回记录。`tracking_mode_set`赋值接受`set`或`frozenset`，元素可为枚举，也可使用接入适配的模式字符串或reference_object记录；读取返回枚举集合快照。空集合隐藏切换按钮，需要添加模式时整体赋回。
 
 |其他状态属性|读写及用途|
 |---|---|
@@ -639,11 +800,11 @@ center在首次获得有效头显姿态时居中，平面垂直于视线。距�
 |`loaded: bool`|只读；是否已经首次显示，初始为`False`；有`get_loaded() -> bool`|
 |`dialog_active: bool`|只读；是否作为活动模态窗口显示|
 |`dialog_result`|只读；模态结束结果，未赋值时为`None`|
-|`physical_width: float`|只读；实际宽度，等于`rect.width * physical_scale / 1000`|
+|`physical_width: float`|只读；展开宽度，等于`rect.width * physical_scale / 1000`|
 |`physical_height: float`|只读；实际高度，等于`rect.height * physical_scale / 1000`|
-|`auxiliary: bool`|读写；是否为输入组件的辅助窗口，初始为`False`；通常在显示前配置|
+|`auxiliary: bool`|读写；辅助输入表面标志，初始为`False`；IME/layout会话的窗口自动成为辅助表面，并由Engine维护位置、参考和跟随输入窗口的缩放|
 
-上述状态属性中只有`loaded`额外绑定了同名getter；其余通过属性访问。
+状态接口中`loaded`提供`get_loaded()`，`physical_width`提供`get_physical_width()`；其他状态通过属性访问。
 
 |签名|用途|
 |---|---|
@@ -653,12 +814,12 @@ center在首次获得有效头显姿态时居中，平面垂直于视线。距�
 |`show_dialog(owner: window) -> dialog_future`|显示模态窗口并返回完成对象；禁用直接父窗口，其它同会话窗口继续交互|
 |`close(result = "cancel", force: bool = False) -> bool`|关闭窗口并设置结果；成功返回`True`，被关闭事件取消时返回`False`；`force=True`强制关闭|
 |`set_size(width: int, height: int, /) -> None`|设置逻辑矩形宽高，须大于`0`|
-|`reparent(reference: str \| window, keep_world: bool = True) -> None`|更换参考对象；默认尽量保持当前世界位姿|
+|`reparent(reference: reference_object \| reference_object_type \| str, keep_world: bool = True) -> None`|更换参考对象；默认尽量保持当前世界位姿|
 |`get_world_transform() -> pose \| None`|读取当前可解析的世界位姿；跟踪参考不可用时可为`None`|
 
-`get_world_transform()`返回窗口表面中心对应的世界位姿；`position`配置的是左上角偏移，两者的参考点不同。直接赋`reference_object`按新的参考系解释现有偏移；需要保持世界位置时用`reparent()`。参考窗口须属于同一应用、仍有效且不会形成参考循环。`show_dialog()`要求owner为同应用中可交互的其他窗口，待显示的对话框须尚未显示、尚未关闭，且未处于另一段模态显示中。
+`get_world_transform()`返回窗口表面中心对应的世界位姿；`position`配置的是左上角偏移，两者的参考点不同。直接赋`reference_object`按新的参考系解释现有偏移；需要保持世界位置时用`reparent()`。`show_dialog()`要求owner为同应用中可交互的其他窗口，待显示的对话框须尚未显示、尚未关闭，且未处于另一段模态显示中。
 
-首次显示普通新窗口时，仅在未显式设置`physical_scale`时，从模态owner、参考窗口或当前输入窗口中确定来源并继承其缩放。显式设置的值优先，包括1.0；显示后可再次设置比例。相同倍率下，相同逻辑尺寸的控件具有相同物理尺寸；`set_size()`改变逻辑画布及对应的物理尺寸。
+首次显示普通新窗口时，仅在未显式设置`physical_scale`时，依次从同session的模态owner、当前事件分发窗口、正在执行on_load的窗口、当前输入窗口、活动窗口和最近可见普通窗口中确定来源并继承其缩放。显式设置的值优先，包括1.0；显示后可再次设置比例。相同倍率下，相同逻辑尺寸的控件具有相同物理尺寸；`set_size()`改变逻辑画布及对应的物理尺寸。
 
 |参考对象|用途|
 |---|---|
@@ -667,9 +828,12 @@ center在首次获得有效头显姿态时居中，平面垂直于视线。距�
 |`"left"`|跟随左手控制器参考姿态|
 |`"right"`|跟随右手控制器参考姿态|
 |`"body"`|跟随经过颈部枢轴补偿的位置，保持校准时的朝向；转头可观察周围窗口|
-|另一个`window`|相对于该窗口定位|
 
-`startup_position = startup_position.none`且`position = vec3()`、`rotation = vec3()`时，世界模式窗口左上角位于初始正前方参考中心。`Ctrl+Alt+Pause`和`configuration.reset_body_center()`可重置Body中心；系统报告为`Ctrl+Alt+Break`时作用相同。`Ctrl+Pause`唤出引擎配置中的Desktop应用。
+`startup_position = startup_position.none`且`position = vec3()`、`rotation = vec3()`时，世界模式窗口左上角位于初始正前方参考中心。
+
+center的模态窗口使用直接父窗口；其它center窗口优先沿用SDK提供的同session来源，来源省略时由Engine采用当前选中的可见普通表面，可跨session用于Desktop启动其它App。Engine沿来源的正面或背面朝向头显的法线安排初始深度，完成响应同步最终position/rotation；后续隐藏与显示保持已确定的姿态。
+
+`Ctrl+Alt+Pause`将Body中心及World整体布局映射到当前头显，系统报告为`Ctrl+Alt+Break`时作用相同。`Ctrl+Pause`显示或隐藏引擎配置中的Desktop应用。
 
 可移动窗口在World和Body模式支持侧握键单手抓取；双手分别抓住外围不同控制点时进行约束轴旋转。窗口前后两面均可显示及交互，背面文字为正面镜像。窗口逻辑尺寸足够大且启用移动时，外围控制环占用逻辑矩形内侧空间；布置子控件时可参考`get_content_top()`避开标题栏。
 
@@ -681,6 +845,9 @@ center在首次获得有效头显姿态时居中，平面垂直于视线。距�
 |`on_title_font_changed`|标题字体变化|
 |`on_icon_changed`|标题图标对象改变或清空|
 |`on_rotation_changed`|三维旋转变化|
+|`on_curvature_changed`|曲率变化|
+|`on_curvature_adjust_start`|曲率交互调整开始|
+|`on_curvature_adjust_end`|曲率交互调整结束|
 |`on_reference_object_changed`|参考对象变化|
 |`on_show_title_bar_changed`|标题栏显示开关变化|
 |`on_tracking_mode_set_changed`|标题栏允许的模式集合变化|
@@ -689,7 +856,6 @@ center在首次获得有效头显姿态时居中，平面垂直于视线。距�
 |`on_resizable_changed`|缩放开关变化|
 |`on_startup_position_changed`|启动定位方式变化|
 |`on_curvature_adjustable_changed`|曲率交互调整开关变化|
-|`on_curvature_adjustable_changed`|曲率交互开关变化|
 |`on_load`|第一次显示时加载，每个窗口一次|
 |`on_shown`|从隐藏状态显示|
 |`on_hidden`|隐藏|
@@ -710,7 +876,7 @@ center在首次获得有效头显姿态时居中，平面垂直于视线。距�
 
 ### 4.8.dialog_future
 
-从`window.show_dialog()`获得，也可从`easyvr.client.dialog_future`导入类型。
+从`window.show_dialog()`获得，也可从`easyvrui.client.dialog_future`导入类型。
 
 |签名|用途|
 |---|---|
@@ -720,11 +886,100 @@ center在首次获得有效头显姿态时居中，平面垂直于视线。距�
 
 这些方法在创建线程调用。等待期间仍处理UI事件；不要在相关事件回调中等待必须由该回调返回后才能完成的操作。`close("apply")`会使结果为字符串`"apply"`，也可使用其他可JSON转换的值。
 
+### 4.9.checkbox和radiobutton
+
+两者继承`text_control`，构造为`checkbox(name)`和`radiobutton(name)`。读写属性为`text: str = ""`和`checked: bool = False`，对应方法为`get_text()/set_text(value)`、`get_checked()/set_checked(value)`；文字变化触发`on_text_changed`，勾选状态变化触发`on_checked_changed`。颜色和字体沿用继承属性。点击checkbox切换勾选；radiobutton用于同一父容器中的互斥选项。
+
+### 4.10.numericupdown
+
+继承`text_control`，构造为`numericupdown(name)`。中间文本区可编辑数值，上下三角按钮分别获得悬停和焦点；点击调节按钮保持数值操作焦点，文本输入界面只关联文本编辑区域。
+
+|属性|初始值与约束|
+|---|---|
+|`value: float`|0.0，有限数，限制在最小值与最大值之间|
+|`minimum: float`|0.0，须小于maximum|
+|`maximum: float`|100.0，须大于minimum|
+|`step: float`|1.0，正有限数|
+|`decimal_places: int`|0，范围0至17，控制显示的小数位数|
+
+每项提供对应`get_*/set_*`，以及`on_value_changed/on_minimum_changed/on_maximum_changed/on_step_changed/on_decimal_places_changed`。修改上下限时会相应限制当前值。
+
+### 4.11.slider和progressbar
+
+两者继承`control`，构造只需name。公开`minimum: int = 0`、`maximum: int = 100`、`value: int = 0`及对应getter/setter，整数使用有符号64位范围。minimum严格小于maximum，value限制在该范围内；事件为`on_minimum_changed/on_maximum_changed/on_value_changed`。
+
+`slider`还提供`orientation: str = "horizontal"`及`get_orientation()/set_orientation(value)`，只接受`"horizontal"/"vertical"`；事件包括`on_orientation_changed/on_drag_start/on_drag_end`。拖动滑块或键盘导航修改value。`progressbar`按范围显示进度。
+
+### 4.12.listview
+
+继承`grid`，构造为`listview(name)`，默认按整行选择。继承网格的字体、选择、完整表头、列宽拖动、滚动条和事件。
+
+|类型或成员|用途|
+|---|---|
+|`listview_column()`|列记录，字段`text: str = ""`、`width: int = 100`|
+|`listview_row()`|行记录，字段`id: int = 0`、`cell_list: list[str]`、`icon: drawing_image \| None`|
+|`column_list: list[listview_column]`|读写完整列列表；`get_column_list()/set_column_list(value)`|
+|`row_list: list[listview_row]`|读写完整行列表；`get_row_list()/set_row_list(value)`|
+|`get_vertical_scrollbar_visible() -> bool`|查询纵向滚动条状态|
+|`on_row_list_changed`|行数据变化|
+|`on_row_double_click`|行双击，事件包含`row/id`|
+
+列宽遵守grid的正整数及原子更新规则。列表属性返回快照，行列数据需整体赋回。行id用于排序或重建数据后保持业务项目身份；排序由应用处理继承的`on_column_click`并更新行列表。表头尾部与已有列使用一致背景。
+
+### 4.13.treeview与tree_node
+
+`treeview(name)`继承`selection_control`。`tree_node()`是数据记录，字段为`name: str`、`text: str`和`child_list: list[tree_node]`；节点层次通过嵌套记录描述。节点名称在整棵树中唯一。
+
+|成员|用途|
+|---|---|
+|`node_list: list[tree_node]`|读写根节点列表，读取返回快照|
+|`selected_node: str = ""`|读写选中节点名称，空字符串取消选择；提供`get_selected_node()/set_selected_node(value)`|
+|`get_node_expanded(name, /) -> bool`|查询已有节点展开状态|
+|`set_node_expanded(name, expanded, /) -> None`|展开或折叠已有节点|
+|`clear_selection()`、`is_blank_at(local_left, local_top)`|继承的选择扩展接口|
+
+事件为`on_node_list_changed/on_selection_changed/on_node_expanded/on_node_collapsed/on_node_activated/on_scroll_offset_changed`。节点列表整体赋值后更新层次，选中名称必须对应实际节点。`child_list`是节点数据字段，控件归属使用容器集合接口。
+
+### 4.14.scrollpanel和splitter
+
+`scrollpanel(name)`继承`container_control`，通过`get_control_list()`添加普通控件。可写`horizontal_scrollbar_visible/vertical_scrollbar_visible`默认均为True，分别提供getter/setter和对应changed事件。滚动范围由内容决定，滚动偏移由交互维护，变化发出`on_horizontal_scroll_offset_changed/on_vertical_scroll_offset_changed`。
+
+`splitter(name)`继承`container_control`，集合至多容纳两个面板控件，顺序对应第一侧和第二侧。
+
+|属性|用途|
+|---|---|
+|`orientation: str = "vertical"`|`"vertical"`表示竖直分隔条、左右分区；`"horizontal"`表示水平分隔条、上下分区|
+|`split_position: float = 0.5`|分隔比例，有限且位于0.0至1.0之间|
+
+两项提供对应getter/setter，事件为`on_orientation_changed/on_split_position_changed/on_split_start/on_split_end`。布局由容器计算，拖动分隔条更新split_position。
+
+### 4.15.image和screen
+
+`image(name)`继承`control`：
+
+|成员|用途|
+|---|---|
+|`source: drawing_image \| None`|图像对象；`get_source()/set_source(value)`|
+|`stretch_mode: str = "contain"`|`get_stretch_mode()/set_stretch_mode(value)`；接受`"fill"/"contain"/"cover"/"none"`|
+
+fill填满矩形，contain保持比例完整显示，cover保持比例覆盖矩形并裁剪，none使用图像原尺寸。事件为`on_source_changed/on_stretch_mode_changed/on_source_unavailable`。
+
+`screen(name)`继承`control`，用于显示屏幕实时图像：
+
+|成员|用途|
+|---|---|
+|`screen_id: int = 0`|屏幕标识；`get_screen_id()/set_screen_id(value)`|
+|`screen_available: bool`|只读，当前屏幕是否可用，初始False|
+|`on_screen_id_changed`|屏幕选择变化|
+|`on_screen_unavailable/on_screen_restored`|屏幕不可用及恢复|
+
+画面按控件矩形显示，鼠标指针随屏幕画面显示。原始画面清晰度与控件逻辑尺寸相关；需要逐像素显示时，将screen控件宽高设置为对应显示器分辨率。窗口的physical_scale独立控制其物理大小。
+
 ## 5.集合接口
 
 ### 5.1.control_collection
 
-通过容器的`control_list`获得。集合保持顺序，并支持按不可变`name`查找；名称查找使用映射，通常接近常数时间。集合本身由所属控件提供。
+通过普通容器的`get_control_list()`或`control_list`获得，两者返回同一活集合。集合保持顺序，并支持按不可变`name`查找；名称查找使用映射，通常接近常数时间。`control_collection(owner: container_control)`可构造与owner关联的独立集合，供派生类型扩展；owner原有的control_list入口仍指向其内置集合。
 
 |签名或操作|返回值与用途|
 |---|---|
@@ -747,34 +1002,40 @@ center在首次获得有效头显姿态时居中，平面垂直于视线。距�
 
 读取和删除允许负下标，`-1`表示末尾。插入时负下标先加当前长度，再限制在`0`至长度之间；大于末尾的位置追加到最后。切片和下标替换没有专门绑定。移出与`dispose()`用途不同：移出后仍可保留并使用对象，满足条件时可加入其他容器。
 
+Python派生集合可覆盖`insert(self, index, item)`、`remove(self, index)`和`clear(self)`，原生虚调用会分发到对应Python方法；覆盖方法中可调用super的同名方法完成基类操作。Python接入的`append/extend/pop`、负下标和查询默认值是集合使用适配。
+
+集合视图保留所属owner的Python引用，查询得到的借用引用按绑定维护其依赖关系。Python派生控件由原生集合持有时，其重载方法和实例属性保持有效。owner、集合及Python附加属性形成的引用环参与GC；移出的共享对象可独立持有，`dispose()`用于显式结束原生对象及其资源。
+
 ### 5.2.tabpage_collection
 
-通过`tabcontrol.tabpage_list`获得。与`control_collection`使用一致的查询、删除、遍历和索引规则，但项目类型限定为`tabpage`，查询函数名为`get_page`。
+通过`tabcontrol.page_list`获得。`tabpage_collection`继承`control_collection`，共享同一份页面存储，并保存页签标题。`tabpage_collection(owner: tabcontrol)`可构造与owner关联的独立页面集合；owner原有的page_list入口保持原对象。插入项目必须是`tabpage`；专用查询`get_page()`与索引操作返回页面对象。继承的`get_control()`及`get_item_list()`按普通控件接口提供相同对象。
 
 |签名或操作|返回值与用途|
 |---|---|
 |`add(page: tabpage, text: str = "")`、`append(page: tabpage, text: str = "")`|返回页面，追加并保存页签文字|
 |`insert(index: int, page: tabpage, text: str = "")`|返回页面，在指定位置插入|
 |`extend(page_list: Iterable[tabpage], /) -> None`|依次追加，新增页签文字为空|
-|`remove(key: str \| int \| tabpage, /) -> tabpage`|移出并返回页面|
-|`pop(index: int = -1) -> tabpage`|移出并返回指定页面|
+|`remove(key: str \| int \| tabpage, /) -> control`|移出并返回页面|
+|`pop(index: int = -1) -> control`|移出并返回指定页面|
 |`clear() -> None`|清空全部页面|
 |`get_page(key: str \| int, default = None)`|查询页面，缺失时返回默认值|
 |`collection[key] -> tabpage`、`del collection[key]`|查询或移出页面|
 |`get_index(key: str \| int \| tabpage, /) -> int`|页面下标|
 |`contains(key: str \| tabpage, /) -> bool`、`key in collection`|按名称或页面对象检查|
 |`get_size() -> int`、`len(collection)`、`is_empty() -> bool`|数量及空状态|
-|`get_item_list() -> list[tabpage]`|页面对象列表快照|
+|`get_item_list() -> list[control]`|页面对象列表快照|
 |`get_key_list() -> list[str]`|页面名称列表|
 |`iter(collection)`|遍历页面快照|
 |`get_text(key: str \| int \| tabpage, /) -> str`|读取对应页面的页签文字|
 |`set_text(key: str \| int \| tabpage, text: str, /) -> None`|设置页签文字|
 
-删除和插入页面后，选中页下标会按实际页面关系调整。同一集合名称唯一。
+删除和插入页面后，选中页下标按实际页面关系调整。同一集合名称唯一。移除操作返回持有动态类型的控件对象；实际仍为原tabpage，可直接加入另一个page_list。get_item_list()返回对象引用快照；修改该Python列表不会改变页面归属。
 
-### 5.3.control_item_collection与item_collection
+Python派生页面集合可覆盖`insert(self, index, page, text = "")`、`add(self, page, text = "")`、`set_text(self, key, text)`及继承的remove/clear虚入口；原生调用按对应重载提供参数。集合与owner的GC生命周期遵循control_collection约定。
 
-`control_item_collection`从`easyvr.control`导入，是原生`item_collection`类型的别名。通过`combobox.item_list`、`listbox.item_list`或`item_control.item_list`获得。内容为字符串，允许重复文本。
+### 5.3.item_collection
+
+`item_collection`从`easyvrui.control`导入，是原生`item_collection`类型的别名；实例由`combobox.item_list`、`listbox.item_list`或`item_control.item_list`提供。内容为字符串，允许重复文本。该集合的Python包装保留所属控件引用，并参与引用环GC。
 
 |签名或操作|返回值与用途|
 |---|---|
@@ -796,9 +1057,9 @@ center在首次获得有效头显姿态时居中，平面垂直于视线。距�
 
 ## 6.事件与属性容器
 
-### 6.1.订阅方式与event_hook
+### 6.1.订阅方式与event_container
 
-控件的`on_xxx`成员提供`event_hook`，它是原生`event_container`的别名。事件容器通过对象获得；回调签名为`callback(event: event_data) -> None`。
+控件的`on_xxx`成员提供`event_container`。事件容器通过对象获得；回调签名为`callback(event: event_data) -> None`。
 
 ```python
 def button_ok_click(event):
@@ -820,7 +1081,7 @@ button_ok.on_click -= button_ok_click
 
 按注册顺序执行，同一回调可注册多次；每次移除只处理一个匹配订阅。token是订阅标识，与会话鉴权无关。输入组件的`on_state_changed/on_input`使用相同的订阅操作，回调参数分别为`input_ui_state`、`input_event`。
 
-`event_source`从`easyvr.event`导入，是`control_base`的别名。控件事件的来源对象通过`event.source`获取。
+通过`event.source`获取事件来源控件。
 
 ### 6.2.event_data
 
@@ -834,7 +1095,7 @@ button_ok.on_click -= button_ok_click
 
 回调中修改`name/data`会反馈到当前事件处理链。`cancel/handled`等标记在适用事件的`data`中设置。异步保存事件时应复制自己需要的数据，而不是将它视为仍在进行的事件。
 
-常见事件数据如下；访问可能缺失的字段使用`get_property(key, default)`。
+常见事件数据如下；访问可能缺失的字段使用`event.data.get(key, default)`，要求字段存在且类型匹配时使用`event.data.get_property(key, expected_type)`。
 
 |事件类别|常见字段及语义|
 |---|---|
@@ -859,7 +1120,8 @@ button_ok.on_click -= button_ok_click
 |`value_list[key]`|读取值，缺失抛`KeyError`|
 |`value_list[key] = value`|插入或替换|
 |`del value_list[key]`|删除，缺失抛`KeyError`|
-|`get_property(key: str, default = None)`|读取值，缺失时返回默认值|
+|`get_property(key: str, expected_type)`|按指定类型读取；缺失抛KeyError，类型不匹配抛TypeError|
+|`get(key: str, default = None)`|读取值；缺失时返回默认值，省略默认值返回None|
 |`get_key_list() -> list[str]`|键列表快照|
 |`get_value_list() -> list`|值列表快照|
 |`get_item_list() -> list[tuple[str, object]]`|键值对列表快照|
@@ -869,51 +1131,71 @@ button_ok.on_click -= button_ok_click
 
 键使用`str`。支持的值包括`None/bool/str/int/float`、`font/rect/vec3/color`、`tab_position/startup_position`、跟踪模式集合、字符串序列和数值序列。普通整数按符号转换为有符号或无符号64位整数；`color`转换为32位无符号颜色。序列按内容转换为字符串、整数或浮点列表；空序列按字符串列表处理。`set/frozenset`用于跟踪模式集合。任意嵌套字典及任意Python对象不属于此属性值类型。
 
-`get_property_container()`取得的矩形是值快照；修改它后需要`set_property_container()`才能写回控件。需要直接修改控件矩形时用`control.rect`。
+属性容器用于事件数据和附加参数。控件属性通过对应属性或setter直接读写。
+
+`expected_type`使用精确的Python类型，例如`bool/int/float/str/font/rect/vec3/reference_object`；`bool`与`int`分别检查。列表和集合可传`list[int]`、`list[str]`、`set[reference_object_type]`等单元素类型标注，按保存的容器及元素类型校验。`get(key, default)`是Python接入的缺省读取适配。
 
 ```python
 from engine_interface_native import property_container
 
 property_map = property_container()
-property_map["text"] = "Hello"
-property_map["enabled"] = True
-button_ok.set_property_container(property_map)
+property_map["handled"] = True
+event.data.update(property_map)
 ```
 
 ## 7.绘图与自定义控件
 
-### 7.1.drawing_context与render_context
+### 7.1.render_context
 
-`drawing_context`从`easyvr`或`easyvr.client.drawing_context`导入；`render_context`从`easyvr.render`导入，两者是同一类型。上下文由`render(context)`和`render_overlay(context)`提供，仅在该次绘制调用中有效；回调返回后继续使用会报对象失效错误。
+`render_context`从`easyvrui`或`easyvrui.render`导入。上下文由`render(context)`和`render_overlay(context)`提供，仅在当前绘制回调内有效。
 
-绘图矩形使用四个浮点数的序列`(left, top, width, height)`。`context.rectangle`是当前控件在绘制画布中的矩形，绘图坐标使用同一画布参考系；画控件局部内容时，将局部偏移加到返回的`left/top`。
+`render_rectangle`是浮点绘图矩形记录，提供可写的`left/top/width/height`字段；`render_rectangle()`各字段初始为0.0，`render_rectangle(left, top, width, height)`按参数构造。`get_rectangle()`、`get_popup_rectangle()`和`get_inset_rectangle()`返回此记录。Python绘图接入同时接受该记录或四个数的序列`(left, top, width, height)`作为矩形参数。
+
+`context.rectangle`是当前控件在绘制画布中的矩形元组，是Python接入的便捷属性。绘图坐标使用同一画布参考系；画控件局部内容时，将局部偏移加到返回的`left/top`。
 
 |属性或签名|用途|
 |---|---|
 |`rectangle: tuple[float, float, float, float]`|只读；当前owner的绘图矩形|
 |`owner: control`|只读；当前绘制的控件|
-|`get_rectangle(owner: control, /) -> tuple[float, float, float, float]`|获取指定控件的绘图矩形|
-|`fill(rectangle, color: int, /) -> None`|填充矩形|
-|`outline(rectangle, value: int, thickness: float = 1.0) -> None`|绘制矩形边框，`value`为颜色|
-|`draw_line(x1: float, y1: float, x2: float, y2: float, value: int, thickness: float = 1.0) -> None`|绘制线段|
+|`get_rectangle(item: control) -> render_rectangle`|获取指定控件的绘图矩形|
+|`get_popup_rectangle(item: item_control) -> render_rectangle`|读取项目控件的弹出区域矩形|
+|`is_hovered(item: control) -> bool`|查询控件是否处于悬停状态|
+|`is_hovered(item: control, rectangle) -> bool`|查询指定控件的给定矩形是否处于悬停状态|
+|`is_focused(item: control) -> bool`|查询控件的视觉焦点|
+|`is_blinking() -> bool`|查询当前插入点闪烁周期是否显示|
+|`is_active(item: window) -> bool`|查询窗口是否为当前激活窗口|
+|`is_blocked(item: window) -> bool`|查询窗口是否受到模态关系阻挡|
+|`is_close_button_hovered(item: window) -> bool`|查询窗口关闭按钮的悬停状态|
+|`get_hovered_item(item: item_control) -> int`|返回指向的项目下标，未命中为-1|
+|`fill(rectangle, color: int) -> None`|填充矩形|
+|`outline(rectangle, color: int, thickness: float = 1.0) -> None`|绘制矩形边框|
+|`draw_line(x1: float, y1: float, x2: float, y2: float, color: int, thickness: float = 2.0) -> None`|绘制线段|
 |`fill_ellipse(center_x: float, center_y: float, radius_x: float, radius_y: float, color: int) -> None`|填充椭圆|
 |`outline_ellipse(center_x: float, center_y: float, radius_x: float, radius_y: float, color: int, thickness: float = 1.0) -> None`|绘制椭圆边框|
 |`fill_circle(center_x: float, center_y: float, radius: float, color: int) -> None`|填充圆|
 |`draw_circle(center_x: float, center_y: float, radius: float, color: int, thickness: float = 1.0) -> None`|绘制圆边框|
 |`fill_rounded_rectangle(rectangle, radius_x: float, radius_y: float, color: int) -> None`|填充圆角矩形|
 |`outline_rounded_rectangle(rectangle, radius_x: float, radius_y: float, color: int, thickness: float = 1.0) -> None`|绘制圆角矩形边框|
-|`draw_text(text: str, style: font, rectangle, value: int, center: bool = False) -> None`|绘制文字，`value`为颜色，`center=True`居中|
-|`measure(text: str, font: font, /) -> float`|测量文字宽度|
+|`draw_text(value: str, font: font, rectangle, color: int, center: bool = False) -> None`|绘制文字，`center=True`居中|
+|`measure(text: str, font: font) -> float`|测量文字宽度|
 |`draw_image(image: drawing_image, rectangle, opacity: float = 1.0) -> None`|将图像绘制到目标矩形|
+|`draw_screen(screen_id: int, rectangle) -> None`|绘制指定显示器的实时画面|
 |`fill_path(path: drawing_path, color: int) -> None`|填充路径|
 |`outline_path(path: drawing_path, color: int, thickness: float = 1.0) -> None`|绘制路径轮廓|
-|`push_clip(rectangle, /) -> None`|压入裁剪矩形；与已有裁剪共同限制后续绘图|
+|`push_clip(rectangle) -> None`|压入裁剪矩形；与已有裁剪共同限制后续绘图|
 |`pop_clip() -> None`|恢复上一层裁剪，须与压入匹配|
-|`get_inset_rectangle(padding: float, right_padding: float \| None = None) -> tuple[float, float, float, float]`|返回当前控件左右内缩后的矩形；右侧省略时与左侧相同|
-|`draw_control(owner: control, highlight: bool = True) -> None`|绘制通用控件背景和边框；`highlight`控制悬停、焦点样式|
-|`get_foreground(owner: text_control, /) -> int`|获取考虑可用状态后的文字颜色|
+|`render_control_list(item: window) -> None`|按窗口集合顺序绘制普通控件|
+|`render_overlay_list(item: window) -> None`|绘制窗口内控件的浮层|
+|`render_control(item: control) -> None`|调用指定控件的主体绘图入口|
+|`render_control_overlay(item: control) -> None`|调用指定控件的浮层绘图入口|
+|`render_context.get_inset_rectangle(rectangle, left_padding: float, right_padding: float, top_padding: float = 0.0, bottom_padding: float = 0.0) -> render_rectangle`|静态调用，按四边内边距计算矩形|
+|`context.get_inset_rectangle(item: control, left_padding: float, right_padding: float) -> render_rectangle`|实例调用，按指定控件的绘图矩形计算左右内缩|
+|`draw_control(item: control, highlight: bool = True) -> None`|绘制通用控件背景和边框；`highlight`控制悬停、焦点样式|
+|`get_foreground(item: text_control) -> int`|获取考虑可用状态后的文字颜色|
 
 坐标须为有限数。宽高、半径不能为负；线宽须大于`0`；图像透明度范围为`0.0`至`1.0`。绘图颜色使用`0xRRGGBBAA`整数。裁剪只约束后续绘制，不更改控件矩形。
+
+实例的`get_inset_rectangle()`也接受静态形式的矩形参数。左右内边距均须显式提供；静态调用可独立进行矩形计算，实例调用遵循当前绘图回调的有效期。
 
 ### 7.2.drawing_path
 
@@ -962,22 +1244,29 @@ button_ok.set_property_container(property_map)
 
 ### 7.4.派生控件的扩展点
 
-可覆盖的方法如下；继承内置行为时调用`super()`。应用自己的普通成员可直接保存在Python对象上。
+普通控件可在Python中派生，应用状态保存在自己的成员中。Python中的方法名与下面的覆盖签名一致；绘图由框架调用，回调返回后统一提交。
 
 |覆盖签名|职责|
 |---|---|
-|`render(self, context)`|绘制主体|
-|`render_overlay(self, context)`|绘制弹出层|
+|`render(self, context)`|绘制主体；可用`super().render(context)`绘制原生基类主体|
+|`render_overlay(self, context)`|绘制弹出层；可调用基类同名绘图方法|
 |`is_focusable(self) -> bool`|定义是否参与焦点导航|
 |`get_content_top(self) -> float`|定义内容顶部偏移|
-|`process_input(self, event)`|处理输入，按适用事件的规则设置`event.data["handled"]`|
-|`get_property_container(self, destination)`|在目标属性容器中加入本层属性，同时调用基类填充继承属性|
-|`set_property_container(self, value_list)`|处理本层可写属性，并调用基类处理继承属性|
+|`get_input_rectangle(self) -> rect`|返回控件本地输入区域|
+|`process_input(self, event)`|处理输入，按对应事件规则设置`event.data["handled"]`；调用`super().process_input(event)`保留基类处理|
 
-容器派生类还可覆盖`get_child_list()`、`get_active_child_list()`、`is_child_active(child)`和`get_managed_child_rectangle(child, rectangle)`。前两者返回控件列表，`is_child_active()`返回`bool`；`get_managed_child_rectangle()`接收`rect`并返回管理后的`rect`或`None`。后两个是容器的虚方法扩展钩子，通过覆盖参与框架调用。
+容器派生类还有三个布局钩子，由原生框架调用：
+
+|覆盖签名|返回值及作用|
+|---|---|
+|`get_active_control_list(self) -> list[control]`|当前参与布局、绘制和命中的控件列表|
+|`is_control_active(self, item: control) -> bool`|指定控件是否处于活动状态|
+|`get_managed_control_rectangle(self, item: control, rectangle: rect) -> rect \| None`|给出受容器管理的逻辑矩形；None沿用原矩形|
+
+布局钩子属于protected扩展点，Python派生类可覆盖，并在派生类方法内通过super调用相应原生基类实现。默认集合的读取使用`get_control_list()`，Tab使用`page_list`。窗口基类绘制通过上下文的`render_control_list`安排控件绘制。
 
 ```python
-from easyvr import control
+from easyvrui import control
 
 class meter_control(control):
     def __init__(self, name):
@@ -994,21 +1283,23 @@ class meter_control(control):
         self.invalidate()
 ```
 
+`selection_control`派生类可覆写`is_blank_at(local_left, local_top)`和`clear_selection()`。Grid派生类可覆写`read_cell_value/write_cell_value/render_cell`，签名和写入结果约定见grid章节。
+
 ## 8.应用循环、连接与输入界面
 
 ### 8.1.运行函数
 
 |签名|用途|
 |---|---|
-|`run(session_name: str) -> None`|以`session_name`为会话名称运行普通窗口应用循环；没有已加载且未关闭的窗口，或运行环境停止时返回|
-|`set_session_name(session_name: str) -> None`|登记会话名称，必填且为非空字符串；`run(session_name)`已包含这一步，独立主循环在首次`pump()`之前调用|
-|`pump() -> None`|处理一次待处理的应用活动并提交更新；用于接入其他主循环|
+|`run(application_name: str) -> None`|以`application_name`为会话名称运行普通窗口应用循环；没有已加载且未关闭的窗口，或运行环境停止时返回|
+|`set_application_name(application_name: str) -> None`|登记会话名称，必填且为非空字符串；`run(application_name)`已包含这一步，独立主循环在首次`pump()`之前调用|
+|`pump(timeout_millisecond: int = 0) -> bool`|立即提交更新、分派消息和回调；必要时等待指定毫秒，仍有可运行窗口时返回True|
 |`show_input_ui(window: window, rectangle: rect \| Sequence[int], completion = None) -> None`|为关联窗口开启输入界面；矩形顺序为`left, top, width, height`|
 |`hide_input_ui(completion = None) -> None`|请求收起当前输入界面，完成排空后结束旧输入路径|
 
 会话名称标识引擎应用列表中的本程序，也是窗口归属的跟踪依据。名称必填且为非空字符串；连接建立后名称固定，再次传入不同的名称会抛出异常。未显式命名时，SDK使用可执行文件名作为会话名称。
 
-输入矩形使用窗口逻辑坐标，表示文本编辑区域。关联窗口须为当前可交互的普通应用窗口；layout/IME会话及辅助窗口不能开启应用输入区。`completion`为`Callable[[dict], None]`或`None`，接收服务响应；请求发出后需要继续运行应用循环才会处理完成通知。响应中的`ok`表示成功或失败，结果在`value`或`error`中。已显示的窗口即使隐藏也仍可使`run(session_name)`继续运行；应用结束时关闭窗口。
+输入矩形使用窗口逻辑坐标，表示文本编辑区域。关联窗口须为当前可交互的普通应用窗口；layout/IME会话及辅助窗口不能开启应用输入区。`completion`为`Callable[[bool], None]`或`None`，接收操作是否成功；请求发出后继续运行应用循环处理完成通知。已显示的窗口即使隐藏也仍可使`run(application_name)`继续运行；应用结束时关闭窗口。
 
 可编辑文本控件的焦点变化会由控件框架协调输入界面；应用需要自定义输入区域时使用上述函数。引擎按当前窗口路由键盘，窗口内部焦点由控件框架分发。`Pause`切换物理键盘拦截模式，只有编辑区需要显示虚拟键盘和IME界面。
 
@@ -1016,19 +1307,19 @@ class meter_control(control):
 
 ### 8.2.本地与远程连接
 
-使用窗口或配置接口时按需建立连接。本地应用通过本地发现信息连接引擎。远程连接参数由启动命令行提供，Python API沿用同一组参数：
+使用窗口或高层应用接口时按需建立连接。本地应用通过本地发现信息连接引擎。远程连接参数由启动命令行提供，Python API沿用同一组参数：
 
 |参数|用途|
 |---|---|
-|`--easyvr-host=值`|主机名、IPv4或裸IPv6地址|
-|`--easyvr-port=值`|端口，省略为`49537`|
-|`--easyvr-access-credential=值`|接入凭据|
-|`--easyvr-public-key-fingerprint=值`|服务端公钥SHA-256指纹|
+|`--easyvrui-host=值`|主机名、IPv4或裸IPv6地址|
+|`--easyvrui-port=值`|端口，省略为`49537`|
+|`--easyvrui-access-credential=值`|接入凭据|
+|`--easyvrui-public-key-fingerprint=值`|服务端公钥SHA-256指纹|
 
 使用`--name=value`形式；与应用自身参数放在同一条命令行。出现任一远程参数即按远程方式校验，主机、凭据及指纹必填，参数不能重复或为空；端口范围为`1`至`65535`。例如：
 
 ```cmd
-python my_vr_app.py --easyvr-host=192.0.2.10 --easyvr-port=49537 --easyvr-access-credential="my credential" --easyvr-public-key-fingerprint=0000000000000000000000000000000000000000000000000000000000000000
+python my_vr_app.py --easyvrui-host=192.0.2.10 --easyvrui-port=49537 --easyvrui-access-credential="my credential" --easyvrui-public-key-fingerprint=0000000000000000000000000000000000000000000000000000000000000000
 ```
 
 连接与证书验证失败通过异常报告。应用层使用窗口、绘图及输入接口即可；完整消息字段定义见`repo/docs/engine.md`。
@@ -1039,7 +1330,7 @@ python my_vr_app.py --easyvr-host=192.0.2.10 --easyvr-port=49537 --easyvr-access
 
 |签名|用途|
 |---|---|
-|`launch_application(manifest_path: str, extra_argument_list: Sequence[str] \| None = None) -> int`|读取`.easyvr`清单并在本机启动该应用，返回新进程PID；`extra_argument_list`追加到清单声明的参数之后。清单缺失或启动失败抛出异常|
+|`launch_application(manifest_path: str, extra_argument_list: Sequence[str] \| None = None) -> int`|读取`.easyvrui`清单并在本机启动该应用，返回新进程PID；`extra_argument_list`追加到清单声明的参数之后。清单缺失或启动失败抛出异常|
 |`get_application_snapshot_list() -> list[application_snapshot]`|查询引擎返回的会话快照列表|
 |`terminate_application(session_id: int) -> bool`|结束目标会话对应的进程，返回引擎给出的操作结果|
 |`close_application_window(session_id: int, window_id: int) -> bool`|请求目标会话正常关闭指定窗口，返回事件是否送达|
@@ -1071,20 +1362,7 @@ python my_vr_app.py --easyvr-host=192.0.2.10 --easyvr-port=49537 --easyvr-access
 
 文本框切换焦点后，相应输入区域也会更新；切换当前窗口时收起之前的输入界面。自定义控件通过`is_focusable()`参与焦点导航，通过`process_input()`或`on_key_down/on_key_up`处理按键。
 
-## 9.引擎配置
 
-`engine_configuration()`可创建配置接口对象，顶层`configuration`是共享配置接口实例。配置反映当前引擎值，读取和写入可能与服务交互。
-
-|属性或签名|用途|
-|---|---|
-|`laser_position_offset: vec3`|读写激光起点位置偏移，初始各轴为`0.0`|
-|`laser_rotation_offset: vec3`|读写激光三轴角度偏移，初始各轴为`0.0`，单位为度|
-|`reset_body_center() -> bool`|按当前头部姿态重置Body中心，返回操作结果|
-|`get_input_provider_list() -> list[provider_info]`|读取已配置及动态注册的输入组件列表|
-|`start_input_provider(id: int) -> bool`|尝试启动指定组件，返回启动请求结果|
-|`select_input_provider(id: int, completion = None, default_provider: bool = False) -> None`|切换同角色的当前组件；完成回调接收服务响应字典|
-
-配置类的这两个偏移属性只提供属性读写入口，没有单独导出`get_laser_position_offset()`等方法。
 
 ## 10.独立layout与IME应用
 
@@ -1172,7 +1450,7 @@ IME的language用于语言分组，layout的协议记录省略该字段。Python
 |`process_input(event: input_event, /) -> None`|可覆盖；处理IME收到的键盘输入|
 |`process_drain() -> None`|可覆盖；完成排空所需的应用工作|
 
-注册后的会话固定为layout或IME角色；组件创建的窗口须设`auxiliary = True`。这些窗口用于键盘、候选或提示界面。普通应用通过`show_input_ui()`开启输入区。
+注册后的会话固定为layout或IME角色；组件窗口由框架和Engine标记为辅助表面，Engine按关联输入区自动定位并继承缩放，设置的`reference_object`由Engine忽略。这些窗口用于键盘、候选或提示界面。普通应用通过`show_input_ui()`开启输入区。
 
 输入状态回调先执行`process_state()`，再触发`on_state_changed`。IME按键先执行`process_input()`，再触发`on_input`；最终`handled=False`时按键会继续转发到应用，`handled=True`时由IME消费。提交文本用`commit_text()`。layout发送按键给IME，再由IME处理或转发。IME候选和组合状态由IME应用自行维护。
 
@@ -1184,16 +1462,16 @@ IME的language用于语言分组，layout的协议记录省略该字段。Python
 停用、切换和收起输入界面时，组件收到排空通知。异步任务应提前用`begin_input_task()`登记，输出提交后用`finish_input_task()`完成；排空期间等待旧任务和待发结果完成，之后由组件接口完成确认。`process_drain()`适合结束自己的缓冲工作。未注册、未激活或已完成排空确认后的发送不会进入有效输入路径。
 
 ```python
-from easyvr import input_provider, input_role
+from easyvrui import input_provider, input_role
 
 class english_ime(input_provider):
     def process_input(self, event):
-        if (event.event_type == "key_down") and event.text and (not event.ctrl) and (not event.alt) and (not event.meta):
+        if ((((event.event_type == "key_down") and event.text) and (not event.ctrl)) and (not event.alt)) and (not event.meta):
             self.commit_text(event.text)
             event.handled = True
 
 ime_english = english_ime()
-ime_english.register_provider(input_role.ime, name = "EasyVR English", language = "en")
+ime_english.register_provider(input_role.ime, name = "EasyVRUI English", language = "en")
 ime_english.run()
 ```
 
@@ -1208,7 +1486,7 @@ ime_english.run()
 |`get_localized_error(key: str, *argument_list) -> str`|按语言键取得提示文字；格式参数转换为字符串|
 |`create_language_error(type, key: str, *argument_list) -> BaseException`|创建指定异常类型的实例并附加诊断字段；调用者使用`raise`抛出|
 
-前两个函数从`easyvr`或`easyvr.common.error`导入，后两个从`easyvr.common.error`导入。初始语言按系统首选语言选择；语言包提供的文本和实际存在的语言键决定具体提示。
+这四个函数均可从`easyvrui`或`easyvrui.common.error`导入。初始语言按系统首选语言选择；语言包提供的文本和实际存在的语言键决定具体提示。
 
 原生参数、运行、请求错误分别映射到适用的`ValueError/RuntimeError`；绑定还会按场景产生`TypeError/KeyError/IndexError/AttributeError`等Python异常。具有语言诊断的异常实例公开以下附加属性：
 
@@ -1224,57 +1502,15 @@ ime_english.run()
 
 异常文字采用单行`文件:行号:列号: error: 条件 [错误键] 说明`形式；可用信息按实际诊断填充。普通Python异常未必具有这些附加字段，通用错误处理可用`getattr(error, "language_key", None)`读取。
 
-## 12.原生扩展补充入口
 
-本节列出`engine_interface_native`中已公开、但没有顶层`easyvr`便捷导出的其他函数。需要自行记录绘图、测量文本或接入消息时使用。
 
-|签名|用途|
-|---|---|
-|`record_window(window: window, /) -> list[dict]`|记录窗口当前绘图节点；每项包含`node`及`command_list`|
-|`shutdown() -> None`|关闭当前应用运行环境及连接；Python退出时也会调用|
-|`get_preferred_language() -> str`|读取系统首选界面语言|
-|`measure_text(text: str, family: str, size: int, bold: bool, italic: bool, /) -> float`|独立测量指定字体的文字宽度，参数均必填|
-|`get_text_index(text: str, family: str, size: int, bold: bool, italic: bool, position: float, /) -> int`|按文字横向位置取得码点索引|
-|`get_grapheme_boundary_list(text: str, /) -> list[int]`|取得用于光标与删除的文本边界索引|
-|`encode_drawing_list(command_list, /) -> list[dict]`|把下表的紧凑调用记录转换为绘图命令对象列表|
-|`encode_present_json(window_list, session: int, token: str, id: int, /) -> bytes`|把窗口批量提交数据和会话标识编码为JSON消息体字节，不包含传输长度头|
+## 公开类型入口
 
-`encode_drawing_list()`接收由`list`或`tuple`组成的命令序列，每条命令也是`list`或`tuple`。操作码和各位置参数如下。`left/top/width/height`及曲线坐标为数值，颜色为32位RGBA整数，文字大小为无符号整数。
+`easyvrui`导出原生控件、集合、值类型、事件、绘图、应用入口和输入组件接口。各公开子模块引用同一个原生类型；`event_container`提供控件事件订阅，`control_base`是事件来源的基类，`render_context`是绘图回调的上下文。
 
-|操作码|命令序列|
-|---|---|
-|`0`矩形填充|`(0, left, top, width, height, color)`|
-|`1`矩形轮廓|`(1, left, top, width, height, color, thickness)`|
-|`2`线段|`(2, x1, y1, x2, y2, color, thickness)`|
-|`3`文字|`(3, left, top, width, height, color, center, text, family, size, bold, italic)`|
-|`4`压入裁剪|`(4, left, top, width, height)`|
-|`5`弹出裁剪|`(5,)`|
-|`6`椭圆填充|`(6, center_x, center_y, radius_x, radius_y, color)`|
-|`7`椭圆轮廓|`(7, center_x, center_y, radius_x, radius_y, color, thickness)`|
-|`8`圆角矩形填充|`(8, left, top, width, height, radius_x, radius_y, color)`|
-|`9`圆角矩形轮廓|`(9, left, top, width, height, radius_x, radius_y, color, thickness)`|
-|`10`图像|`(10, left, top, width, height, image_width, image_height, pixel_data, opacity)`|
-|`11`路径填充|`(11, path, color)`|
-|`12`路径轮廓|`(12, path, color, thickness)`|
+## 14.属性访问方法完整索引
 
-圆使用两个相同半径的椭圆记录表达。常规自定义控件优先使用`drawing_context`的具名方法。
-
-## 13.公开类型别名索引
-
-|名称|同一类型的另一入口|取得方式|
-|---|---|---|
-|`event_hook`|`engine_interface_native.event_container`|`easyvr.event`或具体控件事件|
-|`event_source`|`control_base`|`easyvr.event`或`event.source`|
-|`control_item_collection`|`engine_interface_native.item_collection`|`easyvr.control`或项目控件的`item_list`|
-|`render_context`|`drawing_context`|`easyvr.render`或绘图回调参数|
-|`input_ui_state_event`|状态事件容器类型|`engine_interface_native`；由`input_provider.on_state_changed`提供实例|
-|`input_event_signal`|按键事件容器类型|`engine_interface_native`；由`input_provider.on_input`提供实例|
-
-这些别名与对应原生类型共享身份、成员及使用规则。第三方`pybind11`辅助类型和模块私有名称不是应用控件接口。
-
-## 14.注册属性访问方法完整索引
-
-下表逐项列出动态注册的方法名。每个getter返回对应属性章节中的类型与值；每个setter接收同类型的`value`并返回`None`。`item_list`的getter返回`list[str]`快照，setter接受字符串列表。派生类同时继承祖先表中的方法。
+下表列出通过属性绑定辅助接口及显式绑定提供的属性访问方法。getter返回对应章节描述的值；setter接收同类型value并返回None。项目列表getter返回快照，集合入口使用第5节的专用对象。直接绑定的状态和记录字段见各类型章节。
 
 |定义层级|属性|getter|setter|
 |---|---|---|---|
@@ -1285,30 +1521,28 @@ ime_english.run()
 |`control`|`tab_index`|`get_tab_index()`|`set_tab_index(value, /)`|
 |`text_control`|`foreground_color`|`get_foreground_color()`|`set_foreground_color(value, /)`|
 |`text_control`|`font`|`get_font()`|`set_font(value, /)`|
-|`item_control`|`item_list`|`get_item_list()`|`set_item_list(value, /)`|
+|`selection_control`|`clear_selection_on_blank_click`|`get_clear_selection_on_blank_click()`|`set_clear_selection_on_blank_click(value, /)`|
 |`item_control`|`selected_index`|`get_selected_index()`|`set_selected_index(value, /)`|
 |`item_control`|`selected_item`|`get_selected_item()`|只读|
-|`item_control`|`scroll_offset`|`get_scroll_offset()`|`set_scroll_offset(value, /)`|
 |`item_control`|`row_height`|`get_row_height()`|`set_row_height(value, /)`|
 |`label`|`text`|`get_text()`|`set_text(value, /)`|
 |`button`|`text`|`get_text()`|`set_text(value, /)`|
 |`textbox`|`multiline`|`get_multiline()`|`set_multiline(value, /)`|
 |`textbox`|`max_length`|`get_max_length()`|`set_max_length(value, /)`|
-|`textbox`|`charset`|`get_charset()`|`set_charset(value, /)`|
 |`textbox`|`text`|`get_text()`|`set_text(value, /)`|
 |`textbox`|`read_only`|`get_read_only()`|`set_read_only(value, /)`|
+|`textbox`|`selectable`|`get_selectable()`|`set_selectable(value, /)`|
 |`textbox`|`horizontal_scrollbar_visible`|`get_horizontal_scrollbar_visible()`|`set_horizontal_scrollbar_visible(value, /)`|
 |`textbox`|`vertical_scrollbar_visible`|`get_vertical_scrollbar_visible()`|`set_vertical_scrollbar_visible(value, /)`|
 |`textbox`|`selection_start`|`get_selection_start()`|`set_selection_start(value, /)`|
 |`textbox`|`selection_length`|`get_selection_length()`|`set_selection_length(value, /)`|
-|`textbox`|`selection_anchor`|`get_selection_anchor()`|只读|
-|`textbox`|`selection_active`|`get_selection_active()`|只读|
 |`textbox`|`selected_text`|`get_selected_text()`|只读|
 |`combobox`|`editable`|`get_editable()`|`set_editable(value, /)`|
 |`combobox`|`text`|`get_text()`|`set_text(value, /)`|
 |`tabcontrol`|`selected_index`|`get_selected_index()`|`set_selected_index(value, /)`|
 |`tabcontrol`|`tab_position`|`get_tab_position()`|`set_tab_position(value, /)`|
 |`tabcontrol`|`tab_size`|`get_tab_size()`|`set_tab_size(value, /)`|
+|`tabcontrol`|`page_close_button_visible`|`get_page_close_button_visible()`|`set_page_close_button_visible(value, /)`|
 |`tabcontrol`|`tab_font`|`get_tab_font()`|`set_tab_font(value, /)`|
 |`tabcontrol`|`tab_foreground_color`|`get_tab_foreground_color()`|`set_tab_foreground_color(value, /)`|
 |`tabcontrol`|`tab_background_color`|`get_tab_background_color()`|`set_tab_background_color(value, /)`|
@@ -1318,8 +1552,10 @@ ime_english.run()
 |`window`|`title_foreground_color`|`get_title_foreground_color()`|`set_title_foreground_color(value, /)`|
 |`window`|`title_background_color`|`get_title_background_color()`|`set_title_background_color(value, /)`|
 |`window`|`title_font`|`get_title_font()`|`set_title_font(value, /)`|
-|`window`|`icon`|`get_icon()`|`set_icon(value, /)`|
 |`window`|`physical_scale`|`get_physical_scale()`|`set_physical_scale(value, /)`|
+|`window`|`curvature`|`get_curvature()`|`set_curvature(value, /)`|
+|`window`|`startup_position`|`get_startup_position()`|`set_startup_position(value, /)`|
+|`window`|`curvature_adjustable`|`get_curvature_adjustable()`|`set_curvature_adjustable(value, /)`|
 |`window`|`position`|`get_position()`|`set_position(value, /)`|
 |`window`|`rotation`|`get_rotation()`|`set_rotation(value, /)`|
 |`window`|`reference_object`|`get_reference_object()`|`set_reference_object(value, /)`|
@@ -1328,13 +1564,62 @@ ime_english.run()
 |`window`|`show_close_button`|`get_show_close_button()`|`set_show_close_button(value, /)`|
 |`window`|`movable`|`get_movable()`|`set_movable(value, /)`|
 |`window`|`resizable`|`get_resizable()`|`set_resizable(value, /)`|
-|`window`|`curvature_adjustable`|`get_curvature_adjustable()`|`set_curvature_adjustable(value, /)`|
+|`checkbox`|`checked`|`get_checked()`|`set_checked(value, /)`|
+|`radiobutton`|`checked`|`get_checked()`|`set_checked(value, /)`|
+|`numericupdown`|`value`|`get_value()`|`set_value(value, /)`|
+|`numericupdown`|`minimum`|`get_minimum()`|`set_minimum(value, /)`|
+|`numericupdown`|`maximum`|`get_maximum()`|`set_maximum(value, /)`|
+|`numericupdown`|`step`|`get_step()`|`set_step(value, /)`|
+|`numericupdown`|`decimal_places`|`get_decimal_places()`|`set_decimal_places(value, /)`|
+|`slider`|`minimum`|`get_minimum()`|`set_minimum(value, /)`|
+|`slider`|`maximum`|`get_maximum()`|`set_maximum(value, /)`|
+|`slider`|`value`|`get_value()`|`set_value(value, /)`|
+|`slider`|`orientation`|`get_orientation()`|`set_orientation(value, /)`|
+|`progressbar`|`minimum`|`get_minimum()`|`set_minimum(value, /)`|
+|`progressbar`|`maximum`|`get_maximum()`|`set_maximum(value, /)`|
+|`progressbar`|`value`|`get_value()`|`set_value(value, /)`|
+|`treeview`|`selected_node`|`get_selected_node()`|`set_selected_node(value, /)`|
+|`scrollpanel`|`horizontal_scrollbar_visible`|`get_horizontal_scrollbar_visible()`|`set_horizontal_scrollbar_visible(value, /)`|
+|`scrollpanel`|`vertical_scrollbar_visible`|`get_vertical_scrollbar_visible()`|`set_vertical_scrollbar_visible(value, /)`|
+|`image`|`stretch_mode`|`get_stretch_mode()`|`set_stretch_mode(value, /)`|
+|`splitter`|`orientation`|`get_orientation()`|`set_orientation(value, /)`|
+|`splitter`|`split_position`|`get_split_position()`|`set_split_position(value, /)`|
+|`screen`|`screen_id`|`get_screen_id()`|`set_screen_id(value, /)`|
+|`grid`|`selection_mode`|`get_selection_mode()`|`set_selection_mode(value, /)`|
+|`grid`|`multi_select`|`get_multi_select()`|`set_multi_select(value, /)`|
+|`grid`|`row_height`|`get_row_height()`|`set_row_height(value, /)`|
+|`grid`|`header_height`|`get_header_height()`|`set_header_height(value, /)`|
+|`grid`|`read_only`|`get_read_only()`|`set_read_only(value, /)`|
+|`grid`|`selected_index`|`get_selected_index()`|`set_selected_index(value, /)`|
+|`grid`|`row_count`|`get_row_count()`|`set_row_count(value, /)`|
+|`menuitem`|`text`|`get_text()`|`set_text(value, /)`|
+|`menuitem`|`shortcut`|`get_shortcut()`|`set_shortcut(value, /)`|
+|`menuitem`|`checkable`|`get_checkable()`|`set_checkable(value, /)`|
+|`menuitem`|`checked`|`get_checked()`|`set_checked(value, /)`|
+|`menuitem`|`separator`|`get_separator()`|`set_separator(value, /)`|
+|`menubar`|`font`|`get_font()`|`set_font(value, /)`|
+|`menubar`|`row_height`|`get_row_height()`|`set_row_height(value, /)`|
+|`toolbar_button`|`separator`|`get_separator()`|`set_separator(value, /)`|
+|`toolbar_button`|`enabled`|`get_enabled()`|`set_enabled(value, /)`|
+|`toolbar_button`|`tooltip_text`|`get_tooltip_text()`|`set_tooltip_text(value, /)`|
+|`toolbar`|`tool_size`|`get_tool_size()`|`set_tool_size(value, /)`|
+|`toolbar`|`spacing`|`get_spacing()`|`set_spacing(value, /)`|
+|`tooltip`|`text`|`get_text()`|`set_text(value, /)`|
+|`item_control`|`item_list`|`get_item_list()`|`set_item_list(value, /)`|
+|`window`|`icon`|`get_icon()`|`set_icon(value, /)`|
+|`menuitem`|`icon`|`get_icon()`|`set_icon(value, /)`|
+|`toolbar_button`|`icon`|`get_icon()`|`set_icon(value, /)`|
+|`tooltip`|`target`|`get_target()`|`set_target(value, /)`|
+|`image`|`source`|`get_source()`|`set_source(value, /)`|
+|`listview`|`column_list`|`get_column_list()`|`set_column_list(value, /)`|
+|`listview`|`row_list`|`get_row_list()`|`set_row_list(value, /)`|
+|`grid`|`column_list`|`get_column_list()`|`set_column_list(value, /)`|
 
 ## 15.Python运算符协议索引
 
 |协议方法|使用入口|
 |---|---|
-|`__eq__`|`vec3/font/rect/color`的`==`|
+|`__eq__`|`vec3/font/rect/color/reference_object`的同类型值比较|
 |`__add__`、`__sub__`|向量加减|
 |`__mul__`、`__rmul__`|向量与标量相乘；四元数、位姿组合|
 |`__matmul__`|位姿的`@`组合|
@@ -1345,57 +1630,17 @@ ime_english.run()
 
 ## 标准对话框
 
-从`easyvr`或`easyvr.dialog`导入下列接口。各对话框构造函数只接收`name: str`，继承window的属性和事件。调用`show_dialog(owner)`返回dialog_future，继续执行应用主循环，通过`on_closed += callback`读取结果。应用持有对话框直到关闭。模态窗口只禁用直接父窗口；其它同会话窗口继续交互。标准对话框使用父窗口的physical_scale，并在World中置于前方，可独立拖动。
+从`easyvrui`或`easyvrui.dialog`导入下列函数。调用等待用户完成并返回结果，等待期间持续处理界面活动。owner是直接父窗口；模态期间禁用该父窗口。对话框继承其physical_scale，采用World与center定位。
 
-### `color_dialog`
-
-```python
-dialog = color_dialog("choose_color")
-dialog.color = 0x4080C0FF
-dialog.show_dialog(owner)
-```
-
-|接口|用途|
+|签名|返回值|
 |---|---|
-|`color_dialog(name: str)`|创建二维色域、色相／透明度条、RGB与HSB／HSV数值编辑和新旧颜色预览对话框|
-|`color: int`|读写32位无符号`0xRRGGBBAA`颜色|
-|`default_color: int`|读写默认值按钮的目标颜色，初始为`0xFFFFFFFF`；设置时保持当前颜色不变|
-|`get_default_color() -> int`|读取默认颜色|
-|`set_default_color(value: int)`|指定调用属性的默认颜色|
-|`accepted: bool`|只读，确定为True，取消或关闭为False|
-|`show_dialog(owner: window) -> dialog_future`|记录初始颜色并显示对话框|
+|`color_dialog(color: int, title: str = "", owner: window \| None = None, default_color: int \| None = None) -> int \| None`|确定返回`0xRRGGBBAA`，取消返回None|
+|`font_dialog(font: font = font(), title: str = "", owner: window \| None = None, default_font: font \| None = None) -> font \| None`|确定返回系统字体，取消返回None|
+|`messagebox(message: str, title: str = "", button_set = messagebox_button_set.ok, default_button = messagebox_result.none, owner: window \| None = None, icon = messagebox_icon.information) -> messagebox_result`|选中的标准按钮|
+|`messagebox(message: str, title: str, button_list: list[messagebox_button], default_button_name: str = "", owner: window \| None = None, icon = messagebox_icon.information) -> str`|选中按钮的name|
+|`inputbox(prompt: str, title: str = "", initial_text: str = "", owner: window \| None = None, max_length: int = 0) -> str \| None`|确定返回文字，取消返回None；空字符串和文字cancel都是有效输入|
 
-确定后的`dialog_result`为`"ok"`，颜色保留；取消为`"cancel"`并恢复初始颜色。可在`on_closed`读取accepted和color。默认值按钮仅改变当前待选颜色，确定后由调用者提交。色相范围0～360°，饱和度和亮度范围0～100%；RGB与HSB模式切换保留颜色及alpha。激光按住色域／通道条时连续选色，透明度由棋盘预览。
-
-### `font_dialog`
-
-从`easyvr`或`easyvr.dialog`导入，类型位于`easyvr.dialog.font_dialog`。界面包含可输入的系统字体名称、已安装字体列表、整数字号、粗体和斜体以及实时预览。
-
-|接口|用途|
-|---|---|
-|`font_dialog(name: str)`|创建字体对话框|
-|`font: font`|读写字体；包含family、size、bold和italic。名称按系统已安装字体校验并规范大小写和两侧空白|
-|`default_font: font`|读写“默认值”按钮恢复的字体|
-|`font_family_list: list[str]`|只读；全部系统字体名称|
-|`accepted: bool`|只读；是否确定接受|
-|`get_font()`、`set_font(value)`|读取字体副本或设置字体|
-|`get_default_font()`、`set_default_font(value)`|读取默认字体副本或设置默认字体|
-|`show_dialog(owner: window) -> dialog_future`|记录原始字体并显示模态对话框|
-
-无效字体名称、零字号、超出uint64范围或渲染器无法处理的字号会被拒绝。取消、关闭或隐藏时恢复原始字体；确定后可在on_closed中读取accepted和font。预览区缩放大字号，返回值保留原始字号。
-
-```python
-dialog = font_dialog("choose_font")
-dialog.font = font("Segoe UI", 24, True, False)
-dialog.default_font = font()
-dialog.show_dialog(owner)
-```
-
-### `messagebox`与`show_message`
-
-消息按照当前字体自动换行，优先在单词／路径分隔处折行，长连续字符按字素边界折行。窗口随内容适度增高，超长消息通过滚动条或指向正文的手柄摇杆阅读，字号保持原值。`message`始终返回输入原文，保留原有CRLF和完整路径；显示折行独立于原文。正文为只读显示区，操作按钮位于正文下方。
-
-`messagebox(name)`创建实例，`message`读写提示文字，`icon`读写图标，`button_list`读写`messagebox_button(result,text)`列表。`set_button_set(value)`设置标准按钮组合，`result_enum`只读并返回标准结果枚举，`result_future`只读并返回显示后的dialog_future；继承的`dialog_result`保留原始字符串，支持自定义按钮结果。
+`messagebox_button(name = "", text = "")`保存按钮标识与显示文字。消息框枚举成员及数值与C++一致：
 
 |枚举|成员|
 |---|---|
@@ -1403,53 +1648,27 @@ dialog.show_dialog(owner)
 |`messagebox_button_set`|`ok=0`、`ok_cancel=1`、`abort_retry_ignore=2`、`yes_no_cancel=3`、`yes_no=4`、`retry_cancel=5`|
 |`messagebox_result`|`none=0`、`ok=1`、`cancel=2`、`abort=3`、`retry=4`、`ignore=5`、`yes=6`、`no=7`|
 
-实例`dialog.show()`和`dialog.show_dialog(owner)`沿用普通窗口调用方式。便利函数`show_message`和`show_input`位于模块级，分别返回messagebox和inputbox实例。
-
-三个消息框枚举的数值与VB／Win32一致。Python可通过int(枚举成员)读取标准数值。
-
-`show_message(owner,message,title = "",button_set = messagebox_button_set.ok,icon = messagebox_icon.information) -> messagebox`创建并显示消息框。图标使用Windows系统图像，按钮文字按当前语言显示；空标题使用默认标题。返回后继续运行主循环，使用`on_closed`读取result_enum或dialog_result；也可查询result_future.is_done()。原有实例方法`show()`、`show_dialog(owner)`保持可用。
-
-```python
-notification = show_message(owner, "导出成功", "导出", messagebox_button_set.ok, messagebox_icon.information)
-```
-
-### `inputbox`与`show_input`
-
-`inputbox(name)`提供`prompt`、`text`、`max_length`、`charset`属性及只读`accepted`。`show_input(owner,prompt,title = "",initial_text = "") -> inputbox`创建、配置并显示输入框。`on_closed`中通过accepted区分确定和取消，通过text取得输入。用户可以确认空文字，也可以输入cancel这个单词。
-
 ### 文件对话框
 
-`file_open_dialog(name)`与`file_save_dialog(name)`继承`file_dialog`。界面顶部为紧凑的后退、前进、上一级系统字形按钮、地址栏和Go图标。导航按钮和列表行高为40逻辑像素，图标具有悬停提示；地址栏Enter可跳转。后退／前进恢复访问历史，新目录导航清除前进分支。下方保留快捷位置、带系统图标的文件详细列表，底部文件名与文件类型左对齐两行，打开／保存与取消按钮在右侧竖排。实际文件路径与本地化显示名分别处理，目录和图标后台加载。
+`file_open_dialog(option: file_open_dialog_option = file_open_dialog_option(), owner: window | None = None)`返回`list[pathlib.Path]`，取消返回空列表。`file_save_dialog(option: file_save_dialog_option = file_save_dialog_option(), owner: window | None = None)`返回`pathlib.Path | None`。
 
-|属性／方法|用途|
-|---|---|
-|`directory: str`|只读，当前目录|
-|`set_directory(directory: str) -> bool`|切换目录；失败保留当前目录并报告错误|
-|`filename: str`|读写文件名|
-|`selected_path: str`|只读，确定后的完整路径；取消为空|
-|`status_text: str`|只读，当前实际状态或错误|
-|`loading: bool`|只读，后台目录请求是否正在处理|
-|`filter_list: list[file_filter]`|文件类型列表，默认所有文件；赋值后选择第0项|
-|`filter_index: int`|从0开始的选定类型索引；切换后保留文件名并刷新列表|
-|`file_save_dialog.confirm_overwrite: bool`|默认True；已有文件弹出模态messagebox，Yes接受，No或Cancel保留保存对话框|
-|`file_save_dialog.default_extension: str`|默认扩展名，允许前导点；空值从选定类型推导|
+`file_dialog_option`提供title、confirm_text、directory、filename、filter_list、filter_index、on_directory_changed和on_filter_index_changed。字符串默认空，directory默认None，filter_list默认空，filter_index默认0，回调默认None。directory的None对应C++空filesystem::path，采用对话框记忆目录；显式赋`pathlib.Path(".")`表示当前工作目录，读取时保留Path对象。赋None可恢复空路径语义。打开选项额外提供默认False的multi_select；保存选项额外提供默认空的default_extension和默认True的confirm_overwrite。
 
-`file_filter(name: str,pattern_list: list[str])`记录类型显示名和一个或多个文件名模式，也支持无参数构造后赋值name和pattern_list。模式支持`*`和`?`，大小写按Windows规则比较，`*.*`显示全部文件。文件夹始终保留，用户也可显式输入其它扩展名的文件名。
+`file_filter(name, pattern_list)`定义显示名称与文件模式，也可无参构造后赋值。模式支持`*`、`?`和`*.*`。
 
-打开时检查文件实际存在；保存时返回路径。保存文件名缺少扩展名时，使用default_extension或选定类型中第一个具体的`*.扩展名`模式。
+Python接入适配还提供仅关键字形式：title、directory、filename、filter_list、filter_index、owner、on_directory_changed、on_filter_index_changed及confirm_text；打开额外接收multi_select，保存额外接收default_extension和confirm_overwrite。关键字directory默认None，空路径与显式Path的语义和选项记录一致。目录回调接收pathlib.Path，筛选回调接收从0开始的索引。
 
 ```python
-dialog = file_save_dialog("save_design")
-dialog.filter_list = [file_filter("EasyVR UI", ["*.easyvrui"]), file_filter("All files", ["*.*"])]
-dialog.filename = "window1"
-dialog.show_dialog(owner)
+import easyvrui
+
+path = easyvrui.file_save_dialog(title = "保存", filename = "window1", filter_list = [easyvrui.file_filter("EasyVRUI UI", ["*.easyvruifrm"])], default_extension = "easyvruifrm", owner = owner)
 ```
 
 ## 编辑与页签关闭接口
 
 `tabcontrol.page_close_button_visible`默认False；设为True后显示页签关闭图标。`on_page_close`事件数据包含page_id和从0开始的index。应用在回调中完成保存判断并移除页面。点击关闭图标或聚焦页签时按Delete会触发请求。
 
-编辑器焦点下，Ctrl+Z撤销、Ctrl+Y或Ctrl+Shift+Z恢复文本编辑，优先于应用菜单快捷键。菜单支持嵌套submenu、separator和`&A`／`(&A)`助记键。
+编辑器焦点下，Ctrl+Z撤销、Ctrl+Y或Ctrl+Shift+Z恢复文本编辑，优先于应用菜单快捷键。菜单通过control_list嵌套，支持separator和`&A`／`(&A)`助记键。
 
 应用存在显示中的窗口时，SDK保护本进程控制台的Ctrl+C，使其作为界面快捷键处理。最后一个显示窗口关闭后释放保护；Ctrl+Break保持控制台原有行为。
 
@@ -1457,11 +1676,11 @@ dialog.show_dialog(owner)
 
 ## 集合控件空白点击与默认输入法
 
-`selection_control`可从`easyvr`、`easyvr.control`或`easyvr.control.selection_control`导入，继承`text_control`。`item_control/grid/treeview`继承该层，`listbox/combobox`继承`item_control`，`listview`继承`grid`。Python自定义派生类可实现`clear_selection()`并覆写`is_blank_at(local_left, local_top)`；从具体控件派生时可通过`super()`复用原生实现。
+`selection_control`可从`easyvrui`、`easyvrui.control`或`easyvrui.control.selection_control`导入，继承`text_control`。`item_control/grid/treeview`继承该层，`listbox/combobox`继承`item_control`，`listview`继承`grid`。Python自定义派生类可实现`clear_selection()`并覆写`is_blank_at(local_left, local_top)`；从具体控件派生时可通过`super()`复用原生实现。
 
 |成员|用途|
 |---|---|
-|`clear_selection_on_blank_click: bool = False`|空白点击时是否清除项选择，支持属性容器读写|
+|`clear_selection_on_blank_click: bool = False`|空白点击时是否清除项选择，用于空白点击的选择策略|
 |`get_clear_selection_on_blank_click()`、`set_clear_selection_on_blank_click(value)`|读取、设置布尔配置；value要求bool|
 |`on_clear_selection_on_blank_click_changed`|配置变化事件，event.data含`property/old/new`|
 |`is_blank_at(local_left, local_top) -> bool`|查询本地坐标是否为项目区域中的空白，可覆盖|
@@ -1469,4 +1688,13 @@ dialog.show_dialog(owner)
 
 listbox、treeview、grid和listview的项目区域空白点击会退出文本编辑、关闭IME/layout，并保留集合控件的键盘导航焦点。配置为True时清除项选择；False时保留项选择。表头、滚动条、列宽调节区及弹出选项按各自功能处理。切换到另一个文本框时，一次点击完成焦点与输入界面的转移；按钮等控件保留各自的焦点及Tab行为。
 
-`engine_configuration.get_current().select_input_provider(id, completion = None, default_provider = False)`的第三个参数控制持久默认IME。选择IME并传True时，请求成功后保存到`%USERPROFILE%\easyvr\ime.json`；False用于普通切换。`provider_info.default_provider`是默认False的只读bool字段，表示持久默认项；`active`表示当前查询会话使用的组件。每个会话分别记忆语言和IME选择。切换对话框的默认IME复选框随选择显示，点击确定才提交；取消保留原配置。当前已激活的IME也能设为默认项。
+
+## 应用调度与视图状态
+
+`run(application_name)`运行应用事件循环，`set_application_name(application_name)`设置应用名称。`pump(timeout_millisecond = 0)`处理活动并立即提交绘图，按需等待指定毫秒，返回应用是否继续运行。
+
+`show_input_ui`和`hide_input_ui`的完成回调接收bool。控件提供`get_absolute_rectangle()`、`get_focused()`、`get_owning_window()`和`cancel_pointer_capture(hand)`；容器提供`get_active_item_list()`，项目控件与Grid提供`scroll_into_view(index)`及只读`get_first_visible_index()`。
+
+`capture_view_state()`返回不透明的`view_state`，使用`restore_view_state(value)`恢复滚动视图；默认状态为空，`get_empty()`可查询。状态属于运行中的界面，不是设计属性。
+
+`input_event.get_type()`与只读`type`返回`input_event_type`，包含`unknown/key_down/key_up/ime_submit`。IME可直接比较事件枚举。

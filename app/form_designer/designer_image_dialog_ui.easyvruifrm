@@ -1,0 +1,335 @@
+{
+    "format": "easyvruifrm",
+    "next_key": 9,
+    "root":
+    {
+        "child_list":
+        [
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 2,
+                "name": "image_preview",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 256,
+                            "left": 36,
+                            "top": 96,
+                            "width": 256
+                        }
+                    },
+                    "stretch_mode":
+                    {
+                        "type": "string",
+                        "value": "contain"
+                    }
+                },
+                "type": "image"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 3,
+                "name": "label_dimension",
+                "property_map":
+                {
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    },
+                    "foreground_color":
+                    {
+                        "type": "uint32",
+                        "value": 3521048831
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 256,
+                            "left": 328,
+                            "top": 96,
+                            "width": 396
+                        }
+                    }
+                },
+                "type": "label"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 4,
+                "name": "button_image_replace",
+                "property_map":
+                {
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    },
+                    "foreground_color":
+                    {
+                        "type": "uint32",
+                        "value": 3521048831
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 44,
+                            "left": 36,
+                            "top": 402,
+                            "width": 124
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "image_replace"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 5,
+                "name": "button_image_clear",
+                "property_map":
+                {
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    },
+                    "foreground_color":
+                    {
+                        "type": "uint32",
+                        "value": 3521048831
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 44,
+                            "left": 176,
+                            "top": 402,
+                            "width": 124
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "image_clear"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 6,
+                "name": "button_icon_default",
+                "property_map":
+                {
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    },
+                    "foreground_color":
+                    {
+                        "type": "uint32",
+                        "value": 3521048831
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 44,
+                            "left": 316,
+                            "top": 402,
+                            "width": 124
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "icon_default"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 7,
+                "name": "button_confirm",
+                "property_map":
+                {
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    },
+                    "foreground_color":
+                    {
+                        "type": "uint32",
+                        "value": 3521048831
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 44,
+                            "left": 456,
+                            "top": 402,
+                            "width": 124
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "confirm"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 8,
+                "name": "button_cancel",
+                "property_map":
+                {
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    },
+                    "foreground_color":
+                    {
+                        "type": "uint32",
+                        "value": 3521048831
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 44,
+                            "left": 596,
+                            "top": 402,
+                            "width": 124
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "cancel"
+                    }
+                },
+                "type": "button"
+            }
+        ],
+        "collection_name": "",
+        "collection_text": "",
+        "key": 1,
+        "name": "designer_image_dialog_ui",
+        "property_map":
+        {
+            "curvature_adjustable":
+            {
+                "type": "bool",
+                "value": true
+            },
+            "rect":
+            {
+                "type": "rect",
+                "value":
+                {
+                    "height": 500,
+                    "left": 0,
+                    "top": 0,
+                    "width": 760
+                }
+            },
+            "resizable":
+            {
+                "type": "bool",
+                "value": true
+            },
+            "show_close_button":
+            {
+                "type": "bool",
+                "value": true
+            },
+            "title_font":
+            {
+                "type": "font",
+                "value":
+                {
+                    "bold": false,
+                    "family": "Segoe UI",
+                    "italic": false,
+                    "size": 20
+                }
+            }
+        },
+        "type": "window"
+    }
+}

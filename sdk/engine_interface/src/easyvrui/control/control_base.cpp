@@ -1,0 +1,203 @@
+#include "control_base.h"
+#include "common/value.h"
+#include "core/ui_runtime.h"
+#include "text_editor.h"
+#include "client/connection.h"
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+
+namespace easyvrui
+{
+    using namespace std;
+
+    control_base::control_base(const u32string &name, const u32string &type) : NAME(name), TYPE(type), owner_runtime(&ui_runtime::get_current()), owner_thread(this_thread::get_id()), runtime_lifetime(owner_runtime->lifetime), dispatch_lifetime(make_shared<uint8_t>(uint8_t{})), dispatch_token(dispatch_lifetime)
+    {
+        validate_name(this->NAME);
+        owner_runtime->register_control(*this);
+        object_id = owner_runtime->get_id(*this);
+        owner_dispatcher = owner_runtime->get_connection().get_dispatcher();
+    }
+
+    const u32string &control_base::get_name() const
+    {
+        return NAME;
+    }
+
+    const u32string &control_base::get_type() const
+    {
+        return TYPE;
+    }
+
+    control_base::~control_base()
+    {
+        dispatch_lifetime.reset();
+
+        if(!runtime_lifetime.expired())
+        {
+            assert(owner_thread == this_thread::get_id());
+            owner_runtime->unregister_control(*this);
+        }
+    }
+
+    uint64_t control_base::get_id() const
+    {
+        return object_id;
+    }
+
+    control_base *control_base::get_parent() const
+    {
+        return parent;
+    }
+
+    bool control_base::get_disposed() const
+    {
+        return disposed;
+    }
+
+    text_editor *control_base::get_editor()
+    {
+        return nullptr;
+    }
+
+    const text_editor *control_base::get_editor() const
+    {
+        return nullptr;
+    }
+
+    void control_base::invalidate()
+    {
+        get_runtime().notify_changed(*this);
+    }
+
+    void control_base::dispose()
+    {
+        auto &runtime = get_runtime();
+        dispatch_lifetime.reset();
+        auto retained = weak_from_this().lock();
+        runtime.destroy(retained ? retained : runtime.object_map.at(get_id()));
+    }
+
+    void control_base::begin_invoke(function<void()> callback)
+    {
+        REQUIRE(static_cast<bool>(callback), error_key_t::callable_required, "begin_invoke");
+        auto lifetime = dispatch_token;
+
+        owner_dispatcher([lifetime, callback = std::move(callback)]()
+        {
+            if(auto retained = lifetime.lock())
+            {
+                callback();
+            }
+        });
+    }
+
+    void control_base::require_owner_thread() const
+    {
+        REQUIRE(owner_thread == this_thread::get_id(), error_key_t::owning_thread_required);
+    }
+
+    bool control_base::get_has_runtime() const noexcept
+    {
+        return !runtime_lifetime.expired();
+    }
+
+    ui_runtime &control_base::get_runtime() const
+    {
+        require_owner_thread();
+        REQUIRE(!runtime_lifetime.expired(), error_key_t::service_stopped);
+        return *owner_runtime;
+    }
+
+    void control_base::initialize_text_editor(text_editor &editor)
+    {
+        auto &runtime = get_runtime();
+        editor.set_measure_handler(runtime.measure);
+        editor.set_hit_test_handler(runtime.text_hit_test);
+    }
+
+    void control_base::attach_parent(control_base &owner)
+    {
+        require_owner_thread();
+        REQUIRE(owner_runtime == owner.owner_runtime, error_key_t::client_mismatch);
+        REQUIRE(!disposed && !owner.disposed, error_key_t::object_disposed);
+        REQUIRE(parent == nullptr, error_key_t::control_has_parent);
+        auto ancestor = &owner;
+
+        while(ancestor != nullptr)
+        {
+            REQUIRE(ancestor != this, error_key_t::cyclic_control_hierarchy);
+            ancestor = ancestor->parent;
+        }
+
+        parent = &owner;
+        invalidate();
+    }
+
+    void control_base::detach_parent()
+    {
+        bool has_runtime = get_has_runtime();
+
+        if(has_runtime)
+        {
+            require_owner_thread();
+        }
+
+        auto previous = parent;
+        parent = nullptr;
+
+        if(has_runtime && (previous != nullptr))
+        {
+            previous->invalidate();
+        }
+
+        if(has_runtime)
+        {
+            owner_runtime->cancel_control(get_id());
+        }
+    }
+
+    void control_base::process_input(event_data_t &)
+    {
+    }
+
+    shared_ptr<control_base> control_base::get_retained_owner()
+    {
+        get_runtime();
+        return weak_from_this().lock();
+    }
+
+    optional<event_data_t> control_base::notify_property_changed(u32string_view name, const property_value &old, const property_value &next, event_container<event_data_t &> *specific, bool redraw)
+    {
+        auto retained = get_retained_owner();
+
+        if(old == next)
+        {
+            return nullopt;
+        }
+
+        if(redraw)
+        {
+            invalidate();
+        }
+
+        event_data_t event{*this, {}, u32string(name) + U"_changed"};
+        event.data.insert(U"property", u32string(name));
+        event.data.insert(U"old", old);
+        event.data.insert(U"new", next);
+        on_property_changed.call(*this, event);
+
+        if(specific != nullptr)
+        {
+            specific->call(*this, event);
+        }
+
+        return event;
+    }
+}

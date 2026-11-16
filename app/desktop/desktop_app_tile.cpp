@@ -1,7 +1,5 @@
 #include "desktop_app_tile.h"
-#include "drawing_image.h"
-#include "easyvr/render/render_context.h"
-#include "easyvr/render/render_style.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <cstdint>
 #include <memory>
@@ -9,7 +7,7 @@
 #include <utility>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 desktop_app_tile::desktop_app_tile(const u32string &name) : button(name)
 {

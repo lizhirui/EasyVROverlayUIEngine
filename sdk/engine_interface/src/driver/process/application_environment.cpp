@@ -1,4 +1,5 @@
 #include "application_environment.h"
+#include "easyvrui/application.h"
 #include "common/error.h"
 #include <Windows.h>
 #include <shellapi.h>
@@ -12,7 +13,7 @@
 
 using namespace std;
 
-namespace easyvr
+namespace easyvrui
 {
     wstring get_environment_variable(const wstring &name)
     {
@@ -114,11 +115,11 @@ namespace easyvr
     }
 }
 
-string get_preferred_ui_language()
+string easyvrui::get_preferred_ui_language()
 {
-    static constexpr wchar_t ENVIRONMENT_NAME[] = L"EASYVR_LANGUAGE";
+    static constexpr wchar_t ENVIRONMENT_NAME[] = L"EASYVRUI_LANGUAGE";
     static constexpr char DEFAULT_LANGUAGE[] = "en";
-    wstring language = easyvr::get_environment_variable(ENVIRONMENT_NAME);
+    wstring language = easyvrui::get_environment_variable(ENVIRONMENT_NAME);
 
     if(language.empty())
     {

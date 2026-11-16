@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace easyvr
+namespace easyvrui
 {
     struct process_launch_option_t
     {

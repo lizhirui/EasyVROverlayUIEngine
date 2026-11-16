@@ -1,5 +1,5 @@
 #include "desktop_status.h"
-#include "easyvr/common/text_encoding.h"
+#include <easyvrui.h>
 #include <Windows.h>
 #include <netlistmgr.h>
 #include <wrl/client.h>
@@ -29,7 +29,7 @@ u32string desktop_status::get_clock_text()
         return U"--:--";
     }
 
-    return easyvr::convert_wstr_to_u32str((wstring(date_buffer.data()) + L" ") + wstring(time_buffer.data()));
+    return easyvrui::convert_wstr_to_u32str((wstring(date_buffer.data()) + L" ") + wstring(time_buffer.data()));
 }
 
 desktop_status::network_state_t desktop_status::get_network_state()

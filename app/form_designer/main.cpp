@@ -1,30 +1,33 @@
 #include "designer_window.h"
-#include "easyvr/application.h"
-#include "easyvr/common/error_diagnostic.h"
-#include "easyvr/common/text_encoding.h"
-#include "driver/process/application_environment.h"
+#include <easyvrui.h>
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <string_view>
 
 using namespace std;
 
-int32_t main()
+int32_t wmain(int32_t argument_count, wchar_t *argument_list[])
 {
     try
     {
-        easyvr::set_session_name(U"form_designer");
+        easyvrui::set_application_name(U"form_designer");
         auto designer = make_shared<designer_window>(U"form_designer");
-        auto argument_list = easyvr::get_command_argument_list();
 
-        for(size_t index = 0u;index < argument_list.size();index++)
+        for(int32_t index = 1;index < argument_count;index++)
         {
-            filesystem::path path(argument_list[index]);
+            wstring_view argument(argument_list[index]);
+
+            if(argument.starts_with(L"--easyvrui-"))
+            {
+                continue;
+            }
+
+            filesystem::path path(argument);
             wstring extension = path.extension().wstring();
 
             ranges::transform(extension, extension.begin(), [](wchar_t character)
@@ -32,19 +35,19 @@ int32_t main()
                 return ((character >= L'A') && (character <= L'Z')) ? static_cast<wchar_t>(character + (L'a' - L'A')) : character;
             });
 
-            if(extension == L".easyvrui")
+            if(extension == L".easyvruifrm")
             {
                 designer->open_document(path);
             }
         }
 
         designer->show();
-        easyvr::run(U"form_designer");
+        easyvrui::run(U"form_designer");
         return 0;
     }
     catch(const exception &error)
     {
-        (cerr << easyvr::get_error_message(error)) << '\n';
+        (cerr << easyvrui::get_error_message(error)) << '\n';
         return 1;
     }
 }

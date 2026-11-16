@@ -1,5 +1,10 @@
 #include "python_module.h"
+#include "python_diagnostic_binding.h"
+#include "python_public_value_binding.h"
+#include "python_public_control_binding.h"
+#include "_internal/binding_support.h"
 #include "primitive_binding.h"
+#include "python_blank_binding.h"
 #include "python_collection_binding.h"
 #include "python_control_registration.h"
 #include "python_menu_binding.h"
@@ -14,22 +19,20 @@
 #include "python_rect.h"
 #include "python_render_context.h"
 #include "python_value_binding.h"
-#include "easyvr/application.h"
-#include "easyvr/application_catalog.h"
-#include "easyvr/client/connection.h"
-#include "easyvr/client/dialog_future.h"
-#include "easyvr/common/error.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/control/tabcontrol.h"
-#include "easyvr/control/window.h"
-#include "easyvr/core/ui_runtime.h"
-#include "easyvr/engine_configuration.h"
-#include "easyvr/localization/error.h"
-#include "easyvr/localization/language_pack.h"
-#include "easyvr/localization/request_error.h"
-#include "easyvr/render/command_renderer.h"
+#include "easyvrui/application.h"
+#include "easyvrui/application_catalog.h"
+#include "easyvrui/client/dialog_future.h"
+#include "easyvrui/common/error.h"
+#include "easyvrui/common/text_encoding.h"
+#include "easyvrui/control/tabcontrol.h"
+#include "easyvrui/control/window.h"
+#include "easyvrui/input/input_provider.h"
+#include "easyvrui/localization/error.h"
+#include "easyvrui/localization/language_pack.h"
+#include "easyvrui/localization/request_error.h"
 #include <Python.h>
 #include <pybind11/stl.h>
+#include <pybind11/stl/filesystem.h>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -44,7 +47,70 @@
 
 using namespace std;
 
-function<void(const easyvr::json &)> python_module::create_completion(pybind11::object completion)
+shared_ptr<pybind11::object> python_module::retain_completion(pybind11::object completion)
+{
+    if(PyCallable_Check(completion.ptr()) == 0)
+    {
+        python_error::raise_error(pybind11::handle(PyExc_TypeError), "property_type_mismatch", {"completion"});
+    }
+
+    return shared_ptr<pybind11::object>(new pybind11::object(move(completion)), [](pybind11::object *value)
+    {
+        if(Py_IsInitialized())
+        {
+            pybind11::gil_scoped_acquire gil;
+            delete value;
+        }
+        else
+        {
+            value->release();
+            delete value;
+        }
+    });
+}
+
+pybind11::object python_module::get_completion_error(exception_ptr error)
+{
+    if(!error)
+    {
+        return pybind11::none();
+    }
+
+    try
+    {
+        translate_exception(error);
+    }
+    catch(pybind11::error_already_set &failure)
+    {
+        failure.restore();
+    }
+    catch(const pybind11::builtin_exception &failure)
+    {
+        failure.set_error();
+    }
+    catch(const exception &failure)
+    {
+        auto diagnostic = python_error::get_caller_diagnostic();
+        auto value = pybind11::reinterpret_borrow<pybind11::object>(PyExc_RuntimeError)(diagnostic.get_message({}, failure.what()));
+        PyErr_SetObject(PyExc_RuntimeError, value.ptr());
+    }
+    catch(...)
+    {
+        auto value = python_error::create_error(pybind11::handle(PyExc_RuntimeError), string(easyvrui::get_language_key(easyvrui::error_key_t::unknown)), {});
+        PyErr_SetObject(PyExc_RuntimeError, value.ptr());
+    }
+
+    PyObject *type = nullptr;
+    PyObject *value = nullptr;
+    PyObject *traceback = nullptr;
+    PyErr_Fetch(&type, &value, &traceback);
+    PyErr_NormalizeException(&type, &value, &traceback);
+    Py_XDECREF(type);
+    Py_XDECREF(traceback);
+    return value ? pybind11::reinterpret_steal<pybind11::object>(value) : pybind11::none();
+}
+
+function<void(const easyvrui::json &)> python_module::create_completion(pybind11::object completion)
 {
     if(completion.is_none())
     {
@@ -70,117 +136,121 @@ function<void(const easyvr::json &)> python_module::create_completion(pybind11::
         }
     });
 
-    return [retained](const easyvr::json &response)
+    return [retained](const easyvrui::json &response)
     {
         pybind11::gil_scoped_acquire gil;
         (*retained)(python_property_binding::convert_from_json(response));
     };
 }
 
+function<void(bool)> python_module::create_input_completion(pybind11::object completion)
+{
+    auto callback = create_completion(move(completion));
+
+    if(!callback)
+    {
+        return {};
+    }
+
+    return [callback](bool success)
+    {
+        callback(easyvrui::json(success));
+    };
+}
+
 void python_module::translate_exception(exception_ptr error)
 {
-    try
-    {
-        rethrow_exception(error);
-    }
-    catch(const easyvr::engine_error &failure)
-    {
-        auto value = python_error::create_error(pybind11::handle(PyExc_RuntimeError), string(easyvr::get_language_key(failure.get_key())), failure.get_argument_list(), failure);
-        PyErr_SetObject(PyExc_RuntimeError, value.ptr());
-    }
-    catch(const easyvr::request_error &failure)
-    {
-        auto value = python_error::create_error(pybind11::handle(PyExc_RuntimeError), failure.get_language_key(), failure.get_argument_list(), failure);
-        PyErr_SetObject(PyExc_RuntimeError, value.ptr());
-    }
-    catch(const easyvr::localized_invalid_argument &failure)
-    {
-        auto value = python_error::create_error(pybind11::handle(PyExc_ValueError), string(easyvr::get_language_key(failure.get_language_key())), failure.get_argument_list(), failure);
-        PyErr_SetObject(PyExc_ValueError, value.ptr());
-    }
-    catch(const easyvr::localized_runtime_error &failure)
-    {
-        auto value = python_error::create_error(pybind11::handle(PyExc_RuntimeError), string(easyvr::get_language_key(failure.get_language_key())), failure.get_argument_list(), failure);
-        PyErr_SetObject(PyExc_RuntimeError, value.ptr());
-    }
+    python_diagnostic_binding::translate_exception(error);
 }
 
-void python_module::set_session_name(const string &session_name)
+void python_module::set_application_name(const string &application_name)
 {
-    easyvr::ui_runtime::get_current().set_session_name(easyvr::convert_str_to_u32str(session_name));
+    easyvrui::set_application_name(easyvrui::convert_str_to_u32str(application_name));
 }
 
-void python_module::run_application(const string &session_name)
+void python_module::run_application(const string &application_name)
 {
-    constexpr auto SIGNAL_CHECK_INTERVAL = chrono::milliseconds(100);
-    auto &runtime = easyvr::ui_runtime::get_current();
-    set_session_name(session_name);
+    constexpr uint64_t SIGNAL_CHECK_INTERVAL_MILLISECOND = 100u;
+    set_application_name(application_name);
 
-    while(runtime.get_has_window() && (!runtime.stopped))
+    for(;;)
     {
         if(PyErr_CheckSignals() != 0)
         {
             throw pybind11::error_already_set();
         }
 
-        pybind11::gil_scoped_release release;
-        easyvr::pump();
-
-        if(runtime.get_has_window() && (!runtime.stopped))
+        bool running;
         {
-            runtime.wait_for_activity(chrono::steady_clock::now() + SIGNAL_CHECK_INTERVAL);
+            pybind11::gil_scoped_release release;
+            running = easyvrui::pump(SIGNAL_CHECK_INTERVAL_MILLISECOND);
+        }
+
+        if(!running)
+        {
+            return;
         }
     }
 }
 
 void python_module::shutdown_application()
 {
-    auto &runtime = easyvr::ui_runtime::get_current();
-
-    try
-    {
-        runtime.shutdown();
-    }
-    catch(...)
-    {
-    }
-
     pybind11::gil_scoped_release release;
-    runtime.get_connection().close();
+    easyvrui::binding_support::shutdown_application();
 }
 
 void python_module::bind_module(pybind11::module_ &module)
 {
-    primitive_binding::bind_function_list(module);
+    auto internal = module.def_submodule("_internal");
+    primitive_binding::bind_function_list(internal);
     python_value_binding::bind_type_list(module);
-    pybind11::enum_<easyvr::tab_position_t>(module, "tab_position").value("top", easyvr::tab_position_t::top).value("bottom", easyvr::tab_position_t::bottom).value("left", easyvr::tab_position_t::left).value("right", easyvr::tab_position_t::right);
-    pybind11::enum_<easyvr::startup_position_t>(module, "startup_position").value("none", easyvr::startup_position_t::none).value("center", easyvr::startup_position_t::center);
+    pybind11::enum_<easyvrui::tab_position_t>(module, "tab_position").value("top", easyvrui::tab_position_t::top).value("bottom", easyvrui::tab_position_t::bottom).value("left", easyvrui::tab_position_t::left).value("right", easyvrui::tab_position_t::right);
+    pybind11::enum_<easyvrui::startup_position_t>(module, "startup_position").value("none", easyvrui::startup_position_t::none).value("center", easyvrui::startup_position_t::center);
     python_event_binding::bind_type_list(module);
     python_drawing_resource_binding::bind_type_list(module);
     python_render_context::bind_type(module);
     python_control_registration::bind_type_list(module);
+    python_blank_binding::bind_type(module);
     python_menu_binding::bind_type_list(module);
     python_grid_binding::bind_type_list(module);
     python_listview_binding::bind_type_list(module);
     python_dialog_binding::bind_type_list(module);
     python_collection_binding::bind_type_list(module);
     python_input::bind_type_list(module);
-    pybind11::class_<easyvr::application_window_t>(module, "application_window")
-    .def_readonly("id", &easyvr::application_window_t::id)
-    .def_readonly("name", &easyvr::application_window_t::name)
-    .def_readonly("title", &easyvr::application_window_t::title)
-    .def_readonly("visible", &easyvr::application_window_t::visible);
-    pybind11::class_<easyvr::application_snapshot_t>(module, "application_snapshot")
-    .def_readonly("session_id", &easyvr::application_snapshot_t::session_id)
-    .def_readonly("process_id", &easyvr::application_snapshot_t::process_id)
-    .def_readonly("name", &easyvr::application_snapshot_t::name)
-    .def_readonly("window_list", &easyvr::application_snapshot_t::window_list)
-    .def_readonly("memory_bytes", &easyvr::application_snapshot_t::memory_bytes)
-    .def_readonly("cpu_percent", &easyvr::application_snapshot_t::cpu_percent)
-    .def_readonly("gpu_percent", &easyvr::application_snapshot_t::gpu_percent);
-    module.def("get_application_snapshot_list", &easyvr::get_application_snapshot_list);
-    module.def("terminate_application", &easyvr::terminate_application, pybind11::arg("session_id"));
-    module.def("close_application_window", &easyvr::close_application_window, pybind11::arg("session_id"), pybind11::arg("window_id"));
+    pybind11::class_<easyvrui::application_window_t>(module, "application_window")
+    .def_readonly("id", &easyvrui::application_window_t::id)
+    .def_readonly("name", &easyvrui::application_window_t::name)
+    .def_readonly("title", &easyvrui::application_window_t::title)
+    .def_readonly("visible", &easyvrui::application_window_t::visible);
+    pybind11::class_<easyvrui::application_snapshot_t>(module, "application_snapshot")
+    .def_readonly("session_id", &easyvrui::application_snapshot_t::session_id)
+    .def_readonly("process_id", &easyvrui::application_snapshot_t::process_id)
+    .def_readonly("name", &easyvrui::application_snapshot_t::name)
+    .def_readonly("window_list", &easyvrui::application_snapshot_t::window_list)
+    .def_readonly("memory_bytes", &easyvrui::application_snapshot_t::memory_bytes)
+    .def_readonly("cpu_percent", &easyvrui::application_snapshot_t::cpu_percent)
+    .def_readonly("gpu_percent", &easyvrui::application_snapshot_t::gpu_percent);
+    module.def("get_application_snapshot_list", &easyvrui::get_application_snapshot_list);
+
+    module.def("request_application_snapshot_list", [](pybind11::object completion)
+    {
+        easyvrui::request_application_snapshot_list(create_typed_completion<vector<easyvrui::application_snapshot_t>>(move(completion)));
+    },
+    pybind11::arg("completion"));
+
+    module.def("request_terminate_application", [](uint64_t session_id, pybind11::object completion)
+    {
+        easyvrui::request_terminate_application(session_id, create_typed_completion<bool>(move(completion)));
+    },
+    pybind11::arg("session_id"), pybind11::arg("completion"));
+
+    module.def("request_close_application_window", [](uint64_t session_id, uint64_t window_id, pybind11::object completion)
+    {
+        easyvrui::request_close_application_window(session_id, window_id, create_typed_completion<bool>(move(completion)));
+    },
+    pybind11::arg("session_id"), pybind11::arg("window_id"), pybind11::arg("completion"));
+    module.def("terminate_application", &easyvrui::terminate_application, pybind11::arg("session_id"));
+    module.def("close_application_window", &easyvrui::close_application_window, pybind11::arg("session_id"), pybind11::arg("window_id"));
 
     module.def("launch_application", [](const u32string &manifest_path, pybind11::object extra_argument_list)
     {
@@ -194,30 +264,26 @@ void python_module::bind_module(pybind11::module_ &module)
             }
         }
 
-        auto manifest = filesystem::path(easyvr::convert_u32str_to_wstr(manifest_path));
-        return easyvr::launch_application(manifest, argument_list);
+        auto manifest = filesystem::path(easyvrui::convert_u32str_to_wstr(manifest_path));
+        return easyvrui::launch_application(manifest, argument_list);
     },
     pybind11::arg("manifest_path"), pybind11::arg("extra_argument_list") = pybind11::none());
-    module.attr("event_hook") = module.attr("event_container");
-    module.attr("event_source") = module.attr("control_base");
-    module.attr("control_item_collection") = module.attr("item_collection");
-    module.attr("render_context") = module.attr("drawing_context");
     constexpr double MILLISECOND_PER_SECOND = 1000.0;
-    pybind11::class_<easyvr::dialog_future, shared_ptr<easyvr::dialog_future>>(module, "dialog_future")
-    .def("is_done", &easyvr::dialog_future::is_done)
+    pybind11::class_<easyvrui::dialog_future, shared_ptr<easyvrui::dialog_future>>(module, "dialog_future")
+    .def("is_done", &easyvrui::dialog_future::is_done)
 
-    .def("wait_for", [](easyvr::dialog_future &self, double timeout_second)
+    .def("wait_for", [](easyvrui::dialog_future &self, double timeout_second)
     {
-        easyvr::REQUIRE(isfinite(timeout_second), easyvr::error_key_t::finite_number_required, "timeout");
+        easyvrui::REQUIRE(isfinite(timeout_second), easyvrui::error_key_t::finite_number_required, "timeout");
         double timeout_millisecond = timeout_second * MILLISECOND_PER_SECOND;
-        easyvr::REQUIRE(isfinite(timeout_millisecond) && ((timeout_millisecond >= static_cast<double>(numeric_limits<int64_t>::min())) && (timeout_millisecond < static_cast<double>(numeric_limits<int64_t>::max()))), easyvr::error_key_t::finite_number_required, "timeout");
+        easyvrui::REQUIRE(isfinite(timeout_millisecond) && ((timeout_millisecond >= static_cast<double>(numeric_limits<int64_t>::min())) && (timeout_millisecond < static_cast<double>(numeric_limits<int64_t>::max()))), easyvrui::error_key_t::finite_number_required, "timeout");
         pybind11::gil_scoped_release release;
         return self.wait_for(chrono::milliseconds{static_cast<int64_t>(timeout_millisecond)});
     })
 
-    .def("get_result", [](easyvr::dialog_future &self)
+    .def("get_result", [](easyvrui::dialog_future &self)
     {
-        easyvr::json result;
+        easyvrui::json result;
         {
             pybind11::gil_scoped_release release;
             result = self.get_result();
@@ -226,45 +292,33 @@ void python_module::bind_module(pybind11::module_ &module)
         return python_property_binding::convert_from_json(result);
     });
 
-    pybind11::class_<easyvr::engine_configuration>(module, "engine_configuration")
-    .def(pybind11::init<>())
-    .def_property("laser_position_offset", &easyvr::engine_configuration::get_laser_position_offset, &easyvr::engine_configuration::set_laser_position_offset)
-    .def_property("laser_rotation_offset", &easyvr::engine_configuration::get_laser_rotation_offset, &easyvr::engine_configuration::set_laser_rotation_offset)
-    .def("reset_body_center", &easyvr::engine_configuration::reset_body_center)
-    .def("get_input_provider_list", &easyvr::engine_configuration::get_input_provider_list)
-    .def("start_input_provider", &easyvr::engine_configuration::start_input_provider, pybind11::arg("id"))
+    internal.def("get_laser_position_offset", &easyvrui::binding_support::get_laser_position_offset);
+    internal.def("set_laser_position_offset", &easyvrui::binding_support::set_laser_position_offset);
+    internal.def("get_laser_rotation_offset", &easyvrui::binding_support::get_laser_rotation_offset);
+    internal.def("set_laser_rotation_offset", &easyvrui::binding_support::set_laser_rotation_offset);
+    internal.def("reset_body_center", &easyvrui::binding_support::reset_body_center);
+    internal.def("get_input_provider_list", &easyvrui::binding_support::get_input_provider_list);
+    internal.def("start_input_provider", &easyvrui::binding_support::start_input_provider);
 
-    .def("select_input_provider", [](easyvr::engine_configuration &self, uint64_t id, pybind11::object completion, bool default_provider)
+    internal.def("select_input_provider", [](uint64_t id, pybind11::object completion, bool default_provider)
     {
-        self.select_input_provider(id, create_completion(move(completion)), default_provider);
+        easyvrui::binding_support::select_input_provider(id, create_completion(move(completion)), default_provider);
     },
     pybind11::arg("id"), pybind11::arg("completion") = pybind11::none(), pybind11::arg("default_provider") = false);
-    module.attr("configuration") = pybind11::cast(&easyvr::engine_configuration::get_current(), pybind11::return_value_policy::reference);
 
-    module.def("record_window", [](const easyvr::window &window)
+    internal.def("record_window", [](const easyvrui::window &window)
     {
-        easyvr::command_renderer renderer(easyvr::ui_runtime::get_current(), window, false);
-        pybind11::list result;
-
-        for(const auto &node : renderer.get_node_list())
-        {
-            pybind11::dict value;
-            value["node"] = node.id;
-            value["command_list"] = python_property_binding::convert_from_json(node.command_list);
-            result.append(value);
-        }
-
-        return result;
+        return python_property_binding::convert_from_json(easyvrui::binding_support::record_window(window));
     });
 
-    module.def("run", &run_application, pybind11::arg("session_name"));
-    module.def("set_session_name", &set_session_name, pybind11::arg("session_name"));
-    module.def("pump", &easyvr::pump);
+    module.def("run", &run_application, pybind11::arg("application_name"));
+    module.def("set_application_name", &set_application_name, pybind11::arg("application_name"));
+    module.def("pump", &easyvrui::pump, pybind11::arg("timeout_millisecond") = uint64_t{0u});
 
-    module.def("show_input_ui", [](easyvr::window &item, pybind11::object rectangle, pybind11::object completion)
+    module.def("show_input_ui", [](easyvrui::window &item, pybind11::object rectangle, pybind11::object completion)
     {
-        auto callback = create_completion(move(completion));
-        easyvr::rectangle_t area;
+        auto callback = create_input_completion(move(completion));
+        easyvrui::rectangle_t area;
 
         if(pybind11::isinstance<python_rect>(rectangle))
         {
@@ -273,25 +327,36 @@ void python_module::bind_module(pybind11::module_ &module)
         else
         {
             auto value = rectangle.cast<array<uint64_t, 4u>>();
-            area = easyvr::rectangle_t{value[0u], value[1u], value[2u], value[3u]};
+            area = easyvrui::rectangle_t{value[0u], value[1u], value[2u], value[3u]};
         }
 
-        easyvr::show_input_ui(item, area, std::move(callback));
+        easyvrui::show_input_ui(item, area, std::move(callback));
     },
     pybind11::arg("window"), pybind11::arg("rectangle"), pybind11::arg("completion") = pybind11::none());
 
     module.def("hide_input_ui", [](pybind11::object completion)
     {
-        auto callback = create_completion(move(completion));
-        easyvr::hide_input_ui(std::move(callback));
+        auto callback = create_input_completion(move(completion));
+        easyvrui::hide_input_ui(std::move(callback));
     },
     pybind11::arg("completion") = pybind11::none());
-    module.def("shutdown", &shutdown_application);
-    module.def("get_error_language", &easyvr::get_error_language);
+    internal.def("pump_message_list", &easyvrui::binding_support::pump_message_list);
+    internal.def("process_input", &easyvrui::binding_support::process_input);
+
+    internal.def("get_input_rectangle", [](const easyvrui::control &item)
+    {
+        return python_rect(easyvrui::binding_support::get_input_rectangle(item));
+    });
+
+    internal.def("shutdown", &shutdown_application);
+    module.def("get_application_directory", &easyvrui::get_application_directory);
+    module.def("measure_text", &easyvrui::measure_text, pybind11::arg("text"), pybind11::arg("font"));
+    module.def("get_preferred_ui_language", &easyvrui::get_preferred_ui_language);
+    module.def("get_error_language", &easyvrui::get_error_language);
 
     module.def("select_error_language", [](const string &language)
     {
-        easyvr::select_error_language(language);
+        easyvrui::select_error_language(language);
     });
 
     module.def("get_localized_error", [](const string &key, pybind11::args argument_list)
@@ -303,7 +368,7 @@ void python_module::bind_module(pybind11::module_ &module)
             value_list.push_back(pybind11::str(argument).cast<string>());
         }
 
-        return easyvr::language_pack::get_current().get_message(key, value_list);
+        return easyvrui::language_pack::get_current().get_message(key, value_list);
     });
 
     module.def("create_language_error", [](pybind11::object type, const string &key, pybind11::args argument_list)
@@ -318,8 +383,10 @@ void python_module::bind_module(pybind11::module_ &module)
         return python_error::create_error(type, key, value_list, python_error::get_caller_diagnostic());
     });
 
+    python_public_value_binding::bind_type_list(module);
+    python_public_control_binding::bind_type_list(module);
     pybind11::register_exception_translator(&translate_exception);
-    pybind11::module_::import("atexit").attr("register")(module.attr("shutdown"));
+    pybind11::module_::import("atexit").attr("register")(internal.attr("shutdown"));
 }
 
 PYBIND11_MODULE(engine_interface_native, module)

@@ -3,7 +3,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace easyvr
+namespace easyvrui
 {
     using namespace std;
 

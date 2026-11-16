@@ -35,7 +35,7 @@
     "directory_partial": "Some items could not be listed: {0}",
     "item_open_error": "Cannot open this item: {0}",
     "item_cannot_open": "Cannot open this item",
-    "no_association": "No EasyVR application is associated with {0}",
+    "no_association": "No EasyVRUI application is associated with {0}",
     "started": "Started {0} (PID {1})",
     "opened_with": "Opened with {0} (PID {1})",
     "open_failed": "Open failed: {0}",
@@ -44,5 +44,7 @@
     "navigation_failed": "Navigation failed: {0}",
     "refresh_failed": "Refresh failed: {0}",
     "configuration_warning": "Configuration warning: {0}",
-    "size_unknown": "Size unavailable"
+    "size_unknown": "Size unavailable",
+    "column_total_size": "Total size",
+    "column_free_space": "Free space"
 }

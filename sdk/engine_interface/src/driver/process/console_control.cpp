@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <mutex>
 
-namespace easyvr
+namespace easyvrui
 {
     using namespace std;
 

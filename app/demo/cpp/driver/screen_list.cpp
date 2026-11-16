@@ -1,5 +1,5 @@
 #include "screen_list.h"
-#include "easyvr/common/text_encoding.h"
+#include <easyvrui.h>
 #include <Windows.h>
 #include <dxgi1_2.h>
 #include <wrl/client.h>
@@ -9,7 +9,7 @@
 #include <vector>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 using Microsoft::WRL::ComPtr;
 
 vector<screen_option_t> get_available_screen_option_list()

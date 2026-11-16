@@ -1,8 +1,9 @@
 #pragma once
 
+#include "designer_toolbar_dialog_ui.h"
 #include "designer_language.h"
 #include "document/design_document.h"
-#include "easyvr/control/window.h"
+#include <easyvrui.h>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -10,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace easyvr
+namespace easyvrui
 {
     class button;
     class checkbox;
@@ -22,7 +23,7 @@ namespace easyvr
 
 class designer_image_dialog;
 
-class designer_toolbar_dialog : public easyvr::window
+class designer_toolbar_dialog : public designer_toolbar_dialog_ui
 {
     private:
         struct button_entry_t
@@ -31,35 +32,7 @@ class designer_toolbar_dialog : public easyvr::window
             size_t edit_id = 0u;
         };
 
-        static constexpr uint64_t WINDOW_WIDTH = 1040u;
-        static constexpr uint64_t WINDOW_HEIGHT = 700u;
-        static constexpr uint64_t MARGIN = 32u;
-        static constexpr uint64_t LIST_TOP = 100u;
-        static constexpr uint64_t LIST_WIDTH = 360u;
-        static constexpr uint64_t LIST_HEIGHT = 420u;
-        static constexpr uint64_t LABEL_LEFT = 420u;
-        static constexpr uint64_t FIELD_LEFT = 560u;
-        static constexpr uint64_t FIELD_WIDTH = 440u;
-        static constexpr uint64_t FIELD_HEIGHT = 36u;
-        static constexpr uint64_t ICON_TOP = 164u;
-        static constexpr uint64_t ICON_SIZE = 120u;
-        static constexpr uint64_t OPTION_TOP = 310u;
-        static constexpr uint64_t TOOLTIP_TOP = 370u;
-        static constexpr uint64_t TOOLTIP_HEIGHT = 100u;
-        static constexpr uint64_t ACTION_TOP = 560u;
-        static constexpr uint64_t ACTION_WIDTH = 128u;
-        static constexpr uint64_t ACTION_GAP = 12u;
-        static constexpr uint64_t ACTION_HEIGHT = 42u;
         designer_language language;
-        std::shared_ptr<easyvr::listbox> listbox_button;
-        std::shared_ptr<easyvr::textbox> textbox_name;
-        std::shared_ptr<easyvr::textbox> textbox_tooltip;
-        std::shared_ptr<easyvr::checkbox> checkbox_separator;
-        std::shared_ptr<easyvr::checkbox> checkbox_enabled;
-        std::shared_ptr<easyvr::image> image_icon;
-        std::shared_ptr<easyvr::button> button_choose_icon;
-        std::shared_ptr<easyvr::label> label_error;
-        std::vector<std::shared_ptr<easyvr::button>> action_list;
         std::shared_ptr<designer_image_dialog> icon_picker;
         std::vector<button_entry_t> entry_list;
         std::function<bool(designer_toolbar_dialog &, std::u32string &)> writer;
@@ -78,8 +51,8 @@ class designer_toolbar_dialog : public easyvr::window
         virtual void choose_icon();
         virtual void confirm_edit();
         virtual void execute_action(const std::u32string &action);
-        virtual void create_action(const std::u32string &action, uint64_t index);
-        virtual void create_label(const std::u32string &name, const std::u32string &text, uint64_t top);
+        virtual void bind_action(const std::u32string &action);
+        virtual void localize_label(const std::u32string &name, const std::u32string &text);
 
     public:
         explicit designer_toolbar_dialog(const std::u32string &name);

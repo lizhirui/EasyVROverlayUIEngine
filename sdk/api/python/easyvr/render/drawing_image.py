@@ -1,2 +1,0 @@
-from easyvr.driver.ipc.native_module import engine_interface_native
-drawing_image = engine_interface_native.drawing_image

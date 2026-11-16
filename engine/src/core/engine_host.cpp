@@ -232,7 +232,10 @@ void engine_host::initialize_input_provider(const vector<input_provider_configur
 
     runtime->provider.on_exhausted = [this](provider_role_key_t role)
     {
-        record_server_failure(make_exception_ptr(engine_error(error_key_t::input_provider_exhausted, vector<string>{string(get_provider_role_key(role))})));
+        if(!stop_signal::get_instance().is_requested())
+        {
+            record_server_failure(make_exception_ptr(engine_error(error_key_t::input_provider_exhausted, vector<string>{string(get_provider_role_key(role))})));
+        }
     };
 
     runtime->provider.configure(configuration_list);
@@ -360,6 +363,8 @@ void engine_host::shutdown()
     {
         return;
     }
+
+    stop_signal::get_instance().request();
 
     if(bootstrap)
     {
@@ -543,6 +548,12 @@ int32_t engine_host::run()
     {
         bool frame_ready = vr->wait_frame_sync(FRAME_SYNC_TIMEOUT_MILLISECOND);
         throw_server_failure();
+
+        if(stop_signal::get_instance().is_requested())
+        {
+            break;
+        }
+
         handle_input_provider();
         throw_server_failure();
         {

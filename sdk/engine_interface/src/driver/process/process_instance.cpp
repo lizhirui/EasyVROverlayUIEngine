@@ -1,5 +1,5 @@
 #include "process_instance.h"
-#include "easyvr/common/error.h"
+#include "easyvrui/common/error.h"
 #include <Windows.h>
 #include <cstdint>
 #include <memory>
@@ -7,7 +7,7 @@
 
 using namespace std;
 
-namespace easyvr
+namespace easyvrui
 {
     class process_instance::implementation
     {
@@ -20,7 +20,7 @@ namespace easyvr
             explicit implementation(const u32string &name)
             {
                 REQUIRE(!name.empty(), error_key_t::name_invalid);
-                wstring mutex_name = L"Local\\EasyVR.Application.";
+                wstring mutex_name = L"Local\\EasyVRUI.Application.";
                 static constexpr wchar_t HEX_DIGIT[] = L"0123456789abcdef";
                 static constexpr uint32_t HEX_BITS = 4u;
                 static constexpr uint32_t HEX_MASK = 15u;

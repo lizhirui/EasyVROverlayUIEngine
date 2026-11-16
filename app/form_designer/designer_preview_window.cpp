@@ -1,6 +1,5 @@
 #include "designer_preview_window.h"
-#include "easyvr/control/control.h"
-#include "easyvr/render/render_context.h"
+#include <easyvrui.h>
 #include <string>
 
 using namespace std;
@@ -15,7 +14,7 @@ void designer_preview_window::set_visible(bool value)
     control::set_visible(value);
 }
 
-void designer_preview_window::render(easyvr::render_context &context) const
+void designer_preview_window::render(easyvrui::render_context &context) const
 {
     render_window_frame(context, false);
 }

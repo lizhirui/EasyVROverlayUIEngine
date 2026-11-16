@@ -1,5 +1,5 @@
 #include "shell_file_loader.h"
-#include "easyvr/common/error.h"
+#include "easyvrui/common/error.h"
 #include <algorithm>
 #include <condition_variable>
 #include <cstddef>
@@ -19,7 +19,7 @@
 
 using namespace std;
 
-namespace easyvr
+namespace easyvrui
 {
     class shell_file_loader::implementation : public enable_shared_from_this<implementation>
     {
@@ -57,7 +57,7 @@ namespace easyvr
 
             bool get_is_current(const shell_file_batch_t &batch) const
             {
-                bool place = ((batch.kind == shell_file_batch_kind_t::place_base) || (batch.kind == shell_file_batch_kind_t::place_detail)) || (batch.kind == shell_file_batch_kind_t::place_failed);
+                bool place = ((batch.type == shell_file_batch_type_t::place_base) || (batch.type == shell_file_batch_type_t::place_detail)) || (batch.type == shell_file_batch_type_t::place_failed);
                 return !stopping && (batch.generation == (place ? place_generation : entry_generation));
             }
 
@@ -317,7 +317,7 @@ namespace easyvr
 
                         request.entry_list = make_shared<const vector<shell_file_entry_t>>(move(entry_list));
 
-                        if(publish_batch({shell_file_batch_kind_t::entry_base, request.generation, request.directory, request.entry_list, false, false}))
+                        if(publish_batch({shell_file_batch_type_t::entry_base, request.generation, request.directory, request.entry_list, false, false}))
                         {
                             lock_guard lock(gate);
 
@@ -331,7 +331,7 @@ namespace easyvr
                     }
                     catch(const exception &)
                     {
-                        publish_batch({shell_file_batch_kind_t::entry_failed, request.generation, request.directory, {}, true, true});
+                        publish_batch({shell_file_batch_type_t::entry_failed, request.generation, request.directory, {}, true, true});
                     }
                 }
             }
@@ -361,7 +361,7 @@ namespace easyvr
                         pending.reset();
                     }
 
-                    auto kind = place ? shell_file_batch_kind_t::place_detail : shell_file_batch_kind_t::entry_detail;
+                    auto type = place ? shell_file_batch_type_t::place_detail : shell_file_batch_type_t::entry_detail;
 
                     try
                     {
@@ -377,7 +377,7 @@ namespace easyvr
 
                             request.entry_list = make_shared<const vector<shell_file_entry_t>>(move(entry_list));
 
-                            if(!publish_batch({shell_file_batch_kind_t::place_base, request.generation, {}, request.entry_list, false, false}))
+                            if(!publish_batch({shell_file_batch_type_t::place_base, request.generation, {}, request.entry_list, false, false}))
                             {
                                 continue;
                             }
@@ -398,7 +398,7 @@ namespace easyvr
                         {
                             {
                                 lock_guard lock(gate);
-                                canceled = !get_is_current({kind, request.generation, {}, {}, false, false});
+                                canceled = !get_is_current({type, request.generation, {}, {}, false, false});
                             }
 
                             if(canceled)
@@ -423,11 +423,11 @@ namespace easyvr
 
                         bool complete = request.offset == request.entry_list->size();
 
-                        if(publish_batch({kind, request.generation, request.directory, detail_list, complete, request.skipped}) && !complete)
+                        if(publish_batch({type, request.generation, request.directory, detail_list, complete, request.skipped}) && !complete)
                         {
                             lock_guard lock(gate);
 
-                            if(get_is_current({kind, request.generation, {}, {}, false, false}))
+                            if(get_is_current({type, request.generation, {}, {}, false, false}))
                             {
                                 (place ? place_request : entry_request) = move(request);
                             }
@@ -437,7 +437,7 @@ namespace easyvr
                     }
                     catch(const exception &)
                     {
-                        publish_batch({place ? shell_file_batch_kind_t::place_failed : shell_file_batch_kind_t::entry_failed, request.generation, request.directory, {}, true, true});
+                        publish_batch({place ? shell_file_batch_type_t::place_failed : shell_file_batch_type_t::entry_failed, request.generation, request.directory, {}, true, true});
                     }
                 }
             }
@@ -493,7 +493,7 @@ namespace easyvr
 
                     erase_if(batch_queue, [](const shell_file_batch_t &batch)
                     {
-                        return ((batch.kind == shell_file_batch_kind_t::entry_base) || (batch.kind == shell_file_batch_kind_t::entry_detail)) || (batch.kind == shell_file_batch_kind_t::entry_failed);
+                        return ((batch.type == shell_file_batch_type_t::entry_base) || (batch.type == shell_file_batch_type_t::entry_detail)) || (batch.type == shell_file_batch_type_t::entry_failed);
                     });
                 }
 

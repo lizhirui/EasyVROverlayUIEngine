@@ -1,2 +1,0 @@
-from easyvr.driver.ipc.native_module import engine_interface_native
-event_data = engine_interface_native.event_data

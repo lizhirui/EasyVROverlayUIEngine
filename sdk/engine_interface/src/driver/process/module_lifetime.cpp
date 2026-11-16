@@ -1,5 +1,5 @@
 #include "module_lifetime.h"
-#include "easyvr/localization/error.h"
+#include "easyvrui/localization/error.h"
 #include <Windows.h>
 #include <memory>
 #include <utility>
@@ -24,13 +24,13 @@ class module_lifetime::implementation
     public:
         implementation()
         {
-            easyvr::REQUIRE_TRANSPORT(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&release_module), &module) != FALSE, easyvr::language_key_t::operation_failed);
+            easyvrui::REQUIRE_TRANSPORT(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&release_module), &module) != FALSE, easyvrui::language_key_t::operation_failed);
             wait = CreateThreadpoolWait(&release_module, this, nullptr);
 
             if(wait == nullptr)
             {
                 FreeLibrary(module);
-                throw easyvr::localized_runtime_error(easyvr::language_key_t::operation_failed);
+                throw easyvrui::localized_runtime_error(easyvrui::language_key_t::operation_failed);
             }
         }
 

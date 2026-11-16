@@ -33,8 +33,8 @@ class tls_server::implementation
         static constexpr DWORD CNG_PROVIDER_TYPE = 0u;
         static constexpr size_t VERIFICATION_DIGEST_SIZE = 32u;
         static constexpr wchar_t CERTIFICATE_KEY_NAME[] = L"EasyVROverlayUIEngine.TlsCertificate";
-        static constexpr wchar_t CERTIFICATE_SUBJECT[] = L"CN=EasyVR Overlay UI Engine";
-        static constexpr wchar_t CERTIFICATE_SUBJECT_SEARCH[] = L"EasyVR Overlay UI Engine";
+        static constexpr wchar_t CERTIFICATE_SUBJECT[] = L"CN=EasyVRUI Overlay UI Engine";
+        static constexpr wchar_t CERTIFICATE_SUBJECT_SEARCH[] = L"EasyVRUI Overlay UI Engine";
         HCERTSTORE store = nullptr;
         NCRYPT_PROV_HANDLE provider = INVALID_KEY_HANDLE;
         NCRYPT_KEY_HANDLE key = INVALID_KEY_HANDLE;

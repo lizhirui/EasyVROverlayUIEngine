@@ -1,26 +1,15 @@
 #include "designer_menu_dialog.h"
 #include "designer_error.h"
+#include "export/design_schema.h"
 #include "designer_image_dialog.h"
-#include "drawing_image.h"
 #include "document/design_serialization.h"
-#include "easyvr/common/error_diagnostic.h"
-#include "easyvr/common/keyboard_key.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/control/button.h"
-#include "easyvr/control/checkbox.h"
-#include "easyvr/control/combobox.h"
-#include "easyvr/control/label.h"
-#include "easyvr/control/image.h"
-#include "easyvr/control/listbox.h"
-#include "easyvr/control/textbox.h"
-#include "easyvr/core/ui_runtime.h"
-#include "easyvr/internal/control_access.h"
-#include "easyvr/dialog/messagebox.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <set>
@@ -29,7 +18,17 @@
 #include <vector>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
+
+const u32string &designer_menu_dialog::get_entry_type()
+{
+    return design_schema::get_control_registration(design_schema::get_type_name(designer_node_type_t::menu)).default_child_type;
+}
+
+const u32string &designer_menu_dialog::get_field_name(designer_property_role_t role)
+{
+    return design_schema::get_property_name(get_entry_type(), role);
+}
 
 bool designer_menu_dialog::get_entry_flag(const menu_entry_t &entry, const u32string &name, bool fallback)
 {
@@ -38,13 +37,13 @@ bool designer_menu_dialog::get_entry_flag(const menu_entry_t &entry, const u32st
 
 u32string designer_menu_dialog::get_entry_text(const menu_entry_t &entry)
 {
-    if(get_entry_flag(entry, U"separator", false))
+    if(get_entry_flag(entry, get_field_name(designer_property_role_t::separator), false))
     {
         return U"-";
     }
 
     const auto &property_map = entry.node.property_map;
-    return property_map.contains(U"text") ? property_map.get_property<u32string>(U"text") : entry.node.name;
+    return property_map.contains(get_field_name(designer_property_role_t::text)) ? property_map.get_property<u32string>(get_field_name(designer_property_role_t::text)) : entry.node.name;
 }
 
 void designer_menu_dialog::set_entry_value(menu_entry_t &entry, const u32string &name, property_value value)
@@ -57,7 +56,7 @@ void designer_menu_dialog::append_source(const design_node_t &node, size_t depth
 {
     for(const auto &child : node.child_list)
     {
-        if(child.type != U"menuitem")
+        if(child.type != get_entry_type())
         {
             continue;
         }
@@ -88,7 +87,7 @@ void designer_menu_dialog::normalize_depth()
     for(auto &entry : entry_list)
     {
         entry.depth = min(entry.depth, maximum_depth);
-        maximum_depth = get_entry_flag(entry, U"separator", false) ? entry.depth : (entry.depth + size_t{1u});
+        maximum_depth = get_entry_flag(entry, get_field_name(designer_property_role_t::separator), false) ? entry.depth : (entry.depth + size_t{1u});
     }
 }
 
@@ -97,7 +96,7 @@ void designer_menu_dialog::refresh_action_state()
     int64_t selection = listbox_menu->get_selected_index();
     bool selected = (selection >= 0) && (static_cast<size_t>(selection) < entry_list.size());
 
-    for(auto &action : action_list)
+    for(const auto &action : {button_left, button_right, button_up, button_down, button_add, button_insert, button_remove, button_confirm, button_cancel})
     {
         const auto &name = action->get_name();
         bool action_enabled = true;
@@ -121,7 +120,7 @@ void designer_menu_dialog::refresh_action_state()
             if(action_enabled)
             {
                 size_t index = static_cast<size_t>(selection);
-                action_enabled = (entry_list[index].depth <= entry_list[index - size_t{1u}].depth) && !get_entry_flag(entry_list[index - size_t{1u}], U"separator", false);
+                action_enabled = (entry_list[index].depth <= entry_list[index - size_t{1u}].depth) && !get_entry_flag(entry_list[index - size_t{1u}], get_field_name(designer_property_role_t::separator), false);
             }
         }
 
@@ -131,7 +130,7 @@ void designer_menu_dialog::refresh_action_state()
 
 void designer_menu_dialog::refresh_shortcut(const u32string &value)
 {
-    for(const auto &modifier : shortcut_modifier_list)
+    for(const auto &modifier : {checkbox_shortcut_ctrl, checkbox_shortcut_alt, checkbox_shortcut_shift, checkbox_shortcut_win})
     {
         modifier->set_checked(false);
     }
@@ -184,19 +183,19 @@ void designer_menu_dialog::refresh_shortcut(const u32string &value)
 
         if(((key == keyboard_key_t::control) || (key == keyboard_key_t::left_control)) || (key == keyboard_key_t::right_control))
         {
-            shortcut_modifier_list[0u]->set_checked(true);
+            checkbox_shortcut_ctrl->set_checked(true);
         }
         else if(((key == keyboard_key_t::alt) || (key == keyboard_key_t::left_alt)) || (key == keyboard_key_t::right_alt))
         {
-            shortcut_modifier_list[1u]->set_checked(true);
+            checkbox_shortcut_alt->set_checked(true);
         }
         else if(((key == keyboard_key_t::shift) || (key == keyboard_key_t::left_shift)) || (key == keyboard_key_t::right_shift))
         {
-            shortcut_modifier_list[2u]->set_checked(true);
+            checkbox_shortcut_shift->set_checked(true);
         }
         else if(((key == keyboard_key_t::meta) || (key == keyboard_key_t::left_meta)) || (key == keyboard_key_t::right_meta))
         {
-            shortcut_modifier_list[3u]->set_checked(true);
+            checkbox_shortcut_win->set_checked(true);
         }
         else
         {
@@ -260,7 +259,7 @@ void designer_menu_dialog::shortcut_value_changed(bool clear_modifier)
 
     if(selected > 0)
     {
-        for(const auto &modifier : shortcut_modifier_list)
+        for(const auto &modifier : {checkbox_shortcut_ctrl, checkbox_shortcut_alt, checkbox_shortcut_shift, checkbox_shortcut_win})
         {
             if(modifier->get_checked())
             {
@@ -274,7 +273,7 @@ void designer_menu_dialog::shortcut_value_changed(bool clear_modifier)
     {
         refreshing = true;
 
-        for(const auto &modifier : shortcut_modifier_list)
+        for(const auto &modifier : {checkbox_shortcut_ctrl, checkbox_shortcut_alt, checkbox_shortcut_shift, checkbox_shortcut_win})
         {
             modifier->set_checked(false);
         }
@@ -284,80 +283,33 @@ void designer_menu_dialog::shortcut_value_changed(bool clear_modifier)
 
     auto &property_map = target->node.property_map;
 
-    if(property_map.contains(U"shortcut") ? (property_map.get_property<u32string>(U"shortcut") == value) : value.empty())
+    if(property_map.contains(get_field_name(designer_property_role_t::shortcut)) ? (property_map.get_property<u32string>(get_field_name(designer_property_role_t::shortcut)) == value) : value.empty())
     {
         return;
     }
 
-    textbox_value_changed(U"shortcut", value);
+    textbox_value_changed(get_field_name(designer_property_role_t::shortcut), value);
 }
 
 void designer_menu_dialog::create_shortcut_editor()
 {
-    uint64_t top = FIELD_TOP + (uint64_t{2u} * FIELD_PITCH);
-    auto label_shortcut = make_shared<label>(U"label_shortcut");
-    label_shortcut->set_text(language.get_text(U"property_shortcut"));
-    label_shortcut->set_rect(rectangle_t{LIST_WIDTH + (MARGIN * uint64_t{2u}), top, FIELD_LEFT - (LIST_WIDTH + (MARGIN * uint64_t{2u})), FIELD_HEIGHT});
-    get_control_list().add(label_shortcut);
-    const vector<pair<u32string, u32string>> MODIFIER_LIST{{U"ctrl", U"Ctrl"}, {U"alt", U"Alt"}, {U"shift", U"Shift"}, {U"win", U"Win"}};
-    uint64_t left = FIELD_LEFT;
-    const uint64_t MODIFIER_WIDTH = FIELD_WIDTH / static_cast<uint64_t>(MODIFIER_LIST.size());
+    dynamic_cast<label &>(get_control_list()[U"label_shortcut"]).set_text(language.get_text(U"property_shortcut"));
+    dynamic_cast<label &>(get_control_list()[U"label_shortcut_key"]).set_text(language.get_text(U"shortcut_key"));
+    shortcut_key_list = combobox_shortcut->get_item_list();
+    shortcut_key_list.front() = language.get_text(U"shortcut_none");
 
-    for(const auto &[name, text] : MODIFIER_LIST)
+    for(const auto &modifier : {checkbox_shortcut_ctrl, checkbox_shortcut_alt, checkbox_shortcut_shift, checkbox_shortcut_win})
     {
-        auto modifier = make_shared<checkbox>(U"checkbox_shortcut_" + name);
-        modifier->set_text(text);
-        modifier->set_rect(rectangle_t{left, top, MODIFIER_WIDTH, FIELD_HEIGHT});
-
         modifier->on_checked_changed += [this](control_base &, event_data_t &)
         {
             shortcut_value_changed(false);
         };
-
-        get_control_list().add(modifier);
-        shortcut_modifier_list.push_back(modifier);
-        left += MODIFIER_WIDTH;
     }
-
-    top += FIELD_PITCH;
-    auto label_key = make_shared<label>(U"label_shortcut_key");
-    label_key->set_text(language.get_text(U"shortcut_key"));
-    label_key->set_rect(rectangle_t{LIST_WIDTH + (MARGIN * uint64_t{2u}), top, FIELD_LEFT - (LIST_WIDTH + (MARGIN * uint64_t{2u})), FIELD_HEIGHT});
-    get_control_list().add(label_key);
-    shortcut_key_list.push_back(language.get_text(U"shortcut_none"));
-
-    for(char32_t character = U'A';character <= U'Z';character++)
-    {
-        shortcut_key_list.push_back(u32string(1u, character));
-    }
-
-    for(char32_t character = U'0';character <= U'9';character++)
-    {
-        shortcut_key_list.push_back(u32string(1u, character));
-    }
-
-    static constexpr uint32_t FUNCTION_KEY_COUNT = 24u;
-
-    for(uint32_t index = 1u;index <= FUNCTION_KEY_COUNT;index++)
-    {
-        shortcut_key_list.push_back(U"F" + convert_str_to_u32str(to_string(index)));
-    }
-
-    for(const u32string &key : {U"Backspace", U"Tab", U"Enter", U"Escape", U"Space", U"Left", U"Right", U"Up", U"Down", U"Home", U"End", U"PageUp", U"PageDown", U"Insert", U"Delete", U"Pause", U"CapsLock", U"NumLock", U"ScrollLock", U"Menu", U"`", U"-", U"=", U"[", U"]", U"\\", U";", U"'", U",", U".", U"/"})
-    {
-        shortcut_key_list.push_back(key);
-    }
-
-    combobox_shortcut = make_shared<combobox>(U"combobox_shortcut");
-    combobox_shortcut->set_editable(false);
-    combobox_shortcut->set_rect(rectangle_t{FIELD_LEFT, top, FIELD_WIDTH, FIELD_HEIGHT});
 
     combobox_shortcut->on_selection_changed += [this](control_base &, event_data_t &)
     {
         shortcut_value_changed(true);
     };
-
-    get_control_list().add(combobox_shortcut);
 }
 
 void designer_menu_dialog::refresh_icon()
@@ -368,10 +320,10 @@ void designer_menu_dialog::refresh_icon()
     });
 
     bool valid = entry != entry_list.end();
-    bool icon_enabled = valid && !get_entry_flag(*entry, U"separator", false);
+    bool icon_enabled = valid && !get_entry_flag(*entry, get_field_name(designer_property_role_t::separator), false);
     button_choose_icon->set_enabled(icon_enabled);
     image_icon->set_enabled(icon_enabled);
-    u32string data = (valid && entry->node.property_map.contains(U"icon")) ? entry->node.property_map.get_property<u32string>(U"icon") : u32string{};
+    u32string data = (valid && entry->node.property_map.contains(get_field_name(designer_property_role_t::asset))) ? entry->node.property_map.get_property<u32string>(get_field_name(designer_property_role_t::asset)) : u32string{};
     image_icon->set_source(data.empty() ? shared_ptr<const drawing_image>{} : drawing_image::load_ico(decode_base64(convert_u32str_to_str(data))));
 }
 
@@ -382,14 +334,14 @@ void designer_menu_dialog::choose_icon()
         return value.edit_id == editor_edit_id;
     });
 
-    if((icon_picker || (entry == entry_list.end())) || get_entry_flag(*entry, U"separator", false))
+    if((icon_picker || (entry == entry_list.end())) || get_entry_flag(*entry, get_field_name(designer_property_role_t::separator), false))
     {
         return;
     }
 
     auto picker = make_shared<designer_image_dialog>(U"menu_icon");
     picker->set_mode(designer_image_dialog_mode_t::icon);
-    picker->set_encoded_data(entry->node.property_map.contains(U"icon") ? entry->node.property_map.get_property<u32string>(U"icon") : u32string{});
+    picker->set_encoded_data(entry->node.property_map.contains(get_field_name(designer_property_role_t::asset)) ? entry->node.property_map.get_property<u32string>(get_field_name(designer_property_role_t::asset)) : u32string{});
     size_t edit_id = entry->edit_id;
     weak_ptr<control_base> weak_owner = weak_from_this();
     weak_ptr<designer_image_dialog> weak_picker = picker;
@@ -424,7 +376,7 @@ void designer_menu_dialog::choose_icon()
             return;
         }
 
-        set_entry_value(*target, U"icon", selected->get_encoded_data());
+        set_entry_value(*target, get_field_name(designer_property_role_t::asset), selected->get_encoded_data());
         owner->refresh_icon();
     };
 
@@ -449,7 +401,7 @@ void designer_menu_dialog::refresh_editor()
         const auto &entry = entry_list[static_cast<size_t>(selected)];
         textbox_name->set_text(entry.node.name);
         textbox_text->set_text(get_entry_text(entry));
-        refresh_shortcut(entry.node.property_map.contains(U"shortcut") ? entry.node.property_map.get_property<u32string>(U"shortcut") : u32string{});
+        refresh_shortcut(entry.node.property_map.contains(get_field_name(designer_property_role_t::shortcut)) ? entry.node.property_map.get_property<u32string>(get_field_name(designer_property_role_t::shortcut)) : u32string{});
     }
     else
     {
@@ -460,15 +412,16 @@ void designer_menu_dialog::refresh_editor()
 
     combobox_shortcut->set_enabled(valid);
 
-    for(const auto &modifier : shortcut_modifier_list)
+    for(const auto &modifier : {checkbox_shortcut_ctrl, checkbox_shortcut_alt, checkbox_shortcut_shift, checkbox_shortcut_win})
     {
         modifier->set_enabled(valid);
     }
 
-    for(const auto &option : option_list)
+    for(const auto &option : {combobox_checkable, combobox_checked, combobox_enabled, combobox_visible})
     {
         const u32string name = option->get_name().substr(u32string(U"combobox_").size());
-        bool fallback = (name == U"enabled") || (name == U"visible");
+        const auto &default_value = design_schema::get_default_property_map(get_entry_type());
+        bool fallback = default_value.contains(name) && default_value.get_property<bool>(name);
         option->set_enabled(valid);
         option->set_selected_index(valid ? (get_entry_flag(entry_list[static_cast<size_t>(selected)], name, fallback) ? 1 : 0) : -1);
     }
@@ -488,9 +441,9 @@ void designer_menu_dialog::refresh_list(int64_t selection)
         u32string text(entry.depth * INDENT_WIDTH, U'.');
         text += get_entry_text(entry);
 
-        if(entry.node.property_map.contains(U"shortcut"))
+        if(entry.node.property_map.contains(get_field_name(designer_property_role_t::shortcut)))
         {
-            const auto &shortcut = entry.node.property_map.get_property<u32string>(U"shortcut");
+            const auto &shortcut = entry.node.property_map.get_property<u32string>(get_field_name(designer_property_role_t::shortcut));
 
             if(!shortcut.empty())
             {
@@ -507,16 +460,7 @@ void designer_menu_dialog::refresh_list(int64_t selection)
     if(selection >= 0)
     {
         const uint64_t INDEX = static_cast<uint64_t>(selection);
-        const uint64_t VISIBLE_COUNT = LIST_HEIGHT / listbox_menu->get_row_height();
-
-        if(INDEX < control_access::get_scroll_offset(*listbox_menu))
-        {
-            control_access::set_scroll_offset(*listbox_menu, INDEX);
-        }
-        else if(INDEX >= (control_access::get_scroll_offset(*listbox_menu) + VISIBLE_COUNT))
-        {
-            control_access::set_scroll_offset(*listbox_menu, (INDEX - VISIBLE_COUNT) + uint64_t{1u});
-        }
+        listbox_menu->scroll_into_view(INDEX);
     }
 
     refreshing = false;
@@ -539,7 +483,7 @@ void designer_menu_dialog::textbox_value_changed(const u32string &name, const u3
 
     auto &entry = *target;
 
-    if(name == U"name")
+    if(name == get_field_name(designer_property_role_t::identity))
     {
         entry.node.name = value;
     }
@@ -547,13 +491,10 @@ void designer_menu_dialog::textbox_value_changed(const u32string &name, const u3
     {
         set_entry_value(entry, name, value);
 
-        if(name == U"text")
+        if(name == get_field_name(designer_property_role_t::text))
         {
-            set_entry_value(entry, U"separator", value == U"-");
+            set_entry_value(entry, get_field_name(designer_property_role_t::separator), value == U"-");
             normalize_depth();
-            refreshing = true;
-            option_list.back()->set_selected_index((value == U"-") ? 1 : 0);
-            refreshing = false;
             refresh_icon();
         }
     }
@@ -561,44 +502,26 @@ void designer_menu_dialog::textbox_value_changed(const u32string &name, const u3
     refresh_list(selected);
 }
 
-shared_ptr<textbox> designer_menu_dialog::create_textbox(const u32string &name, uint64_t row)
+shared_ptr<textbox> designer_menu_dialog::bind_textbox(const u32string &name)
 {
-    uint64_t top = FIELD_TOP + (row * FIELD_PITCH);
-    auto label_name = make_shared<label>(U"label_" + name);
-    label_name->set_text(name);
-    label_name->set_rect(rectangle_t{LIST_WIDTH + (MARGIN * uint64_t{2u}), top, FIELD_LEFT - (LIST_WIDTH + (MARGIN * uint64_t{2u})), FIELD_HEIGHT});
-    get_control_list().add(label_name);
-    auto textbox_value = make_shared<textbox>(U"textbox_" + name);
-    textbox_value->set_rect(rectangle_t{FIELD_LEFT, top, FIELD_WIDTH, FIELD_HEIGHT});
+    auto textbox_value = dynamic_pointer_cast<textbox>(get_control_list()[U"textbox_" + name].shared_from_this());
 
     textbox_value->on_text_changed += [this, name, field = textbox_value.get()](control_base &, event_data_t &)
     {
         textbox_value_changed(name, field->get_text());
     };
 
-    get_control_list().add(textbox_value);
     return textbox_value;
 }
 
-void designer_menu_dialog::create_option(const u32string &name, uint64_t row)
+void designer_menu_dialog::bind_option(const u32string &name)
 {
-    uint64_t top = FIELD_TOP + (row * FIELD_PITCH);
-    auto label_name = make_shared<label>(U"label_" + name);
-    label_name->set_text(name);
-    label_name->set_rect(rectangle_t{LIST_WIDTH + (MARGIN * uint64_t{2u}), top, FIELD_LEFT - (LIST_WIDTH + (MARGIN * uint64_t{2u})), FIELD_HEIGHT});
-    get_control_list().add(label_name);
-    auto combobox_value = make_shared<combobox>(U"combobox_" + name);
-    combobox_value->set_rect(rectangle_t{FIELD_LEFT, top, FIELD_WIDTH, FIELD_HEIGHT});
-    combobox_value->set_item_list({U"false", U"true"});
-    size_t index = option_list.size();
+    auto combobox_value = dynamic_pointer_cast<combobox>(get_control_list()[U"combobox_" + name].shared_from_this());
 
-    combobox_value->on_selection_changed += [this, index](control_base &, event_data_t &)
+    combobox_value->on_selection_changed += [this](control_base &source, event_data_t &)
     {
-        combobox_value_changed(index);
+        combobox_value_changed(dynamic_cast<combobox &>(source));
     };
-
-    get_control_list().add(combobox_value);
-    option_list.push_back(combobox_value);
 }
 
 void designer_menu_dialog::validate_entry_list() const
@@ -611,9 +534,9 @@ void designer_menu_dialog::validate_entry_list() const
         const auto &entry = entry_list[index];
         validate_name(entry.node.name);
 
-        if(entry.node.property_map.contains(U"icon"))
+        if(entry.node.property_map.contains(get_field_name(designer_property_role_t::asset)))
         {
-            const auto &encoded_icon = entry.node.property_map.get_property<u32string>(U"icon");
+            const auto &encoded_icon = entry.node.property_map.get_property<u32string>(get_field_name(designer_property_role_t::asset));
 
             if(!encoded_icon.empty())
             {
@@ -634,7 +557,7 @@ void designer_menu_dialog::validate_entry_list() const
             throw designer_error(U"designer_duplicate_name", "name_is_unique_in_parent_menu");
         }
 
-        if(!parent_stack.empty() && get_entry_flag(entry_list[parent_index], U"separator", false))
+        if(!parent_stack.empty() && get_entry_flag(entry_list[parent_index], get_field_name(designer_property_role_t::separator), false))
         {
             throw designer_error(U"designer_tree", "parent_is_not_separator");
         }
@@ -650,12 +573,11 @@ void designer_menu_dialog::request_editor_refresh()
         return;
     }
 
-    auto &runtime = ui_runtime::get_current();
     bool has_editor_focus = false;
 
     for(const auto &field : {textbox_name, textbox_text})
     {
-        has_editor_focus = has_editor_focus || (runtime.focus == field->get_id());
+        has_editor_focus = has_editor_focus || field->get_focused();
     }
 
     if(!has_editor_focus)
@@ -667,7 +589,7 @@ void designer_menu_dialog::request_editor_refresh()
     editor_refresh_pending = true;
     weak_ptr<uint8_t> weak_lifetime = lifetime;
 
-    runtime.hide_input_ui([this, weak_lifetime](const json &)
+    hide_input_ui([this, weak_lifetime](const json &)
     {
         if(weak_lifetime.expired() || get_closed())
         {
@@ -688,7 +610,7 @@ void designer_menu_dialog::confirm_edit()
 
         if(writer && !writer(*this, error))
         {
-            messagebox::show(*this, error, language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_icon_t::error);
+            messagebox(error, language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_result_t::none, this, messagebox_icon_t::error);
             return;
         }
 
@@ -696,7 +618,7 @@ void designer_menu_dialog::confirm_edit()
     }
     catch(const exception &failure)
     {
-        messagebox::show(*this, convert_str_to_u32str(get_error_message(failure)), language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_icon_t::error);
+        messagebox(convert_str_to_u32str(get_error_message(failure)), language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_result_t::none, this, messagebox_icon_t::error);
     }
 }
 
@@ -718,7 +640,7 @@ void designer_menu_dialog::execute_action(const u32string &action)
         confirm_pending = true;
         weak_ptr<uint8_t> weak_lifetime = lifetime;
 
-        ui_runtime::get_current().hide_input_ui([this, weak_lifetime](const json &response)
+        hide_input_ui([this, weak_lifetime](const json &response)
         {
             if(weak_lifetime.expired() || get_closed())
             {
@@ -757,10 +679,10 @@ void designer_menu_dialog::execute_action(const u32string &action)
             entry.node.name = U"menuitem_" + convert_str_to_u32str(to_string(suffix));
         }
         while(name_set.contains(entry.node.name));
-        entry.node.type = U"menuitem";
-        entry.node.collection_name = U"menuitem_list";
+        entry.node.type = get_entry_type();
+        entry.node.collection_name = U"control_list";
         entry.depth = (selected >= 0) ? entry_list[static_cast<size_t>(selected)].depth : 0u;
-        set_entry_value(entry, U"text", entry.node.name);
+        set_entry_value(entry, get_field_name(designer_property_role_t::text), entry.node.name);
         entry_list.insert(entry_list.begin() + static_cast<ptrdiff_t>(index), move(entry));
         selected = static_cast<int64_t>(index);
     }
@@ -796,7 +718,7 @@ void designer_menu_dialog::execute_action(const u32string &action)
                 entry_list[child].depth--;
             }
         }
-        else if(((action == U"right") && (index > 0u)) && ((entry_list[index].depth <= entry_list[index - size_t{1u}].depth) && !get_entry_flag(entry_list[index - size_t{1u}], U"separator", false)))
+        else if(((action == U"right") && (index > 0u)) && ((entry_list[index].depth <= entry_list[index - size_t{1u}].depth) && !get_entry_flag(entry_list[index - size_t{1u}], get_field_name(designer_property_role_t::separator), false)))
         {
             for(size_t child = index;child < end;child++)
             {
@@ -810,28 +732,20 @@ void designer_menu_dialog::execute_action(const u32string &action)
     request_editor_refresh();
 }
 
-void designer_menu_dialog::create_action(const u32string &name, const u32string &text, const rectangle_t &rectangle)
+void designer_menu_dialog::bind_action(const u32string &name, const u32string &text)
 {
-    auto button_action = make_shared<button>(U"button_" + name);
+    auto button_action = dynamic_pointer_cast<button>(get_control_list()[U"button_" + name].shared_from_this());
     button_action->set_text(text);
-    button_action->set_rect(rectangle);
 
     button_action->on_click += [this, name](control_base &, event_data_t &)
     {
         execute_action(name);
     };
-
-    get_control_list().add(button_action);
-    action_list.push_back(button_action);
 }
 
-designer_menu_dialog::designer_menu_dialog(const u32string &name) : window(name)
+designer_menu_dialog::designer_menu_dialog(const u32string &name) : designer_menu_dialog_ui(name)
 {
-    set_rect(rectangle_t{0u, 0u, WINDOW_WIDTH, WINDOW_HEIGHT});
     set_title(language.get_text(U"edit_menu"));
-    listbox_menu = make_shared<listbox>(U"listbox_menu");
-    listbox_menu->set_rect(rectangle_t{MARGIN, LIST_TOP, LIST_WIDTH, LIST_HEIGHT});
-    listbox_menu->set_clear_selection_on_blank_click(true);
 
     listbox_menu->on_selection_changed += [this](control_base &, event_data_t &)
     {
@@ -841,60 +755,61 @@ designer_menu_dialog::designer_menu_dialog(const u32string &name) : window(name)
         }
     };
 
-    get_control_list().add(listbox_menu);
-    textbox_name = create_textbox(U"name", 0u);
-    textbox_text = create_textbox(U"text", 1u);
+    bind_textbox(get_field_name(designer_property_role_t::identity));
+    bind_textbox(get_field_name(designer_property_role_t::text));
     create_shortcut_editor();
-    auto label_icon = make_shared<label>(U"label_icon");
-    label_icon->set_text(language.get_text(U"property_icon"));
-    label_icon->set_rect(rectangle_t{ICON_LEFT, FIELD_TOP, ICON_SIZE, FIELD_HEIGHT});
-    get_control_list().add(label_icon);
-    image_icon = make_shared<image>(U"image_icon");
-    image_icon->set_rect(rectangle_t{ICON_LEFT, ICON_TOP, ICON_SIZE, ICON_SIZE});
-    image_icon->set_stretch_mode(U"contain");
-    get_control_list().add(image_icon);
-    button_choose_icon = make_shared<button>(U"button_choose_icon");
+    dynamic_cast<label &>(get_control_list()[U"label_icon"]).set_text(language.get_text(U"property_icon"));
     button_choose_icon->set_text(language.get_text(U"image_replace"));
-    button_choose_icon->set_rect(rectangle_t{ICON_LEFT, (ICON_TOP + ICON_SIZE) + ACTION_GAP, ICON_SIZE, ACTION_HEIGHT});
 
     button_choose_icon->on_click += [this](control_base &, event_data_t &)
     {
         choose_icon();
     };
 
-    get_control_list().add(button_choose_icon);
-    uint64_t row = 4u;
-
-    for(const u32string &option : {U"enabled", U"visible", U"checkable", U"checked", U"separator"})
+    for(const auto &definition : design_schema::get_property_definition_list(get_entry_type()))
     {
-        create_option(option, row);
-        row++;
+        if(definition.menu_editor && (definition.type == designer_value_type_t::boolean))
+        {
+            bind_option(definition.name);
+        }
     }
-
-    uint64_t left = MARGIN;
 
     for(const auto &[action, glyph] : vector<pair<u32string, u32string>>{{U"left", U"←"}, {U"right", U"→"}, {U"up", U"↑"}, {U"down", U"↓"}})
     {
-        create_action(action, glyph, rectangle_t{left, FIELD_TOP, NAVIGATION_WIDTH, ACTION_HEIGHT});
-        left += NAVIGATION_WIDTH + ACTION_GAP;
+        bind_action(action, glyph);
     }
 
-    left = MARGIN;
-
-    for(const u32string &action : {U"add", U"insert", U"remove"})
+    for(const u32string &action : {U"add", U"insert", U"remove", U"confirm", U"cancel"})
     {
-        create_action(action, language.get_text(action), rectangle_t{left, ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
-        left += ACTION_WIDTH + ACTION_GAP;
+        bind_action(action, language.get_text(action));
     }
 
-    create_action(U"confirm", language.get_text(U"confirm"), rectangle_t{WINDOW_WIDTH - (MARGIN + ((ACTION_WIDTH * uint64_t{2u}) + ACTION_GAP)), ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
-    create_action(U"cancel", language.get_text(U"cancel"), rectangle_t{WINDOW_WIDTH - (MARGIN + ACTION_WIDTH), ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
     refresh_editor();
 }
 
 designer_menu_dialog::~designer_menu_dialog()
 {
     lifetime.reset();
+    listbox_menu->on_selection_changed.clear();
+    textbox_name->on_text_changed.clear();
+    textbox_text->on_text_changed.clear();
+    combobox_shortcut->on_selection_changed.clear();
+    button_choose_icon->on_click.clear();
+
+    for(const auto &modifier : {checkbox_shortcut_ctrl, checkbox_shortcut_alt, checkbox_shortcut_shift, checkbox_shortcut_win})
+    {
+        modifier->on_checked_changed.clear();
+    }
+
+    for(const auto &option : {combobox_checkable, combobox_checked, combobox_enabled, combobox_visible})
+    {
+        option->on_selection_changed.clear();
+    }
+
+    for(const auto &action : {button_left, button_right, button_up, button_down, button_add, button_insert, button_remove, button_confirm, button_cancel})
+    {
+        action->on_click.clear();
+    }
 
     if(icon_picker && !icon_picker->get_closed())
     {
@@ -911,7 +826,7 @@ void designer_menu_dialog::set_source(const design_node_t &window_node, function
 
     for(const auto &child : window_node.child_list)
     {
-        if(child.type == U"menubar")
+        if(child.type == design_schema::get_type_name(designer_node_type_t::menu))
         {
             if(has_bar)
             {
@@ -956,7 +871,7 @@ void designer_menu_dialog::apply_to_document(design_document &document, uint64_t
 
     for(const auto &child : window_node.child_list)
     {
-        if(child.type == U"menubar")
+        if(child.type == design_schema::get_type_name(designer_node_type_t::menu))
         {
             bar_list.push_back(child);
         }
@@ -971,7 +886,7 @@ void designer_menu_dialog::apply_to_document(design_document &document, uint64_t
 
     try
     {
-        uint64_t bar_key = has_bar ? original_bar.key : document.add_control(window_key, U"menubar", U"menu_main", U"menu");
+        uint64_t bar_key = has_bar ? original_bar.key : document.add_control(window_key, design_schema::get_type_name(designer_node_type_t::menu), U"menu_main", design_schema::get_control_registration(document.get_node(window_key).type).collection_name);
         set<u32string> reserved_name_set;
         set<uint64_t> retained_key_set;
 
@@ -1012,7 +927,7 @@ void designer_menu_dialog::apply_to_document(design_document &document, uint64_t
 
         for(const auto &entry : original_list)
         {
-            document.move_node(entry.node.key, bar_key, U"menuitem_list", document.get_node(bar_key).child_list.size());
+            document.move_node(entry.node.key, bar_key, U"control_list", document.get_node(bar_key).child_list.size());
         }
 
         for(const auto &entry : original_list)
@@ -1035,10 +950,10 @@ void designer_menu_dialog::apply_to_document(design_document &document, uint64_t
 
             if(key == 0u)
             {
-                key = document.add_control(bar_key, U"menuitem", create_temporary_name(), U"menuitem_list");
+                key = document.add_control(bar_key, get_entry_type(), create_temporary_name(), U"control_list");
             }
 
-            document.move_node(key, parent_key, U"menuitem_list", child_index_map[parent_key]++);
+            document.move_node(key, parent_key, U"control_list", child_index_map[parent_key]++);
 
             for(const auto &[name, value] : entry.node.property_map.get_item_list())
             {
@@ -1063,7 +978,7 @@ void designer_menu_dialog::apply_to_document(design_document &document, uint64_t
     }
 }
 
-void designer_menu_dialog::combobox_value_changed(size_t index)
+void designer_menu_dialog::combobox_value_changed(combobox &option)
 {
     int64_t selected = listbox_menu->get_selected_index();
 
@@ -1073,28 +988,8 @@ void designer_menu_dialog::combobox_value_changed(size_t index)
     }
 
     auto &entry = entry_list[static_cast<size_t>(selected)];
-    const auto &option = option_list.at(index);
-    u32string name = option->get_name().substr(u32string(U"combobox_").size());
-    bool value = option->get_selected_index() == 1;
+    u32string name = option.get_name().substr(u32string(U"combobox_").size());
+    bool value = option.get_selected_index() == 1;
     set_entry_value(entry, name, value);
-
-    if(name == U"separator")
-    {
-        if(value)
-        {
-            set_entry_value(entry, U"text", u32string(U"-"));
-        }
-        else if(get_entry_text(entry) == U"-")
-        {
-            set_entry_value(entry, U"text", entry.node.name);
-        }
-
-        normalize_depth();
-        refreshing = true;
-        textbox_text->set_text(get_entry_text(entry));
-        refresh_icon();
-        refreshing = false;
-    }
-
     refresh_list(selected);
 }

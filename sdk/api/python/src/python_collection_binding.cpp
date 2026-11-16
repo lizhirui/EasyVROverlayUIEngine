@@ -1,10 +1,15 @@
 #include "python_collection_binding.h"
+#include "python_control_collection_trampoline.h"
+#include "python_tabpage_collection_trampoline.h"
+#include "python_protected_access.h"
 #include "python_error.h"
-#include "easyvr/control/control.h"
-#include "easyvr/control/control_collection.h"
-#include "easyvr/control/item_collection.h"
-#include "easyvr/control/tabpage.h"
-#include "easyvr/control/tabpage_collection.h"
+#include "easyvrui/control/container_control.h"
+#include "easyvrui/control/control.h"
+#include "easyvrui/control/control_collection.h"
+#include "easyvrui/control/item_collection.h"
+#include "easyvrui/control/tabpage.h"
+#include "easyvrui/control/tabpage_collection.h"
+#include "easyvrui/control/tabcontrol.h"
 #include <Python.h>
 #include <pybind11/stl.h>
 #include <algorithm>
@@ -16,6 +21,111 @@
 
 namespace py = pybind11;
 using namespace std;
+
+void python_collection_binding::configure_gc_type(PyHeapTypeObject *type)
+{
+    type->ht_type.tp_traverse = &traverse_owner;
+    type->ht_type.tp_clear = &clear_owner;
+}
+
+bool python_collection_binding::get_python_dictionary_visited(PyObject *self, traverseproc callback)
+{
+    auto *type = Py_TYPE(self);
+    auto *base = type;
+
+    while((base != nullptr) && (base->tp_traverse != callback))
+    {
+        base = base->tp_base;
+    }
+
+    return ((base != nullptr) && (base != type)) && (type->tp_dictoffset != base->tp_dictoffset);
+}
+
+int python_collection_binding::traverse_owner(PyObject *self, visitproc visit, void *argument)
+{
+    // Python subtype_traverse visits its managed dictionary before the base slot.
+    int32_t result = get_python_dictionary_visited(self, &traverse_owner) ? visit(reinterpret_cast<PyObject *>(Py_TYPE(self)), argument) : py::detail::pybind11_traverse(self, visit, argument);
+
+    if(result != 0)
+    {
+        return result;
+    }
+
+    return py::detail::with_internals([&](py::detail::internals &state)
+    {
+        auto iterator = state.patients.find(self);
+
+        if(iterator != state.patients.end())
+        {
+            for(auto *owner : iterator->second)
+            {
+                int32_t status = visit(owner, argument);
+
+                if(status != 0)
+                {
+                    return status;
+                }
+            }
+        }
+
+        return int32_t{0};
+    });
+}
+
+int python_collection_binding::traverse_control_owner(PyObject *self, visitproc visit, void *argument)
+{
+    return get_python_dictionary_visited(self, &traverse_control_owner) ? visit(reinterpret_cast<PyObject *>(Py_TYPE(self)), argument) : py::detail::pybind11_traverse(self, visit, argument);
+}
+
+int python_collection_binding::clear_owner(PyObject *self)
+{
+    auto *instance = reinterpret_cast<py::detail::instance *>(self);
+    // Release the native collection while every owner edge is still retained.
+    // Its destructor can access the owner even after its entry list is empty.
+
+    for(auto &value : py::detail::values_and_holders(instance))
+    {
+        if(value)
+        {
+            if(value.instance_registered())
+            {
+                py::detail::deregister_instance(instance, value.value_ptr(), value.type);
+                value.set_instance_registered(false);
+            }
+
+            if(instance->owned || value.holder_constructed())
+            {
+                value.type->dealloc(value);
+            }
+        }
+        else if(value.holder_constructed())
+        {
+            value.type->dealloc(value);
+        }
+    }
+
+    int32_t result = py::detail::pybind11_clear(self);
+
+    if(instance->has_patients)
+    {
+        py::detail::clear_patients(self);
+    }
+
+    return result;
+}
+
+py::object python_collection_binding::get_reference(py::handle owner, py::object collection)
+{
+    auto dictionary = collection.attr("__dict__").cast<py::dict>();
+    constexpr const char *OWNER_KEY = "_native_collection_owner";
+
+    if(!dictionary.contains(OWNER_KEY))
+    {
+        dictionary[OWNER_KEY] = owner;
+    }
+
+    return collection;
+}
 
 size_t python_collection_binding::get_index(py::ssize_t index, size_t count, bool inserting)
 {
@@ -50,7 +160,7 @@ class python_collection_binding::collection_binding
         template <typename collection_type, typename key_type>
         static auto &get_native_item(collection_type &collection, const key_type &key)
         {
-            if constexpr(is_same_v<remove_cv_t<collection_type>, easyvr::control_collection>)
+            if constexpr(is_same_v<remove_cv_t<collection_type>, easyvrui::control_collection>)
             {
                 return collection.get_control(key);
             }
@@ -94,13 +204,13 @@ class python_collection_binding::collection_binding
                 return collection.get_index(get_native_item(collection, py::cast<u32string>(key)));
             }
 
-            if constexpr(is_same_v<collection_type, easyvr::tabpage_collection>)
+            if constexpr(is_same_v<collection_type, easyvrui::tabpage_collection>)
             {
-                return collection.get_index(py::cast<easyvr::tabpage &>(key));
+                return collection.get_index(py::cast<easyvrui::tabpage &>(key));
             }
             else
             {
-                return collection.get_index(py::cast<easyvr::control &>(key));
+                return collection.get_index(py::cast<easyvrui::control &>(key));
             }
         }
 
@@ -112,13 +222,13 @@ class python_collection_binding::collection_binding
                 return collection.contains(py::cast<u32string>(key));
             }
 
-            if constexpr(is_same_v<collection_type, easyvr::tabpage_collection>)
+            if constexpr(is_same_v<collection_type, easyvrui::tabpage_collection>)
             {
-                return py::isinstance<easyvr::tabpage>(key) && collection.contains(py::cast<easyvr::tabpage &>(key));
+                return py::isinstance<easyvrui::tabpage>(key) && collection.contains(py::cast<easyvrui::tabpage &>(key));
             }
             else
             {
-                return py::isinstance<easyvr::control>(key) && collection.contains(py::cast<easyvr::control &>(key));
+                return py::isinstance<easyvrui::control>(key) && collection.contains(py::cast<easyvrui::control &>(key));
             }
         }
 
@@ -141,19 +251,40 @@ class python_collection_binding::collection_binding
         {
             auto &collection = self.cast<collection_type &>();
             size_t index = get_item_index(collection, key);
-            return py::cast(collection.remove(index));
+            return py::cast(collection.collection_type::remove(index));
         }
 
         template <typename collection_type>
         static void bind_collection(py::module_ &module, const char *name)
         {
-            constexpr const char *GETTER_NAME = is_same_v<collection_type, easyvr::control_collection> ? "get_control" : "get_page";
-            auto binding = py::class_<collection_type, py::smart_holder>(module, name);
+            constexpr const char *GETTER_NAME = is_same_v<collection_type, easyvrui::control_collection> ? "get_control" : "get_page";
+            using alias_type = conditional_t<is_same_v<collection_type, easyvrui::tabpage_collection>, python_tabpage_collection_trampoline<collection_type>, python_control_collection_trampoline<collection_type>>;
+            using owner_type = conditional_t<is_same_v<collection_type, easyvrui::tabpage_collection>, easyvrui::tabcontrol, easyvrui::container_control>;
+
+            auto binding = [&]()
+            {
+                if constexpr(is_same_v<collection_type, easyvrui::tabpage_collection>)
+                {
+                    return py::class_<collection_type, easyvrui::control_collection, alias_type, py::smart_holder>(module, name, py::dynamic_attr(), py::custom_type_setup(&python_collection_binding::configure_gc_type));
+                }
+                else
+                {
+                    return py::class_<collection_type, alias_type, py::smart_holder>(module, name, py::dynamic_attr(), py::custom_type_setup(&python_collection_binding::configure_gc_type));
+                }
+            }();
+
             binding
+            .def(py::init_alias<owner_type &>(), py::arg("owner"), py::keep_alive<1u, 2u>())
+            .def("__getattribute__", &python_protected_access::get_attribute)
             .def("__len__", &collection_type::get_size)
             .def("get_size", &collection_type::get_size)
             .def("is_empty", &collection_type::is_empty)
-            .def("clear", &collection_type::clear)
+
+            .def("clear", [](collection_type &collection)
+            {
+                collection.collection_type::clear();
+            })
+
             .def("__contains__", &contains_item<collection_type>)
             .def("contains", &contains_item<collection_type>)
             .def("__getitem__", &get_item<collection_type>)
@@ -213,11 +344,11 @@ class python_collection_binding::collection_binding
                 return get_item_list<collection_type>(self).attr("__iter__")();
             });
 
-            if constexpr(is_same_v<collection_type, easyvr::control_collection>)
+            if constexpr(is_same_v<collection_type, easyvrui::control_collection>)
             {
                 auto add = [](collection_type &collection, py::object item)
                 {
-                    collection.add(item.cast<shared_ptr<easyvr::control>>());
+                    collection.add(item.cast<shared_ptr<easyvrui::control>>());
                     return item;
                 };
 
@@ -227,7 +358,7 @@ class python_collection_binding::collection_binding
 
                 .def("insert", [](collection_type &collection, py::ssize_t index, py::object item)
                 {
-                    collection.insert(python_collection_binding::get_index(index, collection.get_size(), true), item.cast<shared_ptr<easyvr::control>>());
+                    collection.easyvrui::control_collection::insert(python_collection_binding::get_index(index, collection.get_size(), true), item.cast<shared_ptr<easyvrui::control>>());
                     return item;
                 },
                 py::arg("index"), py::arg("item"))
@@ -236,7 +367,7 @@ class python_collection_binding::collection_binding
                 {
                     for(auto item : item_list)
                     {
-                        collection.add(py::cast<shared_ptr<easyvr::control>>(item));
+                        collection.add(py::cast<shared_ptr<easyvrui::control>>(item));
                     }
                 });
             }
@@ -244,7 +375,7 @@ class python_collection_binding::collection_binding
             {
                 auto add = [](collection_type &collection, py::object page, const u32string &text)
                 {
-                    collection.add(page.cast<shared_ptr<easyvr::tabpage>>(), text);
+                    collection.easyvrui::tabpage_collection::add(page.cast<shared_ptr<easyvrui::control>>(), text);
                     return page;
                 };
 
@@ -252,7 +383,7 @@ class python_collection_binding::collection_binding
 
                 .def("insert", [](collection_type &collection, py::ssize_t index, py::object page, const u32string &text)
                 {
-                    collection.insert(python_collection_binding::get_index(index, collection.get_size(), true), page.cast<shared_ptr<easyvr::tabpage>>(), text);
+                    collection.easyvrui::tabpage_collection::insert(python_collection_binding::get_index(index, collection.get_size(), true), page.cast<shared_ptr<easyvrui::control>>(), text);
                     return page;
                 },
                 py::arg("index"), py::arg("page"), py::arg("text") = u32string{})
@@ -261,7 +392,7 @@ class python_collection_binding::collection_binding
                 {
                     for(auto page : page_list)
                     {
-                        collection.add(py::cast<shared_ptr<easyvr::tabpage>>(page), u32string{});
+                        collection.add(py::cast<shared_ptr<easyvrui::control>>(page), u32string{});
                     }
                 })
 
@@ -272,32 +403,79 @@ class python_collection_binding::collection_binding
 
                 .def("set_text", [](collection_type &collection, py::object key, const u32string &text)
                 {
-                    collection.set_text(get_item_index(collection, key), text);
+                    collection.easyvrui::tabpage_collection::set_text(get_item_index(collection, key), text);
                 });
             }
+
+            for(const char *method_name : {"get_owner", "release_control_list", "notify_control_added", "notify_control_removed"})
+            {
+                python_protected_access::mark_method(binding, method_name);
+            }
+
+            binding.def("get_owner", [](py::object self)
+            {
+                python_protected_access::require_access(self, "get_owner");
+                auto &alias = self.cast<alias_type &>();
+                return py::cast(&alias.call_base_get_owner(), py::return_value_policy::reference);
+            });
+
+            binding.def("release_control_list", [](py::object self)
+            {
+                python_protected_access::require_access(self, "release_control_list");
+                self.cast<alias_type &>().call_base_release_control_list();
+            });
+
+            binding.def("notify_control_added", [](py::object self, easyvrui::control &item, size_t index)
+            {
+                python_protected_access::require_access(self, "notify_control_added");
+                self.cast<alias_type &>().call_base_notify_control_added(item, index);
+            },
+            py::arg("item"), py::arg("index"));
+
+            binding.def("notify_control_removed", [](py::object self, easyvrui::control &item, size_t index, bool clearing)
+            {
+                python_protected_access::require_access(self, "notify_control_removed");
+                self.cast<alias_type &>().call_base_notify_control_removed(item, index, clearing);
+            },
+            py::arg("item"), py::arg("index"), py::arg("clearing"));
         }
 
     public:
         static void bind_type_list(py::module_ &module)
         {
-            bind_collection<easyvr::control_collection>(module, "control_collection");
-            bind_collection<easyvr::tabpage_collection>(module, "tabpage_collection");
+            bind_collection<easyvrui::control_collection>(module, "control_collection");
+            bind_collection<easyvrui::tabpage_collection>(module, "tabpage_collection");
         }
 };
 
 void python_collection_binding::bind_type_list(py::module_ &module)
 {
-    collection_binding::bind_type_list(module);
-    py::class_<easyvr::item_collection, py::smart_holder>(module, "item_collection")
-    .def("add", &easyvr::item_collection::add)
-    .def("append", &easyvr::item_collection::add)
+    auto *owner_type = reinterpret_cast<PyTypeObject *>(py::type::of<easyvrui::control_base>().ptr());
 
-    .def("insert", [](easyvr::item_collection &item_list, py::ssize_t index, const u32string &value)
+    for(auto entry : module.attr("__dict__").cast<py::dict>())
+    {
+        if(PyType_Check(entry.second.ptr()) != 0)
+        {
+            auto *type = reinterpret_cast<PyTypeObject *>(entry.second.ptr());
+
+            if((PyType_IsSubtype(type, owner_type) != 0) && (type->tp_traverse == &py::detail::pybind11_traverse))
+            {
+                type->tp_traverse = &traverse_control_owner;
+            }
+        }
+    }
+
+    collection_binding::bind_type_list(module);
+    py::class_<easyvrui::item_collection, py::smart_holder>(module, "item_collection", py::dynamic_attr(), py::custom_type_setup(&configure_gc_type))
+    .def("add", &easyvrui::item_collection::add)
+    .def("append", &easyvrui::item_collection::add)
+
+    .def("insert", [](easyvrui::item_collection &item_list, py::ssize_t index, const u32string &value)
     {
         item_list.insert(get_index(index, item_list.get_size(), true), value);
     })
 
-    .def("extend", [](easyvr::item_collection &item_list, py::iterable value_list)
+    .def("extend", [](easyvrui::item_collection &item_list, py::iterable value_list)
     {
         for(auto value : value_list)
         {
@@ -305,50 +483,50 @@ void python_collection_binding::bind_type_list(py::module_ &module)
         }
     })
 
-    .def("assign", &easyvr::item_collection::assign)
-    .def("clear", &easyvr::item_collection::clear)
-    .def("get_size", &easyvr::item_collection::get_size)
-    .def("is_empty", &easyvr::item_collection::is_empty)
-    .def("__len__", &easyvr::item_collection::get_size)
-    .def("__contains__", &easyvr::item_collection::contains)
-    .def("contains", &easyvr::item_collection::contains)
-    .def("get_index", &easyvr::item_collection::get_index)
-    .def("get_item_list", &easyvr::item_collection::get_item_list)
+    .def("assign", &easyvrui::item_collection::assign)
+    .def("clear", &easyvrui::item_collection::clear)
+    .def("get_size", &easyvrui::item_collection::get_size)
+    .def("is_empty", &easyvrui::item_collection::is_empty)
+    .def("__len__", &easyvrui::item_collection::get_size)
+    .def("__contains__", &easyvrui::item_collection::contains)
+    .def("contains", &easyvrui::item_collection::contains)
+    .def("get_index", &easyvrui::item_collection::get_index)
+    .def("get_item_list", &easyvrui::item_collection::get_item_list)
 
-    .def("__getitem__", [](const easyvr::item_collection &item_list, py::ssize_t index)
+    .def("__getitem__", [](const easyvrui::item_collection &item_list, py::ssize_t index)
     {
         return item_list.get_item(get_index(index, item_list.get_size()));
     })
 
-    .def("get_item", [](const easyvr::item_collection &item_list, py::ssize_t index)
+    .def("get_item", [](const easyvrui::item_collection &item_list, py::ssize_t index)
     {
         return item_list.get_item(get_index(index, item_list.get_size()));
     })
 
-    .def("__setitem__", [](easyvr::item_collection &item_list, py::ssize_t index, const u32string &value)
+    .def("__setitem__", [](easyvrui::item_collection &item_list, py::ssize_t index, const u32string &value)
     {
         auto value_list = item_list.get_item_list();
         value_list[get_index(index, value_list.size())] = value;
         item_list.assign(value_list);
     })
 
-    .def("__delitem__", [](easyvr::item_collection &item_list, py::ssize_t index)
+    .def("__delitem__", [](easyvrui::item_collection &item_list, py::ssize_t index)
     {
         item_list.remove(get_index(index, item_list.get_size()));
     })
 
-    .def("remove", [](easyvr::item_collection &item_list, py::object value)
+    .def("remove", [](easyvrui::item_collection &item_list, py::object value)
     {
         return py::isinstance<py::str>(value) ? item_list.remove(value.cast<u32string>()) : item_list.remove(get_index(value.cast<py::ssize_t>(), item_list.get_size()));
     })
 
-    .def("pop", [](easyvr::item_collection &item_list, py::ssize_t index)
+    .def("pop", [](easyvrui::item_collection &item_list, py::ssize_t index)
     {
         return item_list.remove(get_index(index, item_list.get_size()));
     },
     py::arg("index") = -1)
 
-    .def("__iter__", [](const easyvr::item_collection &item_list)
+    .def("__iter__", [](const easyvrui::item_collection &item_list)
     {
         return py::cast(item_list.get_item_list()).attr("__iter__")();
     });

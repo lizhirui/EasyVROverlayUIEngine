@@ -17,6 +17,12 @@
 #include <unordered_set>
 #include <vector>
 
+enum class surface_startup_position_t
+{
+    none,
+    center
+};
+
 struct window_surface_t
 {
     uint64_t id = 0u;
@@ -30,10 +36,12 @@ struct window_surface_t
     bool visible = true;
     bool enabled = true;
     bool auxiliary = false;
+    surface_startup_position_t startup_position = surface_startup_position_t::none;
+    uint64_t startup_owner = 0u;
+    bool startup_position_applied = false;
     std::u32string name;
     std::u32string title;
     reference_type_key_t reference = reference_type_key_t::world;
-    uint64_t reference_window = 0u;
     vec3_t position;
     vec3_t rotation;
     std::vector<uint64_t> order;
@@ -83,6 +91,8 @@ class service_runtime
 {
     private:
         static constexpr double BEAM_MARGIN_LOGICAL_PIXEL = 64.0;
+        static constexpr double STARTUP_DEPTH_SEPARATION = 0.02;
+        static constexpr double STARTUP_PARALLEL_ANGLE_DEGREE = 5.0;
         static constexpr char32_t LEFT_REFERENCE[] = U"left";
         static constexpr char32_t BODY_REFERENCE[] = U"body";
         static constexpr char32_t RIGHT_REFERENCE[] = U"right";
@@ -96,6 +106,7 @@ class service_runtime
         std::unordered_map<uint64_t, std::chrono::steady_clock::time_point> hidden_tracking_next_map;
         static constexpr auto HIDDEN_TRACKING_INTERVAL = std::chrono::milliseconds(100);
         std::optional<quat_t> body_reference_rotation;
+        std::optional<pose_t> world_head_reference;
 
         uint64_t find_surface(uint64_t session, uint64_t local_id) const;
         double get_physical_width(const window_surface_t &surface) const;
@@ -106,7 +117,8 @@ class service_runtime
         std::optional<surface_hit_t> intersect(const window_surface_t &surface, vec3_t origin, vec3_t direction, bool outside, std::unordered_map<uint64_t, std::optional<pose_t>> &pose_cache) const;
         void release_surface_pointer(uint64_t id);
         void close_surface(uint64_t id);
-        void present(uint64_t session, const json &request);
+        void arrange_startup_surface(window_surface_t &surface, const std::unordered_map<uint64_t, std::shared_ptr<window_surface_t>> &pending_map);
+        json present(uint64_t session, const json &request);
         json dispatch(uint64_t session, const json &request, process_identity_t process, std::optional<operation_key_t> operation);
         friend class input_router;
 
@@ -135,6 +147,7 @@ class service_runtime
         service_runtime &operator=(const service_runtime &) = delete;
         std::optional<pose_t> get_body_pose() const;
         bool reset_body_center();
+        bool initialize_world_origin();
         bool reset_world_origin();
         void update_head_pose(const std::optional<pose_t> &value);
         std::shared_ptr<window_surface_t> get_surface_by_id(uint64_t id) const;

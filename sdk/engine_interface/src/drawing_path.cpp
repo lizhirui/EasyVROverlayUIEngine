@@ -1,6 +1,6 @@
 #include "drawing_path.h"
-#include "easyvr/common/drawing_validation.h"
-#include "easyvr/common/error.h"
+#include "easyvrui/common/drawing_validation.h"
+#include "easyvrui/common/error.h"
 #include <cmath>
 #include <vector>
 
@@ -8,19 +8,19 @@ using namespace std;
 
 drawing_path &drawing_path::append_segment(const drawing_path_segment_t &segment)
 {
-    easyvr::REQUIRE((segment.operation >= drawing_path_operation_t::move) && (segment.operation <= drawing_path_operation_t::close), easyvr::error_key_t::invalid_drawing_path);
+    easyvrui::REQUIRE((segment.operation >= drawing_path_operation_t::move) && (segment.operation <= drawing_path_operation_t::close), easyvrui::error_key_t::invalid_drawing_path);
 
     if(segment.operation == drawing_path_operation_t::arc)
     {
-        easyvr::validate_drawing_radius_pair(segment.value_list[2u], segment.value_list[3u]);
+        easyvrui::validate_drawing_radius_pair(segment.value_list[2u], segment.value_list[3u]);
     }
 
     for(double value : segment.value_list)
     {
-        easyvr::REQUIRE(isfinite(value), easyvr::error_key_t::invalid_drawing_path);
+        easyvrui::REQUIRE(isfinite(value), easyvrui::error_key_t::invalid_drawing_path);
     }
 
-    easyvr::REQUIRE((segment.operation == drawing_path_operation_t::move) || (!segment_list.empty() && (segment_list.back().operation != drawing_path_operation_t::close)), easyvr::error_key_t::invalid_drawing_path);
+    easyvrui::REQUIRE((segment.operation == drawing_path_operation_t::move) || (!segment_list.empty() && (segment_list.back().operation != drawing_path_operation_t::close)), easyvrui::error_key_t::invalid_drawing_path);
     segment_list.push_back(segment);
     return *this;
 }
@@ -39,7 +39,7 @@ drawing_fill_rule_t drawing_path::get_fill_rule() const
 
 void drawing_path::set_fill_rule(drawing_fill_rule_t value)
 {
-    easyvr::REQUIRE((value == drawing_fill_rule_t::even_odd) || (value == drawing_fill_rule_t::non_zero), easyvr::error_key_t::invalid_drawing_path);
+    easyvrui::REQUIRE((value == drawing_fill_rule_t::even_odd) || (value == drawing_fill_rule_t::non_zero), easyvrui::error_key_t::invalid_drawing_path);
     fill_rule = value;
 }
 

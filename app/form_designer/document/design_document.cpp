@@ -1,8 +1,9 @@
 #include "design_document.h"
 #include "../driver/design_file.h"
 #include "design_serialization.h"
+#include "../export/design_schema.h"
 #include "../designer_error.h"
-#include "easyvr/common/text_encoding.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -23,7 +24,7 @@
 #include <variant>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 class design_document::implementation
 {
@@ -114,6 +115,11 @@ class design_document::implementation
 
                 validate_name(node.name);
 
+                if((depth > 0u) && (design_schema::get_control_registration(node.type).node_type == designer_node_type_t::surface))
+                {
+                    throw designer_error(U"designer_type", "window_is_document_root");
+                }
+
                 if(node.type.empty() || any_of(node.type.begin(), node.type.end(), [](char32_t character)
                 {
                     return !((((character >= U'a') && (character <= U'z')) || ((character >= U'0') && (character <= U'9'))) || (character == U'_'));
@@ -123,7 +129,7 @@ class design_document::implementation
                     throw designer_error(U"designer_type", "type_is_native_identifier");
                 }
 
-                if(((((((depth > 0u) && (node.collection_name != U"control_list")) && (node.collection_name != U"tabpage_list")) && (node.collection_name != U"menu")) && (node.collection_name != U"menuitem_list")) && (node.collection_name != U"item_list")) && (node.collection_name != U"submenu"))
+                if(((depth > 0u) && (node.collection_name != U"control_list")) && (node.collection_name != U"page_list"))
                 {
                     throw designer_error(U"designer_collection", "collection_name_is_supported");
                 }
@@ -132,6 +138,11 @@ class design_document::implementation
 
                 for(const auto &child : node.child_list)
                 {
+                    if(child.collection_name != design_schema::get_control_registration(node.type).collection_name)
+                    {
+                        throw designer_error(U"designer_collection", "collection_name_matches_container");
+                    }
+
                     if(!name_set.emplace(child.collection_name, child.name).second)
                     {
                         throw designer_error(U"designer_name", "name_is_unique_in_collection");
@@ -142,7 +153,7 @@ class design_document::implementation
 
                 if(!node.node_list.empty())
                 {
-                    if(node.type != U"treeview")
+                    if(design_schema::get_control_registration(node.type).content_type != designer_content_type_t::tree)
                     {
                         throw designer_error(U"designer_type", "node_list belongs to treeview");
                     }
@@ -153,7 +164,7 @@ class design_document::implementation
 
                 if(!node.button_list.empty())
                 {
-                    if(node.type != U"toolbar")
+                    if(design_schema::get_control_registration(node.type).content_type != designer_content_type_t::toolbar)
                     {
                         throw designer_error(U"designer_type", "button_list belongs to toolbar");
                     }
@@ -173,7 +184,7 @@ class design_document::implementation
 
                 if(!node.column_list.empty() || !node.row_list.empty())
                 {
-                    if((node.type != U"grid") && (node.type != U"listview"))
+                    if(design_schema::get_control_registration(node.type).content_type != designer_content_type_t::table)
                     {
                         throw designer_error(U"designer_type", "table data belongs to grid or listview");
                     }
@@ -199,7 +210,7 @@ class design_document::implementation
 
                         for(const auto &cell : row)
                         {
-                            if((node.type == U"listview") && !holds_alternative<u32string>(cell))
+                            if(((design_schema::get_control_registration(node.type).content_type == designer_content_type_t::table) && design_schema::get_control_registration(node.type).text_cell_only) && !holds_alternative<u32string>(cell))
                             {
                                 throw designer_error(U"designer_property_type", "listview cell is text");
                             }
@@ -212,30 +223,12 @@ class design_document::implementation
                     }
                 }
 
-                for(const auto &[name, value] : node.property_map.get_item_list())
-                {
-                    validate_name(name);
-                    design_serialization::encode_property(value);
-                }
-
-                for(const auto &[event, handler] : node.event_handler_map)
-                {
-                    if((!event.starts_with(U"on_") || (event.size() <= 3u)) || any_of(event.begin(), event.end(), [](char32_t character)
-                    {
-                        return !((((character >= U'a') && (character <= U'z')) || ((character >= U'0') && (character <= U'9'))) || (character == U'_'));
-
-                    }))
-                    {
-                        throw designer_error(U"designer_event", "event_name_is_native_identifier");
-                    }
-
-                    validate_name(handler);
-                }
+                design_serialization::validate_property_map(node);
             };
 
-            if(root.type != U"window")
+            if(design_schema::get_control_registration(root.type).node_type != designer_node_type_t::surface)
             {
-                throw designer_error(U"designer_root", "root.type == window");
+                throw designer_error(U"designer_root", "root.type is a window type");
             }
 
             validate_node(root, 0u);
@@ -245,11 +238,13 @@ class design_document::implementation
         void mutate(callback_type callback)
         {
             design_node_t before = root;
+            bool changed = false;
 
             try
             {
                 callback();
                 validate_tree(root);
+                changed = design_serialization::encode_node(before) != design_serialization::encode_node(root);
             }
             catch(...)
             {
@@ -257,7 +252,7 @@ class design_document::implementation
                 throw;
             }
 
-            if(design_serialization::encode_node(before) == design_serialization::encode_node(root))
+            if(!changed)
             {
                 return;
             }
@@ -288,9 +283,9 @@ class design_document::implementation
                 return ((character >= U'A') && (character <= U'Z')) ? static_cast<char32_t>(character + (U'a' - U'A')) : character;
             });
 
-            if(extension != U".easyvrui")
+            if(extension != U".easyvruifrm")
             {
-                throw designer_error(U"designer_extension", "target.extension() == .easyvrui");
+                throw designer_error(U"designer_extension", "target.extension() == .easyvruifrm");
             }
 
             auto name = convert_wstr_to_u32str(target.stem().wstring());
@@ -299,7 +294,7 @@ class design_document::implementation
             next_root.name = name;
             implementation::validate_tree(next_root);
             json saved = design_serialization::encode_node(next_root);
-            json description{{"format", "easyvrui"}, {"next_key", next_key}, {"root", saved}};
+            json description{{"format", "easyvruifrm"}, {"next_key", next_key}, {"root", saved}};
             auto next_undo_list = undo_list;
             auto next_redo_list = redo_list;
 
@@ -336,16 +331,16 @@ class design_document::implementation
 
         json get_description() const
         {
-            return json{{"format", "easyvrui"}, {"next_key", next_key}, {"root", design_serialization::encode_node(root)}};
+            return json{{"format", "easyvruifrm"}, {"next_key", next_key}, {"root", design_serialization::encode_node(root)}};
         }
 
         void load_description(const json &value)
         {
             require_no_transaction();
 
-            if(value.at("format") != "easyvrui")
+            if(value.at("format") != "easyvruifrm")
             {
-                throw designer_error(U"designer_format", "format == easyvrui");
+                throw designer_error(U"designer_format", "format == easyvruifrm");
             }
 
             design_node_t next_root = design_serialization::decode_node(value.at("root"));
@@ -382,7 +377,7 @@ class design_document::implementation
         explicit implementation(const u32string &name)
         {
             root.key = 1u;
-            root.type = U"window";
+            root.type = design_schema::get_type_name(designer_node_type_t::surface);
             root.name = name;
             root.collection_name.clear();
             validate_tree(root);
@@ -479,7 +474,7 @@ void design_document::set_node_list(uint64_t key, vector<tree_node_t> value)
     {
         auto &node = state->get_node(key);
 
-        if(node.type != U"treeview")
+        if(design_schema::get_control_registration(node.type).content_type != designer_content_type_t::tree)
         {
             throw designer_error(U"designer_type", "node.type == treeview");
         }
@@ -494,7 +489,7 @@ void design_document::set_button_list(uint64_t key, vector<design_toolbar_button
     {
         auto &node = state->get_node(key);
 
-        if(node.type != U"toolbar")
+        if(design_schema::get_control_registration(node.type).content_type != designer_content_type_t::toolbar)
         {
             throw designer_error(U"designer_type", "node.type == toolbar");
         }
@@ -509,7 +504,7 @@ void design_document::set_column_list(uint64_t key, vector<grid_column_t> value)
     {
         auto &node = state->get_node(key);
 
-        if((node.type != U"grid") && (node.type != U"listview"))
+        if(design_schema::get_control_registration(node.type).content_type != designer_content_type_t::table)
         {
             throw designer_error(U"designer_type", "column_list belongs to a table");
         }
@@ -532,7 +527,7 @@ void design_document::set_row_list(uint64_t key, vector<vector<grid_value_t>> va
     {
         auto &node = state->get_node(key);
 
-        if((node.type != U"grid") && (node.type != U"listview"))
+        if(design_schema::get_control_registration(node.type).content_type != designer_content_type_t::table)
         {
             throw designer_error(U"designer_type", "row_list belongs to a table");
         }
@@ -543,7 +538,7 @@ void design_document::set_row_list(uint64_t key, vector<vector<grid_value_t>> va
 
 void design_document::set_property(uint64_t key, const u32string &name, property_value value)
 {
-    if(name == U"name")
+    if(name == design_schema::get_property_name(get_node(key).type, designer_property_role_t::identity))
     {
         if(!holds_alternative<u32string>(value))
         {
@@ -573,6 +568,10 @@ void design_document::set_property(uint64_t key, const u32string &name, property
         property_container next = property_map;
         next.remove(name);
         next.insert(name, move(value));
+        design_node_t candidate;
+        candidate.type = state->get_node(key).type;
+        candidate.property_map = next;
+        design_serialization::validate_property_map(candidate);
         property_map = move(next);
         return;
     }
@@ -604,32 +603,6 @@ void design_document::set_collection_text(uint64_t key, const u32string &text)
     state->mutate([&]()
     {
         state->get_node(key).collection_text = text;
-    });
-}
-
-void design_document::set_event_handler(uint64_t key, const u32string &event_name, const u32string &handler_name)
-{
-    if(handler_name.empty())
-    {
-        remove_event_handler(key, event_name);
-        return;
-    }
-
-    u32string event = event_name.starts_with(U"on_") ? event_name : (U"on_" + event_name);
-
-    state->mutate([&]()
-    {
-        state->get_node(key).event_handler_map.insert_or_assign(event, handler_name);
-    });
-}
-
-void design_document::remove_event_handler(uint64_t key, const u32string &event_name)
-{
-    u32string event = event_name.starts_with(U"on_") ? event_name : (U"on_" + event_name);
-
-    state->mutate([&]()
-    {
-        state->get_node(key).event_handler_map.erase(event);
     });
 }
 

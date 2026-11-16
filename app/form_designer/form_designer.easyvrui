@@ -1,0 +1,15 @@
+{
+    "id": "form_designer",
+    "name":
+    {
+        "en": "Form Designer",
+        "zh": "窗体设计器",
+        "ja": "フォームデザイナー"
+    },
+    "category": "application",
+    "launch":
+    {
+        "runtime": "native",
+        "executable": "easyvrui_form_designer.exe"
+    }
+}

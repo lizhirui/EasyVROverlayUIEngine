@@ -569,6 +569,12 @@ optional<pose_t> input_router::get_reference_pose(const window_surface_t &surfac
     }
 
     auto window = runtime.get_surface_by_id(current_window);
+
+    if(!window || window->auxiliary)
+    {
+        return nullopt;
+    }
+
     unordered_map<uint64_t, optional<pose_t>> cache;
     auto anchor = runtime.resolve_pose(*window, cache);
 
@@ -591,7 +597,7 @@ optional<pose_t> input_router::get_reference_pose(const window_surface_t &surfac
         bool ime_before_layout = (role == provider_role_key_t::layout) && (candidate_role == provider_role_key_t::ime);
         bool application_before_provider = role.has_value() && !candidate_role;
 
-        if((((candidate.reference == reference_type_key_t::input_ui) && candidate.visible) && is_input_ui_surface_active(candidate)) && ((preceding || ime_before_layout) || application_before_provider))
+        if(((candidate.auxiliary && candidate.visible) && is_input_ui_surface_active(candidate)) && ((preceding || ime_before_layout) || application_before_provider))
         {
             top += (static_cast<double>(candidate.height) / static_cast<double>(candidate.width)) * runtime.get_physical_width(candidate);
         }

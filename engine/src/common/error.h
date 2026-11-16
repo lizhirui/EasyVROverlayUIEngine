@@ -40,6 +40,7 @@ enum class error_key_t
     physical_scale_invalid,
     curvature_invalid,
     invalid_reference_object_type,
+    startup_placement_invalid,
     invalid_rotation,
     zero_direction,
     invalid_utf8_leading_byte,

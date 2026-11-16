@@ -25,10 +25,17 @@ class volume_query::implementation
         static constexpr DWORD POLL_MILLISECONDS = 10u;
         static constexpr chrono::seconds QUERY_TIMEOUT{2};
 
+        enum class query_status_t : uint32_t
+        {
+            unavailable,
+            available,
+            failed
+        };
+
         struct reply_t
         {
             uint32_t signature = PACKET_SIGNATURE;
-            uint32_t capacity_available = 0u;
+            query_status_t status = query_status_t::failed;
             uint64_t total_byte_count = 0u;
             uint64_t free_byte_count = 0u;
             array<wchar_t, LABEL_CAPACITY> label{};
@@ -191,7 +198,7 @@ class volume_query::implementation
                 return false;
             }
 
-            return ((reply.signature == PACKET_SIGNATURE) && (reply.capacity_available <= 1u)) && ((reply.free_byte_count <= reply.total_byte_count) && (find(reply.label.begin(), reply.label.end(), L'\0') != reply.label.end()));
+            return ((reply.signature == PACKET_SIGNATURE) && (reply.status <= query_status_t::failed)) && ((reply.free_byte_count <= reply.total_byte_count) && (find(reply.label.begin(), reply.label.end(), L'\0') != reply.label.end()));
         }
 
     public:
@@ -232,6 +239,7 @@ class volume_query::implementation
             drive.free_byte_count = 0u;
             drive.capacity_available = false;
             drive.volume_pending = false;
+            drive.volume_query_completed = false;
             auto deadline = chrono::steady_clock::now() + QUERY_TIMEOUT;
 
             if((stop.stop_requested() || !start_worker(worker_path, drive.path)) || !wait_worker(stop, deadline))
@@ -243,10 +251,11 @@ class volume_query::implementation
 
             if(read_reply(reply))
             {
+                drive.volume_query_completed = reply.status != query_status_t::failed;
                 drive.label = reply.label.data();
                 drive.total_byte_count = reply.total_byte_count;
                 drive.free_byte_count = reply.free_byte_count;
-                drive.capacity_available = reply.capacity_available != 0u;
+                drive.capacity_available = reply.status == query_status_t::available;
             }
         }
 
@@ -268,6 +277,7 @@ class volume_query::implementation
             reply_t reply{};
             memset(&reply, 0, sizeof(reply));
             reply.signature = PACKET_SIGNATURE;
+            reply.status = query_status_t::failed;
             GetVolumeInformationW(root_path.c_str(), reply.label.data(), static_cast<DWORD>(reply.label.size()), nullptr, nullptr, nullptr, nullptr, 0u);
             ULARGE_INTEGER available{};
             ULARGE_INTEGER total{};
@@ -276,7 +286,16 @@ class volume_query::implementation
             {
                 reply.total_byte_count = total.QuadPart;
                 reply.free_byte_count = available.QuadPart;
-                reply.capacity_available = 1u;
+                reply.status = query_status_t::available;
+            }
+            else
+            {
+                DWORD error = GetLastError();
+
+                if(((error == ERROR_NOT_READY) || (error == ERROR_NO_MEDIA_IN_DRIVE)) || (error == ERROR_UNRECOGNIZED_VOLUME))
+                {
+                    reply.status = query_status_t::unavailable;
+                }
             }
 
             DWORD written = 0u;

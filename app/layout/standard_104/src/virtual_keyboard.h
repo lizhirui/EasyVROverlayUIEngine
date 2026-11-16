@@ -1,17 +1,14 @@
 #pragma once
 
-#include "easyvr/control/window.h"
-#include "easyvr/input/input_provider.h"
 #include "keyboard_language.h"
-#include "easyvr/common/value.h"
+#include <easyvrui.h>
 #include <cstdint>
 #include <memory>
 #include <string>
 
-using easyvr::font_t;
-using easyvr::input_provider;
-using easyvr::input_ui_state_t;
-using easyvr::window;
+using easyvrui::font_t;
+using easyvrui::input_provider;
+using easyvrui::input_ui_state_t;
 using std::shared_ptr;
 using std::u32string;
 
@@ -19,20 +16,15 @@ class virtual_keyboard : public input_provider
 {
     private:
         inline static const u32string VIRTUAL_KEYBOARD_NAME = U"__virtual_keyboard";
+        static constexpr uint64_t KEY_FONT_SIZE = 14u;
         static constexpr uint32_t KEY_BACKGROUND_COLOR = 0x1c3049ffu;
-        static constexpr uint64_t DEFAULT_KEY_WIDTH = 52u;
-        static constexpr uint64_t NUMPAD_KEY_WIDTH = 64u;
-        static constexpr uint64_t DEFAULT_KEY_HEIGHT = 44u;
-        static constexpr uint64_t PANEL_LOGICAL_WIDTH = 1360u;
-        static constexpr uint64_t PANEL_LOGICAL_HEIGHT = 372u;
-        static constexpr uint64_t KEY_FONT_SIZE = uint64_t{14u};
-        static constexpr double PANEL_PHYSICAL_SCALE = 1.05;
         class implementation;
+        class keyboard_window;
         shared_ptr<implementation> state;
         keyboard_language translation_table;
         uint64_t uniform_font_size = KEY_FONT_SIZE;
         bool active = false;
-        shared_ptr<window> panel;
+        shared_ptr<keyboard_window> panel;
         bool dismissed = false;
         bool physical = false;
         bool shift = false;
@@ -43,10 +35,7 @@ class virtual_keyboard : public input_provider
         bool num_lock = true;
 
         font_t get_keyboard_font() const;
-        void add_key(const char *name, const char *language_key, const char *lower, const char *upper, const char *command, const char *alternate, uint64_t left, uint64_t top, uint64_t width, uint64_t height);
-        void add_text(const char *name, const char *lower, const char *upper, uint64_t left, uint64_t top, uint64_t width = DEFAULT_KEY_WIDTH, uint64_t height = DEFAULT_KEY_HEIGHT);
-        void add_command(const char *name, const char *caption, const char *command, uint64_t left, uint64_t top, uint64_t width = DEFAULT_KEY_WIDTH, uint64_t height = DEFAULT_KEY_HEIGHT, const char *language_key = "");
-        void add_numpad(const char *name, const char *caption, const char *text, const char *alternate, uint64_t left, uint64_t top, uint64_t width = NUMPAD_KEY_WIDTH, uint64_t height = DEFAULT_KEY_HEIGHT);
+        void add_key(const char *name, const char *language_key, const char *lower, const char *upper, const char *command, const char *alternate);
         void build_keyboard();
         void close_keyboard() noexcept;
         void refresh_language();

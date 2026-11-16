@@ -1,12 +1,13 @@
 #include "shell_catalog.h"
 #include "drawing_image.h"
-#include "easyvr/common/error.h"
-#include "easyvr/common/text_encoding.h"
+#include "easyvrui/common/error.h"
+#include "easyvrui/common/text_encoding.h"
 #include <Windows.h>
 #include <commctrl.h>
 #include <commoncontrols.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <winnetwk.h>
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -27,7 +28,7 @@
 
 using namespace std;
 
-namespace easyvr
+namespace easyvrui
 {
     class shell_catalog::implementation
     {
@@ -126,6 +127,7 @@ namespace easyvr
 
             map<pair<filesystem::path, uint32_t>, shell_item_info_t> item_cache;
             mutex cache_lock;
+            uint64_t cache_epoch = 0u;
             friend class shell_catalog;
 
             static shared_ptr<const drawing_image> convert_icon(HICON icon, uint32_t size)
@@ -161,6 +163,132 @@ namespace easyvr
                 }
 
                 return make_shared<drawing_image>(size, size, move(pixel_data));
+            }
+
+            class media_error_scope
+            {
+                private:
+                    DWORD previous = 0u;
+                    bool changed = false;
+
+                public:
+                    media_error_scope()
+                    {
+                        changed = SetThreadErrorMode(GetThreadErrorMode() | (SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX), &previous) != FALSE;
+                    }
+
+                    ~media_error_scope()
+                    {
+                        if(changed)
+                        {
+                            SetThreadErrorMode(previous, nullptr);
+                        }
+                    }
+            };
+
+            static u32string get_network_target(const filesystem::path &path)
+            {
+                auto device = path.root_name().wstring();
+
+                if((device.size() != 2u) || (device[1u] != L':'))
+                {
+                    return {};
+                }
+
+                static constexpr DWORD MAXIMUM_NETWORK_NAME_LENGTH = 32768u;
+                vector<wchar_t> buffer(static_cast<size_t>(MAX_PATH) + size_t{1u}, L'\0');
+
+                while(true)
+                {
+                    DWORD length = static_cast<DWORD>(buffer.size());
+                    DWORD status = WNetGetConnectionW(device.c_str(), buffer.data(), &length);
+
+                    if(status == NO_ERROR)
+                    {
+                        return easyvrui::convert_wstr_to_u32str(buffer.data());
+                    }
+
+                    if((status != ERROR_MORE_DATA) || ((static_cast<size_t>(length) <= buffer.size()) || (length > MAXIMUM_NETWORK_NAME_LENGTH)))
+                    {
+                        return {};
+                    }
+
+                    buffer.resize(static_cast<size_t>(length), L'\0');
+                }
+            }
+
+            static int32_t get_drive_item_info(const filesystem::path &path, shell_item_info_t &result)
+            {
+                media_error_scope mode;
+                result.network_target = get_network_target(path);
+                IShellItem *raw_item = nullptr;
+                PIDLIST_ABSOLUTE raw_identity = nullptr;
+                SHFILEINFOW information{};
+                static constexpr UINT FLAG = SHGFI_DISPLAYNAME | SHGFI_TYPENAME | SHGFI_SYSICONINDEX;
+                bool found = false;
+
+                if(SUCCEEDED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&raw_item))))
+                {
+                    auto release_item = [](IShellItem *item)
+                    {
+                        item->Release();
+                    };
+
+                    unique_ptr<IShellItem, decltype(release_item)> item(raw_item, release_item);
+                    PWSTR raw_name = nullptr;
+                    HRESULT status = item->GetDisplayName(SIGDN_NORMALDISPLAY, &raw_name);
+                    unique_ptr<wchar_t, decltype(&CoTaskMemFree)> name(raw_name, &CoTaskMemFree);
+
+                    if(SUCCEEDED(status) && name)
+                    {
+                        result.display_name = name.get();
+                    }
+
+                    if(SUCCEEDED(SHGetIDListFromObject(item.get(), &raw_identity)))
+                    {
+                        unique_ptr<ITEMIDLIST, decltype(&CoTaskMemFree)> identity(raw_identity, &CoTaskMemFree);
+                        found = SHGetFileInfoW(reinterpret_cast<LPCWSTR>(identity.get()), 0u, &information, sizeof(information), FLAG | SHGFI_PIDL) != 0u;
+                    }
+                }
+
+                if(!found)
+                {
+                    found = SHGetFileInfoW(path.c_str(), 0u, &information, sizeof(information), FLAG) != 0u;
+                }
+
+                if(found)
+                {
+                    if(result.display_name.empty() && (information.szDisplayName[0] != L'\0'))
+                    {
+                        result.display_name = information.szDisplayName;
+                    }
+
+                    result.type_name = information.szTypeName;
+                }
+
+                if(!result.network_target.empty() && !result.display_name.empty())
+                {
+                    auto target = easyvrui::convert_u32str_to_wstr(result.network_target);
+                    auto separator = target.find(L'\\', 2u);
+                    auto server = target.substr(0u, separator);
+                    bool present = false;
+
+                    for(size_t offset = 0u;(offset + server.size()) <= result.display_name.size();offset++)
+                    {
+                        if(CompareStringOrdinal(result.display_name.data() + offset, static_cast<int>(server.size()), server.data(), static_cast<int>(server.size()), TRUE) == CSTR_EQUAL)
+                        {
+                            present = true;
+                            break;
+                        }
+                    }
+
+                    if(!server.empty() && !present)
+                    {
+                        result.display_name += L" \u2014 " + target;
+                    }
+                }
+
+                return found ? information.iIcon : -1;
             }
 
             static int32_t get_drive_image_index(const filesystem::path &path)
@@ -218,34 +346,33 @@ namespace easyvr
 
             static HICON get_shell_icon(const filesystem::path &path, int32_t index, uint32_t icon_size, bool use_file_attribute, bool directory_hint)
             {
+                static constexpr uint32_t IMAGE_INDEX_MASK = 0x00ffffffu;
+                static constexpr uint32_t OVERLAY_INDEX_SHIFT = 24u;
                 int32_t image_list_size = (icon_size <= 16u) ? SHIL_SMALL : ((icon_size <= 32u) ? SHIL_LARGE : ((icon_size <= 48u) ? SHIL_EXTRALARGE : SHIL_JUMBO));
+                SHFILEINFOW information{};
+                uint32_t flag = SHGFI_ICON | SHGFI_SYSICONINDEX;
+                flag |= (icon_size <= 16u) ? SHGFI_SMALLICON : SHGFI_LARGEICON;
+                flag |= use_file_attribute ? SHGFI_USEFILEATTRIBUTES : (SHGFI_ADDOVERLAYS | SHGFI_OVERLAYINDEX);
+                bool found = SHGetFileInfoW(path.c_str(), directory_hint ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &information, sizeof(information), flag) != 0u;
+                uint32_t packed_index = static_cast<uint32_t>(found ? information.iIcon : index);
+                uint32_t overlay_index = packed_index >> OVERLAY_INDEX_SHIFT;
                 IImageList *image_list = nullptr;
                 HICON icon = nullptr;
 
                 if(SUCCEEDED(SHGetImageList(image_list_size, __uuidof(IImageList), reinterpret_cast<void **>(&image_list))))
                 {
-                    image_list->GetIcon(index, ILD_NORMAL, &icon);
+                    image_list->GetIcon(static_cast<int32_t>(packed_index & IMAGE_INDEX_MASK), ILD_NORMAL | INDEXTOOVERLAYMASK(overlay_index), &icon);
                     image_list->Release();
                 }
 
                 if(icon == nullptr)
                 {
-                    SHFILEINFOW information{};
-                    uint32_t flags = SHGFI_ICON | (use_file_attribute ? SHGFI_USEFILEATTRIBUTES : 0u);
+                    return information.hIcon;
+                }
 
-                    if(icon_size <= 16u)
-                    {
-                        flags |= SHGFI_SMALLICON;
-                    }
-                    else
-                    {
-                        flags |= SHGFI_LARGEICON;
-                    }
-
-                    if(SHGetFileInfoW(path.c_str(), directory_hint ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &information, sizeof(information), flags) != 0u)
-                    {
-                        icon = information.hIcon;
-                    }
+                if(information.hIcon != nullptr)
+                {
+                    DestroyIcon(information.hIcon);
                 }
 
                 return icon;
@@ -256,6 +383,7 @@ namespace easyvr
             {
                 lock_guard guard(cache_lock);
                 item_cache.clear();
+                cache_epoch++;
             }
 
             optional<shell_item_info_t> get_cached_item_info(const filesystem::path &path, uint32_t icon_size)
@@ -289,6 +417,7 @@ namespace easyvr
                 static constexpr uint32_t MAXIMUM_ICON_SIZE = 256u;
                 REQUIRE((icon_size > 0u) && (icon_size <= MAXIMUM_ICON_SIZE), error_key_t::invalid_drawing_image);
                 pair<filesystem::path, uint32_t> key{path, icon_size};
+                uint64_t epoch = 0u;
                 {
                     lock_guard guard(cache_lock);
                     auto iterator = item_cache.find(key);
@@ -297,8 +426,11 @@ namespace easyvr
                     {
                         return iterator->second;
                     }
+
+                    epoch = cache_epoch;
                 }
 
+                media_error_scope error_mode;
                 static thread_local com_context apartment;
                 shell_item_info_t result;
                 int32_t image_index = -1;
@@ -307,12 +439,26 @@ namespace easyvr
                 bool drive = path.root_path() == path;
                 uint32_t drive_type = static_cast<uint32_t>(GetDriveTypeW(path.root_path().c_str()));
                 bool remote = path.native().starts_with(L"\\\\") || (drive_type == DRIVE_REMOTE);
-                bool offline_drive = (drive && (drive_type != DRIVE_FIXED)) && (drive_type != DRIVE_RAMDISK);
-                bool use_file_attribute = remote || offline_drive;
+                bool use_file_attribute = !drive && remote;
                 directory_hint = directory_hint || drive;
                 uint32_t flags = (SHGFI_DISPLAYNAME | SHGFI_TYPENAME | SHGFI_SYSICONINDEX) | (use_file_attribute ? SHGFI_USEFILEATTRIBUTES : 0u);
 
-                if(!offline_drive && (SHGetFileInfoW(path.c_str(), directory_hint ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &information, sizeof(information), flags) != 0u))
+                if(drive)
+                {
+                    result.display_name.clear();
+                    image_index = get_drive_item_info(path, result);
+
+                    if(result.display_name.empty())
+                    {
+                        result.display_name = path.root_name().wstring();
+
+                        if(!result.network_target.empty())
+                        {
+                            result.display_name += L" \u2014 " + convert_u32str_to_wstr(result.network_target);
+                        }
+                    }
+                }
+                else if(SHGetFileInfoW(path.c_str(), directory_hint ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &information, sizeof(information), flags) != 0u)
                 {
                     if(information.szDisplayName[0] != L'\0')
                     {
@@ -325,7 +471,7 @@ namespace easyvr
 
                 IShellItem *item = nullptr;
 
-                if(!use_file_attribute && SUCCEEDED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&item))))
+                if((!drive && !use_file_attribute) && SUCCEEDED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&item))))
                 {
                     PWSTR display_name = nullptr;
 
@@ -387,6 +533,11 @@ namespace easyvr
                 }
 
                 lock_guard guard(cache_lock);
+
+                if(epoch != cache_epoch)
+                {
+                    return result;
+                }
 
                 if(item_cache.size() >= MAXIMUM_CACHE_ENTRY_COUNT)
                 {

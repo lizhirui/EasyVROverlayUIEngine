@@ -2,7 +2,7 @@
     "action_manifest_version": 1,
     "bindings":
     {
-        "/actions/easyvr":
+        "/actions/easyvrui":
         {
             "sources":
             [
@@ -11,7 +11,7 @@
                     {
                         "click":
                         {
-                            "output": "/actions/easyvr/in/trigger"
+                            "output": "/actions/easyvrui/in/trigger"
                         }
                     },
                     "mode": "button",
@@ -22,7 +22,7 @@
                     {
                         "click":
                         {
-                            "output": "/actions/easyvr/in/trigger"
+                            "output": "/actions/easyvrui/in/trigger"
                         }
                     },
                     "mode": "button",
@@ -33,7 +33,7 @@
                     {
                         "click":
                         {
-                            "output": "/actions/easyvr/in/grip"
+                            "output": "/actions/easyvrui/in/grip"
                         }
                     },
                     "mode": "button",
@@ -44,7 +44,7 @@
                     {
                         "click":
                         {
-                            "output": "/actions/easyvr/in/grip"
+                            "output": "/actions/easyvrui/in/grip"
                         }
                     },
                     "mode": "button",
@@ -55,7 +55,7 @@
                     {
                         "position":
                         {
-                            "output": "/actions/easyvr/in/joystick"
+                            "output": "/actions/easyvrui/in/joystick"
                         }
                     },
                     "mode": "joystick",
@@ -66,7 +66,7 @@
                     {
                         "click":
                         {
-                            "output": "/actions/easyvr/in/joystick_pressed"
+                            "output": "/actions/easyvrui/in/joystick_pressed"
                         }
                     },
                     "mode": "button",
@@ -77,7 +77,7 @@
                     {
                         "click":
                         {
-                            "output": "/actions/easyvr/in/primary"
+                            "output": "/actions/easyvrui/in/primary"
                         }
                     },
                     "mode": "button",
@@ -88,7 +88,7 @@
                     {
                         "click":
                         {
-                            "output": "/actions/easyvr/in/secondary"
+                            "output": "/actions/easyvrui/in/secondary"
                         }
                     },
                     "mode": "button",
@@ -99,7 +99,7 @@
                     {
                         "position":
                         {
-                            "output": "/actions/easyvr/in/joystick"
+                            "output": "/actions/easyvrui/in/joystick"
                         }
                     },
                     "mode": "joystick",
@@ -110,7 +110,7 @@
                     {
                         "click":
                         {
-                            "output": "/actions/easyvr/in/joystick_pressed"
+                            "output": "/actions/easyvrui/in/joystick_pressed"
                         }
                     },
                     "mode": "button",
@@ -121,7 +121,7 @@
                     {
                         "click":
                         {
-                            "output": "/actions/easyvr/in/primary"
+                            "output": "/actions/easyvrui/in/primary"
                         }
                     },
                     "mode": "button",
@@ -132,7 +132,7 @@
                     {
                         "click":
                         {
-                            "output": "/actions/easyvr/in/secondary"
+                            "output": "/actions/easyvrui/in/secondary"
                         }
                     },
                     "mode": "button",
@@ -142,6 +142,6 @@
         }
     },
     "controller_type": "hpmotioncontroller",
-    "description": "EasyVR controller bindings for HP motion controllers",
-    "name": "EasyVR HP motion controller bindings"
+    "description": "EasyVRUI controller bindings for HP motion controllers",
+    "name": "EasyVRUI HP motion controller bindings"
 }

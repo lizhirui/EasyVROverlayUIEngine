@@ -1,0 +1,1656 @@
+{
+    "format": "easyvruifrm",
+    "next_key": 62,
+    "root":
+    {
+        "child_list":
+        [
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 2,
+                "name": "label_caption",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 28,
+                            "left": 22,
+                            "top": 104,
+                            "width": 590
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Live tools / multi-window experiment"
+                    }
+                },
+                "type": "label"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 3,
+                "name": "textbox_text",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 42,
+                            "left": 22,
+                            "top": 140,
+                            "width": 596
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Hello VR"
+                    }
+                },
+                "type": "textbox"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 4,
+                "name": "label_frame",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 25,
+                            "left": 22,
+                            "top": 198,
+                            "width": 150
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Reference frame"
+                    }
+                },
+                "type": "label"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 5,
+                "name": "combobox_frame",
+                "property_map":
+                {
+                    "item_list":
+                    {
+                        "type": "vector_string",
+                        "value":
+                        [
+                            "World",
+                            "Left controller",
+                            "Right controller",
+                            "Head",
+                            "Body"
+                        ]
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 40,
+                            "left": 200,
+                            "top": 192,
+                            "width": 418
+                        }
+                    }
+                },
+                "type": "combobox"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 6,
+                "name": "listbox_entry",
+                "property_map":
+                {
+                    "item_list":
+                    {
+                        "type": "vector_string",
+                        "value":
+                        [
+                            "Original text",
+                            "Translation",
+                            "Diagnostics",
+                            "History",
+                            "Session overview",
+                            "Controller tracking",
+                            "Window position",
+                            "Window rotation",
+                            "Reference object",
+                            "Body calibration",
+                            "Input routing",
+                            "Keyboard layout",
+                            "Input method",
+                            "Font preview",
+                            "Color preview",
+                            "Drawing command",
+                            "Frame timing",
+                            "Connection state",
+                            "Resource usage",
+                            "Scroll boundary"
+                        ]
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 120,
+                            "left": 22,
+                            "top": 252,
+                            "width": 282
+                        }
+                    }
+                },
+                "type": "listbox"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 7,
+                "name": "button_dialog",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 42,
+                            "left": 328,
+                            "top": 252,
+                            "width": 290
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Open modal settings"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 8,
+                "name": "button_duplicate",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 42,
+                            "left": 328,
+                            "top": 308,
+                            "width": 290
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "New instance"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 9,
+                "name": "label_error",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 28,
+                            "left": 22,
+                            "top": 397,
+                            "width": 590
+                        }
+                    },
+                    "visible":
+                    {
+                        "type": "bool",
+                        "value": false
+                    }
+                },
+                "type": "label"
+            },
+            {
+                "child_list":
+                [
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 12,
+                                "name": "textbox_unicode",
+                                "property_map":
+                                {
+                                    "max_length":
+                                    {
+                                        "type": "uint64",
+                                        "value": 64
+                                    },
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 40,
+                                            "left": 12,
+                                            "top": 12,
+                                            "width": 560
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "Graphemes: é / 👩‍💻"
+                                    }
+                                },
+                                "type": "textbox"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 13,
+                                "name": "combobox_editable",
+                                "property_map":
+                                {
+                                    "editable":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    },
+                                    "item_list":
+                                    {
+                                        "type": "vector_string",
+                                        "value":
+                                        [
+                                            "English",
+                                            "中文",
+                                            "日本語"
+                                        ]
+                                    },
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 40,
+                                            "left": 12,
+                                            "top": 70,
+                                            "width": 560
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "Type a native value"
+                                    }
+                                },
+                                "type": "combobox"
+                            }
+                        ],
+                        "collection_name": "page_list",
+                        "collection_text": "Text",
+                        "key": 11,
+                        "name": "tabpage_text",
+                        "property_map": {},
+                        "type": "tabpage"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 15,
+                                "name": "blank_meter_local",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 70,
+                                            "left": 12,
+                                            "top": 20,
+                                            "width": 560
+                                        }
+                                    }
+                                },
+                                "type": "blank"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 16,
+                                "name": "blank_drawing_local",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 78,
+                                            "left": 12,
+                                            "top": 102,
+                                            "width": 560
+                                        }
+                                    }
+                                },
+                                "type": "blank"
+                            }
+                        ],
+                        "collection_name": "page_list",
+                        "collection_text": "Drawing",
+                        "key": 14,
+                        "name": "tabpage_custom",
+                        "property_map": {},
+                        "type": "tabpage"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 18,
+                                "name": "label_scrolling",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 24,
+                                            "left": 12,
+                                            "top": 8,
+                                            "width": 560
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "Hover text or list, then move that hand's stick up / down."
+                                    }
+                                },
+                                "type": "label"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 19,
+                                "name": "textbox_multiline",
+                                "property_map":
+                                {
+                                    "horizontal_scrollbar_visible":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    },
+                                    "multiline":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    },
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 140,
+                                            "left": 12,
+                                            "top": 40,
+                                            "width": 560
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "Line 01 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 02 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 03 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 04 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 05 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 06 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 07 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 08 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 09 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 10 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 11 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 12 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 13 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 14 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 15 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 16 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 17 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 18 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 19 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 20 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 21 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 22 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 23 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 24 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 25 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 26 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 27 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 28 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 29 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 30 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 31 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 32 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 33 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 34 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 35 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 36 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 37 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 38 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 39 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\nLine 40 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling."
+                                    },
+                                    "vertical_scrollbar_visible":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    }
+                                },
+                                "type": "textbox"
+                            }
+                        ],
+                        "collection_name": "page_list",
+                        "collection_text": "Multiline",
+                        "key": 17,
+                        "name": "tabpage_scrolling",
+                        "property_map": {},
+                        "type": "tabpage"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 21,
+                                "name": "checkbox_option",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 36,
+                                            "left": 12,
+                                            "top": 12,
+                                            "width": 180
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "Enable option"
+                                    }
+                                },
+                                "type": "checkbox"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 22,
+                                "name": "radiobutton_first",
+                                "property_map":
+                                {
+                                    "checked":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    },
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 36,
+                                            "left": 205,
+                                            "top": 12,
+                                            "width": 160
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "First choice"
+                                    }
+                                },
+                                "type": "radiobutton"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 23,
+                                "name": "radiobutton_second",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 36,
+                                            "left": 375,
+                                            "top": 12,
+                                            "width": 180
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "Second choice"
+                                    }
+                                },
+                                "type": "radiobutton"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 24,
+                                "name": "numericupdown_value",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 42,
+                                            "left": 12,
+                                            "top": 65,
+                                            "width": 180
+                                        }
+                                    },
+                                    "value":
+                                    {
+                                        "type": "double",
+                                        "value": 42.0
+                                    }
+                                },
+                                "type": "numericupdown"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 25,
+                                "name": "slider_value",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 42,
+                                            "left": 205,
+                                            "top": 65,
+                                            "width": 350
+                                        }
+                                    },
+                                    "value":
+                                    {
+                                        "type": "int64",
+                                        "value": 65
+                                    }
+                                },
+                                "type": "slider"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 26,
+                                "name": "progressbar_value",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 30,
+                                            "left": 12,
+                                            "top": 130,
+                                            "width": 543
+                                        }
+                                    },
+                                    "value":
+                                    {
+                                        "type": "int64",
+                                        "value": 65
+                                    }
+                                },
+                                "type": "progressbar"
+                            }
+                        ],
+                        "collection_name": "page_list",
+                        "collection_text": "Inputs",
+                        "key": 20,
+                        "name": "tabpage_input",
+                        "property_map": {},
+                        "type": "tabpage"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list":
+                                [
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 29,
+                                        "name": "treeview_view",
+                                        "node_list":
+                                        [
+                                            {
+                                                "child_list":
+                                                [
+                                                    {
+                                                        "child_list": [],
+                                                        "name": "engine",
+                                                        "text": "Engine"
+                                                    },
+                                                    {
+                                                        "child_list": [],
+                                                        "name": "sdk",
+                                                        "text": "SDK"
+                                                    }
+                                                ],
+                                                "name": "project",
+                                                "text": "Project"
+                                            },
+                                            {
+                                                "child_list": [],
+                                                "name": "app",
+                                                "text": "Applications"
+                                            }
+                                        ],
+                                        "property_map":
+                                        {
+                                            "rect":
+                                            {
+                                                "type": "rect",
+                                                "value":
+                                                {
+                                                    "height": 105,
+                                                    "left": 0,
+                                                    "top": 0,
+                                                    "width": 276
+                                                }
+                                            }
+                                        },
+                                        "type": "treeview"
+                                    },
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 30,
+                                        "name": "image_view",
+                                        "property_map":
+                                        {
+                                            "image":
+                                            {
+                                                "type": "string",
+                                                "value": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAGElEQVR4nGP4n5b2HwSZ0hlmMsxkYGAAAFQLBzAJzma/AAAAAElFTkSuQmCC"
+                                            },
+                                            "rect":
+                                            {
+                                                "type": "rect",
+                                                "value":
+                                                {
+                                                    "height": 105,
+                                                    "left": 0,
+                                                    "top": 0,
+                                                    "width": 276
+                                                }
+                                            }
+                                        },
+                                        "type": "image"
+                                    }
+                                ],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 28,
+                                "name": "splitter_view",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 105,
+                                            "left": 12,
+                                            "top": 8,
+                                            "width": 560
+                                        }
+                                    }
+                                },
+                                "type": "splitter"
+                            },
+                            {
+                                "child_list":
+                                [
+                                    {
+                                        "child_list":
+                                        [
+                                            {
+                                                "child_list": [],
+                                                "collection_name": "control_list",
+                                                "collection_text": "",
+                                                "key": 33,
+                                                "name": "label_scroll_first",
+                                                "property_map":
+                                                {
+                                                    "rect":
+                                                    {
+                                                        "type": "rect",
+                                                        "value":
+                                                        {
+                                                            "height": 35,
+                                                            "left": 0,
+                                                            "top": 0,
+                                                            "width": 900
+                                                        }
+                                                    },
+                                                    "text":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "Scroll this panel horizontally and vertically to inspect its clipped children."
+                                                    }
+                                                },
+                                                "type": "label"
+                                            },
+                                            {
+                                                "child_list": [],
+                                                "collection_name": "control_list",
+                                                "collection_text": "",
+                                                "key": 34,
+                                                "name": "label_scroll_second",
+                                                "property_map":
+                                                {
+                                                    "rect":
+                                                    {
+                                                        "type": "rect",
+                                                        "value":
+                                                        {
+                                                            "height": 35,
+                                                            "left": 0,
+                                                            "top": 100,
+                                                            "width": 900
+                                                        }
+                                                    },
+                                                    "text":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "Second row reached by vertical scrolling."
+                                                    }
+                                                },
+                                                "type": "label"
+                                            }
+                                        ],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 32,
+                                        "name": "scrollpanel_scrolling",
+                                        "property_map":
+                                        {
+                                            "rect":
+                                            {
+                                                "type": "rect",
+                                                "value":
+                                                {
+                                                    "height": 57,
+                                                    "left": 4,
+                                                    "top": 4,
+                                                    "width": 552
+                                                }
+                                            }
+                                        },
+                                        "type": "scrollpanel"
+                                    }
+                                ],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 31,
+                                "name": "panel_gallery",
+                                "property_map":
+                                {
+                                    "background_color":
+                                    {
+                                        "type": "uint32",
+                                        "value": 658793215
+                                    },
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 65,
+                                            "left": 12,
+                                            "top": 124,
+                                            "width": 560
+                                        }
+                                    }
+                                },
+                                "type": "panel"
+                            }
+                        ],
+                        "collection_name": "page_list",
+                        "collection_text": "Containers",
+                        "key": 27,
+                        "name": "tabpage_gallery",
+                        "property_map": {},
+                        "type": "tabpage"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "column_list":
+                                [
+                                    {
+                                        "editable": false,
+                                        "text": "Name",
+                                        "width": 210
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "Type",
+                                        "width": 150
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "Status",
+                                        "width": 180
+                                    }
+                                ],
+                                "key": 36,
+                                "name": "listview_sample",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 142,
+                                            "left": 12,
+                                            "top": 40,
+                                            "width": 560
+                                        }
+                                    }
+                                },
+                                "row_list":
+                                [
+                                    [
+                                        "Engine",
+                                        "Core",
+                                        "Ready"
+                                    ],
+                                    [
+                                        "SDK",
+                                        "Library",
+                                        "Ready"
+                                    ],
+                                    [
+                                        "Desktop",
+                                        "App",
+                                        "Running"
+                                    ],
+                                    [
+                                        "Task Manager",
+                                        "App",
+                                        "Ready"
+                                    ],
+                                    [
+                                        "File Manager",
+                                        "App",
+                                        "Ready"
+                                    ],
+                                    [
+                                        "Pinyin IME",
+                                        "IME",
+                                        "Ready"
+                                    ],
+                                    [
+                                        "English IME",
+                                        "IME",
+                                        "Ready"
+                                    ],
+                                    [
+                                        "Japanese IME",
+                                        "IME",
+                                        "Ready"
+                                    ],
+                                    [
+                                        "US Keyboard",
+                                        "Layout",
+                                        "Ready"
+                                    ],
+                                    [
+                                        "SteamVR",
+                                        "Driver",
+                                        "Active"
+                                    ],
+                                    [
+                                        "Screen Capture",
+                                        "Driver",
+                                        "Active"
+                                    ],
+                                    [
+                                        "UI Designer",
+                                        "Tool",
+                                        "Planned"
+                                    ]
+                                ],
+                                "type": "listview"
+                            }
+                        ],
+                        "collection_name": "page_list",
+                        "collection_text": "ListView",
+                        "key": 35,
+                        "name": "tabpage_listview",
+                        "property_map": {},
+                        "type": "tabpage"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 38,
+                                "name": "label_screen",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 28,
+                                            "left": 12,
+                                            "top": 12,
+                                            "width": 560
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "View an available display in a separate window."
+                                    }
+                                },
+                                "type": "label"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 39,
+                                "name": "button_screen_viewer",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 46,
+                                            "left": 12,
+                                            "top": 52,
+                                            "width": 260
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "Open screen viewer"
+                                    }
+                                },
+                                "type": "button"
+                            }
+                        ],
+                        "collection_name": "page_list",
+                        "collection_text": "Screen",
+                        "key": 37,
+                        "name": "tabpage_screen",
+                        "property_map": {},
+                        "type": "tabpage"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 41,
+                                "name": "label_grid_status",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 24,
+                                            "left": 12,
+                                            "top": 8,
+                                            "width": 560
+                                        }
+                                    },
+                                    "visible":
+                                    {
+                                        "type": "bool",
+                                        "value": false
+                                    }
+                                },
+                                "type": "label"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "column_list":
+                                [
+                                    {
+                                        "editable": true,
+                                        "text": "Text",
+                                        "width": 160
+                                    },
+                                    {
+                                        "editable": true,
+                                        "text": "Integer",
+                                        "width": 100
+                                    },
+                                    {
+                                        "editable": true,
+                                        "text": "Float",
+                                        "width": 100
+                                    },
+                                    {
+                                        "editable": true,
+                                        "text": "Bool",
+                                        "width": 90
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "ID (read only)",
+                                        "width": 150
+                                    }
+                                ],
+                                "key": 42,
+                                "name": "grid_sample",
+                                "property_map":
+                                {
+                                    "multi_select":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    },
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 142,
+                                            "left": 12,
+                                            "top": 40,
+                                            "width": 560
+                                        }
+                                    }
+                                },
+                                "row_list":
+                                [
+                                    [
+                                        "Locked name",
+                                        42,
+                                        1.5,
+                                        true,
+                                        "row-01"
+                                    ],
+                                    [
+                                        "SDK",
+                                        -8,
+                                        2.75,
+                                        false,
+                                        "row-02"
+                                    ],
+                                    [
+                                        "Desktop",
+                                        0,
+                                        0.0,
+                                        true,
+                                        "row-03"
+                                    ],
+                                    [
+                                        "Task Manager",
+                                        128,
+                                        0.25,
+                                        false,
+                                        "row-04"
+                                    ],
+                                    [
+                                        "File Manager",
+                                        256,
+                                        0.5,
+                                        true,
+                                        "row-05"
+                                    ],
+                                    [
+                                        "Pinyin IME",
+                                        512,
+                                        1.0,
+                                        false,
+                                        "row-06"
+                                    ],
+                                    [
+                                        "English IME",
+                                        1024,
+                                        4.0,
+                                        true,
+                                        "row-07"
+                                    ],
+                                    [
+                                        "Japanese IME",
+                                        2048,
+                                        8.0,
+                                        false,
+                                        "row-08"
+                                    ]
+                                ],
+                                "type": "grid"
+                            }
+                        ],
+                        "collection_name": "page_list",
+                        "collection_text": "Grid",
+                        "key": 40,
+                        "name": "tabpage_grid",
+                        "property_map": {},
+                        "type": "tabpage"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "button_list":
+                                [
+                                    {
+                                        "enabled": true,
+                                        "icon": "AAABAAEAGBgAAAAAIACBAAAAFgAAAIlQTkcNChoKAAAADUlIRFIAAAAYAAAAGAgGAAAA4Hc9+AAAAEhJREFUeJxjYBgFBAAjA5Gg4tL//+hiHXqMBPUzMdAYMI1aMPwtYCSUFMkFsCQ89IOIachbwEisworRsohWgIlmJg8bC4Y+AAB3owwkCZhSkAAAAABJRU5ErkJggg==",
+                                        "name": "toolbar_button_add",
+                                        "separator": false,
+                                        "tooltip_text": "Add an item. The entire icon button responds to clicks or Enter."
+                                    },
+                                    {
+                                        "enabled": true,
+                                        "icon": "AAABAAEAGBgAAAAAIADUAAAAFgAAAIlQTkcNChoKAAAADUlIRFIAAAAYAAAAGAgGAAAA4Hc9+AAAAJtJREFUeJzllEsOgDAIRAsH8nwcoefzQhoXJn74DGLjwrftwJQJbWu/Q+ZlyegJLe4TkaXZzzQYFXpsptblTgYVkw3NhFBxN4yjyG4TRA2zOq4UW7rjVJwtzuq4UowAGVSg7NZ4aD34jRg09n7DI+LPDCT5awryF3kPxsNbkDAiCUyic/gDQ7mmoE7wdGW7Uhc2EmCaV99QJb4hrOeKUkphzewIAAAAAElFTkSuQmCC",
+                                        "name": "toolbar_button_reset",
+                                        "separator": false,
+                                        "tooltip_text": "Reset the item count to zero."
+                                    },
+                                    {
+                                        "enabled": false,
+                                        "icon": "AAABAAEAGBgAAAAAIADXAAAAFgAAAIlQTkcNChoKAAAADUlIRFIAAAAYAAAAGAgGAAAA4Hc9+AAAAJ5JREFUeJztlcENgDAIRSsDOR8jMJ8LaTyYaErLA08m/pMG+K9aCK39CrTcX3Tb9+vZ1uURI/LqhSQTjfKlUpTJewC836IBxIvffbovyEA0MHcBFKLAfAiIIArNT4WtqOCiZy0tb4pJPATMTMgwIoAmuigN0MIcYADtFjzJ1NwSEKme3CCkA2SGyABEquYUMr1kunRKk5zdaFbYgN/QAXJrc20nw7krAAAAAElFTkSuQmCC",
+                                        "name": "toolbar_button_unavailable",
+                                        "separator": false,
+                                        "tooltip_text": "This action is unavailable."
+                                    },
+                                    {
+                                        "enabled": true,
+                                        "icon": "",
+                                        "name": "toolbar_button_separator_line",
+                                        "separator": true,
+                                        "tooltip_text": ""
+                                    },
+                                    {
+                                        "enabled": true,
+                                        "icon": "AAABAAEAGBgAAAAAIAAVAQAAFgAAAIlQTkcNChoKAAAADUlIRFIAAAAYAAAAGAgGAAAA4Hc9+AAAANxJREFUeJxjYBhxoFWs4T8p6hkJKYhQbPjPzcDAAMM8SGwY9r/fgNMcnBJOOqgGc+OxAIYtr2BaxITNcHPzhv84TeHGjS+B9BGyQMeJPMMZoPguSD8SYMFwPkghFQETMkcxgjLXM0DxC5A5WH1AZdcPDwsYYQyxVuzpnpuEfICOeasbGFEyhuIEwpbwEGm4RAEk0w39OGChtQWM6AI6e/DHAw8R4a/sgij0aF5UMGITNL+E2xc8BFyvp4daZOOuD+6SUR8oY9YHhGu0F0TUaBK4azSSQetn0upkmgMAoUg1PhVMgaYAAAAASUVORK5CYII=",
+                                        "name": "toolbar_button_color",
+                                        "separator": false,
+                                        "tooltip_text": "Choose an RGBA color with the standard color dialog."
+                                    }
+                                ],
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 44,
+                                "name": "toolbar_sample",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 40,
+                                            "left": 12,
+                                            "top": 12,
+                                            "width": 560
+                                        }
+                                    }
+                                },
+                                "type": "toolbar"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 45,
+                                "name": "label_toolbar_status",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 30,
+                                            "left": 12,
+                                            "top": 70,
+                                            "width": 540
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "Hover an icon for help; use Tab and Enter."
+                                    }
+                                },
+                                "type": "label"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 46,
+                                "name": "tooltip_status",
+                                "property_map":
+                                {
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "This ordinary label uses the standalone tooltip component. Tooltips wrap at the window edge without reducing the font size."
+                                    }
+                                },
+                                "type": "tooltip"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 47,
+                                "name": "label_toolbar_instruction",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 30,
+                                            "left": 12,
+                                            "top": 118,
+                                            "width": 540
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "Hover the status label for a standalone tooltip."
+                                    }
+                                },
+                                "type": "label"
+                            }
+                        ],
+                        "collection_name": "page_list",
+                        "collection_text": "Tools",
+                        "key": 43,
+                        "name": "tabpage_toolbar",
+                        "property_map": {},
+                        "type": "tabpage"
+                    }
+                ],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 10,
+                "name": "tabcontrol_local",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 220,
+                            "left": 22,
+                            "top": 444,
+                            "width": 596
+                        }
+                    }
+                },
+                "type": "tabcontrol"
+            },
+            {
+                "child_list":
+                [
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 50,
+                                "name": "menuitem_new",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+N"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "&New instance"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 51,
+                                "name": "menuitem_settings",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+O"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "&Open settings..."
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 52,
+                                "name": "menuitem_screen",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+Shift+S"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "Open &screen viewer"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 53,
+                                "name": "menuitem_file_separator",
+                                "property_map":
+                                {
+                                    "separator":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 54,
+                                "name": "menuitem_close",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+W"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "&Close"
+                                    }
+                                },
+                                "type": "menuitem"
+                            }
+                        ],
+                        "collection_name": "control_list",
+                        "collection_text": "",
+                        "key": 49,
+                        "name": "menuitem_file",
+                        "property_map":
+                        {
+                            "text":
+                            {
+                                "type": "string",
+                                "value": "&File"
+                            }
+                        },
+                        "type": "menuitem"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 56,
+                                "name": "menuitem_grid",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+G"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "&Grid"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list":
+                                [
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 58,
+                                        "name": "menuitem_multi",
+                                        "property_map":
+                                        {
+                                            "checkable":
+                                            {
+                                                "type": "bool",
+                                                "value": true
+                                            },
+                                            "checked":
+                                            {
+                                                "type": "bool",
+                                                "value": true
+                                            },
+                                            "text":
+                                            {
+                                                "type": "string",
+                                                "value": "&Multiple cells"
+                                            }
+                                        },
+                                        "type": "menuitem"
+                                    },
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 59,
+                                        "name": "menuitem_row",
+                                        "property_map":
+                                        {
+                                            "checkable":
+                                            {
+                                                "type": "bool",
+                                                "value": true
+                                            },
+                                            "text":
+                                            {
+                                                "type": "string",
+                                                "value": "&Whole rows"
+                                            }
+                                        },
+                                        "type": "menuitem"
+                                    }
+                                ],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 57,
+                                "name": "menuitem_selection",
+                                "property_map":
+                                {
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "&Selection"
+                                    }
+                                },
+                                "type": "menuitem"
+                            }
+                        ],
+                        "collection_name": "control_list",
+                        "collection_text": "",
+                        "key": 55,
+                        "name": "menuitem_view",
+                        "property_map":
+                        {
+                            "text":
+                            {
+                                "type": "string",
+                                "value": "&View"
+                            }
+                        },
+                        "type": "menuitem"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 61,
+                                "name": "menuitem_font",
+                                "property_map":
+                                {
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "&Font..."
+                                    }
+                                },
+                                "type": "menuitem"
+                            }
+                        ],
+                        "collection_name": "control_list",
+                        "collection_text": "",
+                        "key": 60,
+                        "name": "menuitem_tools",
+                        "property_map":
+                        {
+                            "text":
+                            {
+                                "type": "string",
+                                "value": "&Tools"
+                            }
+                        },
+                        "type": "menuitem"
+                    }
+                ],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 48,
+                "name": "menubar_main",
+                "property_map": {},
+                "type": "menubar"
+            }
+        ],
+        "collection_name": "",
+        "collection_text": "",
+        "key": 1,
+        "name": "translator_window_ui",
+        "property_map":
+        {
+            "rect":
+            {
+                "type": "rect",
+                "value":
+                {
+                    "height": 692,
+                    "left": 0,
+                    "top": 0,
+                    "width": 640
+                }
+            },
+            "title":
+            {
+                "type": "string",
+                "value": "Translator / independent instance"
+            }
+        },
+        "type": "window"
+    }
+}

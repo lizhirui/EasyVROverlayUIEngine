@@ -1,24 +1,42 @@
 #include "icon_view.h"
-#include "drawing_image.h"
-#include "easyvr/common/keyboard_key.h"
-#include "easyvr/control/property.h"
-#include "easyvr/core/ui_runtime.h"
-#include "easyvr/render/render_context.h"
-#include "easyvr/render/render_style.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
+
+double icon_view::get_tile_scale() const
+{
+    return static_cast<double>(get_font().size) / TILE_REFERENCE_FONT_SIZE;
+}
+
+double icon_view::get_text_line_height() const
+{
+    double ratio = (mode == file_view_mode_t::tiles) ? (TILE_TEXT_LINE_HEIGHT / TILE_REFERENCE_FONT_SIZE) : TEXT_LINE_HEIGHT_RATIO;
+    return ceil(static_cast<double>(get_font().size) * ratio);
+}
+
+double icon_view::get_tile_capacity_top() const
+{
+    double scale = get_tile_scale();
+    return max(TILE_CAPACITY_TOP * scale, (TILE_NAME_TOP * scale) + get_text_line_height());
+}
 
 double icon_view::get_cell_width(double content_width) const
 {
+    if(mode == file_view_mode_t::tiles)
+    {
+        return TILE_WIDTH * get_tile_scale();
+    }
+
     if(mode == file_view_mode_t::content)
     {
         return content_width;
@@ -49,37 +67,57 @@ double icon_view::get_cell_width(double content_width) const
 
 double icon_view::get_cell_height() const
 {
+    if(mode == file_view_mode_t::tiles)
+    {
+        double scale = get_tile_scale();
+        double capacity_bottom = (get_tile_capacity_top() + ((TILE_CAPACITY_HEIGHT + TILE_CAPACITY_TEXT_GAP) * scale)) + get_text_line_height();
+        return ceil(max(TILE_HEIGHT * scale, capacity_bottom));
+    }
+
+    double line_height = ceil(static_cast<double>(get_font().size) * TEXT_LINE_HEIGHT_RATIO);
+    double label_height = line_height * static_cast<double>(ITEM_NAME_LINE_COUNT);
+
     if(mode == file_view_mode_t::small)
     {
-        return 42.0;
+        return max(42.0, line_height + (ITEM_PADDING * 2.0));
     }
 
     if(mode == file_view_mode_t::medium)
     {
-        return 118.0;
+        return max(118.0, (48.0 + (ITEM_PADDING * 2.0)) + label_height);
     }
 
     if(mode == file_view_mode_t::large)
     {
-        return 172.0;
+        return max(172.0, (96.0 + (ITEM_PADDING * 2.0)) + label_height);
     }
 
     if(mode == file_view_mode_t::extra_large)
     {
-        return 276.0;
+        return max(276.0, (192.0 + (ITEM_PADDING * 2.0)) + label_height);
     }
 
     if(mode == file_view_mode_t::content)
     {
-        return 112.0;
+        return max(112.0, ((ITEM_PADDING * 2.0) + label_height) + ((CAPACITY_SECTION_GAP * 2.0) + (CAPACITY_BAR_HEIGHT + line_height)));
     }
 
-    return 106.0;
+    return max(106.0, ((ITEM_PADDING * 2.0) + label_height) + ((CAPACITY_SECTION_GAP * 2.0) + (CAPACITY_BAR_HEIGHT + line_height)));
 }
 
 uint64_t icon_view::get_column_count(double content_width) const
 {
     return max(uint64_t{1u}, static_cast<uint64_t>(max(0.0, content_width) / get_cell_width(content_width)));
+}
+
+double icon_view::get_item_width(double content_width) const
+{
+    if(mode == file_view_mode_t::tiles)
+    {
+        return min(content_width, get_cell_width(content_width));
+    }
+
+    return content_width / static_cast<double>(get_column_count(content_width));
 }
 
 uint64_t icon_view::get_visible_item_count() const
@@ -115,10 +153,16 @@ void icon_view::synchronize_scroll_model()
     scroll_offset = listview::get_scroll_offset();
 }
 
+void icon_view::refresh_layout()
+{
+    synchronize_scroll_model();
+    listview::refresh_layout();
+}
+
 uint64_t icon_view::get_maximum_scroll_offset(double content_width) const
 {
     uint64_t column_count = get_column_count(content_width);
-    uint64_t row_count = ((static_cast<uint64_t>(item_list.size()) + column_count) - uint64_t{1u}) / column_count;
+    uint64_t row_count = (static_cast<uint64_t>(item_list.size()) / column_count) + (((static_cast<uint64_t>(item_list.size()) % column_count) == 0u) ? uint64_t{0u} : uint64_t{1u});
     uint64_t visible_row_count = max(uint64_t{1u}, static_cast<uint64_t>(static_cast<double>(get_rect().height) / get_cell_height()));
     return row_count - min(row_count, visible_row_count);
 }
@@ -135,11 +179,142 @@ int64_t icon_view::get_item_at(double local_left, double local_top) const
     }
 
     uint64_t column_count = get_column_count(content_width);
-    double cell_width = content_width / static_cast<double>(column_count);
+    double cell_width = get_item_width(content_width);
     uint64_t column = static_cast<uint64_t>(local_left / cell_width);
+
+    if(column >= column_count)
+    {
+        return -1;
+    }
+
     uint64_t row = static_cast<uint64_t>(local_top / get_cell_height()) + min(scroll_offset, maximum);
     uint64_t index = (row * column_count) + column;
     return (index < item_list.size()) ? static_cast<int64_t>(index) : -1;
+}
+
+const vector<u32string> &icon_view::get_label_line_list(render_context &context, const u32string &text, double width, size_t line_count) const
+{
+    auto key = tuple{text, width, line_count};
+    auto cached = label_layout_cache.find(key);
+
+    if(cached != label_layout_cache.end())
+    {
+        return cached->second;
+    }
+
+    vector<u32string> line_list;
+    u32string remaining = text;
+    replace(remaining.begin(), remaining.end(), U'\r', U' ');
+    replace(remaining.begin(), remaining.end(), U'\n', U' ');
+    replace(remaining.begin(), remaining.end(), U'\t', U' ');
+
+    for(size_t line = 0u;!remaining.empty() && (line < line_count);line++)
+    {
+        bool fits = context.measure(remaining, get_font()) <= width;
+        bool last_line = (line + size_t{1u}) == line_count;
+        u32string suffix = (!fits && last_line) ? U"..." : U"";
+        double suffix_width = context.measure(suffix, get_font());
+
+        if(suffix_width > width)
+        {
+            break;
+        }
+
+        size_t first = 0u;
+        size_t end = remaining.size();
+
+        while(first < end)
+        {
+            size_t middle = first + ((end - first) / size_t{2u});
+            middle++;
+
+            if(context.measure(remaining.substr(0u, middle), get_font()) <= (width - suffix_width))
+            {
+                first = middle;
+            }
+            else
+            {
+                end = middle - size_t{1u};
+            }
+        }
+
+        line_list.push_back(remaining.substr(0u, first) + suffix);
+        remaining.erase(0u, first);
+    }
+
+    return label_layout_cache.emplace(move(key), move(line_list)).first->second;
+}
+
+void icon_view::draw_label(render_context &context, const u32string &text, const render_rectangle_t &rectangle, size_t line_count) const
+{
+    if((rectangle.width <= 0.0) || (rectangle.height <= 0.0))
+    {
+        return;
+    }
+
+    double line_height = get_text_line_height();
+    size_t visible_line_count = min(line_count, static_cast<size_t>(rectangle.height / line_height));
+    const auto &line_list = get_label_line_list(context, text, rectangle.width, visible_line_count);
+    context.push_clip(rectangle);
+
+    for(size_t line = 0u;line < line_list.size();line++)
+    {
+        context.draw_text(line_list[line], get_font(), render_rectangle_t{rectangle.left, rectangle.top + (static_cast<double>(line) * line_height), rectangle.width, line_height}, get_foreground_color());
+    }
+
+    context.pop_clip();
+}
+
+void icon_view::draw_capacity(render_context &context, const render_rectangle_t &rectangle, const icon_view_item_t &item, double bar_height, double text_gap) const
+{
+    if((!item.capacity_available || (item.total_byte_count == 0u)) || (rectangle.width <= 0.0))
+    {
+        return;
+    }
+
+    double free_ratio = min(1.0, static_cast<double>(item.free_byte_count) / static_cast<double>(item.total_byte_count));
+    uint32_t color = (free_ratio < LOW_SPACE_FREE_RATIO) ? CAPACITY_LOW_SPACE_COLOR : CAPACITY_FILL_COLOR;
+    render_rectangle_t track{rectangle.left, rectangle.top, rectangle.width, bar_height};
+    context.fill(track, CAPACITY_TRACK_COLOR);
+    context.fill(render_rectangle_t{track.left, track.top, track.width * (1.0 - free_ratio), track.height}, color);
+    context.outline(track, CAPACITY_BORDER_COLOR);
+    double detail_top = rectangle.top + (bar_height + text_gap);
+    draw_label(context, item.detail, render_rectangle_t{rectangle.left, detail_top, rectangle.width, max(0.0, (rectangle.top + rectangle.height) - detail_top)});
+}
+
+void icon_view::draw_tile_item(render_context &context, const render_rectangle_t &rectangle, const icon_view_item_t &item) const
+{
+    double scale = get_tile_scale();
+    double icon_size = static_cast<double>(get_icon_size(mode, get_font()));
+
+    if(item.icon)
+    {
+        context.draw_image(*item.icon, render_rectangle_t{rectangle.left + (TILE_ICON_LEFT * scale), rectangle.top + ((rectangle.height - icon_size) * 0.5), icon_size, icon_size});
+    }
+
+    double text_left = rectangle.left + (TILE_TEXT_LEFT * scale);
+    double text_width = max(0.0, rectangle.width - ((TILE_TEXT_LEFT + TILE_TEXT_RIGHT) * scale));
+    double line_height = get_text_line_height();
+
+    if(item.capacity_available && (item.total_byte_count != 0u))
+    {
+        draw_label(context, item.name, render_rectangle_t{text_left, rectangle.top + (TILE_NAME_TOP * scale), text_width, line_height});
+        double capacity_top = rectangle.top + get_tile_capacity_top();
+        draw_capacity(context, render_rectangle_t{text_left, capacity_top, text_width, max(0.0, (rectangle.top + rectangle.height) - capacity_top)}, item, TILE_CAPACITY_HEIGHT * scale, TILE_CAPACITY_TEXT_GAP * scale);
+        return;
+    }
+
+    const auto &line_list = get_label_line_list(context, item.name, text_width, ITEM_NAME_LINE_COUNT);
+    double name_height = line_height * static_cast<double>(line_list.size());
+    bool show_type = !item.drive && !item.type.empty();
+    double text_height = name_height + (show_type ? line_height : 0.0);
+    double text_top = rectangle.top + ((rectangle.height - text_height) * 0.5);
+    draw_label(context, item.name, render_rectangle_t{text_left, text_top, text_width, name_height}, ITEM_NAME_LINE_COUNT);
+
+    if(show_type)
+    {
+        draw_label(context, item.type, render_rectangle_t{text_left, text_top + name_height, text_width, line_height});
+    }
 }
 
 void icon_view::draw_item(render_context &context, const render_rectangle_t &rectangle, const icon_view_item_t &item, bool selected, bool hovered) const
@@ -153,8 +328,13 @@ void icon_view::draw_item(render_context &context, const render_rectangle_t &rec
         context.fill(rectangle, render_style::HOVERED_ITEM_BACKGROUND_COLOR);
     }
 
-    uint32_t foreground = get_foreground_color();
-    double icon_size = (mode == file_view_mode_t::small) ? 16.0 : ((mode == file_view_mode_t::medium) ? 48.0 : ((mode == file_view_mode_t::large) ? 96.0 : ((mode == file_view_mode_t::extra_large) ? 192.0 : 48.0)));
+    if(mode == file_view_mode_t::tiles)
+    {
+        draw_tile_item(context, rectangle, item);
+        return;
+    }
+
+    double icon_size = static_cast<double>(get_icon_size(mode, get_font()));
 
     if(((mode == file_view_mode_t::medium) || (mode == file_view_mode_t::large)) || (mode == file_view_mode_t::extra_large))
     {
@@ -165,7 +345,8 @@ void icon_view::draw_item(render_context &context, const render_rectangle_t &rec
             context.draw_image(*item.icon, render_rectangle_t{icon_left, rectangle.top + ITEM_PADDING, icon_size, icon_size});
         }
 
-        context.draw_text(item.name, get_font(), render_rectangle_t{rectangle.left + ITEM_PADDING, (rectangle.top + icon_size) + ITEM_PADDING, max(0.0, rectangle.width - (ITEM_PADDING * 2.0)), max(0.0, (rectangle.height - icon_size) - ITEM_PADDING)}, foreground, true);
+        double text_top = rectangle.top + (icon_size + ITEM_PADDING);
+        draw_label(context, item.name, render_rectangle_t{rectangle.left + ITEM_PADDING, text_top, max(0.0, rectangle.width - (ITEM_PADDING * 2.0)), max(0.0, (rectangle.top + rectangle.height) - text_top)}, ITEM_NAME_LINE_COUNT);
         return;
     }
 
@@ -179,41 +360,31 @@ void icon_view::draw_item(render_context &context, const render_rectangle_t &rec
 
     if(mode == file_view_mode_t::small)
     {
-        context.draw_text(item.name, get_font(), render_rectangle_t{text_left, rectangle.top + ITEM_PADDING, text_width, rectangle.height - ITEM_PADDING}, foreground);
+        draw_label(context, item.name, render_rectangle_t{text_left, rectangle.top + ITEM_PADDING, text_width, rectangle.height - ITEM_PADDING});
         return;
     }
 
-    context.draw_text(item.name, get_font(), render_rectangle_t{text_left, rectangle.top + ITEM_PADDING, text_width, 28.0}, foreground);
-    context.draw_text(item.type, get_font(), render_rectangle_t{text_left, rectangle.top + 36.0, text_width, 25.0}, foreground);
+    double line_height = ceil(static_cast<double>(get_font().size) * TEXT_LINE_HEIGHT_RATIO);
+    double name_height = line_height * static_cast<double>(ITEM_NAME_LINE_COUNT);
+    double capacity_height = line_height + (CAPACITY_BAR_HEIGHT + CAPACITY_SECTION_GAP);
 
     if(item.capacity_available)
     {
-        render_rectangle_t detail_rectangle{rectangle.left + ITEM_PADDING, rectangle.top + 65.0, max(0.0, rectangle.width - (ITEM_PADDING * 2.0)), 25.0};
-        font_t detail_font = get_font();
-        detail_font.size = min(detail_font.size, font_t::DEFAULT_SIZE);
-
-        while((detail_font.size > 1u) && (context.measure(item.detail, detail_font) > detail_rectangle.width))
-        {
-            detail_font.size--;
-        }
-
-        context.push_clip(detail_rectangle);
-        context.draw_text(item.detail, detail_font, detail_rectangle, foreground);
-        context.pop_clip();
-    }
-    else
-    {
-        context.draw_text(item.detail, get_font(), render_rectangle_t{text_left, rectangle.top + 65.0, text_width, 25.0}, foreground);
+        double available_name_height = max(0.0, (rectangle.height - (ITEM_PADDING * 2.0)) - (capacity_height + CAPACITY_SECTION_GAP));
+        name_height = min(line_height * static_cast<double>(ITEM_NAME_LINE_COUNT), available_name_height);
     }
 
-    if(item.capacity_available && (item.total_byte_count > 0u))
+    draw_label(context, item.name, render_rectangle_t{text_left, rectangle.top + ITEM_PADDING, text_width, name_height}, ITEM_NAME_LINE_COUNT);
+    double detail_top = (rectangle.top + ITEM_PADDING) + (name_height + CAPACITY_SECTION_GAP);
+    render_rectangle_t detail_rectangle{text_left, detail_top, text_width, max(0.0, (rectangle.top + rectangle.height) - (detail_top + ITEM_PADDING))};
+
+    if(item.capacity_available)
     {
-        double bar_left = rectangle.left + ITEM_PADDING;
-        double bar_width = max(0.0, rectangle.width - (ITEM_PADDING * 2.0));
-        double bar_top = (rectangle.top + rectangle.height) - 12.0;
-        double ratio = 1.0 - min(1.0, static_cast<double>(item.free_byte_count) / static_cast<double>(item.total_byte_count));
-        context.fill(render_rectangle_t{bar_left, bar_top, bar_width, 6.0}, CAPACITY_TRACK_COLOR);
-        context.fill(render_rectangle_t{bar_left, bar_top, bar_width * ratio, 6.0}, CAPACITY_FILL_COLOR);
+        draw_capacity(context, detail_rectangle, item, CAPACITY_BAR_HEIGHT, CAPACITY_SECTION_GAP);
+    }
+    else if(!item.drive)
+    {
+        draw_label(context, item.type, detail_rectangle);
     }
 }
 
@@ -236,6 +407,75 @@ void icon_view::draw_scrollbar(render_context &context, const render_rectangle_t
     context.fill(render_rectangle_t{track.left, track.top + ((track.height - thumb_height) * progress), track.width, thumb_height}, render_style::SCROLLBAR_THUMB_COLOR);
 }
 
+icon_view::scrollbar_geometry_t icon_view::get_scrollbar_geometry() const
+{
+    double width = static_cast<double>(get_rect().width);
+    double height = static_cast<double>(get_rect().height);
+    double content_width = max(1.0, width - SCROLLBAR_WIDTH);
+    uint64_t maximum = get_maximum_scroll_offset(content_width);
+    scrollbar_geometry_t geometry;
+    geometry.track = render_rectangle_t{content_width, 0.0, max(0.0, width - content_width), height};
+    geometry.maximum = maximum;
+
+    if((maximum == 0u) || !get_vertical_scrollbar_visible())
+    {
+        return geometry;
+    }
+
+    uint64_t column_count = get_column_count(content_width);
+    uint64_t count = static_cast<uint64_t>(item_list.size());
+    uint64_t row_count = (count / column_count) + (((count % column_count) == 0u) ? uint64_t{0u} : uint64_t{1u});
+    double visible_ratio = min(1.0, height / (static_cast<double>(row_count) * get_cell_height()));
+    double thumb_height = min(height, max(SCROLLBAR_MINIMUM_THUMB_HEIGHT, height * visible_ratio));
+    geometry.travel = max(0.0, height - thumb_height);
+    double progress = static_cast<double>(listview::get_scroll_offset()) / static_cast<double>(maximum);
+    geometry.thumb = render_rectangle_t{content_width, geometry.travel * progress, geometry.track.width, thumb_height};
+    return geometry;
+}
+
+bool icon_view::begin_scrollbar_drag(double local_left, double local_top)
+{
+    auto geometry = get_scrollbar_geometry();
+
+    if((!get_vertical_scrollbar_visible() || (local_left < geometry.track.left)) || ((local_left >= (geometry.track.left + geometry.track.width)) || ((local_top < geometry.track.top) || (local_top >= (geometry.track.top + geometry.track.height)))))
+    {
+        return false;
+    }
+
+    scrollbar_dragging = true;
+    pressed_index = -1;
+    hovered_index = -1;
+    bool on_thumb = (local_top >= geometry.thumb.top) && (local_top < (geometry.thumb.top + geometry.thumb.height));
+    scrollbar_drag_offset = on_thumb ? (local_top - geometry.thumb.top) : (geometry.thumb.height * 0.5);
+    update_scrollbar_drag(local_left, local_top);
+    return true;
+}
+
+void icon_view::update_scrollbar_drag(double, double local_top)
+{
+    if(!scrollbar_dragging)
+    {
+        return;
+    }
+
+    auto geometry = get_scrollbar_geometry();
+
+    if((geometry.maximum == 0u) || (geometry.travel <= 0.0))
+    {
+        listview::set_scroll_offset(0u);
+        return;
+    }
+
+    double position = clamp(local_top - scrollbar_drag_offset, 0.0, geometry.travel);
+    auto offset = static_cast<uint64_t>(round((position / geometry.travel) * static_cast<double>(geometry.maximum)));
+    listview::set_scroll_offset(min(offset, geometry.maximum));
+}
+
+void icon_view::end_scrollbar_drag()
+{
+    scrollbar_dragging = false;
+}
+
 icon_view::icon_view(const u32string &name) : listview(name)
 {
     listview::set_header_height(0u);
@@ -249,6 +489,37 @@ icon_view::icon_view(const u32string &name) : listview(name)
     };
 }
 
+uint32_t icon_view::get_icon_size(file_view_mode_t mode, const font_t &font)
+{
+    if((mode == file_view_mode_t::details) || (mode == file_view_mode_t::list))
+    {
+        return DETAIL_ICON_SIZE;
+    }
+
+    if(mode == file_view_mode_t::small)
+    {
+        return SMALL_ICON_SIZE;
+    }
+
+    if(mode == file_view_mode_t::large)
+    {
+        return LARGE_ICON_SIZE;
+    }
+
+    if(mode == file_view_mode_t::extra_large)
+    {
+        return EXTRA_LARGE_ICON_SIZE;
+    }
+
+    if(mode == file_view_mode_t::tiles)
+    {
+        double size = ceil(static_cast<double>(MEDIUM_ICON_SIZE) * (static_cast<double>(font.size) / TILE_REFERENCE_FONT_SIZE));
+        return static_cast<uint32_t>(min(size, static_cast<double>(numeric_limits<uint32_t>::max())));
+    }
+
+    return MEDIUM_ICON_SIZE;
+}
+
 bool icon_view::is_focusable() const
 {
     return true;
@@ -256,6 +527,15 @@ bool icon_view::is_focusable() const
 
 void icon_view::set_item_list(vector<icon_view_item_t> value)
 {
+    if((value.size() != item_list.size()) || !equal(value.begin(), value.end(), item_list.begin(), [](const icon_view_item_t &first, const icon_view_item_t &second)
+    {
+        return ((first.name == second.name) && (first.type == second.type)) && (first.detail == second.detail);
+
+    }))
+    {
+        label_layout_cache.clear();
+    }
+
     item_list = move(value);
 
     if((selected_index >= 0) && (static_cast<size_t>(selected_index) >= item_list.size()))
@@ -269,6 +549,7 @@ void icon_view::set_item_list(vector<icon_view_item_t> value)
 
 void icon_view::set_mode(file_view_mode_t value)
 {
+    end_scrollbar_drag();
     mode = value;
     listview::set_scroll_offset(0u);
     synchronize_scroll_model();
@@ -319,8 +600,36 @@ void icon_view::set_selected_index(int64_t value)
     on_selection_changed.call(*this, event);
 }
 
+void icon_view::scroll_into_view(uint64_t index)
+{
+    if(index >= static_cast<uint64_t>(item_list.size()))
+    {
+        return;
+    }
+
+    double width = static_cast<double>(get_rect().width);
+    double content_width = get_vertical_scrollbar_visible() ? max(1.0, width - SCROLLBAR_WIDTH) : width;
+    uint64_t row = index / get_column_count(content_width);
+    uint64_t visible_count = max(uint64_t{1u}, get_rect().height / get_row_height());
+    uint64_t first = listview::get_scroll_offset();
+
+    if(row < first)
+    {
+        listview::set_scroll_offset(row);
+    }
+    else if((row - first) >= visible_count)
+    {
+        listview::set_scroll_offset((row - visible_count) + uint64_t{1u});
+    }
+}
+
 void icon_view::process_input(event_data_t &event)
 {
+    if(scrollbar_dragging && ((event.name == U"pointer_move") || ((event.name == U"pointer_down") || (event.name == U"click"))))
+    {
+        return;
+    }
+
     if(event.name == U"scroll")
     {
         listview::process_input(event);
@@ -338,7 +647,7 @@ void icon_view::process_input(event_data_t &event)
 
     if((event.name == U"pointer_move") || (event.name == U"pointer_down"))
     {
-        auto rectangle = get_runtime().get_absolute_rect(*this);
+        auto rectangle = get_absolute_rectangle();
         double left = event.data.get_property<double>(U"left") - static_cast<double>(rectangle.left);
         double top = event.data.get_property<double>(U"top") - static_cast<double>(rectangle.top);
         int64_t hovered = get_item_at(left, top);
@@ -455,11 +764,19 @@ void icon_view::process_input(event_data_t &event)
 void icon_view::render(render_context &context) const
 {
     render_rectangle_t rectangle = context.get_rectangle(*this);
+    auto signature = tuple{get_font(), rectangle.width, mode};
+
+    if(!label_layout_signature || ((*label_layout_signature) != signature))
+    {
+        label_layout_cache.clear();
+        label_layout_signature = move(signature);
+    }
+
     context.fill(rectangle, get_background_color());
     double content_width = get_vertical_scrollbar_visible() ? max(1.0, rectangle.width - SCROLLBAR_WIDTH) : rectangle.width;
     uint64_t maximum = get_maximum_scroll_offset(content_width);
     uint64_t column_count = get_column_count(content_width);
-    double cell_width = content_width / static_cast<double>(column_count);
+    double cell_width = get_item_width(content_width);
     double cell_height = get_cell_height();
     uint64_t first_row = min(scroll_offset, maximum);
     uint64_t first_index = first_row * column_count;
@@ -478,7 +795,9 @@ void icon_view::render(render_context &context) const
         }
 
         render_rectangle_t cell{rectangle.left + (static_cast<double>(column) * cell_width), top, cell_width, cell_height};
+        context.push_clip(cell);
         draw_item(context, cell, item_list[static_cast<size_t>(index)], selected_index == static_cast<int64_t>(index), hovered_index == static_cast<int64_t>(index));
+        context.pop_clip();
     }
 
     draw_scrollbar(context, rectangle, content_width);

@@ -1,0 +1,21 @@
+#pragma once
+
+#include <easyvrui.h>
+#include <string>
+#include <unordered_map>
+
+class english_ime : public easyvrui::input_provider
+{
+    private:
+        struct key_state_t
+        {
+            easyvrui::input_event_t event;
+            bool consumed = false;
+        };
+
+        std::unordered_map<std::u32string, key_state_t> key_state_map;
+
+    protected:
+        void process_input(easyvrui::input_event_t &event) override;
+        void process_drain() override;
+};

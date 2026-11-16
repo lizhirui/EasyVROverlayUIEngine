@@ -1,6 +1,6 @@
 #include "json_encode.h"
-#include "easyvr/localization/error.h"
-#include "easyvr/common/text_encoding.h"
+#include "easyvrui/localization/error.h"
+#include "easyvrui/common/text_encoding.h"
 #include <cmath>
 #include <unordered_set>
 #include <vector>
@@ -35,13 +35,13 @@ namespace wire
         {
             if(item.is_binary())
             {
-                result += json(easyvr::encode_base64(item.get_binary())).dump();
+                result += json(easyvrui::encode_base64(item.get_binary())).dump();
                 return;
             }
 
             if(!item.is_structured())
             {
-                easyvr::REQUIRE_TRANSPORT(!item.is_number_float() || isfinite(item.get<double>()), easyvr::language_key_t::json_object_required);
+                easyvrui::REQUIRE_TRANSPORT(!item.is_number_float() || isfinite(item.get<double>()), easyvrui::language_key_t::json_object_required);
                 result += item.dump();
                 return;
             }
@@ -110,7 +110,7 @@ namespace wire
 
     json decode_json(string_view text)
     {
-        easyvr::REQUIRE_TRANSPORT(!text.starts_with(UTF8_BYTE_ORDER_MARK), easyvr::language_key_t::json_object_required);
+        easyvrui::REQUIRE_TRANSPORT(!text.starts_with(UTF8_BYTE_ORDER_MARK), easyvrui::language_key_t::json_object_required);
         vector<unordered_set<string>> object_key_set_list;
 
         auto result = json::parse(text, [&object_key_set_list](int32_t, json::parse_event_t event, json &value)
@@ -121,7 +121,7 @@ namespace wire
             }
             else if(event == json::parse_event_t::key)
             {
-                easyvr::REQUIRE_TRANSPORT(object_key_set_list.back().insert(value.get<string>()).second, easyvr::language_key_t::json_object_required);
+                easyvrui::REQUIRE_TRANSPORT(object_key_set_list.back().insert(value.get<string>()).second, easyvrui::language_key_t::json_object_required);
             }
             else if(event == json::parse_event_t::object_end)
             {
@@ -131,15 +131,15 @@ namespace wire
             return true;
         });
 
-        easyvr::REQUIRE_TRANSPORT(result.is_object(), easyvr::language_key_t::json_object_required);
+        easyvrui::REQUIRE_TRANSPORT(result.is_object(), easyvrui::language_key_t::json_object_required);
         return result;
     }
 
     uint64_t read_json_unsigned(const json &value, uint64_t maximum)
     {
-        easyvr::REQUIRE_TRANSPORT(value.is_number_unsigned(), easyvr::language_key_t::invalid_session);
+        easyvrui::REQUIRE_TRANSPORT(value.is_number_unsigned(), easyvrui::language_key_t::invalid_session);
         uint64_t result = value.get<uint64_t>();
-        easyvr::REQUIRE_TRANSPORT(result <= maximum, easyvr::language_key_t::invalid_session);
+        easyvrui::REQUIRE_TRANSPORT(result <= maximum, easyvrui::language_key_t::invalid_session);
         return result;
     }
 }

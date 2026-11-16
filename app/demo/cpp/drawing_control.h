@@ -1,12 +1,11 @@
 #pragma once
 
-#include "drawing_image.h"
-#include "easyvr/control/control.h"
+#include <easyvrui.h>
 #include <array>
 #include <cstdint>
 #include <string>
 
-class drawing_control : public easyvr::control
+class drawing_control : public easyvrui::control
 {
     private:
         static constexpr uint32_t BACKGROUND_COLOR = 0x182b42ffu;
@@ -41,7 +40,7 @@ class drawing_control : public easyvr::control
         drawing_image image;
 
     protected:
-        void render(easyvr::render_context &context) const override;
+        void render(easyvrui::render_context &context) const override;
 
     public:
         explicit drawing_control(const std::u32string &name);

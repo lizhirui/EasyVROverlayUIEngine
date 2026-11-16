@@ -1,0 +1,92 @@
+#pragma once
+
+#include <easyvrui.h>
+#include <memory>
+#include <string>
+
+class designer_main_ui : public easyvrui::window
+{
+    public:
+        std::shared_ptr<easyvrui::menubar> menubar_main;
+        std::shared_ptr<easyvrui::menuitem> menuitem_file;
+        std::shared_ptr<easyvrui::menuitem> menuitem_new_file;
+        std::shared_ptr<easyvrui::menuitem> menuitem_open_file;
+        std::shared_ptr<easyvrui::menuitem> menuitem_separator_save;
+        std::shared_ptr<easyvrui::menuitem> menuitem_save_file;
+        std::shared_ptr<easyvrui::menuitem> menuitem_save_as;
+        std::shared_ptr<easyvrui::menuitem> menuitem_move_file;
+        std::shared_ptr<easyvrui::menuitem> menuitem_close_file;
+        std::shared_ptr<easyvrui::menuitem> menuitem_separator_exit;
+        std::shared_ptr<easyvrui::menuitem> menuitem_exit;
+        std::shared_ptr<easyvrui::menuitem> menuitem_edit;
+        std::shared_ptr<easyvrui::menuitem> menuitem_undo;
+        std::shared_ptr<easyvrui::menuitem> menuitem_redo;
+        std::shared_ptr<easyvrui::menuitem> menuitem_separator_clipboard;
+        std::shared_ptr<easyvrui::menuitem> menuitem_cut;
+        std::shared_ptr<easyvrui::menuitem> menuitem_copy;
+        std::shared_ptr<easyvrui::menuitem> menuitem_paste;
+        std::shared_ptr<easyvrui::menuitem> menuitem_remove;
+        std::shared_ptr<easyvrui::menuitem> menuitem_select_all;
+        std::shared_ptr<easyvrui::menuitem> menuitem_separator_rename;
+        std::shared_ptr<easyvrui::menuitem> menuitem_rename;
+        std::shared_ptr<easyvrui::menuitem> menuitem_view;
+        std::shared_ptr<easyvrui::menuitem> menuitem_separator_zoom;
+        std::shared_ptr<easyvrui::menuitem> menuitem_zoom_in;
+        std::shared_ptr<easyvrui::menuitem> menuitem_zoom_out;
+        std::shared_ptr<easyvrui::menuitem> menuitem_zoom_reset;
+        std::shared_ptr<easyvrui::menuitem> menuitem_layout;
+        std::shared_ptr<easyvrui::menuitem> menuitem_alignment;
+        std::shared_ptr<easyvrui::menuitem> menuitem_align_edge;
+        std::shared_ptr<easyvrui::menuitem> menuitem_align_left;
+        std::shared_ptr<easyvrui::menuitem> menuitem_align_top;
+        std::shared_ptr<easyvrui::menuitem> menuitem_align_right;
+        std::shared_ptr<easyvrui::menuitem> menuitem_align_bottom;
+        std::shared_ptr<easyvrui::menuitem> menuitem_align_center_menu;
+        std::shared_ptr<easyvrui::menuitem> menuitem_align_center;
+        std::shared_ptr<easyvrui::menuitem> menuitem_align_horizontal;
+        std::shared_ptr<easyvrui::menuitem> menuitem_align_vertical;
+        std::shared_ptr<easyvrui::menuitem> menuitem_size;
+        std::shared_ptr<easyvrui::menuitem> menuitem_same_width;
+        std::shared_ptr<easyvrui::menuitem> menuitem_same_height;
+        std::shared_ptr<easyvrui::menuitem> menuitem_spacing;
+        std::shared_ptr<easyvrui::menuitem> menuitem_distribute_horizontal;
+        std::shared_ptr<easyvrui::menuitem> menuitem_distribute_vertical;
+        std::shared_ptr<easyvrui::menuitem> menuitem_order;
+        std::shared_ptr<easyvrui::menuitem> menuitem_bring_front;
+        std::shared_ptr<easyvrui::menuitem> menuitem_send_back;
+        std::shared_ptr<easyvrui::menuitem> menuitem_export;
+        std::shared_ptr<easyvrui::menuitem> menuitem_export_python;
+        std::shared_ptr<easyvrui::menuitem> menuitem_export_cpp;
+        std::shared_ptr<easyvrui::menuitem> menuitem_execution;
+        std::shared_ptr<easyvrui::menuitem> menuitem_run_preview;
+        std::shared_ptr<easyvrui::toolbar> toolbar_command;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_new_file;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_open_file;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_save_file;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_separator_file;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_undo;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_redo;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_separator_history;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_cut;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_copy;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_paste;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_separator_clipboard;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_zoom_out;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_zoom_reset;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_zoom_in;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_separator_zoom;
+        std::shared_ptr<easyvrui::toolbar_button> toolbar_button_run_preview;
+        std::shared_ptr<easyvrui::splitter> splitter_workspace;
+        std::shared_ptr<easyvrui::splitter> splitter_navigation;
+        std::shared_ptr<easyvrui::panel> panel_toolbox_group;
+        std::shared_ptr<easyvrui::label> label_toolbox;
+        std::shared_ptr<easyvrui::scrollpanel> scrollpanel_toolbox;
+        std::shared_ptr<easyvrui::panel> panel_tree_group;
+        std::shared_ptr<easyvrui::label> label_object_tree;
+        std::shared_ptr<easyvrui::treeview> treeview_object;
+        std::shared_ptr<easyvrui::splitter> splitter_editor;
+        std::shared_ptr<easyvrui::tabcontrol> tabcontrol_document;
+        std::shared_ptr<easyvrui::blank> blank_grid_property;
+
+        explicit designer_main_ui(const std::u32string &name = U"designer_main_ui");
+};

@@ -6,6 +6,8 @@
 #include "render/drawing_reader.h"
 #include "serialization/geometry_encode.h"
 #include "serialization/error_encode.h"
+#include <json.hpp>
+#include <magic_enum/magic_enum.hpp>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -14,6 +16,7 @@
 #include <exception>
 #include <filesystem>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -36,7 +39,7 @@ uint64_t service_runtime::find_surface(uint64_t session, uint64_t local_id) cons
 
 double service_runtime::get_physical_width(const window_surface_t &surface) const
 {
-    if(surface.reference == reference_type_key_t::input_ui)
+    if(surface.auxiliary)
     {
         auto owner = get_surface_by_id(input->get_current_window_id());
 
@@ -71,114 +74,78 @@ optional<pose_t> service_runtime::resolve_pose(const window_surface_t &surface, 
         return cached->second;
     }
 
-    const window_surface_t *target = &surface;
-    vector<const window_surface_t *> chain;
-    unordered_set<uint64_t> visited_surface_id_set;
     optional<pose_t> anchor;
 
-    while(target)
+    if(surface.auxiliary)
     {
-        if(auto cached = pose_cache.find(target->id); cached != pose_cache.end())
+        anchor = input->get_reference_pose(surface);
+    }
+    else
+    {
+        switch(surface.reference)
         {
-            anchor = cached->second;
-            break;
-        }
-
-        if(!visited_surface_id_set.insert(target->id).second)
-        {
-            break;
-        }
-
-        chain.push_back(target);
-
-        if(target->reference == reference_type_key_t::world)
-        {
-            anchor = world_origin;
-            break;
-        }
-
-        if(target->reference == reference_type_key_t::body)
-        {
-            anchor = get_body_pose();
-            break;
-        }
-
-        if(target->reference == reference_type_key_t::window)
-        {
-            auto owner = session_map.find(target->session);
-
-            if(owner == session_map.end())
+            case reference_type_key_t::world:
             {
+                anchor = world_origin;
                 break;
             }
 
-            auto found = owner->second.find(target->reference_window);
-            target = (found != owner->second.end()) ? get_surface_by_id(found->second).get() : nullptr;
-        }
-        else if(target->reference == reference_type_key_t::input_ui)
-        {
-            if(!visited_surface_id_set.contains(input->current_window))
+            case reference_type_key_t::body:
             {
-                anchor = input->get_reference_pose(*target);
+                anchor = get_body_pose();
+                break;
             }
 
-            break;
-        }
-        else
-        {
-            auto frame = frame_map.end();
-
-            switch(target->reference)
+            case reference_type_key_t::head:
             {
-                case reference_type_key_t::head:
+                auto frame = frame_map.find(HEAD_REFERENCE);
+
+                if(frame != frame_map.end())
                 {
-                    frame = frame_map.find(HEAD_REFERENCE);
-                    break;
+                    anchor = frame->second;
                 }
 
-                case reference_type_key_t::left:
-                {
-                    frame = frame_map.find(LEFT_REFERENCE);
-                    break;
-                }
-
-                case reference_type_key_t::right:
-                {
-                    frame = frame_map.find(RIGHT_REFERENCE);
-                    break;
-                }
-
-                default:
-                {
-                    break;
-                }
+                break;
             }
 
-            if(frame != frame_map.end())
+            case reference_type_key_t::left:
             {
-                anchor = frame->second;
+                auto frame = frame_map.find(LEFT_REFERENCE);
+
+                if(frame != frame_map.end())
+                {
+                    anchor = frame->second;
+                }
+
+                break;
             }
 
-            break;
+            case reference_type_key_t::right:
+            {
+                auto frame = frame_map.find(RIGHT_REFERENCE);
+
+                if(frame != frame_map.end())
+                {
+                    anchor = frame->second;
+                }
+
+                break;
+            }
         }
     }
 
-    for(auto item = chain.rbegin();item != chain.rend();item++)
+    if(anchor)
     {
-        if(anchor)
+        anchor = (*anchor) * pose_t{surface.position, quat_t::create_from_euler(surface.rotation)};
+
+        if(!anchor->is_finite())
         {
-            anchor = (*anchor) * pose_t{(*item)->position, quat_t::create_from_euler((*item)->rotation)};
-
-            if(!anchor->is_finite())
-            {
-                anchor.reset();
-            }
+            anchor.reset();
         }
-
-        pose_cache.insert_or_assign((*item)->id, anchor);
     }
 
-    return pose_cache.at(surface.id);
+    pose_cache.insert_or_assign(surface.id, anchor);
+    return anchor;
 }
 
 optional<pose_t> service_runtime::get_center_pose(const window_surface_t &surface, unordered_map<uint64_t, optional<pose_t>> &pose_cache) const
@@ -204,65 +171,36 @@ bool service_runtime::is_eligible(const window_surface_t &surface, const u32stri
     }
 
     const window_surface_t *target = &surface;
-    vector<uint64_t> chain;
-    unordered_set<uint64_t> visited_surface_id_set;
+
+    if(surface.auxiliary)
+    {
+        auto owner = get_surface_by_id(get_current_window_id());
+
+        if(!input->is_input_ui_surface_active(surface) || (!owner || owner->auxiliary))
+        {
+            eligibility_cache.insert_or_assign(surface.id, false);
+            return false;
+        }
+
+        target = owner.get();
+    }
+
     bool eligible = false;
 
-    while(target)
+    if(target->reference == reference_type_key_t::left)
     {
-        if(auto cached = eligibility_cache.find(target->id); cached != eligibility_cache.end())
-        {
-            eligible = cached->second;
-            break;
-        }
-
-        if(!visited_surface_id_set.insert(target->id).second)
-        {
-            break;
-        }
-
-        chain.push_back(target->id);
-
-        if(target->reference == reference_type_key_t::left)
-        {
-            eligible = hand == RIGHT_REFERENCE;
-            break;
-        }
-
-        if(target->reference == reference_type_key_t::right)
-        {
-            eligible = hand == LEFT_REFERENCE;
-            break;
-        }
-
-        if(target->reference == reference_type_key_t::input_ui)
-        {
-            target = input->is_input_ui_surface_active(*target) ? get_surface_by_id(get_current_window_id()).get() : nullptr;
-        }
-        else if(target->reference == reference_type_key_t::window)
-        {
-            auto owner = session_map.find(target->session);
-
-            if(owner == session_map.end())
-            {
-                break;
-            }
-
-            auto found = owner->second.find(target->reference_window);
-            target = (found != owner->second.end()) ? get_surface_by_id(found->second).get() : nullptr;
-        }
-        else
-        {
-            eligible = ((target->reference == reference_type_key_t::world) || (target->reference == reference_type_key_t::head)) || (target->reference == reference_type_key_t::body);
-            break;
-        }
+        eligible = hand == RIGHT_REFERENCE;
+    }
+    else if(target->reference == reference_type_key_t::right)
+    {
+        eligible = hand == LEFT_REFERENCE;
+    }
+    else
+    {
+        eligible = ((target->reference == reference_type_key_t::world) || (target->reference == reference_type_key_t::body)) || (target->reference == reference_type_key_t::head);
     }
 
-    for(uint64_t id : chain)
-    {
-        eligibility_cache.insert_or_assign(id, eligible);
-    }
-
+    eligibility_cache.insert_or_assign(surface.id, eligible);
     return eligible;
 }
 
@@ -410,7 +348,151 @@ void service_runtime::close_surface(uint64_t id)
     surface_map.erase(id);
 }
 
-void service_runtime::present(uint64_t session, const json &request)
+void service_runtime::arrange_startup_surface(window_surface_t &surface, const unordered_map<uint64_t, shared_ptr<window_surface_t>> &pending_map)
+{
+    if(surface.startup_position_applied)
+    {
+        return;
+    }
+
+    if(surface.auxiliary || (surface.startup_position == surface_startup_position_t::none))
+    {
+        surface.startup_position_applied = true;
+        return;
+    }
+
+    const auto &head = frame_map.at(HEAD_REFERENCE);
+    REQUIRE(head.has_value() && head->is_finite(), error_key_t::startup_placement_invalid);
+    window_surface_t reference_surface;
+    reference_surface.reference = surface.reference;
+    unordered_map<uint64_t, optional<pose_t>> pose_cache;
+    auto reference = resolve_pose(reference_surface, pose_cache);
+    REQUIRE(reference.has_value(), error_key_t::startup_placement_invalid);
+    double width = get_physical_width(surface);
+    double height = (static_cast<double>(surface.height) / static_cast<double>(surface.width)) * width;
+    double distance = max(DEFAULT_WORLD_DISTANCE, max(width, height));
+    pose_t center = (*head) * pose_t{vec3_t{0.0, 0.0, -distance}, quat_t{}};
+    shared_ptr<window_surface_t> owner;
+
+    if(surface.startup_owner != 0u)
+    {
+        if(auto found = pending_map.find(surface.startup_owner); found != pending_map.end())
+        {
+            owner = found->second;
+            REQUIRE(owner.get() != &surface, error_key_t::unknown_object);
+            REQUIRE(owner->startup_position_applied, error_key_t::unknown_object);
+        }
+        else
+        {
+            owner = get_surface_by_id(find_surface(surface.session, surface.startup_owner));
+        }
+
+        REQUIRE(owner && !owner->auxiliary, error_key_t::unknown_object);
+        auto owner_center = get_world_pose(*owner);
+        REQUIRE(owner_center.has_value(), error_key_t::startup_placement_invalid);
+        center = *owner_center;
+    }
+    else
+    {
+        auto previous = get_surface_by_id(get_current_window_id());
+
+        if(((previous && previous->visible) && !previous->auxiliary) && (previous->id != surface.id))
+        {
+            if(auto previous_center = get_world_pose(*previous))
+            {
+                owner = previous;
+                center = *previous_center;
+            }
+        }
+    }
+
+    vector<const window_surface_t *> candidate_list;
+    candidate_list.reserve(window_list.size() + pending_map.size());
+
+    for(uint64_t id : window_list)
+    {
+        const window_surface_t *candidate = surface_map.at(id).get();
+
+        if(candidate->session == surface.session)
+        {
+            if(auto found = pending_map.find(candidate->local_id); found != pending_map.end())
+            {
+                candidate = found->second.get();
+            }
+        }
+
+        candidate_list.push_back(candidate);
+    }
+
+    for(const auto &[id, candidate] : pending_map)
+    {
+        if(candidate->id == 0u)
+        {
+            candidate_list.push_back(candidate.get());
+        }
+    }
+
+    pose_t inverse = center.get_inverse();
+    double head_depth = inverse.transform_point(head->position).z;
+    double direction = (head_depth < 0.0) ? -1.0 : 1.0;
+    double eye_distance = abs(head_depth);
+    double depth = owner ? min(STARTUP_DEPTH_SEPARATION, eye_distance * 0.5) : 0.0;
+    const double NORMAL_THRESHOLD = cos(STARTUP_PARALLEL_ANGLE_DEGREE * (numbers::pi_v<double> / 180.0));
+
+    for(const auto *candidate : candidate_list)
+    {
+        if(((candidate == &surface) || (candidate->auxiliary || !candidate->visible)) || ((candidate->startup_position == surface_startup_position_t::center) && !candidate->startup_position_applied))
+        {
+            continue;
+        }
+
+        auto candidate_center = get_world_pose(*candidate);
+
+        if(!candidate_center)
+        {
+            continue;
+        }
+
+        pose_t relative = inverse * (*candidate_center);
+        vec3_t normal = relative.rotation.rotate(vec3_t{0.0, 0.0, 1.0});
+
+        if(abs(normal.z) < NORMAL_THRESHOLD)
+        {
+            continue;
+        }
+
+        double candidate_width = get_physical_width(*candidate);
+        double candidate_height = (static_cast<double>(candidate->height) / static_cast<double>(candidate->width)) * candidate_width;
+        vec3_t horizontal = relative.rotation.rotate(vec3_t{1.0, 0.0, 0.0});
+        vec3_t vertical = relative.rotation.rotate(vec3_t{0.0, 1.0, 0.0});
+        double half_width = ((abs(horizontal.x) * candidate_width) + (abs(vertical.x) * candidate_height)) * 0.5;
+        double half_height = ((abs(horizontal.y) * candidate_width) + (abs(vertical.y) * candidate_height)) * 0.5;
+
+        if((abs(relative.position.x) >= (half_width + (width * 0.5))) || (abs(relative.position.y) >= (half_height + (height * 0.5))))
+        {
+            continue;
+        }
+
+        double half_depth = ((abs(horizontal.z) * candidate_width) + (abs(vertical.z) * candidate_height)) * 0.5;
+        double candidate_depth = (relative.position.z * direction) + half_depth;
+
+        if(candidate_depth < eye_distance)
+        {
+            double separation = min(STARTUP_DEPTH_SEPARATION, (eye_distance - candidate_depth) * 0.5);
+            depth = max(depth, candidate_depth + separation);
+        }
+    }
+
+    center.position = center.transform_point(vec3_t{0.0, 0.0, depth * direction});
+    pose_t anchor = center * pose_t{vec3_t{-width * 0.5, height * 0.5, 0.0}, quat_t{}};
+    pose_t local = reference->get_inverse() * anchor;
+    REQUIRE(local.is_finite(), error_key_t::finite_number_required);
+    surface.position = local.position;
+    surface.rotation = local.rotation.get_normalized().get_euler_angle_vector();
+    surface.startup_position_applied = true;
+}
+
+json service_runtime::present(uint64_t session, const json &request)
 {
     const auto &description_list = request.at(get_request_key(request_key_t::window_list));
     REQUIRE(description_list.is_array(), error_key_t::array_required);
@@ -500,6 +582,11 @@ void service_runtime::present(uint64_t session, const json &request)
 
             for(common_key_t key : {common_key_t::name, common_key_t::title, common_key_t::reference})
             {
+                if((key == common_key_t::reference) && (role || next->auxiliary))
+                {
+                    continue;
+                }
+
                 auto name = get_common_key(key);
 
                 if(metadata.contains(name))
@@ -522,9 +609,29 @@ void service_runtime::present(uint64_t session, const json &request)
                 }
             }
 
-            if(metadata.contains(get_common_key(common_key_t::reference_window)))
+            if(!role && !next->auxiliary)
             {
-                next->reference_window = read_unsigned(metadata.at(get_common_key(common_key_t::reference_window)), get_common_key(common_key_t::reference_window));
+                if(auto hint = metadata.find(get_common_key(common_key_t::startup_position)); hint != metadata.end())
+                {
+                    REQUIRE(hint->is_string(), error_key_t::string_required);
+                    auto value = magic_enum::enum_cast<surface_startup_position_t>(hint->get_ref<const string &>());
+                    REQUIRE(value.has_value(), error_key_t::startup_placement_invalid);
+
+                    if(!next->startup_position_applied)
+                    {
+                        next->startup_position = *value;
+                    }
+                }
+
+                if(auto hint = metadata.find(get_common_key(common_key_t::startup_owner)); hint != metadata.end())
+                {
+                    uint64_t value = read_unsigned(*hint, get_common_key(common_key_t::startup_owner));
+
+                    if(!next->startup_position_applied)
+                    {
+                        next->startup_owner = value;
+                    }
+                }
             }
 
             if(metadata.contains(get_common_key(common_key_t::position)))
@@ -540,9 +647,22 @@ void service_runtime::present(uint64_t session, const json &request)
 
         REQUIRE((next->width > 0u) && (next->height > 0u), error_key_t::positive_rect_required);
         REQUIRE(isfinite(next->physical_scale) && (next->physical_scale > 0.0), error_key_t::physical_scale_invalid);
-        REQUIRE(!role || next->auxiliary, error_key_t::invalid_input_provider_role);
-        REQUIRE(reference.has_value() && ((reference != reference_type_key_t::input_ui) || next->auxiliary), error_key_t::invalid_reference_object_type);
-        next->reference = *reference;
+
+        if(role)
+        {
+            next->auxiliary = true;
+        }
+
+        if(next->auxiliary)
+        {
+            next->reference = reference_type_key_t::world;
+        }
+        else
+        {
+            REQUIRE(reference.has_value(), error_key_t::invalid_reference_object_type);
+            next->reference = *reference;
+        }
+
         double physical_width = get_physical_width(*next);
         REQUIRE(isfinite(physical_width) && (physical_width > 0.0), error_key_t::physical_scale_invalid);
         REQUIRE((next->curvature >= 0.0) && ((next->curvature * physical_width) < (2.0 * numbers::pi_v<double>)), error_key_t::curvature_invalid);
@@ -608,6 +728,63 @@ void service_runtime::present(uint64_t session, const json &request)
         surface_list.push_back(move(next));
     }
 
+    unordered_map<uint64_t, shared_ptr<window_surface_t>> pending_map;
+    unordered_set<uint64_t> startup_id_set;
+
+    for(const auto &next : surface_list)
+    {
+        pending_map.emplace(next->local_id, next);
+
+        if((!next->auxiliary && !next->startup_position_applied) && (next->startup_position == surface_startup_position_t::center))
+        {
+            startup_id_set.insert(next->local_id);
+        }
+    }
+
+    unordered_set<uint64_t> resolving_set;
+
+    for(auto &next : surface_list)
+    {
+        vector<window_surface_t *> placement_stack{next.get()};
+
+        while(!placement_stack.empty())
+        {
+            auto &current = *placement_stack.back();
+
+            if(current.startup_position_applied)
+            {
+                placement_stack.pop_back();
+                continue;
+            }
+
+            resolving_set.insert(current.local_id);
+
+            if((!current.auxiliary && (current.startup_position == surface_startup_position_t::center)) && (current.startup_owner != 0u))
+            {
+                if(auto owner = pending_map.find(current.startup_owner); (owner != pending_map.end()) && !owner->second->startup_position_applied)
+                {
+                    REQUIRE(!resolving_set.contains(owner->first), error_key_t::unknown_object);
+                    placement_stack.push_back(owner->second.get());
+                    continue;
+                }
+            }
+
+            arrange_startup_surface(current, pending_map);
+            resolving_set.erase(current.local_id);
+            placement_stack.pop_back();
+        }
+    }
+
+    json placement_list = json::array();
+
+    for(const auto &next : surface_list)
+    {
+        if(startup_id_set.contains(next->local_id))
+        {
+            placement_list.push_back(json{{get_common_key(common_key_t::window), next->local_id}, {get_common_key(common_key_t::position), encode_vec3(next->position)}, {get_common_key(common_key_t::rotation), encode_vec3(next->rotation)}});
+        }
+    }
+
     for(auto &next : surface_list)
     {
         if(next->id == 0u)
@@ -622,7 +799,7 @@ void service_runtime::present(uint64_t session, const json &request)
         bool interactive = next->visible && next->enabled;
         auto previous = get_surface_by_id(id);
 
-        if(next->visible && (!previous || !previous->visible))
+        if((next->visible && (!previous || !previous->visible)) || (previous && (previous->auxiliary != next->auxiliary)))
         {
             if(auto tracking = tracking_message_cache.find(session); tracking != tracking_message_cache.end())
             {
@@ -644,6 +821,8 @@ void service_runtime::present(uint64_t session, const json &request)
             input->invalidate_window(id);
         }
     }
+
+    return placement_list.empty() ? json(nullptr) : json{{get_common_key(common_key_t::window_list), move(placement_list)}};
 }
 
 json service_runtime::dispatch(uint64_t session, const json &request, process_identity_t process, optional<operation_key_t> operation)
@@ -671,8 +850,7 @@ json service_runtime::dispatch(uint64_t session, const json &request, process_id
 
     if(operation == operation_key_t::present)
     {
-        present(session, request);
-        return nullptr;
+        return present(session, request);
     }
 
     if(operation == operation_key_t::surface_close)
@@ -882,18 +1060,50 @@ bool service_runtime::reset_body_center()
     return true;
 }
 
-bool service_runtime::reset_world_origin()
+bool service_runtime::initialize_world_origin()
 {
+    if(calibrated)
+    {
+        return true;
+    }
+
     const auto &head = frame_map.at(HEAD_REFERENCE);
 
-    if(!head)
+    if(!head || !head->is_finite())
     {
         return false;
     }
 
-    quat_t rotation = head->rotation.get_normalized();
-    vec3_t offset = rotation.rotate(vec3_t{0.0, 0.0, -DEFAULT_WORLD_DISTANCE});
-    world_origin = pose_t{head->position + offset, rotation};
+    world_origin = pose_t{head->position + vec3_t{0.0, 0.0, -DEFAULT_WORLD_DISTANCE}, quat_t{}};
+    world_head_reference = world_origin.get_inverse() * pose_t{head->position, head->rotation.get_normalized()};
+    calibrated = true;
+    return true;
+}
+
+bool service_runtime::reset_world_origin()
+{
+    const auto &head = frame_map.at(HEAD_REFERENCE);
+
+    if(!head || !head->is_finite())
+    {
+        return false;
+    }
+
+    pose_t current{head->position, head->rotation.get_normalized()};
+
+    if(!world_head_reference)
+    {
+        world_head_reference = pose_t{vec3_t{0.0, 0.0, DEFAULT_WORLD_DISTANCE}, quat_t{}};
+    }
+
+    pose_t next = current * world_head_reference->get_inverse();
+
+    if(!next.is_finite())
+    {
+        return false;
+    }
+
+    world_origin = next;
     calibrated = true;
     return true;
 }
@@ -922,7 +1132,7 @@ json service_runtime::get_session_window_list(uint64_t session) const
     {
         auto found = surface_map.find(id);
 
-        if((found == surface_map.end()) || (found->second->session != session))
+        if(((found == surface_map.end()) || (found->second->session != session)) || found->second->auxiliary)
         {
             continue;
         }

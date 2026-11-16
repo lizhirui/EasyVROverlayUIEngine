@@ -9,7 +9,7 @@
 
 class drawing_image;
 
-namespace easyvr
+namespace easyvrui
 {
     enum class shell_dialog_icon_t
     {
@@ -24,6 +24,7 @@ namespace easyvr
         std::wstring display_name;
         std::wstring type_name;
         std::shared_ptr<const drawing_image> icon;
+        std::u32string network_target;
     };
 
     struct shell_visibility_t

@@ -1,0 +1,1552 @@
+{
+    "format": "easyvruifrm",
+    "next_key": 66,
+    "root":
+    {
+        "child_list":
+        [
+            {
+                "child_list":
+                [
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 4,
+                                "name": "menuitem_new_file",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+N"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "new_file"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 5,
+                                "name": "menuitem_open_file",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+O"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "open_file"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 6,
+                                "name": "menuitem_separator_save",
+                                "property_map":
+                                {
+                                    "separator":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "separator_save"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 7,
+                                "name": "menuitem_save_file",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+S"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "save_file"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 8,
+                                "name": "menuitem_save_as",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+Shift+S"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "save_as"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 9,
+                                "name": "menuitem_move_file",
+                                "property_map":
+                                {
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "move_file"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 10,
+                                "name": "menuitem_close_file",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+W"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "close_file"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 11,
+                                "name": "menuitem_separator_exit",
+                                "property_map":
+                                {
+                                    "separator":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "separator_exit"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 12,
+                                "name": "menuitem_exit",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Alt+F4"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "exit"
+                                    }
+                                },
+                                "type": "menuitem"
+                            }
+                        ],
+                        "collection_name": "control_list",
+                        "collection_text": "",
+                        "key": 3,
+                        "name": "menuitem_file",
+                        "property_map":
+                        {
+                            "text":
+                            {
+                                "type": "string",
+                                "value": "file"
+                            }
+                        },
+                        "type": "menuitem"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 14,
+                                "name": "menuitem_undo",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+Z"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "undo"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 15,
+                                "name": "menuitem_redo",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+Y"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "redo"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 16,
+                                "name": "menuitem_separator_clipboard",
+                                "property_map":
+                                {
+                                    "separator":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "separator_clipboard"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 17,
+                                "name": "menuitem_cut",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+X"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "cut"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 18,
+                                "name": "menuitem_copy",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+C"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "copy"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 19,
+                                "name": "menuitem_paste",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+V"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "paste"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 20,
+                                "name": "menuitem_remove",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Delete"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "remove"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 21,
+                                "name": "menuitem_select_all",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+A"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "select_all"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 22,
+                                "name": "menuitem_separator_rename",
+                                "property_map":
+                                {
+                                    "separator":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "separator_rename"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 23,
+                                "name": "menuitem_rename",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "F2"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "rename"
+                                    }
+                                },
+                                "type": "menuitem"
+                            }
+                        ],
+                        "collection_name": "control_list",
+                        "collection_text": "",
+                        "key": 13,
+                        "name": "menuitem_edit",
+                        "property_map":
+                        {
+                            "text":
+                            {
+                                "type": "string",
+                                "value": "edit"
+                            }
+                        },
+                        "type": "menuitem"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 25,
+                                "name": "menuitem_separator_zoom",
+                                "property_map":
+                                {
+                                    "separator":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "separator_zoom"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 26,
+                                "name": "menuitem_zoom_in",
+                                "property_map":
+                                {
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "zoom_in"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 27,
+                                "name": "menuitem_zoom_out",
+                                "property_map":
+                                {
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "zoom_out"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 28,
+                                "name": "menuitem_zoom_reset",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "Ctrl+0"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "zoom_reset"
+                                    }
+                                },
+                                "type": "menuitem"
+                            }
+                        ],
+                        "collection_name": "control_list",
+                        "collection_text": "",
+                        "key": 24,
+                        "name": "menuitem_view",
+                        "property_map":
+                        {
+                            "text":
+                            {
+                                "type": "string",
+                                "value": "view"
+                            }
+                        },
+                        "type": "menuitem"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list":
+                                [
+                                    {
+                                        "child_list":
+                                        [
+                                            {
+                                                "child_list": [],
+                                                "collection_name": "control_list",
+                                                "collection_text": "",
+                                                "key": 32,
+                                                "name": "menuitem_align_left",
+                                                "property_map":
+                                                {
+                                                    "shortcut":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "Ctrl+Alt+ArrowLeft"
+                                                    },
+                                                    "text":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "align_left"
+                                                    }
+                                                },
+                                                "type": "menuitem"
+                                            },
+                                            {
+                                                "child_list": [],
+                                                "collection_name": "control_list",
+                                                "collection_text": "",
+                                                "key": 33,
+                                                "name": "menuitem_align_top",
+                                                "property_map":
+                                                {
+                                                    "shortcut":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "Ctrl+Alt+ArrowUp"
+                                                    },
+                                                    "text":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "align_top"
+                                                    }
+                                                },
+                                                "type": "menuitem"
+                                            },
+                                            {
+                                                "child_list": [],
+                                                "collection_name": "control_list",
+                                                "collection_text": "",
+                                                "key": 34,
+                                                "name": "menuitem_align_right",
+                                                "property_map":
+                                                {
+                                                    "shortcut":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "Ctrl+Alt+ArrowRight"
+                                                    },
+                                                    "text":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "align_right"
+                                                    }
+                                                },
+                                                "type": "menuitem"
+                                            },
+                                            {
+                                                "child_list": [],
+                                                "collection_name": "control_list",
+                                                "collection_text": "",
+                                                "key": 35,
+                                                "name": "menuitem_align_bottom",
+                                                "property_map":
+                                                {
+                                                    "shortcut":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "Ctrl+Alt+ArrowDown"
+                                                    },
+                                                    "text":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "align_bottom"
+                                                    }
+                                                },
+                                                "type": "menuitem"
+                                            }
+                                        ],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 31,
+                                        "name": "menuitem_align_edge",
+                                        "property_map":
+                                        {
+                                            "text":
+                                            {
+                                                "type": "string",
+                                                "value": "align_edge"
+                                            }
+                                        },
+                                        "type": "menuitem"
+                                    },
+                                    {
+                                        "child_list":
+                                        [
+                                            {
+                                                "child_list": [],
+                                                "collection_name": "control_list",
+                                                "collection_text": "",
+                                                "key": 37,
+                                                "name": "menuitem_align_center",
+                                                "property_map":
+                                                {
+                                                    "shortcut":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "Ctrl+Alt+C"
+                                                    },
+                                                    "text":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "align_center"
+                                                    }
+                                                },
+                                                "type": "menuitem"
+                                            },
+                                            {
+                                                "child_list": [],
+                                                "collection_name": "control_list",
+                                                "collection_text": "",
+                                                "key": 38,
+                                                "name": "menuitem_align_horizontal",
+                                                "property_map":
+                                                {
+                                                    "shortcut":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "Ctrl+Alt+H"
+                                                    },
+                                                    "text":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "align_horizontal"
+                                                    }
+                                                },
+                                                "type": "menuitem"
+                                            },
+                                            {
+                                                "child_list": [],
+                                                "collection_name": "control_list",
+                                                "collection_text": "",
+                                                "key": 39,
+                                                "name": "menuitem_align_vertical",
+                                                "property_map":
+                                                {
+                                                    "shortcut":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "Ctrl+Alt+V"
+                                                    },
+                                                    "text":
+                                                    {
+                                                        "type": "string",
+                                                        "value": "align_vertical"
+                                                    }
+                                                },
+                                                "type": "menuitem"
+                                            }
+                                        ],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 36,
+                                        "name": "menuitem_align_center_menu",
+                                        "property_map":
+                                        {
+                                            "text":
+                                            {
+                                                "type": "string",
+                                                "value": "align_center_menu"
+                                            }
+                                        },
+                                        "type": "menuitem"
+                                    }
+                                ],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 30,
+                                "name": "menuitem_alignment",
+                                "property_map":
+                                {
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "alignment"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list":
+                                [
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 41,
+                                        "name": "menuitem_same_width",
+                                        "property_map":
+                                        {
+                                            "text":
+                                            {
+                                                "type": "string",
+                                                "value": "same_width"
+                                            }
+                                        },
+                                        "type": "menuitem"
+                                    },
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 42,
+                                        "name": "menuitem_same_height",
+                                        "property_map":
+                                        {
+                                            "text":
+                                            {
+                                                "type": "string",
+                                                "value": "same_height"
+                                            }
+                                        },
+                                        "type": "menuitem"
+                                    }
+                                ],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 40,
+                                "name": "menuitem_size",
+                                "property_map":
+                                {
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "size_menu"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list":
+                                [
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 44,
+                                        "name": "menuitem_distribute_horizontal",
+                                        "property_map":
+                                        {
+                                            "text":
+                                            {
+                                                "type": "string",
+                                                "value": "distribute_horizontal"
+                                            }
+                                        },
+                                        "type": "menuitem"
+                                    },
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 45,
+                                        "name": "menuitem_distribute_vertical",
+                                        "property_map":
+                                        {
+                                            "text":
+                                            {
+                                                "type": "string",
+                                                "value": "distribute_vertical"
+                                            }
+                                        },
+                                        "type": "menuitem"
+                                    }
+                                ],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 43,
+                                "name": "menuitem_spacing",
+                                "property_map":
+                                {
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "spacing_menu"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list":
+                                [
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 47,
+                                        "name": "menuitem_bring_front",
+                                        "property_map":
+                                        {
+                                            "text":
+                                            {
+                                                "type": "string",
+                                                "value": "bring_front"
+                                            }
+                                        },
+                                        "type": "menuitem"
+                                    },
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 48,
+                                        "name": "menuitem_send_back",
+                                        "property_map":
+                                        {
+                                            "text":
+                                            {
+                                                "type": "string",
+                                                "value": "send_back"
+                                            }
+                                        },
+                                        "type": "menuitem"
+                                    }
+                                ],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 46,
+                                "name": "menuitem_order",
+                                "property_map":
+                                {
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "order_menu"
+                                    }
+                                },
+                                "type": "menuitem"
+                            }
+                        ],
+                        "collection_name": "control_list",
+                        "collection_text": "",
+                        "key": 29,
+                        "name": "menuitem_layout",
+                        "property_map":
+                        {
+                            "text":
+                            {
+                                "type": "string",
+                                "value": "layout_menu"
+                            }
+                        },
+                        "type": "menuitem"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 50,
+                                "name": "menuitem_export_python",
+                                "property_map":
+                                {
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "export_python"
+                                    }
+                                },
+                                "type": "menuitem"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 51,
+                                "name": "menuitem_export_cpp",
+                                "property_map":
+                                {
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "export_cpp"
+                                    }
+                                },
+                                "type": "menuitem"
+                            }
+                        ],
+                        "collection_name": "control_list",
+                        "collection_text": "",
+                        "key": 49,
+                        "name": "menuitem_export",
+                        "property_map":
+                        {
+                            "text":
+                            {
+                                "type": "string",
+                                "value": "export"
+                            }
+                        },
+                        "type": "menuitem"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 53,
+                                "name": "menuitem_run_preview",
+                                "property_map":
+                                {
+                                    "shortcut":
+                                    {
+                                        "type": "string",
+                                        "value": "F5"
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "run_preview"
+                                    }
+                                },
+                                "type": "menuitem"
+                            }
+                        ],
+                        "collection_name": "control_list",
+                        "collection_text": "",
+                        "key": 52,
+                        "name": "menuitem_execution",
+                        "property_map":
+                        {
+                            "text":
+                            {
+                                "type": "string",
+                                "value": "execution"
+                            }
+                        },
+                        "type": "menuitem"
+                    }
+                ],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 2,
+                "name": "menubar_main",
+                "property_map":
+                {
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    }
+                },
+                "type": "menubar"
+            },
+            {
+                "button_list":
+                [
+                    {
+                        "enabled": true,
+                        "icon": "AAABAAEAGBgAAAEAIACICQAAFgAAACgAAAAYAAAAMAAAAAEAIAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAPXn3P/159z/9efc//Xn3P/159z/9efc/wAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAPXn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/AAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7/AAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8A////APgAHwD7/98A+//fAPv/3wD7/98A+wPfAPv/3wD7/98A+//fAPsA3wD7/98A+//fAPv/3wD7AN8A+//fAPv/3wD7/98A+//fAPv/3wD4AB8A////AP///wA=",
+                        "name": "toolbar_button_new_file",
+                        "separator": false,
+                        "tooltip_text": "new_file"
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "AAABAAEAGBgAAAEAIACICQAAFgAAACgAAAAYAAAAMAAAAAEAIAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P//uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv/159z//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7/9efc//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8A////AP///wDAAAMA3//7AN//+wDf//sA3//7AN//+wDf//sA3//7AMAAAwDf//sA3//7AN//+wDf//sAwAADAO/3/wDv7/8A4B//AP///wD///8A////AP///wA=",
+                        "name": "toolbar_button_open_file",
+                        "separator": false,
+                        "tooltip_text": "open_file"
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "AAABAAEAGBgAAAEAIACICQAAFgAAACgAAAAYAAAAMAAAAAEAIAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7//7lu//+5bv//uW7/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P//uW7//7lu//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P8AAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc/wAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7//7lu//+5bv//uW7/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//+5bv//uW7//7lu//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8A////AOAABwDu/7cA7v+3AO7/twDu/7cA7v+3AO7/twDuADcA7//3AO//9wDv//cA7//3AO4AdwDu/3cA7vt3AO77dwDu+3cA7vt3AOAABwD///8A////AP///wA=",
+                        "name": "toolbar_button_save_file",
+                        "separator": false,
+                        "tooltip_text": "save_file"
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "",
+                        "name": "toolbar_button_separator_file",
+                        "separator": true,
+                        "tooltip_text": ""
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "AAABAAEAGBgAAAEAIACICQAAFgAAACgAAAAYAAAAMAAAAAEAIAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8A////AP///wD///8A////AP//7wD//+8A///vAP//7wD//+8A/7/vAP9/7wD+/+8A/f/vAPv/7wDwAA8A+///AP3//wD+//8A/3//AP+//wD///8A////AP///wA=",
+                        "name": "toolbar_button_undo",
+                        "separator": false,
+                        "tooltip_text": "undo"
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "AAABAAEAGBgAAAEAIACICQAAFgAAACgAAAAYAAAAMAAAAAEAIAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8A////AP///wD///8A////APf//wD3//8A9///APf//wD3//8A9/3/APf+/wD3/38A9/+/APf/3wDwAA8A///fAP//vwD//38A//7/AP/9/wD///8A////AP///wA=",
+                        "name": "toolbar_button_redo",
+                        "separator": false,
+                        "tooltip_text": "redo"
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "",
+                        "name": "toolbar_button_separator_history",
+                        "separator": true,
+                        "tooltip_text": ""
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "AAABAAEAGBgAAAEAIACICQAAFgAAACgAAAAYAAAAMAAAAAEAIAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAP+5bv8AAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/9efc/wAAAAD159z/AAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAD/uW7/AAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv/159z/AAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAA/7lu//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAD159z/AAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAA/7lu//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu//Xn3P8AAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAPXn3P8AAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAD159z/9efc/wAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAA9efc//Xn3P/159z/9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8A+//3AOT/5wDbf8sA3X+bAN5/XQDefzsA3367AOS9BwD72/8A/+f/AP/n/wD/5/8A/9v/AP+9/wD/fv8A/v9/AP7/fwD9/78A+//fAP///wD///8A////AP///wA=",
+                        "name": "toolbar_button_cut",
+                        "separator": false,
+                        "tooltip_text": "cut"
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "AAABAAEAGBgAAAEAIACICQAAFgAAACgAAAAYAAAAMAAAAAEAIAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc//Xn3P/159z/9efc//+5bv/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P8AAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAPXn3P/159z/9efc//Xn3P/159z/9efc//Xn3P8AAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8A/wAHAP9/9wD/f/cA/3/3AP9/9wDgADcA7373AO9+9wDvfvcA7373AO9gNwDvfvcA7373AO9+9wDvfvcA7wAHAO/+/wDv/v8A7/7/AO/+/wDgAP8A////AP///wA=",
+                        "name": "toolbar_button_copy",
+                        "separator": false,
+                        "tooltip_text": "copy"
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "AAABAAEAGBgAAAEAIACICQAAFgAAACgAAAAYAAAAMAAAAAEAIAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAD159z/9efc//Xn3P/159z/9efc//Xn3P/159z/AAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAD159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc/wAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAD159z/9efc//Xn3P/159z/9efc//Xn3P/159z/9efc/wAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAD/uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu/wAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/9efc//Xn3P//uW7/9efc//Xn3P/159z/9efc//Xn3P/159z//7lu//Xn3P/159z/9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8A+AAHAPv/9wD7//cA+4D3APv/9wD7//cA+//3APuAdwD7//cA+//3APv/9wD7gHcA+//3APv/9wD7//cA+4B3APu/dwD4AAcA/79/AP+/fwD/gH8A////AP///wA=",
+                        "name": "toolbar_button_paste",
+                        "separator": false,
+                        "tooltip_text": "paste"
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "",
+                        "name": "toolbar_button_separator_clipboard",
+                        "separator": true,
+                        "tooltip_text": ""
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "AAABAAEAGBgAAAEAIACICQAAFgAAACgAAAAYAAAAMAAAAAEAIAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc//Xn3P/159z/9efc//Xn3P/159z/AAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu/wAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc//Xn3P/159z/9efc//Xn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8A////AP//+wD///cA///vAP//3wD//78A/Ad/APny/wDz+f8A5/z/AM/+fwDf/38A3/9/ANgDfwDf/38A3/9/AM/+fwDn/P8A8/n/APnz/wD8B/8A////AP///wA=",
+                        "name": "toolbar_button_zoom_out",
+                        "separator": false,
+                        "tooltip_text": "zoom_out"
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "AAABAAEAGBgAAAEAIACICQAAFgAAACgAAAAYAAAAMAAAAAEAIAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc//Xn3P/159z/9efc//Xn3P/159z/AAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAP+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc//Xn3P/159z/9efc//Xn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8A////AP//+wD///cA///vAP//3wD//78A/Ad/APny/wDz+f8A57z/AM++fwDfv38A379/AN+/fwDfv38A3r9/AM8+fwDnvP8A8/n/APnz/wD8B/8A////AP///wA=",
+                        "name": "toolbar_button_zoom_reset",
+                        "separator": false,
+                        "tooltip_text": "zoom_reset"
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "AAABAAEAGBgAAAEAIACICQAAFgAAACgAAAAYAAAAMAAAAAEAIAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc//Xn3P/159z/9efc//Xn3P/159z/AAAAAAAAAAAAAAAA/7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu/wAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAD/uW7/AAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9efc//Xn3P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPXn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD159z/9efc//Xn3P/159z/9efc//Xn3P/159z/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8A////AP//+wD///cA///vAP//3wD//78A/Ad/APny/wDz+f8A57z/AM++fwDfv38A379/ANgDfwDfv38A379/AM++fwDnvP8A8/n/APnz/wD8B/8A////AP///wA=",
+                        "name": "toolbar_button_zoom_in",
+                        "separator": false,
+                        "tooltip_text": "zoom_in"
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "",
+                        "name": "toolbar_button_separator_zoom",
+                        "separator": true,
+                        "tooltip_text": ""
+                    },
+                    {
+                        "enabled": true,
+                        "icon": "AAABAAEAGBgAAAEAIACICQAAFgAAACgAAAAYAAAAMAAAAAEAIAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7//7lu//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7//7lu//+5bv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+5bv//uW7/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8A////APn//wD4f/8A+D//APgP/wD4B/8A+AH/APgA/wD4AD8A+AAfAPgADwD4AB8A+AA/APgA/wD4Af8A+Af/APgP/wD4P/8A+H//APn//wD///8A////AP///wA=",
+                        "name": "toolbar_button_run_preview",
+                        "separator": false,
+                        "tooltip_text": "run_preview"
+                    }
+                ],
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 54,
+                "name": "toolbar_command",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 40,
+                            "left": 28,
+                            "top": 120,
+                            "width": 1744
+                        }
+                    },
+                    "spacing":
+                    {
+                        "type": "double",
+                        "value": 6.0
+                    },
+                    "tool_size":
+                    {
+                        "type": "uint64",
+                        "value": 40
+                    }
+                },
+                "type": "toolbar"
+            },
+            {
+                "child_list":
+                [
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list":
+                                [
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 58,
+                                        "name": "label_toolbox",
+                                        "property_map":
+                                        {
+                                            "font":
+                                            {
+                                                "type": "font",
+                                                "value":
+                                                {
+                                                    "bold": false,
+                                                    "family": "Segoe UI",
+                                                    "italic": false,
+                                                    "size": 18
+                                                }
+                                            },
+                                            "foreground_color":
+                                            {
+                                                "type": "uint32",
+                                                "value": 3521048831
+                                            },
+                                            "rect":
+                                            {
+                                                "type": "rect",
+                                                "value":
+                                                {
+                                                    "height": 40,
+                                                    "left": 0,
+                                                    "top": 0,
+                                                    "width": 240
+                                                }
+                                            },
+                                            "text":
+                                            {
+                                                "type": "string",
+                                                "value": "Controls"
+                                            }
+                                        },
+                                        "type": "label"
+                                    },
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 59,
+                                        "name": "scrollpanel_toolbox",
+                                        "property_map":
+                                        {
+                                            "horizontal_scrollbar_visible":
+                                            {
+                                                "type": "bool",
+                                                "value": false
+                                            },
+                                            "rect":
+                                            {
+                                                "type": "rect",
+                                                "value":
+                                                {
+                                                    "height": 402,
+                                                    "left": 0,
+                                                    "top": 40,
+                                                    "width": 240
+                                                }
+                                            }
+                                        },
+                                        "type": "scrollpanel"
+                                    }
+                                ],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 57,
+                                "name": "panel_toolbox_group",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 442,
+                                            "left": 0,
+                                            "top": 0,
+                                            "width": 240
+                                        }
+                                    }
+                                },
+                                "type": "panel"
+                            },
+                            {
+                                "child_list":
+                                [
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 61,
+                                        "name": "label_object_tree",
+                                        "property_map":
+                                        {
+                                            "font":
+                                            {
+                                                "type": "font",
+                                                "value":
+                                                {
+                                                    "bold": false,
+                                                    "family": "Segoe UI",
+                                                    "italic": false,
+                                                    "size": 18
+                                                }
+                                            },
+                                            "foreground_color":
+                                            {
+                                                "type": "uint32",
+                                                "value": 3521048831
+                                            },
+                                            "rect":
+                                            {
+                                                "type": "rect",
+                                                "value":
+                                                {
+                                                    "height": 40,
+                                                    "left": 0,
+                                                    "top": 0,
+                                                    "width": 240
+                                                }
+                                            },
+                                            "text":
+                                            {
+                                                "type": "string",
+                                                "value": "Object tree"
+                                            }
+                                        },
+                                        "type": "label"
+                                    },
+                                    {
+                                        "child_list": [],
+                                        "collection_name": "control_list",
+                                        "collection_text": "",
+                                        "key": 62,
+                                        "name": "treeview_object",
+                                        "node_list": [],
+                                        "property_map":
+                                        {
+                                            "clear_selection_on_blank_click":
+                                            {
+                                                "type": "bool",
+                                                "value": true
+                                            },
+                                            "font":
+                                            {
+                                                "type": "font",
+                                                "value":
+                                                {
+                                                    "bold": false,
+                                                    "family": "Segoe UI",
+                                                    "italic": false,
+                                                    "size": 18
+                                                }
+                                            },
+                                            "foreground_color":
+                                            {
+                                                "type": "uint32",
+                                                "value": 3521048831
+                                            },
+                                            "rect":
+                                            {
+                                                "type": "rect",
+                                                "value":
+                                                {
+                                                    "height": 394,
+                                                    "left": 0,
+                                                    "top": 40,
+                                                    "width": 240
+                                                }
+                                            }
+                                        },
+                                        "type": "treeview"
+                                    }
+                                ],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 60,
+                                "name": "panel_tree_group",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 434,
+                                            "left": 0,
+                                            "top": 0,
+                                            "width": 240
+                                        }
+                                    }
+                                },
+                                "type": "panel"
+                            }
+                        ],
+                        "collection_name": "control_list",
+                        "collection_text": "",
+                        "key": 56,
+                        "name": "splitter_navigation",
+                        "property_map":
+                        {
+                            "orientation":
+                            {
+                                "type": "string",
+                                "value": "horizontal"
+                            },
+                            "rect":
+                            {
+                                "type": "rect",
+                                "value":
+                                {
+                                    "height": 884,
+                                    "left": 0,
+                                    "top": 0,
+                                    "width": 240
+                                }
+                            },
+                            "split_position":
+                            {
+                                "type": "double",
+                                "value": 0.5045662100456622
+                            }
+                        },
+                        "type": "splitter"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 64,
+                                "name": "tabcontrol_document",
+                                "property_map":
+                                {
+                                    "page_close_button_visible":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    },
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 884,
+                                            "left": 0,
+                                            "top": 0,
+                                            "width": 1068
+                                        }
+                                    }
+                                },
+                                "type": "tabcontrol"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 65,
+                                "name": "blank_grid_property",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 884,
+                                            "left": 0,
+                                            "top": 0,
+                                            "width": 420
+                                        }
+                                    }
+                                },
+                                "type": "blank"
+                            }
+                        ],
+                        "collection_name": "control_list",
+                        "collection_text": "",
+                        "key": 63,
+                        "name": "splitter_editor",
+                        "property_map":
+                        {
+                            "rect":
+                            {
+                                "type": "rect",
+                                "value":
+                                {
+                                    "height": 884,
+                                    "left": 0,
+                                    "top": 0,
+                                    "width": 1496
+                                }
+                            },
+                            "split_position":
+                            {
+                                "type": "double",
+                                "value": 0.717741935483871
+                            }
+                        },
+                        "type": "splitter"
+                    }
+                ],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 55,
+                "name": "splitter_workspace",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 884,
+                            "left": 28,
+                            "top": 168,
+                            "width": 1744
+                        }
+                    },
+                    "split_position":
+                    {
+                        "type": "double",
+                        "value": 0.1382488479262673
+                    }
+                },
+                "type": "splitter"
+            }
+        ],
+        "collection_name": "",
+        "collection_text": "",
+        "key": 1,
+        "name": "designer_main_ui",
+        "property_map":
+        {
+            "position":
+            {
+                "type": "vec3",
+                "value":
+                {
+                    "x": -0.9,
+                    "y": 0.54,
+                    "z": -1.0
+                }
+            },
+            "rect":
+            {
+                "type": "rect",
+                "value":
+                {
+                    "height": 1080,
+                    "left": 0,
+                    "top": 0,
+                    "width": 1800
+                }
+            },
+            "title":
+            {
+                "type": "string",
+                "value": "Form Designer"
+            },
+            "title_font":
+            {
+                "type": "font",
+                "value":
+                {
+                    "bold": false,
+                    "family": "Segoe UI",
+                    "italic": false,
+                    "size": 20
+                }
+            }
+        },
+        "type": "window"
+    }
+}

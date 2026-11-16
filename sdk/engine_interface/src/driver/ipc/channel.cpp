@@ -1,8 +1,8 @@
 #include "channel.h"
 #include "json_encode.h"
 #include "wire.h"
-#include "easyvr/localization/error.h"
-#include "easyvr/common/text_encoding.h"
+#include "easyvrui/localization/error.h"
+#include "easyvrui/common/text_encoding.h"
 #include <json.hpp>
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -128,7 +128,7 @@ namespace wire
             {
                 if(status != SEC_E_OK)
                 {
-                    throw easyvr::localized_runtime_error(easyvr::language_key_t::tls_operation_failed, vector<string>{to_string(status), location.function_name(), to_string(location.line())}, location, "status == SEC_E_OK");
+                    throw easyvrui::localized_runtime_error(easyvrui::language_key_t::tls_operation_failed, vector<string>{to_string(status), location.function_name(), to_string(location.line())}, location, "status == SEC_E_OK");
                 }
             }
 
@@ -140,7 +140,7 @@ namespace wire
                 }
 
                 int32_t required = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int32_t>(value.size()), nullptr, 0);
-                easyvr::REQUIRE_TRANSPORT(required > 0, easyvr::language_key_t::service_connection_failed);
+                easyvrui::REQUIRE_TRANSPORT(required > 0, easyvrui::language_key_t::service_connection_failed);
                 wstring result(static_cast<size_t>(required), wchar_t{});
                 MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int32_t>(value.size()), result.data(), required);
                 return result;
@@ -164,14 +164,14 @@ namespace wire
             static string calculate_public_key_fingerprint(PCCERT_CONTEXT certificate)
             {
                 DWORD public_key_size = 0u;
-                easyvr::REQUIRE_TRANSPORT(CryptEncodeObjectEx(X509_ASN_ENCODING, X509_PUBLIC_KEY_INFO, &certificate->pCertInfo->SubjectPublicKeyInfo, 0u, nullptr, nullptr, &public_key_size), easyvr::language_key_t::tls_operation_failed);
+                easyvrui::REQUIRE_TRANSPORT(CryptEncodeObjectEx(X509_ASN_ENCODING, X509_PUBLIC_KEY_INFO, &certificate->pCertInfo->SubjectPublicKeyInfo, 0u, nullptr, nullptr, &public_key_size), easyvrui::language_key_t::tls_operation_failed);
                 vector<uint8_t> public_key(static_cast<size_t>(public_key_size));
-                easyvr::REQUIRE_TRANSPORT(CryptEncodeObjectEx(X509_ASN_ENCODING, X509_PUBLIC_KEY_INFO, &certificate->pCertInfo->SubjectPublicKeyInfo, 0u, nullptr, public_key.data(), &public_key_size), easyvr::language_key_t::tls_operation_failed);
+                easyvrui::REQUIRE_TRANSPORT(CryptEncodeObjectEx(X509_ASN_ENCODING, X509_PUBLIC_KEY_INFO, &certificate->pCertInfo->SubjectPublicKeyInfo, 0u, nullptr, public_key.data(), &public_key_size), easyvrui::language_key_t::tls_operation_failed);
                 DWORD hash_size = 0u;
-                easyvr::REQUIRE_TRANSPORT(CryptHashCertificate2(BCRYPT_SHA256_ALGORITHM, 0u, nullptr, public_key.data(), public_key_size, nullptr, &hash_size), easyvr::language_key_t::tls_operation_failed);
+                easyvrui::REQUIRE_TRANSPORT(CryptHashCertificate2(BCRYPT_SHA256_ALGORITHM, 0u, nullptr, public_key.data(), public_key_size, nullptr, &hash_size), easyvrui::language_key_t::tls_operation_failed);
                 vector<uint8_t> hash(static_cast<size_t>(hash_size));
-                easyvr::REQUIRE_TRANSPORT(CryptHashCertificate2(BCRYPT_SHA256_ALGORITHM, 0u, nullptr, public_key.data(), public_key_size, hash.data(), &hash_size), easyvr::language_key_t::tls_operation_failed);
-                return easyvr::convert_byte_buffer_to_hex(hash.data(), static_cast<size_t>(hash_size));
+                easyvrui::REQUIRE_TRANSPORT(CryptHashCertificate2(BCRYPT_SHA256_ALGORITHM, 0u, nullptr, public_key.data(), public_key_size, hash.data(), &hash_size), easyvrui::language_key_t::tls_operation_failed);
+                return easyvrui::convert_byte_buffer_to_hex(hash.data(), static_cast<size_t>(hash_size));
             }
 
             void update_operation_timeout(int32_t option)
@@ -192,9 +192,9 @@ namespace wire
                 }
 
                 auto remaining = chrono::duration_cast<chrono::milliseconds>((*deadline) - chrono::steady_clock::now());
-                easyvr::REQUIRE_TRANSPORT(remaining.count() > 0, easyvr::language_key_t::tls_operation_failed);
+                easyvrui::REQUIRE_TRANSPORT(remaining.count() > 0, easyvrui::language_key_t::tls_operation_failed);
                 DWORD duration = static_cast<DWORD>(remaining.count());
-                easyvr::REQUIRE_TRANSPORT(setsockopt(socket, SOL_SOCKET, option, reinterpret_cast<const char *>(&duration), static_cast<int32_t>(sizeof(duration))) == 0, easyvr::language_key_t::tls_operation_failed);
+                easyvrui::REQUIRE_TRANSPORT(setsockopt(socket, SOL_SOCKET, option, reinterpret_cast<const char *>(&duration), static_cast<int32_t>(sizeof(duration))) == 0, easyvrui::language_key_t::tls_operation_failed);
             }
 
             bool receive_encrypted()
@@ -221,7 +221,7 @@ namespace wire
                 duration.tv_sec = static_cast<int32_t>(timeout_millisecond / MILLISECOND_COUNT_PER_SECOND);
                 duration.tv_usec = static_cast<int32_t>((timeout_millisecond % MILLISECOND_COUNT_PER_SECOND) * MICROSECOND_COUNT_PER_MILLISECOND);
                 int32_t result = select(0, &readable, nullptr, nullptr, &duration);
-                easyvr::REQUIRE_TRANSPORT(result != SOCKET_ERROR, easyvr::language_key_t::socket_wait_failed);
+                easyvrui::REQUIRE_TRANSPORT(result != SOCKET_ERROR, easyvrui::language_key_t::socket_wait_failed);
                 return result > 0;
             }
 
@@ -231,14 +231,14 @@ namespace wire
 
                 while(!lock.try_lock())
                 {
-                    easyvr::REQUIRE_TRANSPORT(!stopped.load(), easyvr::language_key_t::service_disconnected);
+                    easyvrui::REQUIRE_TRANSPORT(!stopped.load(), easyvrui::language_key_t::service_disconnected);
                     auto remaining = chrono::duration_cast<chrono::milliseconds>(deadline - chrono::steady_clock::now());
-                    easyvr::REQUIRE_TRANSPORT(remaining.count() > 0, easyvr::language_key_t::tls_operation_failed);
+                    easyvrui::REQUIRE_TRANSPORT(remaining.count() > 0, easyvrui::language_key_t::tls_operation_failed);
                     uint32_t duration = min(static_cast<uint32_t>(remaining.count()), HANDSHAKE_WRITE_POLL_MILLISECOND);
 
                     if(wait_socket_readable(duration))
                     {
-                        easyvr::REQUIRE_TRANSPORT(receive_encrypted(), easyvr::language_key_t::tls_operation_failed);
+                        easyvrui::REQUIRE_TRANSPORT(receive_encrypted(), easyvrui::language_key_t::tls_operation_failed);
                     }
                 }
 
@@ -286,7 +286,7 @@ namespace wire
                     return;
                 }
 
-                easyvr::REQUIRE_TRANSPORT(extra <= encrypted.size(), easyvr::language_key_t::tls_operation_failed);
+                easyvrui::REQUIRE_TRANSPORT(extra <= encrypted.size(), easyvrui::language_key_t::tls_operation_failed);
                 vector<uint8_t> remaining(encrypted.end() - static_cast<ptrdiff_t>(extra), encrypted.end());
                 encrypted = move(remaining);
             }
@@ -297,7 +297,7 @@ namespace wire
                 require_tls(QueryContextAttributesW(&context, SECPKG_ATTR_REMOTE_CERT_CONTEXT, &certificate));
                 unique_ptr<const CERT_CONTEXT, decltype(&CertFreeCertificateContext)> certificate_memory(certificate, &CertFreeCertificateContext);
                 string actual = calculate_public_key_fingerprint(certificate);
-                easyvr::REQUIRE_TRANSPORT(normalize_fingerprint(actual) == normalize_fingerprint(expected), easyvr::language_key_t::service_identity_mismatch);
+                easyvrui::REQUIRE_TRANSPORT(normalize_fingerprint(actual) == normalize_fingerprint(expected), easyvrui::language_key_t::service_identity_mismatch);
             }
 
             void handshake(const string &host, const string &expected_public_key_fingerprint)
@@ -350,12 +350,12 @@ namespace wire
                     if(output_buffer.cbBuffer > ULONG{0u})
                     {
                         bool sent = send_encrypted(output_buffer.pvBuffer, static_cast<size_t>(output_buffer.cbBuffer));
-                        easyvr::REQUIRE_TRANSPORT(sent, easyvr::language_key_t::tls_operation_failed);
+                        easyvrui::REQUIRE_TRANSPORT(sent, easyvrui::language_key_t::tls_operation_failed);
                     }
 
                     if(status == SEC_E_INCOMPLETE_MESSAGE)
                     {
-                        easyvr::REQUIRE_TRANSPORT(receive_encrypted(), easyvr::language_key_t::tls_operation_failed);
+                        easyvrui::REQUIRE_TRANSPORT(receive_encrypted(), easyvrui::language_key_t::tls_operation_failed);
                         continue;
                     }
 
@@ -375,7 +375,7 @@ namespace wire
                         break;
                     }
 
-                    easyvr::REQUIRE_TRANSPORT(!encrypted.empty() || receive_encrypted(), easyvr::language_key_t::tls_operation_failed);
+                    easyvrui::REQUIRE_TRANSPORT(!encrypted.empty() || receive_encrypted(), easyvrui::language_key_t::tls_operation_failed);
                 }
 
                 require_tls(QueryContextAttributesW(&context, SECPKG_ATTR_STREAM_SIZES, &stream_size_record));
@@ -544,12 +544,12 @@ namespace wire
                 {
                     unique_lock context_lock(context_mutex);
 
-                    easyvr::REQUIRE_TRANSPORT(handshake_ready.wait_until(context_lock, DEADLINE, [this]()
+                    easyvrui::REQUIRE_TRANSPORT(handshake_ready.wait_until(context_lock, DEADLINE, [this]()
                     {
                         return !negotiating || stopped.load();
                     }),
-                    easyvr::language_key_t::tls_operation_failed);
-                    easyvr::REQUIRE_TRANSPORT(!stopped.load(), easyvr::language_key_t::service_disconnected);
+                    easyvrui::language_key_t::tls_operation_failed);
+                    easyvrui::REQUIRE_TRANSPORT(!stopped.load(), easyvrui::language_key_t::service_disconnected);
                     context_lock.unlock();
                     unique_lock lock(write_mutex);
                     context_lock.lock();
@@ -559,12 +559,12 @@ namespace wire
                         continue;
                     }
 
-                    easyvr::REQUIRE_TRANSPORT(!stopped.load(), easyvr::language_key_t::service_disconnected);
+                    easyvrui::REQUIRE_TRANSPORT(!stopped.load(), easyvrui::language_key_t::service_disconnected);
                     frame_write_deadline = DEADLINE;
 
                     try
                     {
-                        easyvr::REQUIRE_TRANSPORT(stream_size_record.cbMaximumMessage > ULONG{0u}, easyvr::language_key_t::tls_operation_failed);
+                        easyvrui::REQUIRE_TRANSPORT(stream_size_record.cbMaximumMessage > ULONG{0u}, easyvrui::language_key_t::tls_operation_failed);
                         size_t count = min(size, static_cast<size_t>(stream_size_record.cbMaximumMessage));
                         size_t header_size = static_cast<size_t>(stream_size_record.cbHeader);
                         size_t trailer_size = static_cast<size_t>(stream_size_record.cbTrailer);
@@ -624,7 +624,7 @@ namespace wire
                 int32_t send_result = setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char *>(&duration), static_cast<int32_t>(sizeof(duration)));
                 BOOL nodelay = TRUE;
                 int32_t delay_result = setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char *>(&nodelay), static_cast<int32_t>(sizeof(nodelay)));
-                easyvr::REQUIRE_TRANSPORT(((receive_result == 0) && (send_result == 0)) && (delay_result == 0), easyvr::language_key_t::accepted_connection_configuration_failed);
+                easyvrui::REQUIRE_TRANSPORT(((receive_result == 0) && (send_result == 0)) && (delay_result == 0), easyvrui::language_key_t::accepted_connection_configuration_failed);
                 socket_timeout_millisecond = timeout_millisecond;
             }
 
@@ -703,7 +703,7 @@ namespace wire
         addrinfo *address_list = nullptr;
         string service = to_string(port);
         int32_t address_error = getaddrinfo(host.c_str(), service.c_str(), &address_hint, &address_list);
-        easyvr::REQUIRE_TRANSPORT(address_error == 0, easyvr::language_key_t::service_connection_failed, vector<string>{to_string(address_error)});
+        easyvrui::REQUIRE_TRANSPORT(address_error == 0, easyvrui::language_key_t::service_connection_failed, vector<string>{to_string(address_error)});
         SOCKET connected = INVALID_SOCKET;
         int32_t connection_error = 0;
 
@@ -727,7 +727,7 @@ namespace wire
         }
 
         freeaddrinfo(address_list);
-        easyvr::REQUIRE_TRANSPORT(connected != INVALID_SOCKET, easyvr::language_key_t::service_connection_failed, vector<string>{to_string(connection_error)});
+        easyvrui::REQUIRE_TRANSPORT(connected != INVALID_SOCKET, easyvrui::language_key_t::service_connection_failed, vector<string>{to_string(connection_error)});
         channel result(static_cast<uintptr_t>(connected));
         result.state->start_tls(host, public_key_fingerprint);
         return result;
@@ -748,10 +748,10 @@ namespace wire
         }
 
         uint64_t length = decode_frame_size(header);
-        easyvr::REQUIRE_TRANSPORT((length != 0u) && (length <= static_cast<uint64_t>(numeric_limits<size_t>::max())), easyvr::language_key_t::invalid_frame_length);
+        easyvrui::REQUIRE_TRANSPORT((length != 0u) && (length <= static_cast<uint64_t>(numeric_limits<size_t>::max())), easyvrui::language_key_t::invalid_frame_length);
         string payload;
         size_t byte_count = static_cast<size_t>(length);
-        easyvr::REQUIRE_TRANSPORT(byte_count <= payload.max_size(), easyvr::language_key_t::invalid_frame_length);
+        easyvrui::REQUIRE_TRANSPORT(byte_count <= payload.max_size(), easyvrui::language_key_t::invalid_frame_length);
 
         while(payload.size() < byte_count)
         {
@@ -778,13 +778,13 @@ namespace wire
         }
 
         auto result = decode_json(*payload);
-        easyvr::REQUIRE_TRANSPORT(result.is_object(), easyvr::language_key_t::json_object_required);
+        easyvrui::REQUIRE_TRANSPORT(result.is_object(), easyvrui::language_key_t::json_object_required);
         return result;
     }
 
     bool channel::write_payload(span<const uint8_t> message) const
     {
-        easyvr::REQUIRE_TRANSPORT(!message.empty(), easyvr::language_key_t::invalid_outgoing_frame_size);
+        easyvrui::REQUIRE_TRANSPORT(!message.empty(), easyvrui::language_key_t::invalid_outgoing_frame_size);
 
         if(!is_valid())
         {
@@ -792,7 +792,7 @@ namespace wire
         }
 
         auto header = encode_frame_size(static_cast<uint64_t>(message.size()));
-        easyvr::REQUIRE_TRANSPORT(message.size() <= (numeric_limits<size_t>::max() - header.size()), easyvr::language_key_t::invalid_outgoing_frame_size);
+        easyvrui::REQUIRE_TRANSPORT(message.size() <= (numeric_limits<size_t>::max() - header.size()), easyvrui::language_key_t::invalid_outgoing_frame_size);
         lock_guard lock(state->frame_mutex);
         auto &frame = state->outgoing_frame;
         frame.resize(header.size() + message.size());

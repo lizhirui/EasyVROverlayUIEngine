@@ -1,20 +1,14 @@
 #include "propertygrid.h"
+#include "designer_propertygrid_ui.h"
 #include "designer_error.h"
 #include "document/design_serialization.h"
-#include "easyvr/common/error.h"
-#include "easyvr/common/error_diagnostic.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/core/ui_runtime.h"
-#include "easyvr/internal/control_access.h"
-#include "easyvr/control/button.h"
-#include "easyvr/dialog/color_dialog.h"
-#include "easyvr/render/render_style.h"
-#include "easyvr/render/render_context.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <iomanip>
 #include <memory>
 #include <limits>
@@ -27,7 +21,7 @@
 #include <vector>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 class propertygrid::property_textbox : public textbox
 {
@@ -51,6 +45,10 @@ class propertygrid::property_textbox : public textbox
 class propertygrid::property_table : public grid
 {
     public:
+        using grid::get_scroll_offset;
+        using grid::process_input;
+        using grid::set_horizontal_scroll_offset;
+
         explicit property_table(const u32string &name) : grid(name)
         {
             set_horizontal_scrollbar_enabled(false);
@@ -251,31 +249,48 @@ json propertygrid::get_raw_value(const row_t &row) const
 
 void propertygrid::add_property(const designer_property_t &property)
 {
-    auto encoded = design_serialization::encode_property(property.value).at("value");
-
-    auto append_row = [&](const string &field, bool read_only)
+    auto append_row = [&](const string &field, bool read_only, designer_value_type_t type, designer_editor_type_t editor)
     {
         auto choice = property.choice_list.find(field);
         vector<grid_value_t> choice_list = (choice == property.choice_list.end()) ? vector<grid_value_t>{} : choice->second;
-        auto raw = field.empty() ? encoded : encoded.at(field);
 
-        if(choice_list.empty() && raw.is_boolean())
+        if((editor == designer_editor_type_t::boolean) && choice_list.empty())
         {
             choice_list = {true, false};
         }
 
-        row_list.push_back(row_t{property.name, property.value, field, read_only, property.mixed, move(choice_list), property.action, property.multi_choice, property.default_value});
+        row_list.push_back(row_t{property.name, property.value, field, read_only, property.mixed, move(choice_list), property.action, editor == designer_editor_type_t::multi_choice, property.default_value, type, editor});
     };
 
-    bool font = holds_alternative<font_t>(property.value);
-    append_row({}, property.read_only || (encoded.is_object() && !font));
+    bool structure = property.editor == designer_editor_type_t::structure;
+    append_row({}, property.read_only || structure, property.type, property.editor);
 
-    if(encoded.is_object() && !font)
+    if(!structure)
     {
-        for(auto field = encoded.begin();field != encoded.end();field++)
+        return;
+    }
+
+    if(property.type == designer_value_type_t::rectangle)
+    {
+        for(const string &field : {"left", "top", "width", "height"})
         {
-            append_row(field.key(), property.read_only);
+            append_row(field, property.read_only, designer_value_type_t::uint64, designer_editor_type_t::number);
         }
+    }
+    else if(property.type == designer_value_type_t::vector3)
+    {
+        for(const string &field : {"x", "y", "z"})
+        {
+            append_row(field, property.read_only, designer_value_type_t::number, designer_editor_type_t::number);
+        }
+    }
+    else if(property.type == designer_value_type_t::reference_object)
+    {
+        append_row("type", property.read_only, designer_value_type_t::text, designer_editor_type_t::choice);
+    }
+    else
+    {
+        throw designer_error(U"designer_property_type", "structured Designer property has declared fields");
     }
 }
 
@@ -296,7 +311,7 @@ grid_value_t propertygrid::read_cell_value(uint64_t row, uint64_t column) const
 
     auto value = get_raw_value(item);
 
-    if(!item.action.empty() && (item.action != U"parent"))
+    if(get_is_action_row(static_cast<size_t>(row)) && !get_is_color_row(static_cast<size_t>(row)))
     {
         return u32string(U"...");
     }
@@ -311,7 +326,7 @@ grid_value_t propertygrid::read_cell_value(uint64_t row, uint64_t column) const
         return value.get<bool>();
     }
 
-    if(item.field.empty() && ((item.name.find(U"color") != u32string::npos) && holds_alternative<uint32_t>(item.value)))
+    if(item.field.empty() && (item.editor == designer_editor_type_t::color))
     {
         ostringstream output;
         (((((output << "0x") << uppercase) << hex) << setw(static_cast<int32_t>(COLOR_DIGIT_COUNT))) << setfill('0')) << get<uint32_t>(item.value);
@@ -399,10 +414,28 @@ bool propertygrid::write_cell_value(size_t row, const grid_value_t &value, u32st
     }
 }
 
-propertygrid::propertygrid(const u32string &name) : container_control(name, U"propertygrid"), table(make_shared<property_table>(U"table")), error_tip(make_shared<tooltip>(U"property_error_tip"))
+propertygrid::propertygrid(const u32string &name) : container_control(name, U"propertygrid")
 {
-    table->set_column_list({grid_column_t{language.get_text(U"property_name"), PROPERTY_COLUMN_WIDTH, false}, grid_column_t{language.get_text(U"property_value"), VALUE_COLUMN_WIDTH, false}});
+    design_layout = make_shared<designer_propertygrid_ui>(U"__propertygrid_layout");
+    auto &slot = *design_layout->blank_table;
+    size_t index = design_layout->get_control_list().get_index(slot);
+    table = make_shared<property_table>(U"grid_property_table");
+    table->set_rect(slot.get_rect());
+    static constexpr uint64_t PROPERTY_WIDTH = 264u;
+    static constexpr uint64_t VALUE_WIDTH = 220u;
+    table->set_column_list({grid_column_t{language.get_text(U"property_name"), PROPERTY_WIDTH, false}, grid_column_t{language.get_text(U"property_value"), VALUE_WIDTH, false}});
     table->set_read_only(true);
+    value_column_width = VALUE_WIDTH;
+    auto placeholder = design_layout->get_control_list().remove(slot);
+    placeholder->dispose();
+    design_layout->get_control_list().insert(index, table);
+
+    while(!design_layout->get_control_list().is_empty())
+    {
+        get_control_list().add(design_layout->get_control_list().remove(0u));
+    }
+
+    design_layout->dispose();
 
     table->set_data_provider(0u, [this, token = weak_ptr<uint8_t>(callback_lifetime)](uint64_t row, uint64_t column)
     {
@@ -413,10 +446,6 @@ propertygrid::propertygrid(const u32string &name) : container_control(name, U"pr
 
         return read_cell_value(row, column);
     });
-
-    add(table);
-    error_tip->set_visible(false);
-    add(error_tip);
 
     table->on_click.add([this](control_base &, event_data_t &event)
     {
@@ -499,9 +528,7 @@ optional<size_t> propertygrid::get_editor_row(const control &input) const
 
 bool propertygrid::get_numeric_text_valid(size_t row, const u32string &text) const
 {
-    auto raw = get_raw_value(row_list.at(row));
-
-    if(!raw.is_number())
+    if(row_list.at(row).editor != designer_editor_type_t::number)
     {
         return true;
     }
@@ -510,7 +537,7 @@ bool propertygrid::get_numeric_text_valid(size_t row, const u32string &text) con
 
     if((offset < text.size()) && (text[offset] == U'-'))
     {
-        if(raw.is_number_unsigned())
+        if((row_list.at(row).type == designer_value_type_t::uint32) || (row_list.at(row).type == designer_value_type_t::uint64))
         {
             return false;
         }
@@ -532,7 +559,7 @@ bool propertygrid::get_numeric_text_valid(size_t row, const u32string &text) con
 
     bool digit = offset > integer_start;
 
-    if(raw.is_number_float() && digit)
+    if((row_list.at(row).type == designer_value_type_t::number) && digit)
     {
         if((offset < text.size()) && (text[offset] == U'.'))
         {
@@ -570,9 +597,9 @@ void propertygrid::update_error_ui()
 {
     bool active = (get_editing() && (error_row == edit_row)) && !edit_error.empty();
     auto input = (active && error_row) ? get_row_editor(*error_row) : nullptr;
-    error_tip->set_target(input);
-    error_tip->set_text(input ? edit_error : u32string{});
-    error_tip->set_visible(input != nullptr);
+    design_layout->tooltip_property_error->set_target(input);
+    design_layout->tooltip_property_error->set_text(input ? edit_error : u32string{});
+    design_layout->tooltip_property_error->set_visible(input != nullptr);
     invalidate();
 }
 
@@ -648,7 +675,7 @@ void propertygrid::editor_click(control &input)
         return;
     }
 
-    if(!row_list[*row].action.empty() || get_is_color_row(*row))
+    if(get_is_action_row(*row))
     {
         request_editor(row);
     }
@@ -698,7 +725,7 @@ void propertygrid::configure_row_editor(size_t row, control &input)
     }
     else if(auto action = dynamic_cast<button *>(&input))
     {
-        action->set_text(((item.action == U"choose_icon") || (item.action == U"choose_image")) ? u32string{U"..."} : grid::get_value_text(read_cell_value(static_cast<uint64_t>(row), VALUE_COLUMN)));
+        action->set_text(((item.editor == designer_editor_type_t::icon) || (item.action == U"choose_image")) ? u32string{U"..."} : grid::get_value_text(read_cell_value(static_cast<uint64_t>(row), VALUE_COLUMN)));
         action->set_font(table->get_font());
     }
 
@@ -728,16 +755,16 @@ void propertygrid::rebuild_editor_list()
     for(size_t row = 0u;row < row_list.size();row++)
     {
         const auto &item = row_list[row];
-        bool action = !item.action.empty() || get_is_color_row(row);
-        bool choice = !item.choice_list.empty();
+        bool action = get_is_action_row(row);
+        bool choice = ((item.editor == designer_editor_type_t::boolean) || (item.editor == designer_editor_type_t::choice)) || (item.editor == designer_editor_type_t::multi_choice);
         shared_ptr<control> input;
 
         if(!item.read_only)
         {
             auto found = ranges::find_if(previous, [&](const row_editor_t &entry)
             {
-                bool kind_matches = action ? (dynamic_cast<button *>(entry.input.get()) != nullptr) : (choice ? ((dynamic_cast<combobox *>(entry.input.get()) != nullptr) && (item.multi_choice == (dynamic_cast<checked_dropdown *>(entry.input.get()) != nullptr))) : (dynamic_cast<textbox *>(entry.input.get()) != nullptr));
-                return ((entry.name == item.name) && (entry.field == item.field)) && kind_matches;
+                bool type_matches = action ? (dynamic_cast<button *>(entry.input.get()) != nullptr) : (choice ? ((dynamic_cast<combobox *>(entry.input.get()) != nullptr) && (item.multi_choice == (dynamic_cast<checked_dropdown *>(entry.input.get()) != nullptr))) : (dynamic_cast<textbox *>(entry.input.get()) != nullptr));
+                return ((entry.name == item.name) && (entry.field == item.field)) && type_matches;
             });
 
             if(found != previous.end())
@@ -746,7 +773,8 @@ void propertygrid::rebuild_editor_list()
             }
             else
             {
-                auto name = U"value_" + convert_str_to_u32str((to_string(source_revision) + "_") + to_string(row));
+                const u32string PROPERTY_TYPE = action ? U"button" : ((item.multi_choice || choice) ? U"combobox" : U"textbox");
+                auto name = (PROPERTY_TYPE + U"_property_value_") + convert_str_to_u32str((to_string(source_revision) + "_") + to_string(row));
 
                 if(action)
                 {
@@ -793,7 +821,7 @@ void propertygrid::rebuild_editor_list()
 
                 input->on_scroll.add([this](control_base &, event_data_t &event)
                 {
-                    control_access::process_input(*table, event);
+                    table->process_input(event);
                 });
 
                 if(auto combo = dynamic_cast<combobox *>(input.get()); combo && (dynamic_cast<checked_dropdown *>(input.get()) == nullptr))
@@ -811,10 +839,13 @@ void propertygrid::rebuild_editor_list()
                     });
                 }
 
-                add(input);
+                get_control_list().add(input);
             }
 
-            configure_row_editor(row, *input);
+            if(get_edit_control() != input.get())
+            {
+                configure_row_editor(row, *input);
+            }
         }
 
         row_editor_list.push_back({item.name, item.field, move(input)});
@@ -825,7 +856,7 @@ void propertygrid::rebuild_editor_list()
         if(entry.input)
         {
             disconnect_editor(*entry.input);
-            remove(*entry.input);
+            get_control_list().remove(*entry.input);
         }
     }
 
@@ -907,7 +938,7 @@ void propertygrid::update_column_width(optional<uint64_t> changed_column)
             table->set_column_width(VALUE_COLUMN, second);
         }
 
-        control_access::set_horizontal_scroll_offset(*table, uint64_t{0u});
+        table->set_horizontal_scroll_offset(uint64_t{0u});
     }
     catch(...)
     {
@@ -964,7 +995,7 @@ void propertygrid::render_overlay(render_context &context) const
         context.outline({left, top, size, size}, render_style::NORMAL_OUTLINE_COLOR);
     }
 
-    for(uint64_t row = control_access::get_scroll_offset(*table);row < table->get_row_count();row++)
+    for(uint64_t row = table->get_scroll_offset();row < table->get_row_count();row++)
     {
         auto first = table->get_cell_rectangle(row, PROPERTY_COLUMN);
 
@@ -1078,7 +1109,7 @@ void propertygrid::table_click(event_data_t &event)
 
 void propertygrid::table_pointer_down(event_data_t &event)
 {
-    auto rectangle = get_runtime().get_absolute_rect(*table);
+    auto rectangle = table->get_absolute_rectangle();
     double left = event.data.get_property<double>(U"left") - static_cast<double>(rectangle.left);
     double top = event.data.get_property<double>(U"top") - static_cast<double>(rectangle.top);
     auto cell = table->get_cell_at(left, top);
@@ -1097,7 +1128,13 @@ void propertygrid::table_pointer_down(event_data_t &event)
 bool propertygrid::get_is_color_row(size_t row) const
 {
     const auto &item = row_list.at(row);
-    return (item.field.empty() && (item.name.find(U"color") != u32string::npos)) && holds_alternative<uint32_t>(item.value);
+    return item.field.empty() && (item.editor == designer_editor_type_t::color);
+}
+
+bool propertygrid::get_is_action_row(size_t row) const
+{
+    auto editor = row_list.at(row).editor;
+    return (((editor == designer_editor_type_t::color) || (editor == designer_editor_type_t::font)) || ((editor == designer_editor_type_t::image) || (editor == designer_editor_type_t::icon))) || (editor == designer_editor_type_t::collection);
 }
 
 window *propertygrid::get_owner_window() const
@@ -1174,7 +1211,7 @@ void propertygrid::open_image_picker(size_t row)
     }
 
     auto item = row_list[row];
-    bool icon = item.action == U"choose_icon";
+    bool icon = item.editor == designer_editor_type_t::icon;
     auto dialog = make_shared<designer_image_dialog>(icon ? U"property_icon" : U"property_image");
     dialog->set_mode(icon ? designer_image_dialog_mode_t::icon : designer_image_dialog_mode_t::image);
     dialog->set_encoded_data(get<u32string>(item.value));
@@ -1211,7 +1248,7 @@ void propertygrid::open_image_picker(size_t row)
 
 void propertygrid::open_font_picker(size_t row)
 {
-    if(((font_picker || !writer) || (row >= row_list.size())) || !holds_alternative<font_t>(row_list[row].value))
+    if(((font_picker_open || !writer) || (row >= row_list.size())) || !holds_alternative<font_t>(row_list[row].value))
     {
         return;
     }
@@ -1223,71 +1260,62 @@ void propertygrid::open_font_picker(size_t row)
         return;
     }
 
-    auto dialog = make_shared<font_dialog>(U"property_font");
-
-    if(holds_alternative<font_t>(row_list[row].default_value))
-    {
-        try
-        {
-            dialog->set_default_font(get<font_t>(row_list[row].default_value));
-        }
-        catch(const engine_error &error)
-        {
-            if(error.get_key() != error_key_t::font_family_invalid)
-            {
-                throw;
-            }
-        }
-    }
+    auto retained = dynamic_pointer_cast<propertygrid>(shared_from_this());
+    auto window_owner = dynamic_pointer_cast<window>(owner->shared_from_this());
+    auto item = row_list[row];
+    auto callback = writer;
+    uint64_t revision = source_revision;
+    font_t initial = get<font_t>(item.value);
+    font_t fallback = holds_alternative<font_t>(item.default_value) ? get<font_t>(item.default_value) : font_t{};
+    const vector<pair<font_t, font_t>> FONT_CANDIDATE_LIST{{initial, fallback}, {initial, font_t{}}, {fallback, fallback}, {font_t{}, font_t{}}};
+    font_picker_open = true;
 
     try
     {
-        dialog->set_font(get<font_t>(row_list[row].value));
+        optional<font_t> selected;
+        exception_ptr failure;
+
+        for(const auto &[font_value, default_font] : FONT_CANDIDATE_LIST)
+        {
+            try
+            {
+                selected = font_dialog(font_value, {}, window_owner.get(), default_font);
+                failure = {};
+                break;
+            }
+            catch(const engine_error &error)
+            {
+                if(error.get_key() != error_key_t::font_family_invalid)
+                {
+                    throw;
+                }
+
+                failure = current_exception();
+            }
+        }
+
+        if(failure)
+        {
+            rethrow_exception(failure);
+        }
+
+        retained->font_picker_open = false;
+
+        if((selected && !retained->get_disposed()) && (!window_owner->get_closed() && !window_owner->get_disposed()))
+        {
+            retained->apply_action_value(item.name, *selected, item.field, revision, callback);
+        }
     }
-    catch(const engine_error &error)
+    catch(...)
     {
-        if(error.get_key() != error_key_t::font_family_invalid)
-        {
-            throw;
-        }
-
-        dialog->set_font(dialog->get_default_font());
+        retained->font_picker_open = false;
+        throw;
     }
-
-    weak_ptr<control_base> weak_owner = weak_from_this();
-    weak_ptr<font_dialog> weak_dialog = dialog;
-    uint64_t revision = source_revision;
-    auto item = row_list[row];
-    auto callback = writer;
-
-    dialog->on_closed.add([weak_owner, weak_dialog, revision, item, callback](control_base &, event_data_t &)
-    {
-        auto owner = dynamic_pointer_cast<propertygrid>(weak_owner.lock());
-        auto dialog = weak_dialog.lock();
-
-        if(!owner || !dialog)
-        {
-            return;
-        }
-
-        if(owner->font_picker == dialog)
-        {
-            owner->font_picker.reset();
-        }
-
-        if(dialog->get_accepted())
-        {
-            owner->apply_action_value(item.name, dialog->get_font(), item.field, revision, callback);
-        }
-    });
-
-    font_picker = dialog;
-    dialog->show_dialog(*owner);
 }
 
 void propertygrid::open_color_picker(size_t row)
 {
-    if((color_picker || !writer) || (row >= row_list.size()))
+    if((color_picker_open || !writer) || (row >= row_list.size()))
     {
         return;
     }
@@ -1299,43 +1327,35 @@ void propertygrid::open_color_picker(size_t row)
         return;
     }
 
-    auto dialog = make_shared<color_dialog>(U"property_color");
-    dialog->set_color(get<uint32_t>(row_list[row].value));
+    auto retained = dynamic_pointer_cast<propertygrid>(shared_from_this());
+    auto window_owner = dynamic_pointer_cast<window>(owner->shared_from_this());
+    auto item = row_list[row];
+    uint64_t revision = source_revision;
+    auto callback = writer;
+    optional<uint32_t> default_color;
 
-    if(holds_alternative<uint32_t>(row_list[row].default_value))
+    if(holds_alternative<uint32_t>(item.default_value))
     {
-        dialog->set_default_color(get<uint32_t>(row_list[row].default_value));
+        default_color = get<uint32_t>(item.default_value);
     }
 
-    weak_ptr<control_base> weak_owner = weak_from_this();
-    weak_ptr<color_dialog> weak_dialog = dialog;
-    uint64_t revision = source_revision;
-    auto item = row_list[row];
-    auto callback = writer;
+    color_picker_open = true;
 
-    dialog->on_closed.add([weak_owner, weak_dialog, revision, item, callback](control_base &, event_data_t &)
+    try
     {
-        auto owner = dynamic_pointer_cast<propertygrid>(weak_owner.lock());
-        auto dialog = weak_dialog.lock();
+        auto selected = color_dialog(get<uint32_t>(item.value), {}, window_owner.get(), default_color);
+        retained->color_picker_open = false;
 
-        if(!owner || !dialog)
+        if((selected && !retained->get_disposed()) && (!window_owner->get_closed() && !window_owner->get_disposed()))
         {
-            return;
+            retained->apply_action_value(item.name, *selected, item.field, revision, callback);
         }
-
-        if(owner->color_picker == dialog)
-        {
-            owner->color_picker.reset();
-        }
-
-        if(dialog->get_accepted())
-        {
-            owner->apply_action_value(item.name, dialog->get_color(), item.field, revision, callback);
-        }
-    });
-
-    color_picker = dialog;
-    dialog->show_dialog(*owner);
+    }
+    catch(...)
+    {
+        retained->color_picker_open = false;
+        throw;
+    }
 }
 
 void propertygrid::activate_editor(size_t row)
@@ -1347,19 +1367,19 @@ void propertygrid::activate_editor(size_t row)
 
     const auto &item = row_list[row];
 
-    if((item.action == U"choose_icon") || (item.action == U"choose_image"))
+    if((item.editor == designer_editor_type_t::icon) || (item.editor == designer_editor_type_t::image))
     {
         open_image_picker(row);
         return;
     }
 
-    if(item.action == U"choose_font")
+    if(item.editor == designer_editor_type_t::font)
     {
         open_font_picker(row);
         return;
     }
 
-    if(!item.action.empty())
+    if(item.editor == designer_editor_type_t::collection)
     {
         auto command = item.action;
         event_data_t requested{*this, {}, U"action_requested"};
@@ -1394,7 +1414,7 @@ void propertygrid::activate_editor(size_t row)
     text_input = dynamic_pointer_cast<textbox>(row_editor_list[row].input);
     choice_active = choice_input != nullptr;
 
-    if(get_runtime().focus != input->get_id())
+    if(!input->get_focused())
     {
         input->focus();
     }
@@ -1425,7 +1445,7 @@ void propertygrid::request_editor(optional<size_t> row)
             return;
         }
 
-        if(get_runtime().focus == input.get_id())
+        if(input.get_focused())
         {
             auto next = row ? get_row_editor(*row) : nullptr;
 
@@ -1519,7 +1539,15 @@ void propertygrid::finish_editor()
 
     finishing = true;
     auto next = pending_row;
+    auto previous_source = source_id_list;
     uint64_t revision = source_revision;
+    optional<pair<u32string, string>> next_property;
+
+    if(next && ((*next) < row_list.size()))
+    {
+        next_property = pair{row_list[*next].name, row_list[*next].field};
+    }
+
     pending_row.reset();
 
     if(edit_row)
@@ -1530,9 +1558,17 @@ void propertygrid::finish_editor()
     close_editor();
     finishing = false;
 
-    if(next && (revision == source_revision))
+    if(next_property && ((revision == source_revision) || (!previous_source.empty() && (previous_source == source_id_list))))
     {
-        activate_editor(*next);
+        auto found = ranges::find_if(row_list, [&next_property](const row_t &item)
+        {
+            return (item.name == next_property->first) && (item.field == next_property->second);
+        });
+
+        if(found != row_list.end())
+        {
+            activate_editor(static_cast<size_t>(distance(row_list.begin(), found)));
+        }
     }
 }
 
@@ -1614,14 +1650,46 @@ void propertygrid::set_source(const vector<designer_property_t> &property_list, 
         return;
     }
 
+    bool same_source = !source_list.empty() && (source_list == source_id_list);
+    bool preserve_editor = false;
+    optional<size_t> retained_row;
+
+    if((same_source && !finishing) && (edit_row && ((*edit_row) < previous.size())))
+    {
+        const auto &active = previous[*edit_row];
+
+        auto found = ranges::find_if(row_list, [&active](const row_t &item)
+        {
+            return (((item.name == active.name) && (item.field == active.field)) && ((item.type == active.type) && (item.editor == active.editor))) && ((!item.read_only && (item.choice_list == active.choice_list)) && ((item.action == active.action) && (item.multi_choice == active.multi_choice)));
+        });
+
+        if(found != row_list.end())
+        {
+            retained_row = static_cast<size_t>(distance(row_list.begin(), found));
+            preserve_editor = true;
+        }
+    }
+
     source_revision++;
-    pending_row.reset();
+
+    if(!preserve_editor)
+    {
+        pending_row.reset();
+    }
+
     source_id_list = source_list;
     editor_refresh_pending = true;
     table->set_row_count(static_cast<uint64_t>(row_list.size()));
     table->refresh_data();
 
-    if(edit_row)
+    if(preserve_editor)
+    {
+        edit_row = retained_row;
+        edit_revision = source_revision;
+        edit_writer = writer;
+        rebuild_editor_list();
+    }
+    else if(edit_row)
     {
         if(!finishing)
         {

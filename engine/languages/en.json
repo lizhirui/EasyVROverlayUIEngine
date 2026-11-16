@@ -24,6 +24,7 @@
     "physical_scale_invalid": "physical_scale must be a positive, finite multiplier",
     "curvature_invalid": "curvature must be nonnegative and the full window arc must stay below one revolution",
     "invalid_reference_object_type": "Invalid reference object type",
+    "startup_placement_invalid": "Invalid or unavailable startup window placement",
     "invalid_rotation": "Rotation is invalid",
     "zero_direction": "Direction must not be zero",
     "invalid_utf8_leading_byte": "Invalid UTF-8 leading byte",

@@ -1,232 +1,66 @@
 #include "design_schema.h"
-#include "../designer_control_registry.h"
-#include "easyvr/control/control.h"
-#include "easyvr/control/panel.h"
-#include "easyvr/control/tabpage.h"
-#include "easyvr/control/tabcontrol.h"
-#include "easyvr/control/window.h"
-#include "easyvr/control/label.h"
-#include "easyvr/control/textbox.h"
-#include "easyvr/control/combobox.h"
-#include "easyvr/control/listbox.h"
-#include "easyvr/control/listview.h"
-#include "easyvr/control/button.h"
-#include "easyvr/control/checkbox.h"
-#include "easyvr/control/radiobutton.h"
-#include "easyvr/control/numericupdown.h"
-#include "easyvr/control/slider.h"
-#include "easyvr/control/progressbar.h"
-#include "easyvr/control/treeview.h"
-#include "easyvr/control/scrollpanel.h"
-#include "easyvr/control/image.h"
-#include "easyvr/control/splitter.h"
-#include "easyvr/control/screen.h"
-#include "easyvr/control/grid.h"
-#include "easyvr/control/menubar.h"
-#include "easyvr/control/toolbar.h"
-#include "easyvr/control/menuitem.h"
-#include "easyvr/control/text_control.h"
-#include "easyvr/control/item_control.h"
 #include "../designer_error.h"
-#include <type_traits>
+#include <map>
+#include <mutex>
+#include <string>
+#include <utility>
 
 using namespace std;
 
-class design_schema::implementation
+const designer_control_registry &design_schema::get_registry()
 {
-    private:
-        friend class design_schema;
+    static const designer_control_registry REGISTRY;
+    return REGISTRY;
+}
 
-        template <typename native_type>
-        static void append(map<u32string, design_property_t> &result)
+const u32string &design_schema::get_type_name(designer_node_type_t node_type)
+{
+    return get_registry().get_type_name(node_type);
+}
+
+const vector<designer_property_definition_t> &design_schema::get_property_definition_list(const u32string &type)
+{
+    return get_registry().get_property_definition_list(type);
+}
+
+const designer_control_registration_t &design_schema::get_control_registration(const u32string &type)
+{
+    return get_registry().get_registration(type);
+}
+
+const easyvrui::property_container &design_schema::get_default_property_map(const u32string &type)
+{
+    return get_registry().get_default_property_map(type);
+}
+
+const u32string &design_schema::get_property_name(const u32string &type, designer_property_role_t role)
+{
+    return get_registry().get_property_name(type, role);
+}
+
+const map<u32string, design_property_t> &design_schema::get_property_definition_map(const u32string &type)
+{
+    static map<u32string, map<u32string, design_property_t>> property_cache;
+    static mutex cache_mutex;
+    scoped_lock lock(cache_mutex);
+    auto found = property_cache.find(type);
+
+    if(found == property_cache.end())
+    {
+        map<u32string, design_property_t> value;
+
+        for(const auto &definition : get_registry().get_property_definition_list(type))
         {
-            native_type::visit_property_table([&](u32string_view name, auto getter, auto setter)
-            {
-                using value_type = remove_cvref_t<invoke_result_t<decltype(getter), const native_type &>>;
-                static_cast<void>(getter);
-                static_cast<void>(setter);
-                constexpr bool READ_ONLY = is_same_v<decay_t<decltype(setter)>, nullptr_t>;
-
-                if constexpr(easyvr::IS_OPTIONAL_TYPE<value_type>)
-                {
-                    result.insert_or_assign(u32string(name), design_property_t{easyvr::property_value(typename value_type::value_type{}).index(), true, READ_ONLY});
-                }
-                else
-                {
-                    result.insert_or_assign(u32string(name), design_property_t{easyvr::property_value(value_type{}).index(), false, READ_ONLY});
-                }
-            });
+            value.emplace(definition.name, design_property_t{definition.value_index, false, definition.read_only, definition.type, definition.editor, definition.setter_name, definition.phase, definition.range_role, definition.persisted, definition.role});
         }
-};
+
+        found = property_cache.emplace(type, move(value)).first;
+    }
+
+    return found->second;
+}
 
 map<u32string, design_property_t> design_schema::get_property_map(const u32string &type)
 {
-    map<u32string, design_property_t> result;
-    implementation::append<easyvr::control_base>(result);
-    implementation::append<easyvr::control>(result);
-
-    if(((type == U"control") || (type == U"panel")) || (type == U"tabpage"))
-    {
-        return result;
-    }
-
-    if(type == U"tabcontrol")
-    {
-        implementation::append<easyvr::tabcontrol>(result);
-        return result;
-    }
-
-    if(type == U"window")
-    {
-        implementation::append<easyvr::window>(result);
-        return result;
-    }
-
-    if(type == U"label")
-    {
-        implementation::append<easyvr::text_control>(result);
-        implementation::append<easyvr::label>(result);
-        return result;
-    }
-
-    if(type == U"textbox")
-    {
-        implementation::append<easyvr::text_control>(result);
-        implementation::append<easyvr::textbox>(result);
-        return result;
-    }
-
-    if(type == U"combobox")
-    {
-        implementation::append<easyvr::text_control>(result);
-        implementation::append<easyvr::item_control>(result);
-        implementation::append<easyvr::combobox>(result);
-        return result;
-    }
-
-    if(type == U"listbox")
-    {
-        implementation::append<easyvr::text_control>(result);
-        implementation::append<easyvr::item_control>(result);
-        return result;
-    }
-
-    if(type == U"listview")
-    {
-        implementation::append<easyvr::text_control>(result);
-        implementation::append<easyvr::grid>(result);
-        implementation::append<easyvr::listview>(result);
-        return result;
-    }
-
-    if(type == U"button")
-    {
-        implementation::append<easyvr::text_control>(result);
-        implementation::append<easyvr::button>(result);
-        return result;
-    }
-
-    if(type == U"checkbox")
-    {
-        implementation::append<easyvr::text_control>(result);
-        implementation::append<easyvr::checkbox>(result);
-        return result;
-    }
-
-    if(type == U"radiobutton")
-    {
-        implementation::append<easyvr::text_control>(result);
-        implementation::append<easyvr::radiobutton>(result);
-        return result;
-    }
-
-    if(type == U"numericupdown")
-    {
-        implementation::append<easyvr::text_control>(result);
-        implementation::append<easyvr::numericupdown>(result);
-        return result;
-    }
-
-    if(type == U"slider")
-    {
-        implementation::append<easyvr::slider>(result);
-        return result;
-    }
-
-    if(type == U"progressbar")
-    {
-        implementation::append<easyvr::progressbar>(result);
-        return result;
-    }
-
-    if(type == U"treeview")
-    {
-        implementation::append<easyvr::text_control>(result);
-        implementation::append<easyvr::treeview>(result);
-        return result;
-    }
-
-    if(type == U"scrollpanel")
-    {
-        implementation::append<easyvr::scrollpanel>(result);
-        return result;
-    }
-
-    if(type == U"image")
-    {
-        implementation::append<easyvr::image>(result);
-        return result;
-    }
-
-    if(type == U"splitter")
-    {
-        implementation::append<easyvr::splitter>(result);
-        return result;
-    }
-
-    if(type == U"screen")
-    {
-        implementation::append<easyvr::screen>(result);
-        return result;
-    }
-
-    if(type == U"grid")
-    {
-        implementation::append<easyvr::text_control>(result);
-        implementation::append<easyvr::grid>(result);
-        return result;
-    }
-
-    if(type == U"toolbar")
-    {
-        implementation::append<easyvr::toolbar>(result);
-        return result;
-    }
-
-    if(type == U"menubar")
-    {
-        implementation::append<easyvr::menubar>(result);
-        return result;
-    }
-
-    if(type == U"menuitem")
-    {
-        implementation::append<easyvr::menuitem>(result);
-        return result;
-    }
-
-    throw designer_error(U"designer_export_type", "native_type_is_constructible");
-}
-
-set<u32string> design_schema::get_event_set(const u32string &type)
-{
-    designer_control_registry registry;
-
-    if(!registry.contains(type))
-    {
-        throw designer_error(U"designer_export_type", "registry.contains(type)");
-    }
-
-    auto event_list = registry.get_event_list(type);
-    return set<u32string>(event_list.begin(), event_list.end());
+    return get_property_definition_map(type);
 }

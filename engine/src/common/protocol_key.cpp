@@ -54,7 +54,7 @@ string_view get_provider_role_key(provider_role_key_t value)
     return magic_enum::enum_name(value);
 }
 
-static_assert(magic_enum::enum_count<reference_type_key_t>() == 7u);
+static_assert(magic_enum::enum_count<reference_type_key_t>() == 5u);
 
 string_view get_reference_type_key(reference_type_key_t value)
 {

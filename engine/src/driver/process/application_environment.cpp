@@ -17,7 +17,7 @@ using namespace std;
 
 static constexpr size_t INITIAL_PATH_CAPACITY = 260u;
 static constexpr size_t PATH_CAPACITY_GROWTH = 2u;
-static constexpr wchar_t LANGUAGE_ENVIRONMENT_NAME[] = L"EASYVR_LANGUAGE";
+static constexpr wchar_t LANGUAGE_ENVIRONMENT_NAME[] = L"EASYVRUI_LANGUAGE";
 static constexpr wchar_t PYTHON_EXECUTABLE_NAME[] = L"python.exe";
 static constexpr wchar_t PATH_ENVIRONMENT_NAME[] = L"PATH";
 

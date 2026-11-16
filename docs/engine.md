@@ -2,7 +2,7 @@
 
 应用清单读取和进程启动由SDK在调用程序所在机器执行。`launch_application()`是SDK本地函数；Engine的应用管理请求为`application_list`和`application_terminate`。每个应用在会话握手中提供自己的非空`name`，单实例由app自身协调。远程应用访问本机文件和启动本机程序时，使用其所在机器的SDK和资源路径。
 
-该程序是整个UI框架的引擎，运行宿主称为`engine_host`，可执行文件为`easyvr_engine.exe`。Engine负责VR跟踪、激光命中、窗口表面、图形资源及输入路由，SDK负责控件、绘图指令和应用事件处理。
+该程序是整个UI框架的引擎，运行宿主称为`engine_host`，可执行文件为`easyvrui_engine.exe`。Engine负责VR跟踪、激光命中、窗口表面、图形资源及输入路由，SDK负责控件、绘图指令和应用事件处理。
 
 示例中尖括号包裹的字符串为占位符，接入时替换为实际配置及握手数据。
 
@@ -37,10 +37,10 @@ SDK默认通过本机命名管道发现Engine，取得实际端口、接入凭�
 
 远程连接参数传入使用SDK的应用进程，应用自身的参数直接追加到同一命令行。
 
-* `--easyvr-host`：远程主机名或IPv4/IPv6地址，必填；IPv6使用裸地址，例如`::1`。
-* `--easyvr-port`：十进制端口，省略时为`49537`；有效范围为`1`至`65535`。
-* `--easyvr-access-credential`：接入凭据，必填。
-* `--easyvr-public-key-fingerprint`：服务端公钥指纹，必填；应使用发现信息中的SHA-256十六进制字符串。
+* `--easyvrui-host`：远程主机名或IPv4/IPv6地址，必填；IPv6使用裸地址，例如`::1`。
+* `--easyvrui-port`：十进制端口，省略时为`49537`；有效范围为`1`至`65535`。
+* `--easyvrui-access-credential`：接入凭据，必填。
+* `--easyvrui-public-key-fingerprint`：服务端公钥指纹，必填；应使用发现信息中的SHA-256十六进制字符串。
 
 只支持`--name=value`格式，按第一个`=`分隔参数名和值，值保留原始内容；含空格的值使用CMD引号。一旦出现这四个参数中的任何一个，就按远程模式校验；host、凭据或指纹缺项，任何已出现参数重复、值为空，以及端口非十进制数字、为零或溢出，均报错。
 
@@ -49,11 +49,11 @@ C++和Python共用同一个原生库，由原生库读取Windows当前进程命�
 以下均为Windows CMD单行示例，指纹中的64个零仅为占位，连接时请替换为实际指纹：
 
 ```cmd
-my_vr_app.exe --easyvr-host=192.0.2.10 --easyvr-port=49537 --easyvr-access-credential="demo credential with spaces" --easyvr-public-key-fingerprint=0000000000000000000000000000000000000000000000000000000000000000
+my_vr_app.exe --easyvrui-host=192.0.2.10 --easyvrui-port=49537 --easyvrui-access-credential="demo credential with spaces" --easyvrui-public-key-fingerprint=0000000000000000000000000000000000000000000000000000000000000000
 ```
 
 ```cmd
-python my_vr_app.py --easyvr-host=::1 --easyvr-access-credential="demo credential with spaces" --easyvr-public-key-fingerprint=0000000000000000000000000000000000000000000000000000000000000000
+python my_vr_app.py --easyvrui-host=::1 --easyvrui-access-credential="demo credential with spaces" --easyvrui-public-key-fingerprint=0000000000000000000000000000000000000000000000000000000000000000
 ```
 
 ### TLS
@@ -74,10 +74,18 @@ TLS使用自签名ECC P-256证书，通过固定公钥指纹建立服务器信�
 
 长度为JSON完成序列化后的UTF-8消息体字节数。消息体为使用无BOM UTF-8编码的完整JSON对象，帧长包含实际发送的格式空白。接收方先精确读取8字节长度头，再按长度精确读取消息体，以此划分协议消息边界。
 
-例如消息体`{"a":1}`为7个UTF-8字节，完整明文字节为：
+下面的消息体采用LF换行且末尾无换行，共14个UTF-8字节：
+
+```json
+{
+    "a": 1
+}
+```
+
+对应的完整明文字节为：
 
 ```text
-07 00 00 00 00 00 00 00 7B 22 61 22 3A 31 7D
+0E 00 00 00 00 00 00 00 7B 0A 20 20 20 20 22 61 22 3A 20 31 0A 7D
 ```
 
 长度必须大于零，且能被接收进程的内存尺寸类型表示。帧长受内存、操作系统及相关资源的实际容量约束。
@@ -129,13 +137,13 @@ Engine → 客户端：
 `proof`为HMAC-SHA256的十六进制结果。key是接入凭据的UTF-8字节；data是下列字符串的UTF-8字节，行间使用LF连接，最后一行为`server_nonce`：
 
 ```text
-easyvr-ipc-auth-v1\n<client_nonce>\n<server_nonce>
+easyvrui-ipc-auth-v1\n<client_nonce>\n<server_nonce>
 ```
 
 等价计算方式为：
 
 ```text
-proof = hex(HMAC-SHA256(access_credential, "easyvr-ipc-auth-v1\n" + client_nonce + "\n" + server_nonce))
+proof = hex(HMAC-SHA256(access_credential, "easyvrui-ipc-auth-v1\n" + client_nonce + "\n" + server_nonce))
 ```
 
 nonce、proof、session_token及公钥指纹的标准输出使用小写十六进制。nonce按消息中的实际文本参与计算；接入凭据使用原始UTF-8字节，字符串中的空格也参与HMAC。证明消息如下：
@@ -308,7 +316,7 @@ Engine → 客户端：
             {
                 "width": 640,
                 "height": 360,
-                "physical_scale": 0.64,
+                "physical_scale": 1.0,
                 "position":
                 [
                     0.0,
@@ -325,8 +333,8 @@ Engine → 客户端：
                 "enabled": true,
                 "auxiliary": false,
                 "name": "main",
-                "reference": "world",
-                "reference_window": 0
+                "title": "Main",
+                "reference": "world"
             },
             "order":
             [
@@ -387,15 +395,60 @@ Engine → 客户端：
 |---|---|---|
 | `width`、`height` | uint64 | 首次创建必填，均大于零 |
 | `physical_scale` | 有限数值 | 首次创建必填，大于零，表示逻辑像素物理尺寸的缩放倍数；1倍时每逻辑像素为0.001米 |
+| `curvature` | 有限数值 | 默认为`0.0`，大于或等于零，单位为米的倒数；曲率与有效物理宽度之积小于`2π` |
 | `position`、`rotation` | 长度为3的有限数值数组 | 均默认为`[0.0,0.0,0.0]`，单位分别为米和度 |
 | `visible`、`enabled` | 布尔值 | 均默认为`true` |
 | `auxiliary` | 布尔值 | 默认为`false` |
 | `title` | 字符串 | 默认为`""`，保存SDK窗口标题，与`name`一样作为Engine窗体状态的固定属性，支持增量更新 |
 | `name` | 字符串 | 默认为`""`，保存SDK窗口名称 |
-| `reference` | 字符串 | 默认为`world`，取值见空间参考对象章节 |
-| `reference_window` | uint64 | 默认为`0`，使用`window`参考对象时解析为同会话窗口局部ID |
+| `reference` | 字符串 | 普通表面默认为`world`，取`world/body/head/left/right`；辅助表面由Engine维护有效参考姿态 |
+| `startup_position` | 字符串 | 可选，取`none/center`，省略为`none`；描述首次普通表面的启动定位 |
+| `startup_owner` | uint64 | 可选，同session来源窗口的局部ID；省略或0优先使用当前选中普通表面，无有效来源时按头显居中 |
 
-`name`和`title`均保存在Engine窗体状态中。应用列表返回的每个窗口包含`id`、`name`、`title`和`visible`；`title`随SDK窗口标题更新，任务管理器使用它显示窗口标题。
+`startup_position=center`在首次创建普通表面时执行一次自动定位。非零`startup_owner`严格使用同session的来源窗口；该窗口可已存在，也可在同批次提交，提交顺序任意，来源关系须无环。center要求有效头显姿态；无效的显式来源或循环关系采用失败响应，本批窗口在校验和定位成功后统一提交。
+
+`startup_owner`省略或0时，Engine优先使用提交前当前选中的可见普通表面作为来源，可跨session，例如从旋转后的Desktop启动其它App。辅助表面、自身及世界姿态无效的表面退出候选；没有有效来源时按当前头显姿态在前方居中。
+
+新窗口与来源窗口平面平行、中心对齐，沿头显所在一侧的法线前移；正面与背面分别选择相应方向。Engine结合全部会话中可见普通窗口的实际姿态，对投影重叠的近平行表面安排不同初始深度。来源仅决定首次定位，后续移动由新窗口自己的reference及position/rotation确定。
+
+`none`保留提交的位姿，允许显式重合。SDK窗口默认center，首次present会携带提示；直接提交present省略提示时采用none。辅助表面沿用输入区自动定位规则。重复启动提示保持已确定的位置，后续位姿通过position和rotation更新。
+
+成功响应value在本次没有首次center定位结果时为null；具有定位结果时为对象，window_list逐项返回窗口局部ID及当前reference下的最终position/rotation。position为米，rotation为三轴欧拉角度数。SDK在完成回调中同步对象属性与已提交缓存，保留等待响应期间发生的新属性修改。
+
+首次center定位响应示例：
+
+```json
+{
+    "message_type": "response",
+    "id": 10,
+    "session_id": 1,
+    "session_token": "<会话令牌>",
+    "ok": true,
+    "value":
+    {
+        "window_list":
+        [
+            {
+                "window": 100,
+                "position":
+                [
+                    -0.32,
+                    0.18,
+                    0.02
+                ],
+                "rotation":
+                [
+                    0.0,
+                    0.0,
+                    0.0
+                ]
+            }
+        ]
+    }
+}
+```
+
+`name`和`title`均保存在Engine窗体状态中。应用列表返回的每个窗口包含`id`、`name`、`title`和`visible`；`title`随SDK窗口标题更新，任务管理器使用它显示窗口标题。应用窗口列表与计数仅统计普通表面，包含隐藏窗口和普通模态窗口。
 
 `window_list`须为数组，`[]`表示空更新。窗口ID在所属会话内解析，节点ID在所属窗口内解析；关闭后重新创建的窗口使用独立资源生命周期。窗口实例存活期间保留其局部ID。
 
@@ -405,9 +458,9 @@ Engine → 客户端：
 
 #### 增量、节点删除与空内容
 
-已有窗口采用增量更新：省略`metadata`或提供`metadata: {}`时沿用已有属性；提供字段时，仅更新明确提交的字段，其余字段保留当前值。默认值仅在首次创建时应用。每个已提交字段都按其类型和取值范围校验，位置与旋转数组按完整字段替换。显式`false`、零及空字符串按相应字段规则处理。
+已有窗口采用增量更新：省略`metadata`或提供`metadata: {}`时沿用已有属性；提供字段时，仅更新明确提交的字段，其余字段保留当前值。默认值仅在首次创建时应用。表中已提交字段按各自规则校验，位置与旋转数组按完整字段替换。显式`false`、零及空字符串按相应字段规则处理。
 
-`metadata`提供时须为对象。首次创建按初始默认值补齐属性，后续更新在已有状态上合并字段，再校验最终窗口状态。组件会话的最终窗口状态须满足`auxiliary=true`，创建时提供该值，后续更新保持辅助表面属性；普通应用会话按各窗口的`auxiliary`属性创建表面。
+`metadata`提供时须为对象。首次创建按初始默认值补齐属性，后续更新在已有状态上合并字段，再校验最终窗口状态。组件会话的表面由Engine统一标记`auxiliary=true`，沿用输入辅助定位规则；普通应用会话按各窗口的`auxiliary`属性创建表面。
 
 `order`可以省略，此时沿用窗口原来的顺序；新窗口提交绘图节点时，需提供引用这些节点的`order`。`node_list`仅列本次变更的节点，其余仍在`order`中的缓存节点继续复用。只更新绘图内容时省略`metadata`；只更新窗口属性时提交对应字段，省略`node_list`以复用绘图缓存。
 
@@ -747,7 +800,7 @@ layout、IME都是普通独立应用，通过自己的已鉴权会话注册。`r
     "session_token": "<IME会话令牌>",
     "op": "input_provider_register",
     "role": "ime",
-    "name": "EasyVR English",
+    "name": "EasyVRUI English",
     "language": "en",
     "default_provider": true
 }
@@ -768,7 +821,7 @@ layout、IME都是普通独立应用，通过自己的已鉴权会话注册。`r
 
 #### 查询输入组件：`input_provider_list`
 
-返回全局组件列表。每项`id`标识组件，`state`为`stopped`、`starting`或`running`。`configured`表示来自持久配置，`active`表示该角色当前被选中。IME项包含`language`语言代码，layout项省略该字段。`name`为组件显示名称，来自持久配置或动态注册，内置英文、中文和日文IME分别为`EasyVR English`、`EasyVR拼音`和`EasyVR日本語`；输入条分别显示语言类别与具体IME名称。`process_id`为已关联的本机进程PID，缺省为`0`；`error`是失败说明字符串，正常为空。配置条目ID在本轮Engine运行期间保持稳定，动态条目退出后移除。SDK按实际返回的当前组件ID发起后续操作。
+返回全局组件列表。每项`id`标识组件，`state`为`stopped`、`starting`或`running`。`configured`表示来自持久配置，`active`表示该角色当前被选中。IME项包含`language`语言代码，layout项省略该字段。`name`为组件显示名称，来自持久配置或动态注册，内置英文、中文和日文IME分别为`EasyVRUI English`、`EasyVRUI拼音`和`EasyVRUI日本語`；输入条分别显示语言类别与具体IME名称。`process_id`为已关联的本机进程PID，缺省为`0`；`error`是失败说明字符串，正常为空。配置条目ID在本轮Engine运行期间保持稳定，动态条目退出后移除。SDK按实际返回的当前组件ID发起后续操作。
 
 请求：
 
@@ -805,7 +858,7 @@ layout、IME都是普通独立应用，通过自己的已鉴权会话注册。`r
         },
         {
             "id": 2,
-            "name": "EasyVR English",
+            "name": "EasyVRUI English",
             "role": "ime",
             "language": "en",
             "state": "running",
@@ -864,7 +917,7 @@ layout、IME都是普通独立应用，通过自己的已鉴权会话注册。`r
 
 IME按`language`分组，选择某个IME同时确定当前输入语言。Alt+Shift循环切换语言并恢复各语言上次使用的IME，Ctrl+Shift循环切换当前语言内的IME；具体组件选择仍使用已有的`input_provider_select`流程。SDK输入方式对话框分别显示独立layout列表、语言列表及按语言过滤的IME列表，各语言的暂选在点击“确定”后应用，取消时丢弃。常用语言显示本地化名称，其它代码可直接显示。
 
-点击输入条上的“输入法切换”按钮后，SDK先排空并收起输入条、IME和layout，再打开内置输入方式选择对话框。对话框沿用关联窗口的逻辑像素到米的缩放比例，在关联窗口附近居中定位，然后固定于world参考对象。关联窗口后续移动或旋转时，对话框保持已确定的世界姿态；关闭后返回原输入控件并按输入区状态恢复输入界面。应用自定义对话框采用SDK对话框规则及应用指定的参考关系；输入条、IME与layout表面通过`input_ui`参考对象跟随输入区。
+点击输入条上的“输入法切换”按钮后，SDK先排空并收起输入条、IME和layout，再打开内置输入方式选择对话框。对话框沿用关联窗口的逻辑像素到米的缩放比例，在关联窗口附近居中定位，然后固定于world参考对象。关联窗口后续移动或旋转时，对话框保持已确定的世界姿态；关闭后返回原输入控件并按输入区状态恢复输入界面。应用自定义对话框采用SDK对话框规则及应用指定的参考关系；输入条、IME与layout表面采用`auxiliary=true`，由Engine自动跟随输入区。
 
 成功响应表示选择请求已受理。每个角色按受理顺序维护选择队列，后续目标即使先完成注册，也等待同角色前面的选择完成或失败。等待启动期间保留原输入路径，其它窗口操作仍按输入事件队列处理。调用方会话断开时取消其尚未完成的选择。
 
@@ -1252,7 +1305,7 @@ Engine仅接受当前等待确认的那条组件连接提交此操作。组件�
 
 #### 重置body跟踪中心：`body_reset`
 
-以当前头显位置和完整四元数记录新的body参考中心与朝向；之后body跟踪经颈部枢轴补偿的XYZ平移，保持该参考朝向。校准瞬间body中心位于头显位置，转头产生的枢轴位移依据名义颈部模型补偿，行走或空间平移继续传递给body。当前头显姿态不可用时返回`false`。重置作用于全局body参考系，并在成功后发布跟踪更新；实体键盘Ctrl+Alt+Pause调用相同的重置操作。
+以当前头显位置和完整四元数记录新的body参考中心与朝向；之后body跟踪经颈部枢轴补偿的XYZ平移，保持该参考朝向。校准瞬间body中心位于头显位置，转头产生的枢轴位移依据名义颈部模型补偿，行走或空间平移继续传递给body。当前头显姿态不可用时返回`false`。此请求重置全局body参考系并发布跟踪更新；Ctrl+Alt+Pause同时重置body中心和World偏移。
 
 请求：
 
@@ -1615,7 +1668,7 @@ Engine收到layout排空确认并转发完其已有事件后，向IME发送：
 
 发送给已注册输入组件及相关普通应用SDK。当前窗口、界面显示或键盘模式变化时，通知活动layout、IME和关联应用；组件列表变化时通知已注册组件及当前应用，可附带`provider_list`完整快照。该字段结构与`input_provider_list`查询结果一致，省略时沿用原列表，显式`[]`表示空列表。应用SDK据此显示输入条中的当前语言和具体IME名称。
 
-`active`表示组件实际参与当前输入路径：IME需要处于被选中、输入区开启且当前窗口有效的状态；layout还须处于虚拟键盘模式并存在活动IME。具体候选窗口的显示与内容由IME控制。`rectangle`在组件参与该路径时保存窗口局部输入矩形，其余情况为`null`。输入条及组件表面通过`input_ui`参考对象定位。
+`active`表示组件实际参与当前输入路径：IME需要处于被选中、输入区开启且当前窗口有效的状态；layout还须处于虚拟键盘模式并存在活动IME。具体候选窗口的显示与内容由IME控制。`rectangle`在组件参与该路径时保存窗口局部输入矩形，其余情况为`null`。输入条及组件表面由Engine按辅助表面规则定位。
 
 `input_ui_state`中的`active`描述组件是否参与当前输入路径；`provider_list`各项的`active`描述该角色被选中的组件。实体模式下，被选中的layout在组件列表中仍为`active=true`，其输入状态为`active=false`、`rectangle=null`。
 
@@ -1650,7 +1703,7 @@ Engine收到layout排空确认并转发完其已有事件后，向IME发送：
         },
         {
             "id": 2,
-            "name": "EasyVR English",
+            "name": "EasyVRUI English",
             "role": "ime",
             "language": "en",
             "state": "running",
@@ -1705,7 +1758,7 @@ Engine在事件排空完成并切换输入路径后，向相关组件和窗口SD
 
 组件会话接收包含`active`的组件状态；普通应用会话接收包含`window`的窗口路由状态。两种会话角色互斥，各自的`rectangle`按所属状态解释。
 
-应用SDK在当前窗口的路由状态变化时接收同类消息，字段为`window`、`physical`及`rectangle`，可附带`provider_list`，据此更新本地输入路由和输入条。普通应用依据有效当前窗口及非空`rectangle`判断输入区已开启；此时两种键盘模式均显示输入条。输入区关闭或当前应用切换后，输入条收起，其`input_ui`参考姿态失效并退出交互。
+应用SDK在当前窗口的路由状态变化时接收同类消息，字段为`window`、`physical`及`rectangle`，可附带`provider_list`，据此更新本地输入路由和输入条。普通应用依据有效当前窗口及非空`rectangle`判断输入区已开启；此时两种键盘模式均显示输入条。输入区关闭或当前应用切换后，输入条收起，其辅助参考姿态失效并退出交互。
 
 实体模式下，向当前应用发送输入区及组件列表：
 
@@ -1738,7 +1791,7 @@ Engine在事件排空完成并切换输入路径后，向相关组件和窗口SD
         },
         {
             "id": 2,
-            "name": "EasyVR English",
+            "name": "EasyVRUI English",
             "role": "ime",
             "language": "en",
             "state": "running",
@@ -1988,33 +2041,45 @@ Engine向目标窗口所属SDK发送该事件。`window`是目标会话内的局
 
 #### reference取值
 
-* `world`：相对Engine的world_origin固定。初始零位置、零旋转使窗口左上角位于初始正前方中心，朝向保持初始值。
+普通表面的`reference`使用以下五种值：
+
+* `world`：相对Engine的`world_origin`固定。初次建立的原点以头显位置为基准沿站立坐标负Z方向偏移，旋转为单位四元数。零位置、零旋转将窗口左上角置于该原点。Ctrl+Alt+Pause按当前头显姿态重置World偏移。
 * `head`：跟随头显位置和旋转。
-* `left`：跟随左手位置和旋转；自动只允许右手激光与其交互。
-* `right`：跟随右手位置和旋转；自动只允许左手激光与其交互。
-* `body`：以SteamVR头显姿态估算颈部枢轴，补偿转头产生的轻微位移，并跟随身体XYZ平移；旋转保持为初次建立或最近`body_reset`时的完整头显旋转。Ctrl+Alt+Pause可重新将中心和朝向对准当前头部姿态。
-* `window`：相对`reference_window`指定的同会话窗口左上角坐标系，可形成引用链。
-* `input_ui`：供当前普通应用及参与当前输入路径的layout/IME创建的辅助表面使用。各表面按输入区横向居中并紧贴下沿堆叠，顺序为当前应用输入条、IME候选界面、layout，方向继承关联窗口。Engine根据关联窗口姿态、逻辑尺寸、输入区矩形及辅助表面当前宽高计算参考姿态。
+* `left`：跟随左手柄位置和旋转，使用右手激光交互。
+* `right`：跟随右手柄位置和旋转，使用左手激光交互。
+* `body`：以头显姿态估算颈部枢轴，补偿转头产生的轻微位移并跟随XYZ平移；参考旋转保持为初次建立或最近重置时的完整头显旋转。`body_reset`或Ctrl+Alt+Pause重新校准中心。
 
-普通应用使用`input_ui`时，表面须为`auxiliary=true`，其所属session须为当前应用会话，且该会话关联的输入区处于开启状态、当前窗口有效。满足这些条件时才解析参考姿态；`visible`决定是否显示，可见且`enabled=true`时参与激光交互。输入区关闭、当前应用切换或关联窗口失效时，参考姿态失效，相应表面退出交互并释放捕获。layout与IME表面要求其所属组件实际参与当前输入路径；实体模式下layout退出该路径。
+初次校准保存头显相对World的固定基准`B=world_origin⁻¹×head_initial`。Ctrl+Alt+Pause按`world_origin_new=head_current×B⁻¹`重置World，统一映射已有World窗口的整体布局，窗口局部位置与旋转保持原值。同一头显姿态下重复重置得到相同结果。
 
-窗口参考关系用于姿态计算，各表面的`visible/enabled`和生命周期分别维护。引用目标被销毁或其姿态失效时，依赖表面的世界姿态暂时失效；检测到失效时结束对应捕获和输入路由，后续有效引用使表面恢复定位。
+`world`、`head`和`body`可由双手激光交互。手柄或头显跟踪失效时，相应参考姿态为`null`，Engine清理该表面的输入资格与捕获；有效跟踪恢复后重新定位。
 
-输入区的米制换算比例为`s = 关联窗口.physical_scale / 1000`。每个`input_ui`表面沿用该逻辑像素到米的比例，有效物理宽度为`W = 表面.width × s`，物理高度为`H = 表面.height × s`。
+World采用SteamVR站立参考系，游戏中的角色移动由游戏自身维护。窗口相对Engine的World原点保持位置。
 
-`input_ui`参考原点相对关联窗口左上角的偏移为`[(rectangle.left + (rectangle.width × 0.5)) × s - (W × 0.5), -((rectangle.top + rectangle.height) × s + ΣH), depth]`，再通过关联窗口姿态转换到世界空间。参与堆叠的表面须为`reference="input_ui"`、`auxiliary=true`、`visible=true`且满足上述当前应用或组件活动条件。先排列当前应用的辅助表面，再排列活动IME表面，最后排列虚拟模式下的活动layout表面；同一组内按Engine窗口ID递增。
+#### 辅助输入表面定位
 
-`ΣH`为排在当前表面之前的全部有效堆叠表面的物理高度之和。SDK输入条位于第一组，紧贴输入区下沿；IME候选界面紧贴输入条下沿，layout紧贴候选界面下沿。IME按需显示候选界面，layout在虚拟模式下显示；省略的界面占用高度为零，其后界面紧贴前一个实际显示的表面。输入条在两种模式下均显示。
+输入条、IME和layout使用`auxiliary=true`的辅助表面。Engine根据当前窗口、输入矩形和组件角色计算参考姿态，并通过`tracking.reference_map`反馈给SDK。辅助表面可省略`reference`，其定位由Engine维护。
 
-关联窗口或辅助表面的宽高、关联窗口物理宽度、输入区矩形及前序表面可见性或active状态变化时，Engine按当前值实时重算有效物理宽度和参考姿态，保持横向居中与紧贴堆叠。
+layout和IME会话创建的表面自动采用辅助定位。普通应用的辅助表面在其为当前应用、输入区开启且关联窗口有效时定位；输入组件表面要求组件实际参与当前输入路径，layout还要求虚拟键盘模式。`visible`决定是否显示，`enabled=true`时参与激光交互。输入路径收起、关联窗口失效或当前应用切换后，定位失效并释放捕获。
 
-`depth`为朝用户侧的2mm偏移，用于避免与关联窗口共面。Engine将头显位置变换到关联窗口局部空间，局部Z小于0时取`-0.002`米，其余情况取`0.002`米；头显姿态不可用时取`0.002`米。
+输入区的米制换算比例为`s = 关联窗口.physical_scale / 1000`。辅助表面的有效物理宽度为`W = 表面.width × s`，物理高度为`H = 表面.height × s`。其创建请求仍须提供大于零的`physical_scale`，有效显示比例跟随关联窗口。
 
-world、head、body可供双手激光交互；window与input_ui引用链继承最终参考对象的手别限制。丢失头显/手柄跟踪、引用窗口不存在或引用链成环时可能无法解析世界姿态；待参考姿态恢复后继续按既定模式定位。
+辅助参考原点相对关联窗口左上角的偏移为`[(rectangle.left + (rectangle.width × 0.5)) × s - (W × 0.5), -((rectangle.top + rectangle.height) × s + ΣH), depth]`，再通过关联窗口姿态转换到世界空间。
 
-空间运算的结果须能用有限浮点数表示。引用链组合或尺寸换算超出可表示范围时，相应姿态按不可解析处理，跟踪快照使用`null`，并按空间参考失效规则清理交互。
+参与堆叠的表面须为可见、活动的辅助表面。先排列当前应用的输入条，再排列活动IME表面，最后排列虚拟模式下的layout表面；同一组按Engine窗口ID递增。`ΣH`为排在当前表面之前的有效表面高度之和。当前面某个界面隐藏时，其高度为零，后续界面紧贴前一个可见表面。
 
-SDK中的拖动、六自由度移动旋转、标题栏、跟踪模式按钮及其可选列表通过更新表面metadata实现。
+每个辅助表面相对输入区横向居中。输入区矩形、关联窗口倍率、辅助表面宽高或前序表面状态变化时，Engine实时重算位置与有效物理尺寸。`position`和`rotation`作为自动参考姿态上的附加偏移；零值采用默认贴合位置。
+
+`depth`为朝用户侧的2mm偏移。Engine将头显位置变换到关联窗口局部空间，局部Z小于0时取`-0.002`米，其余情况取`0.002`米；头显姿态不可用时取`0.002`米。辅助表面沿用关联窗口的激光手别限制。
+
+#### 曲率
+
+`curvature`为水平圆柱曲率，单位为米的倒数，默认`0.0`表示平面。非零曲率的圆柱半径为`1 / curvature`，窗口展开弧长为`width × physical_scale / 1000`，水平弯曲角为该弧长乘以曲率。
+
+Engine接收有限且大于或等于零的曲率，并要求水平弯曲角小于`2π`。SDK的手柄调节入口采用160°的交互上限。`position`和`rotation`仍以窗口左上角为基准，Engine对显示和激光求交使用相同曲面几何。
+
+空间运算的结果须能用有限浮点数表示。姿态组合或尺寸换算超出可表示范围时，跟踪快照使用`null`，并按参考姿态失效规则清理交互。
+
+SDK中的移动、旋转、缩放、曲率、标题栏与跟踪模式选择，通过更新表面元数据及绘图节点实现。
 
 ### 绘图命令对象
 
@@ -2047,6 +2112,7 @@ SDK在本地批量记录绘图指令，提交时将每个节点的指令放入`c
 | `fill_rounded_rectangle` | `rectangle`、`radius_x`、`radius_y`、`color` | 填充圆角矩形 |
 | `outline_rounded_rectangle` | `rectangle`、`radius_x`、`radius_y`、`color`、`thickness` | 圆角矩形描边 |
 | `draw_image` | `rectangle`、`image_width`、`image_height`、`pixel_data`、`opacity` | 绘制RGBA像素图片 |
+| `draw_screen` | `rectangle`、`screen_id` | 绘制Engine宿主机的实时显示器内容 |
 | `fill_path` | `path`、`color` | 填充路径 |
 | `outline_path` | `path`、`color`、`thickness` | 路径描边 |
 
@@ -2099,6 +2165,26 @@ SDK在本地批量记录绘图指令，提交时将每个节点的指令放入`c
     "image_height": 1,
     "pixel_data": "/wAA/w==",
     "opacity": 1.0
+}
+```
+
+#### 屏幕命令
+
+`draw_screen`在指定逻辑矩形内绘制Engine宿主机的显示器内容。`screen_id`为宿主机DXGI显示器枚举的0起始序号；SDK选择该显示器，Engine采集原生分辨率图像、合成Windows鼠标并在GPU上绘制。
+
+显示矩形决定窗口内的显示大小。要按原始像素显示1920×1080的画面，可使用同样逻辑宽高的矩形，并保持窗口的`physical_scale`。显示器内容变化由Engine更新，窗口继续使用已提交的绘图节点。采集可用性通过`screen_state`反馈。
+
+```json
+{
+    "type": "draw_screen",
+    "rectangle":
+    {
+        "left": 0.0,
+        "top": 0.0,
+        "width": 1920.0,
+        "height": 1080.0
+    },
+    "screen_id": 0
 }
 ```
 
@@ -2218,35 +2304,35 @@ config.json中相关配置片段：
         {
             "name": "standard_104",
             "role": "layout",
-            "executable": "easyvr_layout.exe",
+            "executable": "easyvrui_layout.exe",
             "argument_list": []
         },
         {
-            "name": "EasyVR English",
+            "name": "EasyVRUI English",
             "role": "ime",
             "language": "en",
-            "executable": "easyvr_ime_english.exe",
+            "executable": "easyvrui_ime_english.exe",
             "argument_list": []
         },
         {
-            "name": "EasyVR拼音",
+            "name": "EasyVRUI拼音",
             "role": "ime",
             "language": "zh",
-            "executable": "easyvr_ime_chinese_pinyin.exe",
+            "executable": "easyvrui_ime_chinese_pinyin.exe",
             "argument_list": []
         },
         {
-            "name": "EasyVR日本語",
+            "name": "EasyVRUI日本語",
             "role": "ime",
             "language": "ja",
-            "executable": "easyvr_ime_japanese.exe",
+            "executable": "easyvrui_ime_japanese.exe",
             "argument_list": []
         }
     ]
 }
 ```
 
-每项配置的`name`、`role`和`executable`必填且为字符串，名称和可执行路径须为非空；layout名称保持唯一，IME名称在同一语言内保持唯一。`role`取`layout`或`ime`，`argument_list`为字符串数组，省略时为`[]`。IME的`language`为非空字符串，默认`en`，常用代码为`zh/en/ja`；layout省略该字段。可执行文件相对路径以config.json所在目录为基准。省略`provider_list`时创建standard_104布局、EasyVR English、EasyVR拼音和EasyVR日本語四项默认配置；显式`provider_list: []`表示空配置列表。
+每项配置的`name`、`role`和`executable`必填且为字符串，名称和可执行路径须为非空；layout名称保持唯一，IME名称在同一语言内保持唯一。`role`取`layout`或`ime`，`argument_list`为字符串数组，省略时为`[]`。IME的`language`为非空字符串，默认`en`，常用代码为`zh/en/ja`；layout省略该字段。可执行文件相对路径以config.json所在目录为基准。省略`provider_list`时创建standard_104布局、EasyVRUI English、EasyVRUI拼音和EasyVRUI日本語四项默认配置；显式`provider_list: []`表示空配置列表。
 
 Engine启动时加载配置列表并尝试启动全部配置程序。列表ID在每次运行时分配；配置组件退出后保留条目并切换为未启动状态，引擎仍运行时可再次调用start/select。
 
@@ -2266,7 +2352,7 @@ Engine启动时加载配置列表并尝试启动全部配置程序。列表ID在
 {
     "desktop":
     {
-        "executable": "easyvr_desktop.exe",
+        "executable": "easyvrui_desktop.exe",
         "argument_list": []
     }
 }
@@ -2276,7 +2362,7 @@ Engine启动时加载配置列表并尝试启动全部配置程序。列表ID在
 
 Engine首次响应Ctrl+Pause时启动配置程序；后续按下在Desktop窗口的显示与隐藏之间切换，复用仍在运行的进程及窗口实例。程序退出后，下次调用可重新启动。默认Desktop通过SDK创建采用world参考对象的应用列表窗口，显示应用图标、日期时间和网络状态，其窗口、事件和会话采用普通应用规则。Engine退出时关闭自己启动并拥有的Desktop子进程。
 
-每次显示时，以当前有效头显姿态在正前方定位一次，然后保持该world姿态。再次唤出时重新以当时的头显姿态定位。Desktop与内置输入方式选择对话框默认采用world参考对象；输入条、IME与layout按`input_ui`规则定位，应用自定义对话框按SDK及应用配置确定参考关系。
+每次显示时，以当前有效头显姿态在正前方定位一次，然后保持该world姿态。再次唤出时重新以当时的头显姿态定位。Desktop与内置输入方式选择对话框默认采用world参考对象；输入条、IME与layout按辅助表面规则定位，应用自定义对话框按SDK及应用配置确定参考关系。
 
 Engine通过`window_visibility`要求SDK显示或隐藏Desktop窗口。SDK调用窗口`set_visible()`并正常`present`；显示更新被Engine接收、窗口可交互后，Engine将其置于前景并选中。隐藏更新按当前窗口规则释放相应输入路由与捕获，Desktop进程和窗口实例保留供下一次显示。
 
@@ -2288,7 +2374,7 @@ Engine通过`window_visibility`要求SDK显示或隐藏Desktop窗口。SDK调用
 
 * TLS公钥指纹验证服务器身份，HMAC通过共享接入凭据验证客户端的接入资格。
 * 会话token必须与当前连接匹配，资源操作按所属会话执行。
-* 普通窗口操作按本会话局部ID查找；window参考对象也在同会话内查找。跨会话输入界面定位由Engine对活动输入组件解析。
+* 普通窗口操作按本会话局部ID查找。跨会话输入界面定位由Engine根据当前应用、输入矩形和活动组件解析。
 * provider输入要求发送者为当前活动组件、存在有效当前窗口、输入区及活动IME，符合当前排空阶段；layout新的按下事件还要求虚拟模式且该组件实际参与输入路径。layout按其界面交互产生按键，具体表面的显示状态由组件维护。`ime_submit`由活动IME提交最终文本。
 
 #### 共享接入凭据授予的能力
@@ -2297,7 +2383,7 @@ Engine通过`window_visibility`要求SDK显示或隐藏Desktop窗口。SDK调用
 
 * 本机和远程客户端均可读写宿主剪贴板、修改全局激光偏移、重置body中心，以及查询、启动和选择输入组件。
 * 本机和远程客户端均可注册输入组件。`default_provider=false`的注册可能接管当前角色。
-* 当前窗口所属的普通应用会话可以凭窗口和输入区矩形唤起输入界面，创建`reference="input_ui"`的辅助表面，并维护窗口内的控件焦点与编辑规则。普通应用的该参考对象仅在其为当前应用且输入区开启时有效。layout/IME会话只创建辅助表面，接收组件输入与激光事件。可聚焦的应用控件可以接收键盘。
+* 当前窗口所属的普通应用会话可以凭窗口和输入区矩形唤起输入界面，创建`auxiliary=true`的输入条，并维护窗口内的控件焦点与编辑规则。辅助定位在输入区开启且关联窗口有效时生效。layout/IME会话创建的表面自动采用辅助定位，接收组件输入与激光事件。可聚焦的应用控件可以接收键盘。
 * `input_provider_send.event`由Engine校验对象类型、事件类型、注册角色、按键字段及排空阶段；SDK和输入组件按自身约定处理扩展字段。
 * 窗口、节点、字符串、帧体及普通发送队列受内存尺寸、整数范围、绘图合法性、系统和GPU容量约束。接收帧的内存分配也可能发生在应用层鉴权完成前。
 * 连续tracking和普通pointer更新采用合并策略；其它响应和事件保留各自的发送规则。

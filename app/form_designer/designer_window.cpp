@@ -1,11 +1,12 @@
 #include "designer_window.h"
+#include "designer_document_page_ui.h"
 #include "designer_control_registry.h"
 #include "designer_configuration.h"
 #include "designer_error.h"
 #include "designer_language.h"
-#include "designer_move_dialog.h"
 #include "designer_menu_dialog.h"
 #include "designer_table_dialog.h"
+#include "designer_tree_dialog.h"
 #include "designer_toolbar_dialog.h"
 #include "designer_toolbox_button.h"
 #include "designer_toolbox_icon.h"
@@ -13,34 +14,7 @@
 #include "document/design_serialization.h"
 #include "export/design_exporter.h"
 #include "propertygrid.h"
-#include "easyvr/common/error_diagnostic.h"
-#include "easyvr/common/keyboard_key.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/control/button.h"
-#include "easyvr/control/container_control.h"
-#include "easyvr/control/grid.h"
-#include "easyvr/control/label.h"
-#include "easyvr/control/listbox.h"
-#include "easyvr/control/menubar.h"
-#include "easyvr/control/menuitem.h"
-#include "easyvr/control/panel.h"
-#include "easyvr/control/scrollpanel.h"
-#include "easyvr/control/tabcontrol.h"
-#include "easyvr/control/tabpage.h"
-#include "easyvr/control/treeview.h"
-#include "easyvr/control/panel.h"
-#include "easyvr/control/splitter.h"
-#include "easyvr/render/render_style.h"
-#include "easyvr/control/toolbar.h"
-#include "easyvr/control/toolbar_button.h"
-#include "easyvr/render/render_context.h"
-#include "easyvr/core/ui_runtime.h"
-#include "easyvr/internal/control_access.h"
-#include "easyvr/dialog/file_open_dialog.h"
-#include "easyvr/dialog/file_save_dialog.h"
-#include "easyvr/dialog/inputbox.h"
-#include "easyvr/dialog/messagebox.h"
-#include "driver/process/application_environment.h"
+#include <easyvrui.h>
 #include <json.hpp>
 #include <algorithm>
 #include <charconv>
@@ -64,17 +38,49 @@
 #include <vector>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 class designer_window::implementation
 {
     private:
+        class document_page : public tabpage
+        {
+            private:
+                shared_ptr<designer_document_page_ui> design_layout;
+                shared_ptr<design_surface> surface;
+
+            public:
+                document_page(const u32string &name, const shared_ptr<design_document> &document, const shared_ptr<designer_control_registry> &registry) : tabpage(name)
+                {
+                    design_layout = make_shared<designer_document_page_ui>(U"__document_layout");
+                    auto viewport = design_layout->get_control_list().remove(*design_layout->scrollpanel_design);
+                    auto &slot = *design_layout->blank_design_surface;
+                    size_t index = design_layout->scrollpanel_design->get_control_list().get_index(slot);
+                    surface = make_shared<design_surface>(U"control_design_surface_document");
+                    surface->set_rect(slot.get_rect());
+                    auto placeholder = design_layout->scrollpanel_design->get_control_list().remove(slot);
+                    placeholder->dispose();
+                    design_layout->scrollpanel_design->get_control_list().insert(index, surface);
+                    get_control_list().add(viewport);
+                    design_layout->dispose();
+                    surface->set_document(document, registry);
+                }
+
+                virtual const shared_ptr<scrollpanel> &get_viewport() const
+                {
+                    return design_layout->scrollpanel_design;
+                }
+
+                virtual const shared_ptr<design_surface> &get_surface() const
+                {
+                    return surface;
+                }
+        };
+
         struct document_view_t
         {
             shared_ptr<design_document> document;
-            shared_ptr<design_surface> surface;
-            shared_ptr<tabpage> page;
-            shared_ptr<scrollpanel> viewport;
+            shared_ptr<document_page> page;
             shared_ptr<window> preview;
             uint64_t preview_close_subscription = 0u;
         };
@@ -96,26 +102,15 @@ class designer_window::implementation
                 }
         };
 
-        static constexpr uint64_t WINDOW_WIDTH = 1800u;
-        static constexpr uint64_t WINDOW_HEIGHT = 1080u;
-        static constexpr uint64_t MARGIN = 28u;
-        static constexpr uint64_t TOOLBOX_WIDTH = 240u;
-        static constexpr uint64_t INSPECTOR_WIDTH = 420u;
-        static constexpr uint64_t WORK_TOP = 160u;
         static constexpr uint64_t SPLITTER_WIDTH = 8u;
-        static constexpr uint64_t PANE_HEADER_HEIGHT = 40u;
         static constexpr uint64_t MINIMUM_TOOLBOX_WIDTH = 180u;
         static constexpr uint64_t MINIMUM_CANVAS_WIDTH = 320u;
         static constexpr uint64_t MINIMUM_LEFT_PANE_HEIGHT = 140u;
-        static constexpr uint64_t WORK_INSET = 8u;
-        static constexpr uint64_t TOOLBAR_HEIGHT = 40u;
         static constexpr uint64_t CANVAS_PADDING = 32u;
         static constexpr uint64_t PASTE_OFFSET = 24u;
-        static constexpr uint64_t DEFAULT_COLUMN_WIDTH = 160u;
         static constexpr uint64_t TOOL_BUTTON_HEIGHT = 38u;
         static constexpr uint64_t TOOL_BUTTON_GAP = 4u;
         static constexpr uint64_t TOOLBOX_SCROLLBAR_GUTTER = 20u;
-        static constexpr double TOOLBAR_SPACING = 6.0;
         static constexpr double DRAG_BADGE_SIZE = 20.0;
         static constexpr double DRAG_OFFSET = 16.0;
         static constexpr double DRAG_OUTLINE_THICKNESS = 2.0;
@@ -127,31 +122,23 @@ class designer_window::implementation
         static constexpr uint32_t DRAG_PREVIEW_BACKGROUND_COLOR = 0x243348eeu;
         static constexpr uint32_t DRAG_BADGE_BACKGROUND_COLOR = 0x101b2affu;
         static constexpr double ZOOM_STEP = 1.25;
-        static constexpr double INITIAL_DEPTH_OFFSET = -1.0;
         designer_window &owner;
         designer_language language;
         designer_configuration configuration;
         shared_ptr<designer_control_registry> registry;
-        shared_ptr<menubar> menu_main;
-        shared_ptr<scrollpanel> panel_toolbox;
-        shared_ptr<toolbar> toolbar_command;
-        shared_ptr<treeview> treeview_object;
-        shared_ptr<tabcontrol> tabcontrol_document;
         shared_ptr<propertygrid> grid_property;
-        shared_ptr<splitter> splitter_workspace;
-        shared_ptr<splitter> splitter_editor;
-        shared_ptr<splitter> splitter_navigation;
-        shared_ptr<panel> panel_toolbox_group;
-        shared_ptr<panel> panel_tree_group;
-        shared_ptr<label> label_toolbox;
-        shared_ptr<label> label_tree;
+        rectangle_t initial_window_rectangle;
+        rectangle_t initial_workspace_rectangle;
+        rectangle_t initial_toolbar_rectangle;
+        uint64_t toolbox_width = 0u;
+        uint64_t inspector_width = 0u;
         bool updating_layout = false;
         vector<document_view_t> document_list;
         vector<u32string> tool_type_list;
         vector<shared_ptr<designer_toolbox_button>> toolbox_button_list;
         unordered_map<u32string, uint64_t> tree_key_map;
-        unordered_map<u32string, shared_ptr<menuitem>> command_item_map;
-        unordered_map<u32string, shared_ptr<toolbar_button>> command_button_map;
+        unordered_map<u32string, menuitem *> command_item_map;
+        unordered_map<u32string, toolbar_button *> command_button_map;
         vector<design_node_t> clipboard_node_list;
         shared_ptr<window> active_dialog;
         shared_ptr<uint8_t> lifetime = make_shared<uint8_t>(uint8_t{0u});
@@ -215,25 +202,9 @@ class designer_window::implementation
             });
         }
 
-        shared_ptr<menuitem> add_menu(menu_container &parent_target, const u32string &command, const u32string &shortcut = {})
-        {
-            auto item = make_shared<menuitem>(command);
-            item->set_text(language.get_text(command));
-            item->set_shortcut(shortcut);
-
-            item->on_click += [this, command](control_base &, event_data_t &)
-            {
-                execute_command(command);
-            };
-
-            parent_target.item_list.add(item);
-            command_item_map.insert_or_assign(command, item);
-            return item;
-        }
-
         optional<size_t> get_active_index() const
         {
-            int64_t index = tabcontrol_document->get_selected_index();
+            int64_t index = owner.tabcontrol_document->get_selected_index();
 
             if((index < 0) || (static_cast<size_t>(index) >= document_list.size()))
             {
@@ -277,15 +248,15 @@ class designer_window::implementation
             }
         }
 
-        void stop_preview(document_view_t &view)
+        void stop_preview(document_view_t &document_view)
         {
-            auto preview = view.preview;
-            view.preview.reset();
+            auto preview = document_view.preview;
+            document_view.preview.reset();
 
             if(preview)
             {
-                preview->on_closed.remove(view.preview_close_subscription);
-                view.preview_close_subscription = 0u;
+                preview->on_closed.remove(document_view.preview_close_subscription);
+                document_view.preview_close_subscription = 0u;
 
                 if(!preview->get_closed())
                 {
@@ -310,7 +281,7 @@ class designer_window::implementation
 
         void expand_tree_node(const tree_node_t &node)
         {
-            treeview_object->set_node_expanded(node.name, true);
+            owner.treeview_object->set_node_expanded(node.name, true);
 
             for(const auto &child : node.child_list)
             {
@@ -318,27 +289,27 @@ class designer_window::implementation
             }
         }
 
-        void update_document_title(document_view_t &view)
+        void update_document_title(document_view_t &document_view)
         {
-            u32string text = view.document->get_path().empty() ? view.document->get_root().name : view.document->get_path().filename().u32string();
+            u32string text = document_view.document->get_path().empty() ? document_view.document->get_root().name : document_view.document->get_path().filename().u32string();
 
-            if(view.document->get_dirty())
+            if(document_view.document->get_dirty())
             {
                 text += U" *";
             }
 
-            tabcontrol_document->tabpage_list.set_text(*view.page, text);
+            owner.tabcontrol_document->page_list.set_text(*document_view.page, text);
         }
 
-        void update_surface_extent(document_view_t &view)
+        void update_surface_extent(document_view_t &document_view)
         {
-            rectangle_t root = view.surface->get_preview_control(view.document->get_root().key)->get_rect();
-            double zoom = view.surface->get_zoom();
-            auto parent_rectangle = view.viewport->get_rect();
-            auto viewport = view.viewport->get_viewport_rectangle(render_rectangle_t{0.0, 0.0, static_cast<double>(parent_rectangle.width), static_cast<double>(parent_rectangle.height)});
+            rectangle_t root = document_view.page->get_surface()->get_preview_control(document_view.document->get_root().key)->get_rect();
+            double zoom = document_view.page->get_surface()->get_zoom();
+            auto parent_rectangle = document_view.page->get_viewport()->get_rect();
+            auto viewport = document_view.page->get_viewport()->get_viewport_rectangle(render_rectangle_t{0.0, 0.0, static_cast<double>(parent_rectangle.width), static_cast<double>(parent_rectangle.height)});
             uint64_t width = max(get_canvas_dimension(root.width, zoom), static_cast<uint64_t>(viewport.width));
             uint64_t height = max(get_canvas_dimension(root.height, zoom), static_cast<uint64_t>(viewport.height));
-            view.surface->set_rect(rectangle_t{0u, 0u, width, height});
+            document_view.page->get_surface()->set_rect(rectangle_t{0u, 0u, width, height});
         }
 
         void update_layout()
@@ -349,41 +320,46 @@ class designer_window::implementation
             }
 
             refresh_guard guard(updating_layout);
-            uint64_t width = max(owner.get_rect().width, WINDOW_WIDTH);
-            uint64_t height = max(owner.get_rect().height, WINDOW_HEIGHT);
-            uint64_t work_width = width - (MARGIN * uint64_t{2u});
-            uint64_t work_height = ((height - MARGIN) - WORK_TOP) - WORK_INSET;
-            toolbar_command->set_rect(rectangle_t{MARGIN, WORK_TOP - TOOLBAR_HEIGHT, work_width, TOOLBAR_HEIGHT});
-            splitter_workspace->set_rect(rectangle_t{MARGIN, WORK_TOP + WORK_INSET, work_width, work_height});
+            uint64_t width = max(owner.get_rect().width, initial_window_rectangle.width);
+            uint64_t height = max(owner.get_rect().height, initial_window_rectangle.height);
+            uint64_t work_width = initial_workspace_rectangle.width + (width - initial_window_rectangle.width);
+            uint64_t work_height = initial_workspace_rectangle.height + (height - initial_window_rectangle.height);
+            auto toolbar_rectangle = initial_toolbar_rectangle;
+            toolbar_rectangle.width += width - initial_window_rectangle.width;
+            owner.toolbar_command->set_rect(toolbar_rectangle);
+            auto workspace_rectangle = initial_workspace_rectangle;
+            workspace_rectangle.width = work_width;
+            workspace_rectangle.height = work_height;
+            owner.splitter_workspace->set_rect(workspace_rectangle);
             uint64_t horizontal_extent = work_width - SPLITTER_WIDTH;
             uint64_t maximum_inspector_width = ((horizontal_extent - MINIMUM_TOOLBOX_WIDTH) - MINIMUM_CANVAS_WIDTH) - SPLITTER_WIDTH;
             uint64_t minimum_inspector_width = min(grid_property->get_minimum_width(work_height), maximum_inspector_width);
-            double minimum_left = static_cast<double>(MINIMUM_TOOLBOX_WIDTH) / static_cast<double>(horizontal_extent);
-            double maximum_left = static_cast<double>(((horizontal_extent - MINIMUM_CANVAS_WIDTH) - minimum_inspector_width) - SPLITTER_WIDTH) / static_cast<double>(horizontal_extent);
-            splitter_workspace->set_split_position(clamp(splitter_workspace->get_split_position(), minimum_left, maximum_left));
-            uint64_t left_width = static_cast<uint64_t>(round(static_cast<double>(horizontal_extent) * splitter_workspace->get_split_position()));
+            inspector_width = clamp(inspector_width, minimum_inspector_width, maximum_inspector_width);
+            uint64_t maximum_toolbox_width = ((horizontal_extent - MINIMUM_CANVAS_WIDTH) - inspector_width) - SPLITTER_WIDTH;
+            toolbox_width = clamp(toolbox_width, MINIMUM_TOOLBOX_WIDTH, maximum_toolbox_width);
+            owner.splitter_workspace->set_split_position(static_cast<double>(toolbox_width) / static_cast<double>(horizontal_extent));
+            uint64_t left_width = toolbox_width;
             uint64_t editor_width = horizontal_extent - left_width;
-            splitter_navigation->set_rect(rectangle_t{0u, 0u, left_width, work_height});
-            splitter_editor->set_rect(rectangle_t{0u, 0u, editor_width, work_height});
+            owner.splitter_navigation->set_rect(rectangle_t{0u, 0u, left_width, work_height});
+            owner.splitter_editor->set_rect(rectangle_t{0u, 0u, editor_width, work_height});
             uint64_t editor_extent = editor_width - SPLITTER_WIDTH;
-            double minimum_center = static_cast<double>(MINIMUM_CANVAS_WIDTH) / static_cast<double>(editor_extent);
-            double maximum_center = static_cast<double>(editor_extent - minimum_inspector_width) / static_cast<double>(editor_extent);
-            splitter_editor->set_split_position(clamp(splitter_editor->get_split_position(), minimum_center, maximum_center));
-            uint64_t center_width = static_cast<uint64_t>(round(static_cast<double>(editor_extent) * splitter_editor->get_split_position()));
-            uint64_t inspector_width = editor_extent - center_width;
-            tabcontrol_document->set_rect(rectangle_t{0u, 0u, center_width, work_height});
+            uint64_t center_width = editor_extent - inspector_width;
+            owner.splitter_editor->set_split_position(static_cast<double>(center_width) / static_cast<double>(editor_extent));
+            owner.tabcontrol_document->set_rect(rectangle_t{0u, 0u, center_width, work_height});
             grid_property->set_rect(rectangle_t{0u, 0u, inspector_width, work_height});
             uint64_t vertical_extent = work_height - SPLITTER_WIDTH;
             double minimum_vertical = static_cast<double>(MINIMUM_LEFT_PANE_HEIGHT) / static_cast<double>(vertical_extent);
-            splitter_navigation->set_split_position(clamp(splitter_navigation->get_split_position(), minimum_vertical, 1.0 - minimum_vertical));
-            uint64_t toolbox_height = static_cast<uint64_t>(round(static_cast<double>(vertical_extent) * splitter_navigation->get_split_position()));
+            owner.splitter_navigation->set_split_position(clamp(owner.splitter_navigation->get_split_position(), minimum_vertical, 1.0 - minimum_vertical));
+            uint64_t toolbox_height = static_cast<uint64_t>(round(static_cast<double>(vertical_extent) * owner.splitter_navigation->get_split_position()));
             uint64_t tree_height = vertical_extent - toolbox_height;
-            panel_toolbox_group->set_rect(rectangle_t{0u, 0u, left_width, toolbox_height});
-            panel_tree_group->set_rect(rectangle_t{0u, 0u, left_width, tree_height});
-            label_toolbox->set_rect(rectangle_t{0u, 0u, left_width, PANE_HEADER_HEIGHT});
-            panel_toolbox->set_rect(rectangle_t{0u, PANE_HEADER_HEIGHT, left_width, toolbox_height - PANE_HEADER_HEIGHT});
-            label_tree->set_rect(rectangle_t{0u, 0u, left_width, PANE_HEADER_HEIGHT});
-            treeview_object->set_rect(rectangle_t{0u, PANE_HEADER_HEIGHT, left_width, tree_height - PANE_HEADER_HEIGHT});
+            owner.panel_toolbox_group->set_rect(rectangle_t{0u, 0u, left_width, toolbox_height});
+            owner.panel_tree_group->set_rect(rectangle_t{0u, 0u, left_width, tree_height});
+            uint64_t toolbox_header_height = owner.label_toolbox->get_rect().height;
+            uint64_t tree_header_height = owner.label_object_tree->get_rect().height;
+            owner.label_toolbox->set_rect(rectangle_t{0u, 0u, left_width, toolbox_header_height});
+            owner.scrollpanel_toolbox->set_rect(rectangle_t{0u, toolbox_header_height, left_width, toolbox_height - toolbox_header_height});
+            owner.label_object_tree->set_rect(rectangle_t{0u, 0u, left_width, tree_header_height});
+            owner.treeview_object->set_rect(rectangle_t{0u, tree_header_height, left_width, tree_height - tree_header_height});
 
             for(const auto &button : toolbox_button_list)
             {
@@ -392,10 +368,10 @@ class designer_window::implementation
                 button->set_rect(rectangle);
             }
 
-            for(auto &view : document_list)
+            for(auto &document_view : document_list)
             {
-                view.viewport->set_rect(rectangle_t{0u, 0u, center_width, work_height - tabcontrol_document->get_tab_size()});
-                update_surface_extent(view);
+                document_view.page->get_viewport()->set_rect(rectangle_t{0u, 0u, center_width, work_height - owner.tabcontrol_document->get_tab_size()});
+                update_surface_extent(document_view);
             }
         }
 
@@ -407,42 +383,47 @@ class designer_window::implementation
             }
 
             refresh_guard guard(refreshing);
-            auto view = get_active_view();
+            auto document_view = get_active_view();
             tree_key_map.clear();
             vector<designer_property_t> property_list;
             vector<uint64_t> source_id_list;
 
-            if(view != nullptr)
+            if(document_view != nullptr)
             {
-                update_document_title(*view);
-                update_surface_extent(*view);
-                tree_node_t root = create_tree_node(view->document->get_root());
-                treeview_object->set_node_list({root});
+                update_document_title(*document_view);
+                update_surface_extent(*document_view);
+                tree_node_t root = create_tree_node(document_view->document->get_root());
+                owner.treeview_object->set_node_list({root});
                 expand_tree_node(root);
-                auto selected = view->surface->get_selection_list();
+                auto selected = document_view->page->get_surface()->get_selection_list();
+
+                if(!selected.empty())
+                {
+                    source_id_list.push_back(document_view->page->get_surface()->get_id());
+                }
 
                 for(uint64_t key : selected)
                 {
-                    if(auto item = view->surface->get_preview_control(key))
+                    if(document_view->page->get_surface()->get_preview_control(key))
                     {
-                        source_id_list.push_back(item->get_id());
+                        source_id_list.push_back(key);
                     }
                 }
 
-                if(!selected.empty() && view->document->contains_node(selected.front()))
+                if(!selected.empty() && document_view->document->contains_node(selected.front()))
                 {
                     uint64_t key = selected.front();
-                    treeview_object->set_selected_node(get_number_text(key));
-                    const auto &node = view->document->get_node(key);
-                    auto item = view->surface->get_preview_control(key);
+                    owner.treeview_object->set_selected_node(get_number_text(key));
+                    const auto &node = document_view->document->get_node(key);
+                    auto item = document_view->page->get_surface()->get_preview_control(key);
                     property_list = registry->get_property_list(*item);
 
                     for(auto &property : property_list)
                     {
-                        if(property.name == U"name")
+                        if(property.role == designer_property_role_t::identity)
                         {
                             property.value = node.name;
-                            property.read_only = node.type == U"window";
+                            property.read_only = (key == document_view->document->get_root().key) || (registry->get_registration(node.type).node_type == designer_node_type_t::surface);
                         }
                         else if(node.property_map.contains(property.name))
                         {
@@ -450,14 +431,16 @@ class designer_window::implementation
                         }
                     }
 
-                    if(node.type == U"window")
+                    if(registry->get_registration(node.type).node_type == designer_node_type_t::surface)
                     {
-                        bool has_menu = ranges::any_of(node.child_list, [](const design_node_t &child)
+                        bool has_menu = ranges::any_of(node.child_list, [this](const design_node_t &child)
                         {
-                            return ((child.type == U"menubar") && (child.collection_name == U"menu")) && (!child.property_map.contains(U"visible") || child.property_map.get_property<bool>(U"visible"));
+                            return (registry->get_registration(child.type).node_type == designer_node_type_t::menu) && (!child.property_map.contains(registry->get_property_name(child.type, designer_property_role_t::visibility)) || child.property_map.get_property<bool>(registry->get_property_name(child.type, designer_property_role_t::visibility)));
                         });
 
                         designer_property_t property{U"menu_enabled", has_menu, false};
+                        property.type = designer_value_type_t::boolean;
+                        property.editor = designer_editor_type_t::boolean;
                         property.choice_list[""] = {true, false};
                         property_list.push_back(move(property));
                     }
@@ -470,10 +453,10 @@ class designer_window::implementation
                         {
                             unordered_map<u32string, designer_property_t> property_map;
 
-                            if(view->document->contains_node(selected[index]))
+                            if(document_view->document->contains_node(selected[index]))
                             {
-                                const auto &other_node = view->document->get_node(selected[index]);
-                                auto other_list = registry->get_property_list(*view->surface->get_preview_control(selected[index]));
+                                const auto &other_node = document_view->document->get_node(selected[index]);
+                                auto other_list = registry->get_property_list(*document_view->page->get_surface()->get_preview_control(selected[index]));
 
                                 for(auto &property : other_list)
                                 {
@@ -491,7 +474,7 @@ class designer_window::implementation
 
                         property_list.erase(remove_if(property_list.begin(), property_list.end(), [&other_property_map_list](designer_property_t &property)
                         {
-                            if(property.name == U"name")
+                            if(property.role == designer_property_role_t::identity)
                             {
                                 property.read_only = true;
                             }
@@ -502,7 +485,7 @@ class designer_window::implementation
                             {
                                 auto found = other_property_map.find(property.name);
 
-                                if((found == other_property_map.end()) || (found->second.value.index() != property.value.index()))
+                                if((found == other_property_map.end()) || (((found->second.value.index() != property.value.index()) || (found->second.type != property.type)) || ((found->second.editor != property.editor) || (found->second.action != property.action))))
                                 {
                                     return true;
                                 }
@@ -520,7 +503,7 @@ class designer_window::implementation
             }
             else
             {
-                treeview_object->set_node_list({});
+                owner.treeview_object->set_node_list({});
             }
 
             grid_property->set_source(property_list, [this](const u32string &name, property_value value, const string &field, u32string &error)
@@ -534,14 +517,14 @@ class designer_window::implementation
                 update_layout();
             }
 
-            command_item_map.at(U"undo")->set_enabled((view != nullptr) && view->document->get_can_undo());
-            command_item_map.at(U"redo")->set_enabled((view != nullptr) && view->document->get_can_redo());
-            command_item_map.at(U"move_file")->set_enabled((view != nullptr) && !view->document->get_path().empty());
-            bool can_rename = (view != nullptr) && (view->surface->get_selection_list().size() == size_t{1u});
+            command_item_map.at(U"undo")->set_enabled((document_view != nullptr) && document_view->document->get_can_undo());
+            command_item_map.at(U"redo")->set_enabled((document_view != nullptr) && document_view->document->get_can_redo());
+            command_item_map.at(U"move_file")->set_enabled((document_view != nullptr) && !document_view->document->get_path().empty());
+            bool can_rename = (document_view != nullptr) && (document_view->page->get_surface()->get_selection_list().size() == size_t{1u});
 
             if(can_rename)
             {
-                can_rename = view->surface->get_selection_list().front() != view->document->get_root().key;
+                can_rename = document_view->page->get_surface()->get_selection_list().front() != document_view->document->get_root().key;
             }
 
             command_item_map.at(U"rename")->set_enabled(can_rename);
@@ -573,21 +556,28 @@ class designer_window::implementation
             dialog_window->show_dialog(owner);
         }
 
+        shared_ptr<window> get_dialog_owner()
+        {
+            if(owner.get_closed() || owner.get_disposed())
+            {
+                return {};
+            }
+
+            if(active_dialog && (!active_dialog->get_closed() && !active_dialog->get_disposed()))
+            {
+                return active_dialog;
+            }
+
+            return dynamic_pointer_cast<window>(owner.shared_from_this());
+        }
+
         void show_error_message(const u32string &message)
         {
-            auto dialog_window = make_shared<messagebox>(U"designer_error");
-            dialog_window->set_title(language.get_text(U"error"));
-            dialog_window->set_icon(messagebox_icon_t::error);
-            dialog_window->set_message(message);
-            dialog_window->set_button_list({messagebox_button_t{U"ok", language.get_text(U"confirm")}});
+            auto target = get_dialog_owner();
 
-            if(active_dialog && !active_dialog->get_closed())
+            if(target)
             {
-                dialog_window->show_dialog(*active_dialog);
-            }
-            else
-            {
-                show_dialog(dialog_window);
+                messagebox(message, language.get_text(U"error"), vector<messagebox_button_t>{{U"ok", language.get_text(U"confirm")}}, U"ok", target.get(), messagebox_icon_t::error);
             }
         }
 
@@ -596,211 +586,239 @@ class designer_window::implementation
             show_error_message(convert_str_to_u32str(get_error_message(error)));
         }
 
-        void refresh_document(document_view_t &view)
+        void refresh_document(document_view_t &document_view)
         {
-            view.surface->rebuild_preview();
+            document_view.page->get_surface()->rebuild_preview();
             refresh_inspector();
         }
 
         void refresh_all_document(const shared_ptr<design_document> &document)
         {
-            for(auto &view : document_list)
+            for(auto &document_view : document_list)
             {
-                if(view.document == document)
+                if(document_view.document == document)
                 {
-                    if(view.preview && (view.preview->get_name() != document->get_root().name))
+                    if(document_view.preview && (document_view.preview->get_name() != document->get_root().name))
                     {
-                        stop_preview(view);
+                        stop_preview(document_view);
                     }
 
-                    refresh_document(view);
+                    refresh_document(document_view);
                     break;
                 }
             }
         }
 
-        void prompt_file(bool save, bool save_as, function<void()> continuation = {}, bool move_file = false)
+        void prompt_file(bool save, bool save_as_requested, function<void()> continuation = {}, bool move_file_requested = false)
         {
-            auto view = get_active_view();
+            weak_ptr<uint8_t> token = lifetime;
 
-            if(save && (view == nullptr))
+            try
             {
-                return;
-            }
+                auto document = get_active_document();
 
-            if(((save && !save_as) && !move_file) && !view->document->get_path().empty())
-            {
-                view->document->save(view->document->get_path());
-                refresh_all_document(view->document);
+                if(save && !document)
+                {
+                    return;
+                }
+
+                if(((save && !save_as_requested) && !move_file_requested) && !document->get_path().empty())
+                {
+                    document->save(document->get_path());
+                    refresh_all_document(document);
+
+                    if(continuation)
+                    {
+                        continuation();
+                    }
+
+                    return;
+                }
+
+                auto target = get_dialog_owner();
+
+                if(!target)
+                {
+                    return;
+                }
+
+                file_dialog_option_t option;
+                option.title = language.get_text(move_file_requested ? U"move_file" : (save ? U"save_as" : U"open_file"));
+                option.filter_list = {file_filter_t{language.get_text(U"design_file_filter"), {U"*.easyvruifrm"}}, file_filter_t{language.get_text(U"all_file_filter"), {U"*.*"}}};
+                option.directory = configuration.get_last_directory();
+
+                if(option.directory.empty() && document)
+                {
+                    option.directory = document->get_path().parent_path();
+                }
+
+                if(save)
+                {
+                    option.filename = document->get_path().empty() ? (document->get_root().name + U".easyvruifrm") : document->get_path().filename().u32string();
+                }
+
+                auto directory = make_shared<filesystem::path>(option.directory);
+                auto filter_index = make_shared<size_t>(option.filter_index);
+
+                option.on_directory_changed = [directory](const filesystem::path &value)
+                {
+                    *directory = value;
+                };
+
+                option.on_filter_index_changed = [filter_index](size_t value)
+                {
+                    *filter_index = value;
+                };
+
+                optional<filesystem::path> selected;
+
+                while(true)
+                {
+                    option.directory = *directory;
+                    option.filter_index = *filter_index;
+
+                    if(save)
+                    {
+                        file_save_dialog_option_t save_option;
+                        static_cast<file_dialog_option_t &>(save_option) = option;
+                        save_option.default_extension = U"easyvruifrm";
+                        save_option.confirm_overwrite = !move_file_requested;
+                        save_option.confirm_text = move_file_requested ? language.get_text(U"move") : u32string{};
+                        selected = file_save_dialog(save_option, target.get());
+                    }
+                    else
+                    {
+                        file_open_dialog_option_t open_option;
+                        static_cast<file_dialog_option_t &>(open_option) = option;
+                        auto selection = file_open_dialog(open_option, target.get());
+
+                        if(!selection.empty())
+                        {
+                            selected = selection.front();
+                        }
+                    }
+
+                    if(token.expired())
+                    {
+                        return;
+                    }
+
+                    if(target->get_closed() || target->get_disposed())
+                    {
+                        close_requested = false;
+                        return;
+                    }
+
+                    if(!directory->empty())
+                    {
+                        configuration.set_last_directory(*directory);
+                    }
+
+                    if(!selected)
+                    {
+                        close_requested = false;
+                        return;
+                    }
+
+                    if(!move_file_requested)
+                    {
+                        break;
+                    }
+
+                    error_code error;
+                    bool exists = filesystem::exists(*selected, error);
+                    REQUIRE(!error, error_key_t::operation_failed, error.message());
+                    bool same = exists && filesystem::equivalent(document->get_path(), *selected, error);
+                    REQUIRE(!error, error_key_t::operation_failed, error.message());
+
+                    if(!exists || same)
+                    {
+                        break;
+                    }
+
+                    show_error_message(language.get_text(U"designer_move_target_exists"));
+
+                    if(token.expired())
+                    {
+                        return;
+                    }
+
+                    if(target->get_closed() || target->get_disposed())
+                    {
+                        close_requested = false;
+                        return;
+                    }
+
+                    option.filename = selected->filename().u32string();
+                }
+
+                filesystem::path path = *selected;
+                configuration.set_last_directory(path.parent_path());
+
+                if(save)
+                {
+                    if(path.extension().empty())
+                    {
+                        path += ".easyvruifrm";
+                    }
+
+                    if(move_file_requested)
+                    {
+                        document->move_file(path);
+                    }
+                    else
+                    {
+                        document->save(path);
+                    }
+
+                    refresh_all_document(document);
+                }
+                else
+                {
+                    open_document(path);
+                }
 
                 if(continuation)
                 {
                     continuation();
                 }
-
-                return;
             }
-
-            shared_ptr<file_dialog> dialog_window;
-
-            if(save)
+            catch(const exception &error)
             {
-                shared_ptr<file_save_dialog> saver;
-
-                if(move_file)
-                {
-                    auto mover = make_shared<designer_move_dialog>(U"designer_save");
-                    mover->set_source_path(view->document->get_path());
-                    saver = mover;
-                }
-                else
-                {
-                    saver = make_shared<file_save_dialog>(U"designer_save");
-                }
-
-                saver->set_default_extension(U"easyvrui");
-                dialog_window = saver;
-            }
-            else
-            {
-                dialog_window = make_shared<file_open_dialog>(U"designer_open");
-            }
-
-            dialog_window->set_title(language.get_text(move_file ? U"move_file" : (save ? U"save_as" : U"open_file")));
-            dialog_window->set_filter_list({file_filter_t{language.get_text(U"design_file_filter"), {U"*.easyvrui"}}, file_filter_t{language.get_text(U"all_file_filter"), {U"*.*"}}});
-
-            if(move_file)
-            {
-                auto &button_move = dynamic_cast<button &>(dialog_window->get_control_list()[U"button_confirm"]);
-                button_move.set_text(language.get_text(U"move"));
-            }
-
-            shared_ptr<design_document> document = view ? view->document : nullptr;
-
-            if(!configuration.get_last_directory().empty())
-            {
-                dialog_window->set_directory(configuration.get_last_directory().u32string());
-            }
-            else if(document && !document->get_path().empty())
-            {
-                dialog_window->set_directory(document->get_path().parent_path().u32string());
-            }
-
-            if(save)
-            {
-                dialog_window->set_filename(document->get_path().empty() ? (document->get_root().name + U".easyvrui") : document->get_path().filename().u32string());
-            }
-
-            weak_ptr<file_dialog> weak_dialog = dialog_window;
-
-            dialog_window->on_dialog_finished += [this, weak_dialog, document, save, move_file, continuation](control_base &, event_data_t &)
-            {
-                auto current = weak_dialog.lock();
-
-                if(current)
-                {
-                    auto selected_path = current->get_selected_path();
-                    auto directory = selected_path.empty() ? filesystem::path(current->get_directory()) : filesystem::path(selected_path).parent_path();
-                    configuration.set_last_directory(directory);
-                }
-
-                if(!current || current->get_selected_path().empty())
+                if(!token.expired())
                 {
                     close_requested = false;
-                    return;
+                    report_error(error);
                 }
-
-                filesystem::path path(current->get_selected_path());
-                defer([this, path, document, save, move_file, continuation]() mutable
-                {
-                    try
-                    {
-                        if(save)
-                        {
-                            if(path.extension().empty())
-                            {
-                                path += ".easyvrui";
-                            }
-
-                            if(move_file)
-                            {
-                                document->move_file(path);
-                            }
-                            else
-                            {
-                                document->save(path);
-                            }
-
-                            refresh_all_document(document);
-                        }
-                        else
-                        {
-                            open_document(path);
-                        }
-
-                        if(continuation)
-                        {
-                            continuation();
-                        }
-                    }
-                    catch(const exception &error)
-                    {
-                        close_requested = false;
-                        report_error(error);
-                    }
-                });
-            };
-
-            show_dialog(dialog_window);
+            }
         }
 
-        void run_transaction(document_view_t &view, const function<void()> &operation)
+        void run_transaction(document_view_t &document_view, const function<void()> &operation)
         {
-            view.surface->cancel_interaction();
-            view.document->begin_transaction();
+            document_view.page->get_surface()->cancel_interaction();
+            document_view.document->begin_transaction();
 
             try
             {
                 operation();
-                view.surface->rebuild_preview();
-                view.document->commit_transaction();
+                document_view.page->get_surface()->rebuild_preview();
+                document_view.document->commit_transaction();
             }
             catch(...)
             {
-                view.document->rollback_transaction();
-                view.surface->rebuild_preview();
+                document_view.document->rollback_transaction();
+                document_view.page->get_surface()->rebuild_preview();
                 throw;
             }
 
             refresh_inspector();
         }
 
-        void add_toolbar_separator(const u32string &name)
-        {
-            auto separator = make_shared<toolbar_button>(name);
-            separator->set_separator(true);
-            toolbar_command->button_list.add(separator);
-        }
-
-        void add_toolbar(const u32string &command)
-        {
-            auto button_action = make_shared<toolbar_button>(U"button_" + command);
-            button_action->set_icon(designer_toolbox_icon::create_command_image(command));
-            button_action->set_tooltip_text(language.get_text(command));
-
-            button_action->on_click += [this, command](control_base &, event_data_t &)
-            {
-                execute_command(command);
-            };
-
-            toolbar_command->button_list.add(button_action);
-            command_button_map.emplace(command, button_action);
-        }
-
         void cancel_toolbox_drag()
         {
             bool was_active = toolbox_drag_active;
             auto hand = toolbox_drag_hand;
+            auto type = toolbox_drag_type;
             toolbox_drag_active = false;
             toolbox_drag_preview.reset();
             toolbox_drag_surface.reset();
@@ -809,7 +827,15 @@ class designer_window::implementation
 
             if(was_active)
             {
-                ui_runtime::get_current().release(hand, true);
+                for(const auto &button : toolbox_button_list)
+                {
+                    if((button->get_name() == (U"button_tool_" + type)) && !button->get_disposed())
+                    {
+                        button->cancel_pointer_capture(hand);
+                        break;
+                    }
+                }
+
                 owner.invalidate();
             }
         }
@@ -911,88 +937,82 @@ class designer_window::implementation
             }
         }
 
-        void add_separator(menu_container &parent_target, const u32string &name)
+        void bind_menu_command(menuitem &item, const u32string &command)
         {
-            auto item = make_shared<menuitem>(name);
-            item->set_separator(true);
-            parent_target.item_list.add(item);
+            item.set_text(language.get_text(command));
+
+            item.on_click += [this, command](control_base &, event_data_t &)
+            {
+                execute_command(command);
+            };
+
+            command_item_map.insert_or_assign(command, &item);
         }
 
         void create_menu()
         {
-            menu_main = make_shared<menubar>(U"menu_main");
-            auto menu_file = add_menu(*menu_main, U"file");
-            add_menu(*menu_file, U"new_file", U"Ctrl+N");
-            add_menu(*menu_file, U"open_file", U"Ctrl+O");
-            add_separator(*menu_file, U"separator_save");
-            add_menu(*menu_file, U"save_file", U"Ctrl+S");
-            add_menu(*menu_file, U"save_as", U"Ctrl+Shift+S");
-            add_menu(*menu_file, U"move_file");
-            add_menu(*menu_file, U"close_file", U"Ctrl+W");
-            add_separator(*menu_file, U"separator_exit");
-            add_menu(*menu_file, U"exit", U"Alt+F4");
-            auto menu_edit = add_menu(*menu_main, U"edit");
-            add_menu(*menu_edit, U"undo", U"Ctrl+Z");
-            add_menu(*menu_edit, U"redo", U"Ctrl+Y");
-            add_separator(*menu_edit, U"separator_clipboard");
-            add_menu(*menu_edit, U"cut", U"Ctrl+X");
-            add_menu(*menu_edit, U"copy", U"Ctrl+C");
-            add_menu(*menu_edit, U"paste", U"Ctrl+V");
-            add_menu(*menu_edit, U"remove", U"Delete");
-            add_menu(*menu_edit, U"select_all", U"Ctrl+A");
-            add_separator(*menu_edit, U"separator_rename");
-            add_menu(*menu_edit, U"rename", U"F2");
-            auto menu_view = add_menu(*menu_main, U"view");
-            add_separator(*menu_view, U"separator_zoom");
-            add_menu(*menu_view, U"zoom_in");
-            add_menu(*menu_view, U"zoom_out");
-            add_menu(*menu_view, U"zoom_reset", U"Ctrl+0");
-            auto menu_layout = add_menu(*menu_main, U"layout_menu");
-            auto menu_align = add_menu(*menu_layout, U"alignment");
-            auto menu_edge = add_menu(*menu_align, U"align_edge");
-            add_menu(*menu_edge, U"align_left", U"Ctrl+Alt+ArrowLeft");
-            add_menu(*menu_edge, U"align_top", U"Ctrl+Alt+ArrowUp");
-            add_menu(*menu_edge, U"align_right", U"Ctrl+Alt+ArrowRight");
-            add_menu(*menu_edge, U"align_bottom", U"Ctrl+Alt+ArrowDown");
-            auto menu_center = add_menu(*menu_align, U"align_center_menu");
-            add_menu(*menu_center, U"align_center", U"Ctrl+Alt+C");
-            add_menu(*menu_center, U"align_horizontal", U"Ctrl+Alt+H");
-            add_menu(*menu_center, U"align_vertical", U"Ctrl+Alt+V");
-            auto menu_size = add_menu(*menu_layout, U"size_menu");
-            add_menu(*menu_size, U"same_width");
-            add_menu(*menu_size, U"same_height");
-            auto menu_spacing = add_menu(*menu_layout, U"spacing_menu");
-            add_menu(*menu_spacing, U"distribute_horizontal");
-            add_menu(*menu_spacing, U"distribute_vertical");
-            auto menu_order = add_menu(*menu_layout, U"order_menu");
-            add_menu(*menu_order, U"bring_front");
-            add_menu(*menu_order, U"send_back");
-            auto menu_export = add_menu(*menu_main, U"export");
-            add_menu(*menu_export, U"export_python");
-            add_menu(*menu_export, U"export_cpp");
-            auto menu_run = add_menu(*menu_main, U"execution");
-            add_menu(*menu_run, U"run_preview", U"F5");
-            owner.set_menu(menu_main);
+            bind_menu_command(*owner.menuitem_file, U"file");
+            bind_menu_command(*owner.menuitem_new_file, U"new_file");
+            bind_menu_command(*owner.menuitem_open_file, U"open_file");
+            bind_menu_command(*owner.menuitem_save_file, U"save_file");
+            bind_menu_command(*owner.menuitem_save_as, U"save_as");
+            bind_menu_command(*owner.menuitem_move_file, U"move_file");
+            bind_menu_command(*owner.menuitem_close_file, U"close_file");
+            bind_menu_command(*owner.menuitem_exit, U"exit");
+            bind_menu_command(*owner.menuitem_edit, U"edit");
+            bind_menu_command(*owner.menuitem_undo, U"undo");
+            bind_menu_command(*owner.menuitem_redo, U"redo");
+            bind_menu_command(*owner.menuitem_cut, U"cut");
+            bind_menu_command(*owner.menuitem_copy, U"copy");
+            bind_menu_command(*owner.menuitem_paste, U"paste");
+            bind_menu_command(*owner.menuitem_remove, U"remove");
+            bind_menu_command(*owner.menuitem_select_all, U"select_all");
+            bind_menu_command(*owner.menuitem_rename, U"rename");
+            bind_menu_command(*owner.menuitem_view, U"view");
+            bind_menu_command(*owner.menuitem_zoom_in, U"zoom_in");
+            bind_menu_command(*owner.menuitem_zoom_out, U"zoom_out");
+            bind_menu_command(*owner.menuitem_zoom_reset, U"zoom_reset");
+            bind_menu_command(*owner.menuitem_layout, U"layout_menu");
+            bind_menu_command(*owner.menuitem_alignment, U"alignment");
+            bind_menu_command(*owner.menuitem_align_edge, U"align_edge");
+            bind_menu_command(*owner.menuitem_align_left, U"align_left");
+            bind_menu_command(*owner.menuitem_align_top, U"align_top");
+            bind_menu_command(*owner.menuitem_align_right, U"align_right");
+            bind_menu_command(*owner.menuitem_align_bottom, U"align_bottom");
+            bind_menu_command(*owner.menuitem_align_center_menu, U"align_center_menu");
+            bind_menu_command(*owner.menuitem_align_center, U"align_center");
+            bind_menu_command(*owner.menuitem_align_horizontal, U"align_horizontal");
+            bind_menu_command(*owner.menuitem_align_vertical, U"align_vertical");
+            bind_menu_command(*owner.menuitem_size, U"size_menu");
+            bind_menu_command(*owner.menuitem_same_width, U"same_width");
+            bind_menu_command(*owner.menuitem_same_height, U"same_height");
+            bind_menu_command(*owner.menuitem_spacing, U"spacing_menu");
+            bind_menu_command(*owner.menuitem_distribute_horizontal, U"distribute_horizontal");
+            bind_menu_command(*owner.menuitem_distribute_vertical, U"distribute_vertical");
+            bind_menu_command(*owner.menuitem_order, U"order_menu");
+            bind_menu_command(*owner.menuitem_bring_front, U"bring_front");
+            bind_menu_command(*owner.menuitem_send_back, U"send_back");
+            bind_menu_command(*owner.menuitem_export, U"menu_export");
+            bind_menu_command(*owner.menuitem_export_python, U"export_python");
+            bind_menu_command(*owner.menuitem_export_cpp, U"export_cpp");
+            bind_menu_command(*owner.menuitem_execution, U"execution");
+            bind_menu_command(*owner.menuitem_run_preview, U"run_preview");
         }
 
         void add_document(shared_ptr<design_document> document)
         {
             u32string suffix = get_number_text(next_document++);
-            document_view_t view;
-            view.document = move(document);
-            view.page = make_shared<tabpage>(U"page_document_" + suffix);
-            view.viewport = make_shared<scrollpanel>(U"scrollpanel_design_" + suffix);
-            view.viewport->set_rect(rectangle_t{0u, 0u, 900u, 800u});
-            view.surface = make_shared<design_surface>(U"design_surface_" + suffix);
-            view.surface->set_document(view.document, registry);
-            view.surface->set_rect(rectangle_t{0u, 0u, 1200u, 1000u});
+            document_view_t document_view;
+            document_view.document = move(document);
+            auto page = make_shared<document_page>(U"tabpage_document_" + suffix, document_view.document, registry);
+            document_view.page = page;
 
-            view.surface->command_handler = [this](const u32string &command)
+            document_view.page->get_surface()->command_handler = [this](const u32string &command)
             {
                 execute_command(command);
             };
 
-            view.surface->on_selection_changed += [this](control_base &, event_data_t &)
+            document_view.page->get_surface()->on_selection_changed += [this](control_base &, event_data_t &)
             {
                 defer([this]()
                 {
@@ -1000,7 +1020,7 @@ class designer_window::implementation
                 });
             };
 
-            view.surface->on_design_changed += [this](control_base &, event_data_t &)
+            document_view.page->get_surface()->on_design_changed += [this](control_base &, event_data_t &)
             {
                 defer([this]()
                 {
@@ -1008,7 +1028,7 @@ class designer_window::implementation
                 });
             };
 
-            view.surface->on_error += [this](control_base &, event_data_t &event)
+            document_view.page->get_surface()->on_error += [this](control_base &, event_data_t &event)
             {
                 if(event.data.contains(U"message"))
                 {
@@ -1016,32 +1036,30 @@ class designer_window::implementation
                 }
             };
 
-            view.viewport->get_control_list().add(view.surface);
-            view.page->get_control_list().add(view.viewport);
             refreshing = true;
-            document_list.push_back(view);
-            tabcontrol_document->tabpage_list.add(view.page, view.document->get_root().name);
-            tabcontrol_document->set_selected_index(static_cast<int64_t>(document_list.size()) - int64_t{1});
+            document_list.push_back(document_view);
+            owner.tabcontrol_document->page_list.add(document_view.page, document_view.document->get_root().name);
+            owner.tabcontrol_document->set_selected_index(static_cast<int64_t>(document_list.size()) - int64_t{1});
             refreshing = false;
-            view.surface->set_selection_list({view.document->get_root().key});
+            document_view.page->get_surface()->set_selection_list({document_view.document->get_root().key});
             update_layout();
             refresh_inspector();
         }
 
-        vector<uint64_t> get_top_selection(const document_view_t &view) const
+        vector<uint64_t> get_top_selection(const document_view_t &document_view) const
         {
             vector<uint64_t> result;
-            set<uint64_t> selected(view.surface->get_selection_list().begin(), view.surface->get_selection_list().end());
+            set<uint64_t> selected(document_view.page->get_surface()->get_selection_list().begin(), document_view.page->get_surface()->get_selection_list().end());
 
-            for(uint64_t key : view.surface->get_selection_list())
+            for(uint64_t key : document_view.page->get_surface()->get_selection_list())
             {
-                if((key == view.document->get_root().key) || !view.document->contains_node(key))
+                if((key == document_view.document->get_root().key) || !document_view.document->contains_node(key))
                 {
                     continue;
                 }
 
                 bool nested = false;
-                uint64_t parent_target = view.document->get_parent_key(key);
+                uint64_t parent_target = document_view.document->get_parent_key(key);
 
                 while(parent_target != 0u)
                 {
@@ -1051,7 +1069,7 @@ class designer_window::implementation
                         break;
                     }
 
-                    parent_target = view.document->get_parent_key(parent_target);
+                    parent_target = document_view.document->get_parent_key(parent_target);
                 }
 
                 if(!nested)
@@ -1099,7 +1117,7 @@ class designer_window::implementation
             {
                 property_value value = property;
 
-                if(offset && (property_name == U"rect"))
+                if(offset && (property_name == registry->get_property_name(source.type, designer_property_role_t::geometry)))
                 {
                     auto rectangle = get<rectangle_t>(value);
 
@@ -1115,11 +1133,6 @@ class designer_window::implementation
                 document.set_property(key, property_name, move(value));
             }
 
-            for(const auto &[event_name, handler_name] : source.event_handler_map)
-            {
-                document.set_event_handler(key, event_name, handler_name);
-            }
-
             for(const auto &child : source.child_list)
             {
                 paste_node(document, key, child, false);
@@ -1130,9 +1143,9 @@ class designer_window::implementation
 
         void modify_selection(const u32string &command)
         {
-            auto view = get_active_view();
+            auto document_view = get_active_view();
 
-            if(view == nullptr)
+            if(document_view == nullptr)
             {
                 return;
             }
@@ -1141,7 +1154,7 @@ class designer_window::implementation
             {
                 vector<uint64_t> key_list;
 
-                for(const auto &child : view->document->get_root().child_list)
+                for(const auto &child : document_view->document->get_root().child_list)
                 {
                     if(child.collection_name == U"control_list")
                     {
@@ -1149,12 +1162,12 @@ class designer_window::implementation
                     }
                 }
 
-                view->surface->set_selection_list(move(key_list));
+                document_view->page->get_surface()->set_selection_list(move(key_list));
                 refresh_inspector();
                 return;
             }
 
-            auto selected = get_top_selection(*view);
+            auto selected = get_top_selection(*document_view);
 
             if((command == U"copy") || (command == U"cut"))
             {
@@ -1162,7 +1175,7 @@ class designer_window::implementation
 
                 for(uint64_t key : selected)
                 {
-                    clipboard_node_list.push_back(view->document->get_node(key));
+                    clipboard_node_list.push_back(document_view->document->get_node(key));
                 }
             }
 
@@ -1171,16 +1184,16 @@ class designer_window::implementation
                 return;
             }
 
-            run_transaction(*view, [this, view, selected, command]()
+            run_transaction(*document_view, [this, document_view, selected, command]()
             {
                 if(command == U"paste")
                 {
-                    uint64_t parent_target = view->document->get_root().key;
-                    const auto &selection = view->surface->get_selection_list();
+                    uint64_t parent_target = document_view->document->get_root().key;
+                    const auto &selection = document_view->page->get_surface()->get_selection_list();
 
                     if(!selection.empty())
                     {
-                        auto item = view->surface->get_preview_control(selection.front());
+                        auto item = document_view->page->get_surface()->get_preview_control(selection.front());
 
                         if(dynamic_cast<container_control *>(item.get()) != nullptr)
                         {
@@ -1188,7 +1201,7 @@ class designer_window::implementation
                         }
                         else
                         {
-                            parent_target = view->document->get_parent_key(selection.front());
+                            parent_target = document_view->document->get_parent_key(selection.front());
                         }
                     }
 
@@ -1196,27 +1209,27 @@ class designer_window::implementation
 
                     for(const auto &node : clipboard_node_list)
                     {
-                        pasted.push_back(paste_node(*view->document, parent_target, node, true));
+                        pasted.push_back(paste_node(*document_view->document, parent_target, node, true));
                     }
 
-                    view->surface->set_selection_list(move(pasted));
+                    document_view->page->get_surface()->set_selection_list(move(pasted));
                 }
                 else if(((command == U"remove") || (command == U"delete")) || (command == U"cut"))
                 {
                     for(uint64_t key : selected)
                     {
-                        view->document->remove_node(key);
+                        document_view->document->remove_node(key);
                     }
 
-                    view->surface->set_selection_list({view->document->get_root().key});
+                    document_view->page->get_surface()->set_selection_list({document_view->document->get_root().key});
                 }
                 else
                 {
                     for(uint64_t key : selected)
                     {
-                        uint64_t parent_target = view->document->get_parent_key(key);
-                        size_t index = (command == U"send_back") ? 0u : view->document->get_node(parent_target).child_list.size();
-                        view->document->move_node(key, parent_target, view->document->get_node(key).collection_name, index);
+                        uint64_t parent_target = document_view->document->get_parent_key(key);
+                        size_t index = (command == U"send_back") ? 0u : document_view->document->get_node(parent_target).child_list.size();
+                        document_view->document->move_node(key, parent_target, document_view->document->get_node(key).collection_name, index);
                     }
                 }
             });
@@ -1224,25 +1237,25 @@ class designer_window::implementation
 
         void align_selection(const u32string &command)
         {
-            auto view = get_active_view();
+            auto document_view = get_active_view();
 
-            if(view == nullptr)
+            if(document_view == nullptr)
             {
                 return;
             }
 
-            auto selected = get_top_selection(*view);
+            auto selected = get_top_selection(*document_view);
 
             if(selected.size() < size_t{2u})
             {
                 return;
             }
 
-            uint64_t parent_target = view->document->get_parent_key(selected.front());
+            uint64_t parent_target = document_view->document->get_parent_key(selected.front());
 
             for(uint64_t key : selected)
             {
-                if(view->document->get_parent_key(key) != parent_target)
+                if(document_view->document->get_parent_key(key) != parent_target)
                 {
                     throw designer_error(U"designer_same_parent", "get_parent_key(key) == parent");
                 }
@@ -1260,7 +1273,7 @@ class designer_window::implementation
 
             for(uint64_t key : selected)
             {
-                auto rectangle = view->surface->get_preview_control(key)->get_rect();
+                auto rectangle = document_view->page->get_surface()->get_preview_control(key)->get_rect();
                 rectangle_map.emplace(key, rectangle);
                 left = min(left, static_cast<double>(rectangle.left));
                 top = min(top, static_cast<double>(rectangle.top));
@@ -1285,7 +1298,7 @@ class designer_window::implementation
                 });
             }
 
-            run_transaction(*view, [view, selected, rectangle_map, left, top, right, bottom, total_width, total_height, maximum_width, maximum_height, command, distribute, horizontal]()
+            run_transaction(*document_view, [this, document_view, selected, rectangle_map, left, top, right, bottom, total_width, total_height, maximum_width, maximum_height, command, distribute, horizontal]()
             {
                 double coordinate = horizontal ? left : top;
                 double span = horizontal ? (right - left) : (bottom - top);
@@ -1347,52 +1360,44 @@ class designer_window::implementation
                         rectangle.height = maximum_height;
                     }
 
-                    view->document->set_property(selected[index], U"rect", rectangle);
+                    document_view->document->set_property(selected[index], registry->get_property_name(document_view->document->get_node(selected[index]).type, designer_property_role_t::geometry), rectangle);
                 }
             });
         }
 
         void prompt_rename()
         {
-            auto view = get_active_view();
+            weak_ptr<uint8_t> token = lifetime;
+            auto document_view = get_active_view();
 
-            if((view == nullptr) || view->surface->get_selection_list().empty())
+            if((document_view == nullptr) || document_view->page->get_surface()->get_selection_list().empty())
             {
                 return;
             }
 
-            uint64_t key = view->surface->get_selection_list().front();
-            auto document = view->document;
-            auto dialog_window = make_shared<inputbox>(U"designer_rename");
-            dialog_window->set_title(language.get_text(U"rename"));
-            dialog_window->set_prompt(language.get_text(U"property_name"));
-            dialog_window->set_text(document->get_node(key).name);
-            weak_ptr<inputbox> weak_dialog = dialog_window;
+            uint64_t key = document_view->page->get_surface()->get_selection_list().front();
+            auto document = document_view->document;
+            auto target = get_dialog_owner();
 
-            dialog_window->on_dialog_finished += [this, weak_dialog, document, key](control_base &, event_data_t &)
+            if(!target)
             {
-                auto current = weak_dialog.lock();
+                return;
+            }
 
-                if(current && current->get_accepted())
-                {
-                    u32string name = current->get_text();
+            auto selected = inputbox(language.get_text(U"property_name"), language.get_text(U"rename"), document->get_node(key).name, target.get());
 
-                    defer([this, document, key, name]()
-                    {
-                        try
-                        {
-                            document->rename_node(key, name);
-                            refresh_all_document(document);
-                        }
-                        catch(const exception &error)
-                        {
-                            report_error(error);
-                        }
-                    });
-                }
-            };
+            if(token.expired())
+            {
+                return;
+            }
 
-            show_dialog(dialog_window);
+            if((!selected || target->get_closed()) || (target->get_disposed() || !document->contains_node(key)))
+            {
+                return;
+            }
+
+            document->rename_node(key, *selected);
+            refresh_all_document(document);
         }
 
         void export_model(const design_document &document, const filesystem::path &directory, bool python)
@@ -1447,22 +1452,22 @@ class designer_window::implementation
             prepare_document(document, [this, document, python]()
             {
                 export_model(*document, document->get_path().parent_path(), python);
-                auto dialog_window = make_shared<messagebox>(U"designer_export_complete");
-                dialog_window->set_title(language.get_text(U"exported"));
-                dialog_window->set_icon(messagebox_icon_t::information);
-                auto file_name = document->get_path().stem().u32string() + (python ? U".py" : U".h / .cpp");
-                dialog_window->set_message((language.get_text(U"exported") + U"\n") + file_name);
-                dialog_window->set_button_list({messagebox_button_t{U"ok", language.get_text(U"confirm")}});
-                show_dialog(dialog_window);
+                auto target = get_dialog_owner();
+
+                if(target)
+                {
+                    auto file_name = document->get_path().stem().u32string() + (python ? U".py" : U".h / .cpp");
+                    messagebox((language.get_text(U"exported") + U"\n") + file_name, language.get_text(U"exported"), vector<messagebox_button_t>{{U"ok", language.get_text(U"confirm")}}, U"ok", target.get(), messagebox_icon_t::information);
+                }
             },
             false);
         }
 
         void start_preview(const shared_ptr<design_document> &document)
         {
-            auto found = ranges::find_if(document_list, [&document](const document_view_t &view)
+            auto found = ranges::find_if(document_list, [&document](const document_view_t &document_view)
             {
-                return view.document == document;
+                return document_view.document == document;
             });
 
             if(found == document_list.end())
@@ -1471,7 +1476,7 @@ class designer_window::implementation
             }
 
             stop_preview(*found);
-            auto preview = found->surface->create_preview_window();
+            auto preview = found->page->get_surface()->create_preview_window();
             found->preview = preview;
             weak_ptr<uint8_t> token = lifetime;
 
@@ -1502,21 +1507,21 @@ class designer_window::implementation
 
         void toggle_preview()
         {
-            auto view = get_active_view();
+            auto document_view = get_active_view();
 
-            if(view == nullptr)
+            if(document_view == nullptr)
             {
                 return;
             }
 
-            if(view->preview && !view->preview->get_closed())
+            if(document_view->preview && !document_view->preview->get_closed())
             {
-                stop_preview(*view);
+                stop_preview(*document_view);
                 refresh_preview_command();
                 return;
             }
 
-            auto document = view->document;
+            auto document = document_view->document;
 
             if(!document->get_path().empty() && !document->get_dirty())
             {
@@ -1529,40 +1534,22 @@ class designer_window::implementation
                 return;
             }
 
-            auto dialog_window = make_shared<messagebox>(U"designer_save_before_start");
-            dialog_window->set_title(language.get_text(U"unsaved"));
-            dialog_window->set_icon(messagebox_icon_t::question);
-            dialog_window->set_message(language.get_text(U"save_before_start"));
-            dialog_window->set_button_list({messagebox_button_t{U"save", language.get_text(U"save_and_start")}, messagebox_button_t{U"cancel", language.get_text(U"cancel")}});
-            weak_ptr<messagebox> weak_dialog = dialog_window;
+            auto target = get_dialog_owner();
 
-            dialog_window->on_dialog_finished += [this, weak_dialog, document](control_base &, event_data_t &)
+            if(!target)
             {
-                auto current = weak_dialog.lock();
+                return;
+            }
 
-                if(!current || (current->get_dialog_result() != "save"))
+            auto result = messagebox(language.get_text(U"save_before_start"), language.get_text(U"unsaved"), vector<messagebox_button_t>{{U"save", language.get_text(U"save_and_start")}, {U"cancel", language.get_text(U"cancel")}}, U"save", target.get(), messagebox_icon_t::question);
+
+            if(((result == U"save") && !target->get_closed()) && (!target->get_disposed() && (get_active_document() == document)))
+            {
+                prepare_document(document, [this, document]()
                 {
-                    return;
-                }
-
-                defer([this, document, weak_dialog]()
-                {
-                    if(active_dialog == weak_dialog.lock())
-                    {
-                        active_dialog.reset();
-                    }
-
-                    if(get_active_document() == document)
-                    {
-                        prepare_document(document, [this, document]()
-                        {
-                            start_preview(document);
-                        });
-                    }
+                    start_preview(document);
                 });
-            };
-
-            show_dialog(dialog_window);
+            }
         }
 
         void request_exit()
@@ -1576,15 +1563,15 @@ class designer_window::implementation
                 return;
             }
 
-            tabcontrol_document->set_selected_index(static_cast<int64_t>(document_list.size()) - int64_t{1});
+            owner.tabcontrol_document->set_selected_index(static_cast<int64_t>(document_list.size()) - int64_t{1});
             request_close_document();
         }
 
         void remove_document(const shared_ptr<design_document> &document)
         {
-            auto iterator = ranges::find_if(document_list, [&document](const document_view_t &view)
+            auto iterator = ranges::find_if(document_list, [&document](const document_view_t &document_view)
             {
-                return view.document == document;
+                return document_view.document == document;
             });
 
             if(iterator == document_list.end())
@@ -1596,74 +1583,48 @@ class designer_window::implementation
             auto page = iterator->page;
             stop_preview(*iterator);
             document_list.erase(iterator);
-            tabcontrol_document->tabpage_list.remove(*page);
+            owner.tabcontrol_document->page_list.remove(*page);
             refreshing = false;
             refresh_inspector();
 
             if(close_requested)
             {
-                request_exit();
+                defer([this]()
+                {
+                    request_exit();
+                });
             }
         }
 
         void add_page()
         {
-            auto view = get_active_view();
+            auto document_view = get_active_view();
 
-            if((view == nullptr) || view->surface->get_selection_list().empty())
+            if((document_view == nullptr) || document_view->page->get_surface()->get_selection_list().empty())
             {
                 return;
             }
 
-            uint64_t key = view->surface->get_selection_list().front();
-            const auto &node = view->document->get_node(key);
+            uint64_t key = document_view->page->get_surface()->get_selection_list().front();
+            const auto &node = document_view->document->get_node(key);
 
-            if(node.type != U"tabcontrol")
+            if(registry->get_registration(node.type).node_type != designer_node_type_t::page_container)
             {
                 return;
             }
 
-            run_transaction(*view, [this, view, key]()
+            run_transaction(*document_view, [this, document_view, key]()
             {
-                u32string name = get_unique_name(*view->document, key, U"page", U"tabpage_list");
-                uint64_t child = view->document->add_control(key, U"tabpage", name, U"tabpage_list", name);
-                view->surface->set_selection_list({child});
+                auto container = dynamic_pointer_cast<container_control>(document_view->page->get_surface()->get_preview_control(key));
+                const auto &collection_name = registry->get_registration(container->get_type()).collection_name;
+                const auto &child_type = registry->get_registration(document_view->document->get_node(key).type).default_child_type;
+                u32string name = get_unique_name(*document_view->document, key, U"page", collection_name);
+                uint64_t child = document_view->document->add_control(key, child_type, name, collection_name, name);
+                document_view->page->get_surface()->set_selection_list({child});
             });
         }
 
-        void append_tree_row(const vector<tree_node_t> &node_list, const u32string &parent_target, vector<vector<grid_value_t>> &row_list) const
-        {
-            for(const auto &node : node_list)
-            {
-                row_list.push_back({node.name, node.text, parent_target});
-                append_tree_row(node.child_list, node.name, row_list);
-            }
-        }
-
-        vector<tree_node_t> build_tree_node_list(const vector<vector<grid_value_t>> &row_list, const u32string &parent_target, set<size_t> &visited) const
-        {
-            vector<tree_node_t> result;
-
-            for(size_t index = 0u;index < row_list.size();index++)
-            {
-                const auto &row = row_list[index];
-
-                if(grid::get_value_text(row.at(2u)) == parent_target)
-                {
-                    if(!visited.insert(index).second)
-                    {
-                        throw designer_error(U"designer_tree_cycle", "visited.insert(index).second");
-                    }
-
-                    u32string name = grid::get_value_text(row.at(0u));
-                    result.push_back(tree_node_t{name, grid::get_value_text(row.at(1u)), build_tree_node_list(row_list, name, visited)});
-                }
-            }
-
-            return result;
-        }
-
-        void apply_collection(design_document &document, uint64_t key, const u32string &mode, const vector<vector<grid_value_t>> &row_list)
+        void apply_collection(design_document &document, uint64_t key, const u32string &mode, const vector<vector<grid_value_t>> &row_list, const vector<grid_column_t> &initial_column_list = {})
         {
             document.begin_transaction();
 
@@ -1679,13 +1640,18 @@ class designer_window::implementation
                     }
 
                     document.set_property(key, U"item_list", text_list);
-                    document.set_property(key, U"selected_index", int64_t{-1});
+                    document.set_property(key, registry->get_property_name(document.get_node(key).type, designer_property_role_t::selection), int64_t{-1});
                 }
                 else if(mode == U"row_list")
                 {
+                    if(document.get_node(key).column_list.empty() && !initial_column_list.empty())
+                    {
+                        document.set_column_list(key, initial_column_list);
+                    }
+
                     auto value = row_list;
 
-                    if(document.get_node(key).type == U"listview")
+                    if((registry->get_registration(document.get_node(key).type).content_type == designer_content_type_t::table) && registry->get_registration(document.get_node(key).type).text_cell_only)
                     {
                         for(auto &row : value)
                         {
@@ -1709,21 +1675,23 @@ class designer_window::implementation
                     for(const auto &row : row_list)
                     {
                         string encoded_width = convert_u32str_to_str(grid::get_value_text(row.at(1u)));
-                        uint64_t width = DEFAULT_COLUMN_WIDTH;
 
-                        if(!encoded_width.empty())
+                        if(encoded_width.empty())
                         {
-                            auto parsed = from_chars(encoded_width.data(), encoded_width.data() + encoded_width.size(), width);
-
-                            if((parsed.ec != errc{}) || (parsed.ptr != (encoded_width.data() + encoded_width.size())))
-                            {
-                                throw designer_error(U"designer_column_width", "width is an unsigned integer");
-                            }
+                            throw designer_error(U"designer_column_width", "width is a nonempty positive integer");
                         }
 
-                        if(width == 0u)
+                        uint64_t width = 0u;
+                        auto parsed_width = from_chars(encoded_width.data(), encoded_width.data() + encoded_width.size(), width);
+
+                        if((parsed_width.ec != errc{}) || (parsed_width.ptr != (encoded_width.data() + encoded_width.size())))
                         {
-                            throw designer_error(U"designer_column_width", "width > 0u");
+                            throw designer_error(U"designer_column_width", "width is a positive integer");
+                        }
+
+                        if((width == 0u) || (width > static_cast<uint64_t>(numeric_limits<int64_t>::max())))
+                        {
+                            throw designer_error(U"designer_column_width", "width is positive and representable");
                         }
 
                         optional<size_t> source_index;
@@ -1735,9 +1703,9 @@ class designer_window::implementation
                             if(!encoded_index.empty())
                             {
                                 size_t index = 0u;
-                                auto parsed = from_chars(encoded_index.data(), encoded_index.data() + encoded_index.size(), index);
+                                auto parsed_index = from_chars(encoded_index.data(), encoded_index.data() + encoded_index.size(), index);
 
-                                if(((parsed.ec != errc{}) || (parsed.ptr != (encoded_index.data() + encoded_index.size()))) || ((index >= previous_column_list.size()) || !used_source_set.insert(index).second))
+                                if(((parsed_index.ec != errc{}) || (parsed_index.ptr != (encoded_index.data() + encoded_index.size()))) || ((index >= previous_column_list.size()) || !used_source_set.insert(index).second))
                                 {
                                     throw designer_error(U"designer_collection", "column identity is valid and unique");
                                 }
@@ -1746,7 +1714,7 @@ class designer_window::implementation
                             }
                         }
 
-                        bool editable = source_index ? previous_column_list[*source_index].editable : (document.get_node(key).type == U"grid");
+                        bool editable = source_index ? previous_column_list[*source_index].editable : ((registry->get_registration(document.get_node(key).type).content_type == designer_content_type_t::table) && !registry->get_registration(document.get_node(key).type).text_cell_only);
                         column_list.push_back(grid_column_t{grid::get_value_text(row.at(0u)), width, editable});
                         source_index_list.push_back(source_index);
                     }
@@ -1768,34 +1736,10 @@ class designer_window::implementation
                     document.set_column_list(key, move(column_list));
                     document.set_row_list(key, move(mapped_row_list));
                 }
-                else if(mode == U"node_list")
-                {
-                    set<size_t> visited;
-                    set<u32string> name_set;
-
-                    for(const auto &row : row_list)
-                    {
-                        u32string name = grid::get_value_text(row.at(0u));
-
-                        if(name.empty() || !name_set.insert(name).second)
-                        {
-                            throw designer_error(U"designer_duplicate_name", "!name.empty() && name_set.insert(name).second");
-                        }
-                    }
-
-                    auto result = build_tree_node_list(row_list, {}, visited);
-
-                    if(visited.size() != row_list.size())
-                    {
-                        throw designer_error(U"designer_tree_cycle", "visited.size() == row_list.size()");
-                    }
-
-                    document.set_node_list(key, move(result));
-                }
 
                 auto probe_document = make_shared<design_document>();
                 probe_document->load_json_text(document.get_json_text());
-                auto probe = make_shared<design_surface>(U"collection_validation");
+                auto probe = make_shared<design_surface>(U"control_design_surface_collection_validation");
                 probe->set_document(probe_document, registry);
                 document.commit_transaction();
             }
@@ -1815,13 +1759,16 @@ class designer_window::implementation
                 u32string text;
             };
 
+            auto container = dynamic_pointer_cast<container_control>(registry->create_control(document.get_node(key).type, U"collection_descriptor", true));
+            const auto &collection_name = registry->get_registration(container->get_type()).collection_name;
+            const auto &child_type = registry->get_registration(document.get_node(key).type).default_child_type;
             vector<page_change_t> page_list;
             set<uint64_t> original_key_set;
             vector<uint64_t> original_key_list;
 
             for(const auto &child : document.get_node(key).child_list)
             {
-                if(child.collection_name == U"tabpage_list")
+                if(child.collection_name == collection_name)
                 {
                     original_key_set.insert(child.key);
                     original_key_list.push_back(child.key);
@@ -1867,7 +1814,7 @@ class designer_window::implementation
 
             uint64_t selected_key = 0u;
             auto preview = get_active_view();
-            auto tab = preview ? dynamic_pointer_cast<tabcontrol>(preview->surface->get_preview_control(key)) : shared_ptr<tabcontrol>{};
+            auto tab = preview ? dynamic_pointer_cast<tabcontrol>(preview->page->get_surface()->get_preview_control(key)) : shared_ptr<tabcontrol>{};
             int64_t selected = tab ? tab->get_selected_index() : int64_t{-1};
 
             if((selected >= 0) && (static_cast<size_t>(selected) < original_key_list.size()))
@@ -1925,7 +1872,7 @@ class designer_window::implementation
 
                     if(page.key == 0u)
                     {
-                        page.key = document.add_control(key, U"tabpage", page.name, U"tabpage_list", page.text);
+                        page.key = document.add_control(key, child_type, page.name, collection_name, page.text);
                     }
                     else
                     {
@@ -1933,7 +1880,7 @@ class designer_window::implementation
                         document.set_collection_text(page.key, page.text);
                     }
 
-                    document.move_node(page.key, key, U"tabpage_list", index);
+                    document.move_node(page.key, key, collection_name, index);
 
                     if(page.key == selected_key)
                     {
@@ -1941,7 +1888,7 @@ class designer_window::implementation
                     }
                 }
 
-                document.set_property(key, U"selected_index", selected_index);
+                document.set_property(key, registry->get_property_name(document.get_node(key).type, designer_property_role_t::selection), selected_index);
                 document.commit_transaction();
             }
             catch(...)
@@ -1953,32 +1900,34 @@ class designer_window::implementation
 
         void edit_tabpage_collection()
         {
-            auto view = get_active_view();
+            auto document_view = get_active_view();
 
-            if((view == nullptr) || (view->surface->get_selection_list().size() != size_t{1u}))
+            if((document_view == nullptr) || (document_view->page->get_surface()->get_selection_list().size() != size_t{1u}))
             {
                 return;
             }
 
-            uint64_t key = view->surface->get_selection_list().front();
-            const auto &node = view->document->get_node(key);
+            uint64_t key = document_view->page->get_surface()->get_selection_list().front();
+            const auto &node = document_view->document->get_node(key);
 
-            if(node.type != U"tabcontrol")
+            if(registry->get_registration(node.type).node_type != designer_node_type_t::page_container)
             {
                 return;
             }
 
+            auto container = dynamic_pointer_cast<container_control>(document_view->page->get_surface()->get_preview_control(key));
+            const auto &collection_name = registry->get_registration(container->get_type()).collection_name;
             vector<vector<grid_value_t>> row_list;
 
             for(const auto &page : node.child_list)
             {
-                if(page.collection_name == U"tabpage_list")
+                if(page.collection_name == collection_name)
                 {
                     row_list.push_back({page.name, page.collection_text, get_number_text(page.key)});
                 }
             }
 
-            auto document = view->document;
+            auto document = document_view->document;
             auto dialog_window = make_shared<designer_table_dialog>(U"designer_tabpage_collection");
             dialog_window->set_title(language.get_text(U"edit_collection"));
 
@@ -2007,22 +1956,22 @@ class designer_window::implementation
 
         void edit_toolbar()
         {
-            auto view = get_active_view();
+            auto document_view = get_active_view();
 
-            if((view == nullptr) || (view->surface->get_selection_list().size() != size_t{1u}))
+            if((document_view == nullptr) || (document_view->page->get_surface()->get_selection_list().size() != size_t{1u}))
             {
                 return;
             }
 
-            uint64_t key = view->surface->get_selection_list().front();
-            const auto &node = view->document->get_node(key);
+            uint64_t key = document_view->page->get_surface()->get_selection_list().front();
+            const auto &node = document_view->document->get_node(key);
 
-            if(node.type != U"toolbar")
+            if(registry->get_registration(node.type).content_type != designer_content_type_t::toolbar)
             {
                 return;
             }
 
-            auto document = view->document;
+            auto document = document_view->document;
             auto dialog_window = make_shared<designer_toolbar_dialog>(U"designer_toolbar");
 
             dialog_window->set_source(node.button_list, [this, document, key](designer_toolbar_dialog &source_dialog, u32string &error)
@@ -2034,7 +1983,7 @@ class designer_window::implementation
                     document->set_button_list(key, source_dialog.get_button_list());
                     auto validation_document = make_shared<design_document>();
                     validation_document->load_json_text(document->get_json_text());
-                    auto validation_surface = make_shared<design_surface>(U"toolbar_validation");
+                    auto validation_surface = make_shared<design_surface>(U"control_design_surface_toolbar_validation");
                     validation_surface->set_document(validation_document, registry);
                     document->commit_transaction();
 
@@ -2058,14 +2007,14 @@ class designer_window::implementation
 
         void edit_menu()
         {
-            auto view = get_active_view();
+            auto document_view = get_active_view();
 
-            if(view == nullptr)
+            if(document_view == nullptr)
             {
                 return;
             }
 
-            auto document = view->document;
+            auto document = document_view->document;
             uint64_t key = document->get_root().key;
             auto dialog_window = make_shared<designer_menu_dialog>(U"designer_menu");
 
@@ -2092,6 +2041,49 @@ class designer_window::implementation
             show_dialog(dialog_window);
         }
 
+        void edit_tree_collection()
+        {
+            auto document_view = get_active_view();
+
+            if((document_view == nullptr) || (document_view->page->get_surface()->get_selection_list().size() != size_t{1u}))
+            {
+                return;
+            }
+
+            uint64_t key = document_view->page->get_surface()->get_selection_list().front();
+            const auto &node = document_view->document->get_node(key);
+
+            if(registry->get_registration(node.type).content_type != designer_content_type_t::tree)
+            {
+                return;
+            }
+
+            auto document = document_view->document;
+            auto dialog_window = make_shared<designer_tree_dialog>(U"designer_tree_collection");
+
+            dialog_window->set_source(node.node_list, [this, document, key](designer_tree_dialog &source_dialog, u32string &error)
+            {
+                try
+                {
+                    document->set_node_list(key, source_dialog.get_node_list());
+
+                    defer([this, document]()
+                    {
+                        refresh_all_document(document);
+                    });
+
+                    return true;
+                }
+                catch(const exception &failure)
+                {
+                    error = convert_str_to_u32str(get_error_message(failure));
+                    return false;
+                }
+            });
+
+            show_dialog(dialog_window);
+        }
+
         void edit_collection(bool menu_edit)
         {
             if(menu_edit)
@@ -2100,21 +2092,27 @@ class designer_window::implementation
                 return;
             }
 
-            auto view = get_active_view();
+            auto document_view = get_active_view();
 
-            if((view == nullptr) || view->surface->get_selection_list().empty())
+            if((document_view == nullptr) || document_view->page->get_surface()->get_selection_list().empty())
             {
                 return;
             }
 
-            uint64_t key = view->surface->get_selection_list().front();
-            const auto &node = view->document->get_node(key);
+            uint64_t key = document_view->page->get_surface()->get_selection_list().front();
+            const auto &node = document_view->document->get_node(key);
+
+            if(registry->get_registration(node.type).content_type == designer_content_type_t::tree)
+            {
+                edit_tree_collection();
+                return;
+            }
+
             vector<grid_column_t> column_list;
             vector<vector<grid_value_t>> row_list;
             u32string mode;
-            auto actual = view->surface->get_preview_control(key);
-            property_container property_map;
-            control_access::get_property_container(*actual, property_map);
+            auto actual = document_view->page->get_surface()->get_preview_control(key);
+            auto property_map = registry->get_property_map(*actual);
 
             if(property_map.contains(U"item_list"))
             {
@@ -2126,7 +2124,7 @@ class designer_window::implementation
                     row_list.push_back({text});
                 }
             }
-            else if((node.type == U"grid") || (node.type == U"listview"))
+            else if(registry->get_registration(node.type).content_type == designer_content_type_t::table)
             {
                 mode = U"column_list";
                 column_list = {grid_column_t{language.get_text(U"text"), 600u, true}, grid_column_t{language.get_text(U"property_width"), 240u, true}};
@@ -2137,18 +2135,12 @@ class designer_window::implementation
                     row_list.push_back({column.text, static_cast<int64_t>(column.width), get_number_text(static_cast<uint64_t>(index))});
                 }
             }
-            else if(node.type == U"treeview")
-            {
-                mode = U"node_list";
-                column_list = {grid_column_t{language.get_text(U"property_name"), 240u, true}, grid_column_t{language.get_text(U"text"), 400u, true}, grid_column_t{language.get_text(U"parent"), 240u, true}};
-                append_tree_row(node.node_list, {}, row_list);
-            }
             else
             {
                 return;
             }
 
-            auto document = view->document;
+            auto document = document_view->document;
             auto dialog_window = make_shared<designer_table_dialog>(U"designer_collection");
             dialog_window->set_title(language.get_text(U"edit_collection"));
 
@@ -2172,27 +2164,39 @@ class designer_window::implementation
                 }
             });
 
+            if(mode == U"column_list")
+            {
+                dialog_window->set_positive_integer_column_list({1u});
+            }
+
             show_dialog(dialog_window);
         }
 
         void edit_row_collection()
         {
-            auto view = get_active_view();
+            auto document_view = get_active_view();
 
-            if((view == nullptr) || view->surface->get_selection_list().empty())
+            if((document_view == nullptr) || document_view->page->get_surface()->get_selection_list().empty())
             {
                 return;
             }
 
-            uint64_t key = view->surface->get_selection_list().front();
-            auto item = dynamic_pointer_cast<grid>(view->surface->get_preview_control(key));
+            uint64_t key = document_view->page->get_surface()->get_selection_list().front();
+            auto item = dynamic_pointer_cast<grid>(document_view->page->get_surface()->get_preview_control(key));
 
-            if(!item || item->get_column_list().empty())
+            if(!item)
             {
                 return;
             }
 
             auto column_list = item->get_column_list();
+            vector<grid_column_t> initial_column_list;
+
+            if(column_list.empty())
+            {
+                initial_column_list.push_back(grid_column_t{U"column_1", grid_column_t::DEFAULT_WIDTH, dynamic_cast<const listview *>(item.get()) == nullptr});
+                column_list = initial_column_list;
+            }
 
             for(auto &column : column_list)
             {
@@ -2213,15 +2217,15 @@ class designer_window::implementation
                 row_list.push_back(move(cell_list));
             }
 
-            auto document = view->document;
+            auto document = document_view->document;
             auto dialog_window = make_shared<designer_table_dialog>(U"designer_row_collection");
             dialog_window->set_title(language.get_text(U"edit_row_list"));
 
-            dialog_window->set_source(move(column_list), move(row_list), [this, document, key](const vector<vector<grid_value_t>> &row, u32string &error)
+            dialog_window->set_source(move(column_list), move(row_list), [this, document, key, initial_column_list](const vector<vector<grid_value_t>> &row, u32string &error)
             {
                 try
                 {
-                    apply_collection(*document, key, U"row_list", row);
+                    apply_collection(*document, key, U"row_list", row, initial_column_list);
 
                     defer([this, document]()
                     {
@@ -2242,9 +2246,9 @@ class designer_window::implementation
 
         void close_document_page(uint64_t page_id)
         {
-            auto found = ranges::find_if(document_list, [page_id](const document_view_t &view)
+            auto found = ranges::find_if(document_list, [page_id](const document_view_t &document_view)
             {
-                return view.page->get_id() == page_id;
+                return document_view.page->get_id() == page_id;
             });
 
             if(found == document_list.end())
@@ -2260,102 +2264,60 @@ class designer_window::implementation
                 return;
             }
 
-            tabcontrol_document->set_selected_index(static_cast<int64_t>(distance(document_list.begin(), found)));
+            owner.tabcontrol_document->set_selected_index(static_cast<int64_t>(distance(document_list.begin(), found)));
             request_close_document();
         }
 
-        vector<u32string> get_toolbox_type_list() const
+        void bind_toolbar_command(toolbar_button &button, const u32string &command)
         {
-            const vector<u32string> PREFERRED_TYPE_LIST{U"label", U"textbox", U"combobox", U"button", U"checkbox", U"radiobutton", U"numericupdown", U"slider", U"progressbar", U"listbox", U"listview", U"treeview", U"grid", U"panel", U"scrollpanel", U"tabcontrol", U"splitter", U"image", U"screen", U"toolbar"};
-            auto registered = registry->get_type_list();
-            vector<u32string> result;
+            button.set_tooltip_text(language.get_text(command));
 
-            for(const auto &type : PREFERRED_TYPE_LIST)
+            button.on_click += [this, command](control_base &, event_data_t &)
             {
-                if(ranges::find(registered, type) != registered.end())
-                {
-                    result.push_back(type);
-                }
-            }
+                execute_command(command);
+            };
 
-            for(const auto &type : registered)
-            {
-                if(((type == U"menubar") || (type == U"window")) || ((type == U"toolbutton") || (type == U"toolseparator")))
-                {
-                    continue;
-                }
-
-                if(ranges::find(result, type) == result.end())
-                {
-                    result.push_back(type);
-                }
-            }
-
-            return result;
+            command_button_map.emplace(command, &button);
         }
 
         void create_interface()
         {
             create_menu();
-            toolbar_command = make_shared<toolbar>(U"toolbar_command");
-            toolbar_command->set_tool_size(static_cast<size_t>(TOOLBAR_HEIGHT));
-            toolbar_command->set_spacing(TOOLBAR_SPACING);
-            toolbar_command->set_rect(rectangle_t{MARGIN, WORK_TOP - TOOLBAR_HEIGHT, WINDOW_WIDTH - (MARGIN * uint64_t{2u}), TOOLBAR_HEIGHT});
-            owner.get_control_list().add(toolbar_command);
-            add_toolbar(U"new_file");
-            add_toolbar(U"open_file");
-            add_toolbar(U"save_file");
-            add_toolbar_separator(U"separator_file");
-            add_toolbar(U"undo");
-            add_toolbar(U"redo");
-            add_toolbar_separator(U"separator_history");
-            add_toolbar(U"cut");
-            add_toolbar(U"copy");
-            add_toolbar(U"paste");
-            add_toolbar_separator(U"separator_clipboard");
-            add_toolbar(U"zoom_out");
-            add_toolbar(U"zoom_reset");
-            add_toolbar(U"zoom_in");
-            add_toolbar_separator(U"separator_zoom");
-            add_toolbar(U"run_preview");
-            splitter_workspace = make_shared<splitter>(U"splitter_workspace");
-            splitter_navigation = make_shared<splitter>(U"splitter_navigation");
-            splitter_navigation->set_orientation(U"horizontal");
-            splitter_editor = make_shared<splitter>(U"splitter_editor");
-            panel_toolbox_group = make_shared<panel>(U"panel_toolbox_group");
-            panel_tree_group = make_shared<panel>(U"panel_tree_group");
-            uint64_t initial_width = WINDOW_WIDTH - (MARGIN * uint64_t{2u});
-            uint64_t initial_height = ((WINDOW_HEIGHT - MARGIN) - WORK_TOP) - WORK_INSET;
-            uint64_t editor_width = (initial_width - SPLITTER_WIDTH) - TOOLBOX_WIDTH;
-            splitter_workspace->set_split_position(static_cast<double>(TOOLBOX_WIDTH) / static_cast<double>(initial_width - SPLITTER_WIDTH));
-            splitter_editor->set_split_position(static_cast<double>((editor_width - SPLITTER_WIDTH) - INSPECTOR_WIDTH) / static_cast<double>(editor_width - SPLITTER_WIDTH));
-            splitter_navigation->set_split_position((static_cast<double>(initial_height) * 0.5) / static_cast<double>(initial_height - SPLITTER_WIDTH));
-            owner.get_control_list().add(splitter_workspace);
-            splitter_workspace->get_control_list().add(splitter_navigation);
-            splitter_workspace->get_control_list().add(splitter_editor);
-            splitter_navigation->get_control_list().add(panel_toolbox_group);
-            splitter_navigation->get_control_list().add(panel_tree_group);
-            label_toolbox = make_shared<label>(U"label_toolbox");
-            label_toolbox->set_text(language.get_text(U"toolbox"));
-            label_toolbox->set_rect(rectangle_t{MARGIN, WORK_TOP + 8u, TOOLBOX_WIDTH, 32u});
-            panel_toolbox_group->get_control_list().add(label_toolbox);
-            panel_toolbox = make_shared<scrollpanel>(U"panel_toolbox");
-            panel_toolbox->set_rect(rectangle_t{MARGIN, WORK_TOP + 44u, TOOLBOX_WIDTH, 360u});
-            panel_toolbox->set_horizontal_scrollbar_visible(false);
+            grid_property = make_shared<propertygrid>(U"propertygrid_property");
+            grid_property->set_rect(owner.blank_grid_property->get_rect());
+            auto &property_parent = *static_cast<container_control *>(owner.blank_grid_property->get_parent());
+            size_t property_index = property_parent.get_control_list().get_index(*owner.blank_grid_property);
+            auto property_slot = property_parent.get_control_list().remove(*owner.blank_grid_property);
+            property_slot->dispose();
+            property_parent.get_control_list().insert(property_index, grid_property);
+            initial_window_rectangle = owner.get_rect();
+            initial_workspace_rectangle = owner.splitter_workspace->get_rect();
+            initial_toolbar_rectangle = owner.toolbar_command->get_rect();
+            toolbox_width = owner.splitter_navigation->get_rect().width;
+            inspector_width = grid_property->get_rect().width;
+            owner.label_toolbox->set_text(language.get_text(U"toolbox"));
+            owner.label_object_tree->set_text(language.get_text(U"object_tree"));
+            bind_toolbar_command(*owner.toolbar_button_new_file, U"new_file");
+            bind_toolbar_command(*owner.toolbar_button_open_file, U"open_file");
+            bind_toolbar_command(*owner.toolbar_button_save_file, U"save_file");
+            bind_toolbar_command(*owner.toolbar_button_undo, U"undo");
+            bind_toolbar_command(*owner.toolbar_button_redo, U"redo");
+            bind_toolbar_command(*owner.toolbar_button_cut, U"cut");
+            bind_toolbar_command(*owner.toolbar_button_copy, U"copy");
+            bind_toolbar_command(*owner.toolbar_button_paste, U"paste");
+            bind_toolbar_command(*owner.toolbar_button_zoom_out, U"zoom_out");
+            bind_toolbar_command(*owner.toolbar_button_zoom_reset, U"zoom_reset");
+            bind_toolbar_command(*owner.toolbar_button_zoom_in, U"zoom_in");
+            bind_toolbar_command(*owner.toolbar_button_run_preview, U"run_preview");
             tool_type_list.clear();
             toolbox_button_list.clear();
             uint64_t tool_button_top = 0u;
 
-            for(const auto &type : get_toolbox_type_list())
+            for(const auto &type : registry->get_toolbox_type_list())
             {
-                if(((type == U"window") || (type == U"menuitem")) || (type == U"tabpage"))
-                {
-                    continue;
-                }
-
-                auto tool_button = make_shared<designer_toolbox_button>(U"button_tool_" + type, type);
+                auto tool_button = make_shared<designer_toolbox_button>(U"button_tool_" + type, registry->get_registration(type).toolbox_renderer);
                 tool_button->set_text(type);
-                tool_button->set_rect(rectangle_t{0u, tool_button_top, TOOLBOX_WIDTH - TOOLBOX_SCROLLBAR_GUTTER, TOOL_BUTTON_HEIGHT});
+                tool_button->set_rect(rectangle_t{0u, tool_button_top, owner.scrollpanel_toolbox->get_rect().width - TOOLBOX_SCROLLBAR_GUTTER, TOOL_BUTTON_HEIGHT});
 
                 tool_button->overlay_handler = [this, type](render_context &context)
                 {
@@ -2365,24 +2327,8 @@ class designer_window::implementation
                     }
                 };
 
-                if(type == U"menubar")
-                {
-                    tool_button->on_click += [this](control_base &, event_data_t &)
-                    {
-                        defer([this]()
-                        {
-                            execute_command(U"edit_menu");
-                        });
-                    };
-                }
-
                 tool_button->on_pointer_down += [this, type](control_base &, event_data_t &event)
                 {
-                    if(type == U"menubar")
-                    {
-                        return;
-                    }
-
                     if(toolbox_drag_active)
                     {
                         return;
@@ -2437,22 +2383,22 @@ class designer_window::implementation
                     bool valid = get_toolbox_placement(placement, parent_rectangle);
                     bool cancelled = event.data.contains(U"cancelled") && event.data.get_property<bool>(U"cancelled");
                     auto type = toolbox_drag_type;
-                    auto view = get_active_view();
+                    auto document_view = get_active_view();
                     double left = toolbox_drag_left;
                     double top = toolbox_drag_top;
                     toolbox_drag_active = false;
                     cancel_toolbox_drag();
                     owner.invalidate();
 
-                    if((valid && !cancelled) && view)
+                    if((valid && !cancelled) && document_view)
                     {
-                        auto origin = scrollpanel::get_unclipped_rectangle(*view->surface);
+                        auto origin = scrollpanel::get_unclipped_rectangle(*document_view->page->get_surface());
 
                         try
                         {
-                            if(view->surface->create_control_at(type, left - origin.left, top - origin.top))
+                            if(document_view->page->get_surface()->create_control_at(type, left - origin.left, top - origin.top))
                             {
-                                update_surface_extent(*view);
+                                update_surface_extent(*document_view);
                                 refresh_inspector();
                             }
                         }
@@ -2471,27 +2417,15 @@ class designer_window::implementation
                     }
                 };
 
-                panel_toolbox->get_control_list().add(tool_button);
+                owner.scrollpanel_toolbox->get_control_list().add(tool_button);
                 toolbox_button_list.push_back(tool_button);
                 tool_type_list.push_back(type);
                 tool_button_top += TOOL_BUTTON_HEIGHT + TOOL_BUTTON_GAP;
             }
 
-            panel_toolbox_group->get_control_list().add(panel_toolbox);
-            label_tree = make_shared<label>(U"label_object_tree");
-            label_tree->set_text(language.get_text(U"object_tree"));
-            label_tree->set_rect(rectangle_t{MARGIN, WORK_TOP + 416u, TOOLBOX_WIDTH, 32u});
-            panel_tree_group->get_control_list().add(label_tree);
-            treeview_object = make_shared<treeview>(U"treeview_object");
-            treeview_object->set_clear_selection_on_blank_click(true);
-            treeview_object->set_rect(rectangle_t{MARGIN, WORK_TOP + 452u, TOOLBOX_WIDTH, 380u});
-            panel_tree_group->get_control_list().add(treeview_object);
-            tabcontrol_document = make_shared<tabcontrol>(U"tabcontrol_document");
-            tabcontrol_document->set_rect(rectangle_t{284u, WORK_TOP + 8u, 1056u, 840u});
-            tabcontrol_document->set_page_close_button_visible(true);
             weak_ptr<uint8_t> document_lifetime = lifetime;
 
-            tabcontrol_document->on_page_close += [this, document_lifetime](control_base &, event_data_t &event)
+            owner.tabcontrol_document->on_page_close += [this, document_lifetime](control_base &, event_data_t &event)
             {
                 if(!document_lifetime.expired() && event.data.contains(U"page_id"))
                 {
@@ -2504,10 +2438,6 @@ class designer_window::implementation
                 }
             };
 
-            splitter_editor->get_control_list().add(tabcontrol_document);
-            grid_property = make_shared<propertygrid>(U"grid_property");
-            grid_property->get_table().set_clear_selection_on_blank_click(true);
-            grid_property->set_rect(rectangle_t{1356u, WORK_TOP + 8u, INSPECTOR_WIDTH, 840u});
             weak_ptr<uint8_t> property_lifetime = lifetime;
 
             grid_property->on_action_requested += [this, property_lifetime](control_base &, event_data_t &event)
@@ -2523,21 +2453,19 @@ class designer_window::implementation
                 }
             };
 
-            splitter_editor->get_control_list().add(grid_property);
-
-            treeview_object->on_selection_changed += [this](control_base &, event_data_t &)
+            owner.treeview_object->on_selection_changed += [this](control_base &, event_data_t &)
             {
                 if(refreshing)
                 {
                     return;
                 }
 
-                auto view = get_active_view();
-                auto found = tree_key_map.find(treeview_object->get_selected_node());
+                auto document_view = get_active_view();
+                auto found = tree_key_map.find(owner.treeview_object->get_selected_node());
 
-                if(view != nullptr)
+                if(document_view != nullptr)
                 {
-                    view->surface->set_selection_list((found == tree_key_map.end()) ? vector<uint64_t>{} : vector<uint64_t>{found->second});
+                    document_view->page->get_surface()->set_selection_list((found == tree_key_map.end()) ? vector<uint64_t>{} : vector<uint64_t>{found->second});
 
                     defer([this]()
                     {
@@ -2546,17 +2474,17 @@ class designer_window::implementation
                 }
             };
 
-            tabcontrol_document->on_selection_changed += [this](control_base &, event_data_t &)
+            owner.tabcontrol_document->on_selection_changed += [this](control_base &, event_data_t &)
             {
                 cancel_toolbox_drag();
 
                 if(!refreshing)
                 {
-                    auto view = get_active_view();
+                    auto document_view = get_active_view();
 
-                    if(view != nullptr)
+                    if(document_view != nullptr)
                     {
-                        view->surface->set_tool_type({});
+                        document_view->page->get_surface()->set_tool_type({});
                     }
 
                     refresh_inspector();
@@ -2578,12 +2506,24 @@ class designer_window::implementation
 
             weak_ptr<uint8_t> layout_lifetime = lifetime;
 
-            for(const auto &divider : {splitter_workspace, splitter_navigation, splitter_editor})
+            for(const auto &divider : {owner.splitter_workspace, owner.splitter_navigation, owner.splitter_editor})
             {
-                divider->on_split_position_changed += [this, layout_lifetime](control_base &, event_data_t &)
+                divider->on_split_position_changed += [this, layout_lifetime](control_base &source, event_data_t &)
                 {
-                    if(!layout_lifetime.expired())
+                    if(!layout_lifetime.expired() && !updating_layout)
                     {
+                        if(&source == owner.splitter_workspace.get())
+                        {
+                            uint64_t extent = owner.splitter_workspace->get_rect().width - SPLITTER_WIDTH;
+                            toolbox_width = static_cast<uint64_t>(round(static_cast<double>(extent) * owner.splitter_workspace->get_split_position()));
+                        }
+                        else if(&source == owner.splitter_editor.get())
+                        {
+                            uint64_t extent = owner.splitter_editor->get_rect().width - SPLITTER_WIDTH;
+                            uint64_t first = static_cast<uint64_t>(round(static_cast<double>(extent) * owner.splitter_editor->get_split_position()));
+                            inspector_width = min(extent - first, extent - min(extent, MINIMUM_CANVAS_WIDTH));
+                        }
+
                         update_layout();
                     }
                 };
@@ -2600,10 +2540,8 @@ class designer_window::implementation
     public:
         explicit implementation(designer_window &window) : owner(window), registry(make_shared<designer_control_registry>())
         {
-            owner.set_title(language.get_text(U"title"));
-            owner.set_rect(rectangle_t{0u, 0u, WINDOW_WIDTH, WINDOW_HEIGHT});
-            owner.set_position({-(owner.get_physical_width() * 0.5), owner.get_physical_height() * 0.5, INITIAL_DEPTH_OFFSET});
             create_interface();
+            owner.set_title(language.get_text(U"title"));
             create_document();
         }
 
@@ -2613,6 +2551,34 @@ class designer_window::implementation
             lifetime.reset();
             owner.on_closing.clear();
             owner.on_size_changed.clear();
+            owner.treeview_object->on_selection_changed.clear();
+            owner.tabcontrol_document->on_selection_changed.clear();
+            owner.tabcontrol_document->on_page_close.clear();
+            grid_property->on_action_requested.clear();
+
+            for(const auto &[command, item] : command_item_map)
+            {
+                item->on_click.clear();
+            }
+
+            for(const auto &[command, item] : command_button_map)
+            {
+                item->on_click.clear();
+            }
+
+            for(const auto &divider : {owner.splitter_workspace, owner.splitter_navigation, owner.splitter_editor})
+            {
+                divider->on_split_position_changed.clear();
+            }
+
+            for(const auto &button : toolbox_button_list)
+            {
+                button->overlay_handler = {};
+                button->on_pointer_down.clear();
+                button->on_pointer_move.clear();
+                button->on_pointer_up.clear();
+                button->on_key_down.clear();
+            }
 
             if(active_dialog && !active_dialog->get_closed())
             {
@@ -2621,14 +2587,14 @@ class designer_window::implementation
                 active_dialog->close("cancel", true);
             }
 
-            for(auto &view : document_list)
+            for(auto &document_view : document_list)
             {
-                stop_preview(view);
-                view.surface->command_handler = {};
-                view.surface->on_selection_changed.clear();
-                view.surface->on_design_changed.clear();
-                view.surface->on_error.clear();
-                view.surface->on_key_down.clear();
+                stop_preview(document_view);
+                document_view.page->get_surface()->command_handler = {};
+                document_view.page->get_surface()->on_selection_changed.clear();
+                document_view.page->get_surface()->on_design_changed.clear();
+                document_view.page->get_surface()->on_error.clear();
+                document_view.page->get_surface()->on_key_down.clear();
             }
 
             owner.get_control_list().clear();
@@ -2649,7 +2615,7 @@ class designer_window::implementation
         shared_ptr<design_surface> get_active_surface() const
         {
             auto index = get_active_index();
-            return index ? document_list[*index].surface : nullptr;
+            return index ? document_list[*index].page->get_surface() : nullptr;
         }
 
         void create_document()
@@ -2667,7 +2633,7 @@ class designer_window::implementation
 
                 if(!existing.empty() && (filesystem::weakly_canonical(existing) == normalized))
                 {
-                    tabcontrol_document->set_selected_index(static_cast<int64_t>(index));
+                    owner.tabcontrol_document->set_selected_index(static_cast<int64_t>(index));
                     return;
                 }
             }
@@ -2702,15 +2668,15 @@ class designer_window::implementation
 
         bool set_selected_property(const u32string &name, property_value value, u32string &error, const string &field)
         {
-            auto view = get_active_view();
+            auto document_view = get_active_view();
 
-            if((view == nullptr) || view->surface->get_selection_list().empty())
+            if((document_view == nullptr) || document_view->page->get_surface()->get_selection_list().empty())
             {
                 return false;
             }
 
-            auto document = view->document;
-            auto selected = view->surface->get_selection_list();
+            auto document = document_view->document;
+            auto selected = document_view->page->get_surface()->get_selection_list();
             document->begin_transaction();
 
             try
@@ -2719,7 +2685,7 @@ class designer_window::implementation
                 {
                     if(name != U"menu_enabled")
                     {
-                        auto actual = view->surface->get_preview_control(key);
+                        auto actual = document_view->page->get_surface()->get_preview_control(key);
                         auto property_list = registry->get_property_list(*actual);
                         auto descriptor = ranges::find(property_list, name, &designer_property_t::name);
 
@@ -2733,7 +2699,7 @@ class designer_window::implementation
                     {
                         const auto &node = document->get_node(key);
 
-                        if(node.type != U"window")
+                        if(registry->get_registration(node.type).node_type != designer_node_type_t::surface)
                         {
                             throw designer_error(U"designer_property", "node.type == window");
                         }
@@ -2742,7 +2708,7 @@ class designer_window::implementation
 
                         for(const auto &child : node.child_list)
                         {
-                            if((child.type == U"menubar") && (child.collection_name == U"menu"))
+                            if(registry->get_registration(child.type).node_type == designer_node_type_t::menu)
                             {
                                 menu_key = child.key;
                                 break;
@@ -2753,18 +2719,18 @@ class designer_window::implementation
 
                         if(menu_enabled && !menu_key)
                         {
-                            document->add_control(key, U"menubar", U"menu_main", U"menu");
+                            document->add_control(key, registry->get_type_name(designer_node_type_t::menu), U"menubar_main", registry->get_registration(document->get_node(key).type).collection_name);
                         }
                         else if(!menu_enabled && menu_key)
                         {
-                            document->set_property(*menu_key, U"visible", false);
+                            document->set_property(*menu_key, registry->get_property_name(document->get_node(*menu_key).type, designer_property_role_t::visibility), false);
                         }
                         else if(menu_enabled && menu_key)
                         {
-                            document->set_property(*menu_key, U"visible", true);
+                            document->set_property(*menu_key, registry->get_property_name(document->get_node(*menu_key).type, designer_property_role_t::visibility), true);
                         }
                     }
-                    else if(name == U"name")
+                    else if(name == registry->get_property_name(document->get_node(key).type, designer_property_role_t::identity))
                     {
                         if(selected.size() != size_t{1u})
                         {
@@ -2788,7 +2754,7 @@ class designer_window::implementation
                             }
                             else
                             {
-                                auto property_list = registry->get_property_list(*view->surface->get_preview_control(key));
+                                auto property_list = registry->get_property_list(*document_view->page->get_surface()->get_preview_control(key));
 
                                 auto found = ranges::find_if(property_list, [&name](const designer_property_t &property)
                                 {
@@ -2813,7 +2779,7 @@ class designer_window::implementation
                     }
                 }
 
-                auto probe = make_shared<design_surface>(U"property_validation");
+                auto probe = make_shared<design_surface>(U"control_design_surface_property_validation");
                 probe->set_document(document, registry);
                 document->commit_transaction();
 
@@ -2834,14 +2800,14 @@ class designer_window::implementation
 
         void reparent_selection(uint64_t parent_target)
         {
-            auto view = get_active_view();
+            auto document_view = get_active_view();
 
-            if(view == nullptr)
+            if(document_view == nullptr)
             {
                 return;
             }
 
-            auto container = dynamic_pointer_cast<container_control>(view->surface->get_preview_control(parent_target));
+            auto container = dynamic_pointer_cast<container_control>(document_view->page->get_surface()->get_preview_control(parent_target));
 
             if(auto tab = dynamic_pointer_cast<tabcontrol>(container))
             {
@@ -2852,7 +2818,7 @@ class designer_window::implementation
                     throw designer_error(U"designer_parent_container", "selected_page != nullptr");
                 }
 
-                for(const auto &child : view->document->get_node(parent_target).child_list)
+                for(const auto &child : document_view->document->get_node(parent_target).child_list)
                 {
                     if(child.name == selected_page->get_name())
                     {
@@ -2861,7 +2827,7 @@ class designer_window::implementation
                     }
                 }
 
-                container = dynamic_pointer_cast<container_control>(view->surface->get_preview_control(parent_target));
+                container = dynamic_pointer_cast<container_control>(document_view->page->get_surface()->get_preview_control(parent_target));
             }
 
             if(!container)
@@ -2869,22 +2835,29 @@ class designer_window::implementation
                 throw designer_error(U"designer_parent_container", "dynamic_pointer_cast<container_control>(parent) != nullptr");
             }
 
-            auto selected = get_top_selection(*view);
+            auto selected = get_top_selection(*document_view);
             auto parent_rectangle = scrollpanel::get_unclipped_rectangle(*container);
             double origin_left = parent_rectangle.left;
             double origin_top = parent_rectangle.top;
 
             if(auto scrolling = dynamic_pointer_cast<scrollpanel>(container))
             {
-                origin_left -= static_cast<double>(control_access::get_horizontal_scroll_offset(*scrolling));
-                origin_top -= static_cast<double>(control_access::get_vertical_scroll_offset(*scrolling));
+                auto &child_list = scrolling->get_control_list();
+
+                if(!child_list.is_empty())
+                {
+                    auto &child = child_list[0u];
+                    auto child_rectangle = scrollpanel::get_unclipped_rectangle(child);
+                    origin_left = child_rectangle.left - static_cast<double>(child.get_rect().left);
+                    origin_top = child_rectangle.top - static_cast<double>(child.get_rect().top);
+                }
             }
 
             unordered_map<uint64_t, rectangle_t> rectangle_map;
 
             for(uint64_t key : selected)
             {
-                auto previous = scrollpanel::get_unclipped_rectangle(*view->surface->get_preview_control(key));
+                auto previous = scrollpanel::get_unclipped_rectangle(*document_view->page->get_surface()->get_preview_control(key));
                 double left = previous.left - origin_left;
                 double top = previous.top - origin_top;
 
@@ -2893,32 +2866,33 @@ class designer_window::implementation
                     throw designer_error(U"designer_parent_negative_position", "left >= 0.0 && top >= 0.0");
                 }
 
-                auto local_rectangle = view->surface->get_preview_control(key)->get_rect();
+                auto local_rectangle = document_view->page->get_surface()->get_preview_control(key)->get_rect();
                 local_rectangle.left = get_logical_coordinate(left);
                 local_rectangle.top = get_logical_coordinate(top);
                 rectangle_map.emplace(key, local_rectangle);
             }
 
-            run_transaction(*view, [view, parent_target, container, selected, rectangle_map]()
+            run_transaction(*document_view, [this, document_view, parent_target, container, selected, rectangle_map]()
             {
                 for(uint64_t key : selected)
                 {
-                    view->document->move_node(key, parent_target, container->get_child_collection_name(), view->document->get_node(parent_target).child_list.size());
-                    view->document->set_property(key, U"rect", rectangle_map.at(key));
+                    document_view->document->move_node(key, parent_target, registry->get_registration(container->get_type()).collection_name, document_view->document->get_node(parent_target).child_list.size());
+                    document_view->document->set_property(key, registry->get_property_name(document_view->document->get_node(key).type, designer_property_role_t::geometry), rectangle_map.at(key));
                 }
             });
         }
 
         void request_close_document()
         {
-            auto view = get_active_view();
+            weak_ptr<uint8_t> token = lifetime;
+            auto document_view = get_active_view();
 
-            if(view == nullptr)
+            if(document_view == nullptr)
             {
                 return;
             }
 
-            auto document = view->document;
+            auto document = document_view->document;
 
             if(!document->get_dirty())
             {
@@ -2926,56 +2900,51 @@ class designer_window::implementation
                 return;
             }
 
-            auto dialog_window = make_shared<messagebox>(U"designer_unsaved");
-            dialog_window->set_title(language.get_text(U"unsaved"));
-            dialog_window->set_icon(messagebox_icon_t::question);
-            dialog_window->set_message((language.get_text(U"save_prompt") + U" : ") + document->get_root().name);
-            dialog_window->set_button_list({messagebox_button_t{U"save", language.get_text(U"save_file")}, messagebox_button_t{U"discard", language.get_text(U"discard")}, messagebox_button_t{U"cancel", language.get_text(U"cancel")}});
-            weak_ptr<messagebox> weak_dialog = dialog_window;
+            auto target = get_dialog_owner();
 
-            dialog_window->on_dialog_finished += [this, weak_dialog, document](control_base &, event_data_t &)
+            if(!target)
             {
-                auto current = weak_dialog.lock();
+                return;
+            }
 
-                if(!current)
+            auto result = messagebox((language.get_text(U"save_prompt") + U" : ") + document->get_root().name, language.get_text(U"unsaved"), vector<messagebox_button_t>{{U"save", language.get_text(U"save_file")}, {U"discard", language.get_text(U"discard")}, {U"cancel", language.get_text(U"cancel")}}, U"save", target.get(), messagebox_icon_t::question);
+
+            if(token.expired())
+            {
+                return;
+            }
+
+            if(target->get_closed() || target->get_disposed())
+            {
+                return;
+            }
+
+            if(result == U"discard")
+            {
+                remove_document(document);
+            }
+            else if((result == U"save") && (get_active_document() == document))
+            {
+                prompt_file(true, false, [this, document]()
                 {
-                    return;
-                }
-
-                string result = current->get_dialog_result().is_string() ? current->get_dialog_result().get<string>() : string{};
-
-                defer([this, document, result]()
-                {
-                    if(result == "discard")
-                    {
-                        remove_document(document);
-                    }
-                    else if(result == "save")
-                    {
-                        prompt_file(true, false, [this, document]()
-                        {
-                            remove_document(document);
-                        });
-                    }
-                    else
-                    {
-                        close_requested = false;
-                    }
+                    remove_document(document);
                 });
-            };
-
-            show_dialog(dialog_window);
+            }
+            else
+            {
+                close_requested = false;
+            }
         }
 
         void execute_command(const u32string &command)
         {
             try
             {
-                auto view = get_active_view();
+                auto document_view = get_active_view();
 
-                if(view != nullptr)
+                if(document_view != nullptr)
                 {
-                    view->surface->cancel_interaction();
+                    document_view->page->get_surface()->cancel_interaction();
                 }
 
                 if(command == U"new_file")
@@ -2992,7 +2961,7 @@ class designer_window::implementation
                 }
                 else if(command == U"move_file")
                 {
-                    if((view != nullptr) && !view->document->get_path().empty())
+                    if((document_view != nullptr) && !document_view->document->get_path().empty())
                     {
                         prompt_file(true, true, {}, true);
                     }
@@ -3011,18 +2980,18 @@ class designer_window::implementation
                 }
                 else if((command == U"undo") || (command == U"redo"))
                 {
-                    if(view != nullptr)
+                    if(document_view != nullptr)
                     {
                         if(command == U"undo")
                         {
-                            view->document->undo();
+                            document_view->document->undo();
                         }
                         else
                         {
-                            view->document->redo();
+                            document_view->document->redo();
                         }
 
-                        refresh_document(*view);
+                        refresh_document(*document_view);
                     }
                 }
                 else if(((((command == U"cut") || (command == U"copy")) || ((command == U"paste") || (command == U"remove"))) || (command == U"delete")) || (((command == U"select_all") || (command == U"bring_front")) || (command == U"send_back")))
@@ -3041,7 +3010,7 @@ class designer_window::implementation
                 {
                     edit_toolbar();
                 }
-                else if(command == U"edit_tabpage_list")
+                else if(command == U"edit_page_list")
                 {
                     edit_tabpage_collection();
                 }
@@ -3059,9 +3028,9 @@ class designer_window::implementation
                 }
                 else if(command == U"stop_preview")
                 {
-                    if(view != nullptr)
+                    if(document_view != nullptr)
                     {
-                        stop_preview(*view);
+                        stop_preview(*document_view);
                         refresh_preview_command();
                     }
                 }
@@ -3069,9 +3038,9 @@ class designer_window::implementation
                 {
                     toggle_preview();
                 }
-                else if((view != nullptr) && command.starts_with(U"zoom_"))
+                else if((document_view != nullptr) && command.starts_with(U"zoom_"))
                 {
-                    double zoom = view->surface->get_zoom();
+                    double zoom = document_view->page->get_surface()->get_zoom();
 
                     if(command == U"zoom_in")
                     {
@@ -3086,8 +3055,8 @@ class designer_window::implementation
                         zoom = 1.0;
                     }
 
-                    view->surface->set_zoom(zoom);
-                    update_surface_extent(*view);
+                    document_view->page->get_surface()->set_zoom(zoom);
+                    update_surface_extent(*document_view);
                 }
             }
             catch(const exception &error)
@@ -3097,7 +3066,7 @@ class designer_window::implementation
         }
 };
 
-designer_window::designer_window(const u32string &name) : window(name), state(make_unique<implementation>(*this))
+designer_window::designer_window(const u32string &name) : designer_main_ui(name), state(make_unique<implementation>(*this))
 {
 }
 

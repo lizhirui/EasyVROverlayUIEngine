@@ -1,14 +1,12 @@
 #include "primitive_binding.h"
-#include "easyvr/common/value.h"
-#include "easyvr/serialization/protocol_key.h"
+#include "easyvrui/common/value.h"
 #include "python_drawing_resource_binding.h"
 #include "python_property_binding.h"
-#include "drawing_buffer.h"
+#include "_internal/drawing_buffer.h"
+#include "_internal/binding_support.h"
 #include "drawing_path.h"
-#include "driver/process/application_environment.h"
-#include "driver/text/text_engine.h"
-#include "easyvr/common/error.h"
-#include "easyvr/localization/error.h"
+#include "easyvrui/common/error.h"
+#include "easyvrui/localization/error.h"
 #include <Python.h>
 #include <json.hpp>
 #include <cstddef>
@@ -89,21 +87,10 @@ class primitive_binding::implementation
         static constexpr size_t MEASURE_BOLD_INDEX = 3u;
         static constexpr size_t MEASURE_ITALIC_INDEX = 4u;
         static constexpr size_t MEASURE_POSITION_INDEX = 5u;
-        static thread_local unique_ptr<text_engine> text;
 
         [[noreturn]] static void fail_conversion()
         {
-            throw easyvr::localized_invalid_argument(easyvr::language_key_t::operation_failed);
-        }
-
-        static text_engine &get_text_engine()
-        {
-            if(!text)
-            {
-                text = make_unique<text_engine>();
-            }
-
-            return *text;
+            throw easyvrui::localized_invalid_argument(easyvrui::language_key_t::operation_failed);
         }
 
         template <typename callback_type>
@@ -124,7 +111,7 @@ class primitive_binding::implementation
             {
                 if(!PyErr_Occurred())
                 {
-                    PyErr_SetString(PyExc_RuntimeError, easyvr::get_localized_error(easyvr::language_key_t::unknown).c_str());
+                    PyErr_SetString(PyExc_RuntimeError, easyvrui::get_localized_error(easyvrui::language_key_t::unknown).c_str());
                 }
             }
 
@@ -223,12 +210,12 @@ class primitive_binding::implementation
             Py_ssize_t count = PyUnicode_GET_LENGTH(value);
             u32string result;
             result.reserve(static_cast<size_t>(count));
-            int32_t kind = PyUnicode_KIND(value);
+            int32_t unicode_type = PyUnicode_KIND(value);
             void *data = PyUnicode_DATA(value);
 
             for(Py_ssize_t i = 0;i < count;i++)
             {
-                result.push_back(static_cast<char32_t>(PyUnicode_READ(kind, data, i)));
+                result.push_back(static_cast<char32_t>(PyUnicode_READ(unicode_type, data, i)));
             }
 
             return result;
@@ -486,8 +473,7 @@ class primitive_binding::implementation
                 uint64_t session = get_integer(get_item(argument_list, PRESENT_SESSION_INDEX));
                 string token(get_text(get_item(argument_list, PRESENT_TOKEN_INDEX)));
                 uint64_t id = get_integer(get_item(argument_list, PRESENT_ID_INDEX));
-                auto message = nlohmann::json{{easyvr::get_common_key(easyvr::common_key_t::message_type), easyvr::get_message_type_key(easyvr::message_type_key_t::request)}, {easyvr::get_common_key(easyvr::common_key_t::id), id}, {easyvr::get_request_key(easyvr::request_key_t::op), easyvr::get_operation_key(easyvr::operation_key_t::present)}, {easyvr::get_common_key(easyvr::common_key_t::session_id), session}, {easyvr::get_common_key(easyvr::common_key_t::session_token), token}, {easyvr::get_request_key(easyvr::request_key_t::window_list), move(window_list)}};
-                string payload = easyvr::encode_json(message);
+                string payload = easyvrui::binding_support::encode_present_json(move(window_list), session, token, id);
                 return create_byte_buffer(span<const uint8_t>{reinterpret_cast<const uint8_t *>(payload.data()), payload.size()});
             });
         }
@@ -496,7 +482,7 @@ class primitive_binding::implementation
         {
             return invoke_callback([&]() -> PyObject *
             {
-                return PyFloat_FromDouble(get_text_engine().measure(get_u32text(get_item(argument_list, MEASURE_TEXT_INDEX)), get_u32text(get_item(argument_list, MEASURE_FAMILY_INDEX)), get_integer(get_item(argument_list, MEASURE_FONT_SIZE_INDEX)), get_boolean(get_item(argument_list, MEASURE_BOLD_INDEX)), get_boolean(get_item(argument_list, MEASURE_ITALIC_INDEX))));
+                return PyFloat_FromDouble(easyvrui::binding_support::measure_text(get_u32text(get_item(argument_list, MEASURE_TEXT_INDEX)), easyvrui::font_t{get_u32text(get_item(argument_list, MEASURE_FAMILY_INDEX)), get_integer(get_item(argument_list, MEASURE_FONT_SIZE_INDEX)), get_boolean(get_item(argument_list, MEASURE_BOLD_INDEX)), get_boolean(get_item(argument_list, MEASURE_ITALIC_INDEX))}));
             });
         }
 
@@ -504,7 +490,7 @@ class primitive_binding::implementation
         {
             return invoke_callback([&]() -> PyObject *
             {
-                return PyLong_FromUnsignedLongLong(get_text_engine().get_text_index(get_u32text(get_item(argument_list, MEASURE_TEXT_INDEX)), get_u32text(get_item(argument_list, MEASURE_FAMILY_INDEX)), get_integer(get_item(argument_list, MEASURE_FONT_SIZE_INDEX)), get_boolean(get_item(argument_list, MEASURE_BOLD_INDEX)), get_boolean(get_item(argument_list, MEASURE_ITALIC_INDEX)), get_number(get_item(argument_list, MEASURE_POSITION_INDEX))));
+                return PyLong_FromUnsignedLongLong(easyvrui::binding_support::get_text_index(get_u32text(get_item(argument_list, MEASURE_TEXT_INDEX)), easyvrui::font_t{get_u32text(get_item(argument_list, MEASURE_FAMILY_INDEX)), get_integer(get_item(argument_list, MEASURE_FONT_SIZE_INDEX)), get_boolean(get_item(argument_list, MEASURE_BOLD_INDEX)), get_boolean(get_item(argument_list, MEASURE_ITALIC_INDEX))}, get_number(get_item(argument_list, MEASURE_POSITION_INDEX))));
             });
         }
 
@@ -512,7 +498,7 @@ class primitive_binding::implementation
         {
             return invoke_callback([&]() -> PyObject *
             {
-                auto boundary_list = get_text_engine().get_grapheme_boundary_list(get_u32text(value));
+                auto boundary_list = easyvrui::binding_support::get_grapheme_boundary_list(get_u32text(value));
                 PyObject *result = PyList_New(static_cast<Py_ssize_t>(boundary_list.size()));
 
                 if(result == nullptr)
@@ -537,19 +523,10 @@ class primitive_binding::implementation
             });
         }
 
-        static PyObject *get_preferred_language(PyObject *, PyObject *)
-        {
-            return invoke_callback([]() -> PyObject *
-            {
-                auto language = get_preferred_ui_language();
-                return PyUnicode_DecodeUTF8(language.data(), static_cast<Py_ssize_t>(language.size()), "strict");
-            });
-        }
-
     public:
         static void bind_function_list(PyObject *module)
         {
-            static PyMethodDef method_table[] = {{"get_preferred_language", get_preferred_language, METH_NOARGS, nullptr}, {"encode_drawing_list", encode_drawing_list, METH_O, nullptr}, {"encode_present_json", encode_present_json, METH_VARARGS, nullptr}, {"measure_text", measure_text, METH_VARARGS, nullptr}, {"get_text_index", get_text_index, METH_VARARGS, nullptr}, {"get_grapheme_boundary_list", get_grapheme_boundary_list, METH_O, nullptr}, {nullptr, nullptr, 0, nullptr}};
+            static PyMethodDef method_table[] = {{"encode_drawing_list", encode_drawing_list, METH_O, nullptr}, {"encode_present_json", encode_present_json, METH_VARARGS, nullptr}, {"measure_text", measure_text, METH_VARARGS, nullptr}, {"get_text_index", get_text_index, METH_VARARGS, nullptr}, {"get_grapheme_boundary_list", get_grapheme_boundary_list, METH_O, nullptr}, {nullptr, nullptr, 0, nullptr}};
 
             if(PyModule_AddFunctions(module, method_table) < 0)
             {
@@ -557,8 +534,6 @@ class primitive_binding::implementation
             }
         }
 };
-
-thread_local unique_ptr<text_engine> primitive_binding::implementation::text;
 
 void primitive_binding::bind_function_list(pybind11::module_ &module)
 {

@@ -18,7 +18,7 @@ using namespace std;
 
 void drive_catalog::refresh_drive_volume(drive_entry_t &drive, stop_token stop)
 {
-    volume_query::refresh_volume(drive, stop, get_executable_directory() / L"easyvr_volume_query.exe");
+    volume_query::refresh_volume(drive, stop, get_executable_directory() / L"easyvrui_volume_query.exe");
 }
 
 wstring drive_catalog::get_byte_count_text(uint64_t byte_count)

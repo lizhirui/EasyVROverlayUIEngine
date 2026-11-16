@@ -1,25 +1,7 @@
 #include "design_surface.h"
-#include "easyvr/control/listview.h"
-#include "easyvr/control/grid.h"
-#include "drawing_image.h"
-#include "easyvr/control/toolbar.h"
-#include "easyvr/control/toolbar_button.h"
-#include "easyvr/control/treeview.h"
 #include "designer_error.h"
 #include "designer_render_context.h"
-#include "easyvr/common/keyboard_key.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/common/value.h"
-#include "easyvr/control/container_control.h"
-#include "easyvr/control/menubar.h"
-#include "easyvr/control/menuitem.h"
-#include "easyvr/control/scrollpanel.h"
-#include "easyvr/control/tabcontrol.h"
-#include "easyvr/control/tabpage.h"
-#include "easyvr/core/ui_runtime.h"
-#include "easyvr/internal/control_access.h"
-#include "easyvr/render/render_context.h"
-#include "easyvr/render/render_style.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -35,7 +17,7 @@
 #include <vector>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 uint64_t design_surface::get_menu_key() const
 {
@@ -43,7 +25,7 @@ uint64_t design_surface::get_menu_key() const
     {
         for(const auto &child : document->get_root().child_list)
         {
-            if(child.collection_name == U"menu")
+            if(registry->get_registration(child.type).node_type == designer_node_type_t::menu)
             {
                 return child.key;
             }
@@ -78,8 +60,7 @@ u32string design_surface::get_menu_label(const u32string &text) const
 
 double design_surface::measure_menu_text(const u32string &text, const font_t &font) const
 {
-    auto &runtime = get_runtime();
-    double width = runtime.measure ? runtime.measure(text, font) : (static_cast<double>(text.size()) * static_cast<double>(font.size));
+    double width = measure_text(text, font);
     return isfinite(width) ? max(0.0, ceil(width)) : 0.0;
 }
 
@@ -112,7 +93,7 @@ design_surface::menu_layout_t design_surface::get_menu_layout() const
     }
 
     auto window_rectangle = preview->get_rect();
-    auto menu_rectangle = control_access::get_menu_rectangle(*preview);
+    auto menu_rectangle = preview->get_menu_area_rectangle();
     double menu_bottom = menu_rectangle.top + menu_rectangle.height;
     render_rectangle_t body{0.0, menu_bottom, static_cast<double>(window_rectangle.width), max(0.0, static_cast<double>(window_rectangle.height) - menu_bottom)};
 
@@ -240,7 +221,7 @@ bool design_surface::process_menu_input(event_data_t &event)
 
     if(menu_key != 0u)
     {
-        auto rectangle = control_access::get_menu_rectangle(*preview);
+        auto rectangle = preview->get_menu_area_rectangle();
         inside_bar = ((point.x >= rectangle.left) && (point.x < (rectangle.left + rectangle.width))) && ((point.y >= rectangle.top) && (point.y < (rectangle.top + rectangle.height)));
     }
 
@@ -539,11 +520,14 @@ uint64_t design_surface::get_hit_node(const design_node_t &node, double left, do
     {
         if(auto owner = dynamic_pointer_cast<window>(item); owner && (owner->get_menu() && owner->get_menu()->get_visible()))
         {
-            auto menu_rectangle = control_access::get_menu_rectangle(*owner);
+            auto menu_rectangle = owner->get_menu_area_rectangle();
 
             if(((left >= menu_rectangle.left) && (top >= menu_rectangle.top)) && ((left < (menu_rectangle.left + menu_rectangle.width)) && (top < (menu_rectangle.top + menu_rectangle.height))))
             {
-                auto found = ranges::find(node.child_list, u32string(U"menu"), &design_node_t::collection_name);
+                auto found = ranges::find_if(node.child_list, [&](const auto &candidate)
+                {
+                    return registry->get_registration(candidate.type).node_type == designer_node_type_t::menu;
+                });
 
                 if(found != node.child_list.end())
                 {
@@ -567,16 +551,21 @@ uint64_t design_surface::get_hit_node(const design_node_t &node, double left, do
 
     for(auto child = node.child_list.rbegin();child != node.child_list.rend();child++)
     {
-        if((child->type == U"menubar") || (child->type == U"menuitem"))
+        if(registry->get_registration(child->type).node_type == designer_node_type_t::menu)
         {
             continue;
         }
 
         auto child_instance = get_preview_control(child->key);
 
-        if((container && child_instance) && !container->is_child_active(*child_instance))
+        if(container && child_instance)
         {
-            continue;
+            auto active_item_list = container->get_active_item_list();
+
+            if(ranges::find(active_item_list, child_instance.get()) == active_item_list.end())
+            {
+                continue;
+            }
         }
 
         uint64_t found = get_hit_node(*child, left, top, container_only);
@@ -592,9 +581,7 @@ uint64_t design_surface::get_hit_node(const design_node_t &node, double left, do
 
 void design_surface::apply_node(const design_node_t &node, control &item) const
 {
-    auto property_map = node.property_map;
-    property_map.remove(U"selected_index");
-    registry->apply_property_map(item, property_map, document ? document->get_path().parent_path() : filesystem::path{});
+    registry->apply_property_map(item, node.property_map, document ? document->get_path().parent_path() : filesystem::path{}, designer_apply_phase_t::before_children);
 
     if(auto tree = dynamic_cast<treeview *>(&item))
     {
@@ -672,13 +659,9 @@ shared_ptr<control> design_surface::build_node(const design_node_t &node, bool d
     {
         auto child_instance = build_node(child, design_mode);
 
-        if(auto owner = dynamic_pointer_cast<window>(item); owner && (child.collection_name == U"menu"))
+        if(auto container = dynamic_pointer_cast<container_control>(item))
         {
-            owner->set_menu(dynamic_pointer_cast<menubar>(child_instance));
-        }
-        else if(auto container = dynamic_pointer_cast<container_control>(item))
-        {
-            container->insert_child(container->get_child_count(), child_instance, child.collection_text);
+            registry->add_control(*container, child_instance, child.collection_text);
         }
         else
         {
@@ -686,13 +669,7 @@ shared_ptr<control> design_surface::build_node(const design_node_t &node, bool d
         }
     }
 
-    if(node.property_map.contains(U"selected_index"))
-    {
-        property_container selected;
-        selected.insert(U"selected_index", node.property_map.get_value(U"selected_index"));
-        control_access::set_property_container(*item, selected);
-    }
-
+    registry->apply_property_map(*item, node.property_map, document ? document->get_path().parent_path() : filesystem::path{}, designer_apply_phase_t::after_children);
     return item;
 }
 
@@ -748,7 +725,14 @@ bool design_surface::get_is_node_visible(uint64_t key) const
         {
             auto container = dynamic_pointer_cast<container_control>(get_preview_control(parent_key));
 
-            if(!container || !container->is_child_active(*item))
+            if(!container)
+            {
+                return false;
+            }
+
+            auto active_item_list = container->get_active_item_list();
+
+            if(ranges::find(active_item_list, item.get()) == active_item_list.end())
             {
                 return false;
             }
@@ -764,7 +748,7 @@ uint64_t design_surface::get_marquee_parent(const design_node_t &node, const ren
 {
     auto item = get_preview_control(node.key);
 
-    if((!get_is_node_visible(node.key) || !dynamic_pointer_cast<container_control>(item)) || ((node.type == U"menubar") || (node.type == U"menuitem")))
+    if((!get_is_node_visible(node.key) || !dynamic_pointer_cast<container_control>(item)) || (registry->get_registration(node.type).node_type == designer_node_type_t::menu))
     {
         return 0u;
     }
@@ -798,7 +782,7 @@ void design_surface::render_selection(render_context &context, uint64_t key, con
 
     const auto &node = document->get_node(key);
 
-    if((node.type == U"menubar") || (node.type == U"menuitem"))
+    if(registry->get_registration(node.type).node_type == designer_node_type_t::menu)
     {
         return;
     }
@@ -812,7 +796,7 @@ void design_surface::render_selection(render_context &context, uint64_t key, con
         render_rectangle_t outline{(full.left + MARGIN) + (selected.left * zoom), (full.top + MARGIN) + (selected.top * zoom), selected.width * zoom, selected.height * zoom};
         context.outline(outline, SELECTION_COLOR, 2.0);
 
-        if(document->get_node(key).collection_name != U"menu")
+        if(registry->get_registration(document->get_node(key).type).node_type != designer_node_type_t::menu)
         {
             for(size_t index = 0u;index < HANDLE_DIRECTION_LIST.size();index++)
             {
@@ -881,7 +865,7 @@ void design_surface::update_rectangle(uint64_t key, const rectangle_t &rectangle
         return;
     }
 
-    document->set_property(key, U"rect", rectangle);
+    document->set_property(key, registry->get_property_name(document->get_node(key).type, designer_property_role_t::geometry), rectangle);
 
     if(item)
     {
@@ -928,11 +912,11 @@ void design_surface::begin_drag(event_data_t &event)
 
         auto parent_instance = get_preview_control(parent_key);
 
-        if(auto tab = dynamic_pointer_cast<tabcontrol>(parent_instance); tab && tab->get_selected_child())
+        if(auto container = dynamic_pointer_cast<container_control>(parent_instance); container && registry->get_selected_control(*container))
         {
             for(const auto &node : document->get_node(parent_key).child_list)
             {
-                if(get_preview_control(node.key).get() == tab->get_selected_child())
+                if(get_preview_control(node.key).get() == registry->get_selected_control(*container))
                 {
                     parent_key = node.key;
                     break;
@@ -944,14 +928,15 @@ void design_surface::begin_drag(event_data_t &event)
         owns_transaction = true;
         uint64_t key = document->add_control(parent_key, tool_type, get_unique_name(parent_key, tool_type));
 
-        if(tool_type == U"tabcontrol")
+        if(registry->get_registration(tool_type).node_type == designer_node_type_t::page_container)
         {
-            document->add_control(key, U"tabpage", U"tabpage_1", U"tabpage_list", U"tabpage_1");
+            auto container = dynamic_pointer_cast<container_control>(create_control_preview(tool_type));
+            document->add_control(key, registry->get_registration(tool_type).default_child_type, U"tabpage_1", registry->get_registration(container->get_type()).collection_name, U"tabpage_1");
         }
 
         auto parent_rectangle = get_node_rectangle(parent_key);
         rectangle_t rectangle{convert_to_coordinate(snap_coordinate(drag_start.x - parent_rectangle.left)), convert_to_coordinate(snap_coordinate(drag_start.y - parent_rectangle.top)), DEFAULT_CONTROL_WIDTH, DEFAULT_CONTROL_HEIGHT};
-        document->set_property(key, U"rect", rectangle);
+        document->set_property(key, registry->get_property_name(document->get_node(key).type, designer_property_role_t::geometry), rectangle);
         selection_list = {key};
         drag_rectangle_map.emplace(key, rectangle);
         drag_mode = drag_mode_t::create;
@@ -960,7 +945,7 @@ void design_surface::begin_drag(event_data_t &event)
         return;
     }
 
-    if(!extend_selection && (((selection_list.size() == 1u) && get_is_node_visible(selection_list.front())) && ((document->get_node(selection_list.front()).type != U"menubar") && (document->get_node(selection_list.front()).type != U"menuitem"))))
+    if(!extend_selection && (((selection_list.size() == 1u) && get_is_node_visible(selection_list.front())) && ((registry->get_registration(document->get_node(selection_list.front()).type).node_type != designer_node_type_t::menu) && (registry->get_registration(document->get_node(selection_list.front()).type).node_type != designer_node_type_t::menu))))
     {
         auto rectangle = get_node_rectangle(selection_list.front());
         auto clip = get_selection_clip_rectangle(selection_list.front());
@@ -1018,7 +1003,7 @@ void design_surface::begin_drag(event_data_t &event)
 
         emit_selection();
 
-        if(document->get_node(hit).collection_name == U"menu")
+        if(registry->get_registration(document->get_node(hit).type).node_type == designer_node_type_t::menu)
         {
             return;
         }
@@ -1197,7 +1182,7 @@ void design_surface::finish_drag()
         {
             const auto &node = document->get_node(key);
 
-            if((((key == document->get_root().key) || (key == marquee_parent_key)) || !get_is_node_visible(key)) || ((node.type == U"menubar") || (node.type == U"menuitem")))
+            if((((key == document->get_root().key) || (key == marquee_parent_key)) || !get_is_node_visible(key)) || (registry->get_registration(node.type).node_type == designer_node_type_t::menu))
             {
                 continue;
             }
@@ -1296,6 +1281,11 @@ void design_surface::set_document(shared_ptr<design_document> value, shared_ptr<
     registry = move(factory);
     selection_list.clear();
 
+    if(document != previous_document)
+    {
+        instance_map.clear();
+    }
+
     try
     {
         rebuild_preview();
@@ -1375,7 +1365,7 @@ shared_ptr<control> design_surface::create_control_preview(const u32string &type
 
     if(auto tab = dynamic_pointer_cast<tabcontrol>(item))
     {
-        tab->insert_child(0u, registry->create_control(U"tabpage", U"tabpage_1"), U"tabpage_1");
+        registry->add_control(*tab, registry->create_control(registry->get_registration(type).default_child_type, U"tabpage_1"), U"tabpage_1");
     }
 
     return item;
@@ -1407,11 +1397,11 @@ bool design_surface::get_control_placement(const u32string &type, double local_l
 
     auto parent_instance = get_preview_control(parent_key);
 
-    if(auto tab = dynamic_pointer_cast<tabcontrol>(parent_instance); tab && tab->get_selected_child())
+    if(auto container = dynamic_pointer_cast<container_control>(parent_instance); container && registry->get_selected_control(*container))
     {
         for(const auto &node : document->get_node(parent_key).child_list)
         {
-            if(get_preview_control(node.key).get() == tab->get_selected_child())
+            if(get_preview_control(node.key).get() == registry->get_selected_control(*container))
             {
                 parent_key = node.key;
                 break;
@@ -1422,7 +1412,7 @@ bool design_surface::get_control_placement(const u32string &type, double local_l
     auto parent_rectangle = get_node_rectangle(parent_key);
     auto container = dynamic_pointer_cast<container_control>(get_preview_control(parent_key));
 
-    if((((!container || (type == U"window")) || (type == U"menubar")) || (type == U"menuitem")) || ((type == U"tabpage") != (dynamic_pointer_cast<tabcontrol>(container) != nullptr)))
+    if((((!container || (registry->get_registration(type).node_type == designer_node_type_t::surface)) || (registry->get_registration(type).node_type == designer_node_type_t::menu)) || (registry->get_registration(type).node_type == designer_node_type_t::menu)) || ((registry->get_registration(type).node_type == designer_node_type_t::page) != (dynamic_pointer_cast<tabcontrol>(container) != nullptr)))
     {
         parent_key = 0u;
         return false;
@@ -1448,12 +1438,13 @@ bool design_surface::create_control_at(const u32string &type, double local_left,
     {
         uint64_t key = document->add_control(parent_key, type, get_unique_name(parent_key, type));
 
-        if(type == U"tabcontrol")
+        if(registry->get_registration(type).node_type == designer_node_type_t::page_container)
         {
-            document->add_control(key, U"tabpage", U"tabpage_1", U"tabpage_list", U"tabpage_1");
+            auto container = dynamic_pointer_cast<container_control>(create_control_preview(type));
+            document->add_control(key, registry->get_registration(type).default_child_type, U"tabpage_1", registry->get_registration(container->get_type()).collection_name, U"tabpage_1");
         }
 
-        document->set_property(key, U"rect", rectangle);
+        document->set_property(key, registry->get_property_name(document->get_node(key).type, designer_property_role_t::geometry), rectangle);
         selection_list = {key};
         rebuild_preview();
         emit_selection();
@@ -1514,13 +1505,7 @@ void design_surface::cancel_interaction()
     auto selected = drag_selection_list;
     bool rollback = (document && owns_transaction) && document->get_transaction_active();
     reset_drag_state();
-    auto &runtime = ui_runtime::get_current();
-    auto found = runtime.pointer_map.find(hand);
-
-    if((found != runtime.pointer_map.end()) && (found->second.capture && (found->second.capture->control == get_id())))
-    {
-        runtime.release(hand, true);
-    }
+    cancel_pointer_capture(hand);
 
     if(rollback)
     {
@@ -1545,6 +1530,24 @@ void design_surface::rebuild_preview()
         {
             preview = dynamic_pointer_cast<window>(build_node(document->get_root()));
             REQUIRE(preview != nullptr, error_key_t::property_type_mismatch, "designer_root_window");
+
+            for(const auto &[key, previous_item] : previous_map)
+            {
+                auto found = instance_map.find(key);
+
+                if(found == instance_map.end())
+                {
+                    continue;
+                }
+
+                auto previous_panel = dynamic_pointer_cast<scrollpanel>(previous_item);
+                auto current_panel = dynamic_pointer_cast<scrollpanel>(found->second);
+
+                if(previous_panel && current_panel)
+                {
+                    current_panel->restore_view_state(previous_panel->capture_view_state());
+                }
+            }
         }
     }
     catch(...)
@@ -1575,7 +1578,9 @@ void design_surface::refresh_node(uint64_t key)
 
     if(item && document)
     {
-        apply_node(document->get_node(key), *item);
+        const auto &node = document->get_node(key);
+        apply_node(node, *item);
+        registry->apply_property_map(*item, node.property_map, document->get_path().parent_path(), designer_apply_phase_t::after_children);
     }
 
     refresh_extent();
@@ -1590,7 +1595,7 @@ shared_ptr<control> design_surface::get_preview_control(uint64_t key) const
 
 shared_ptr<window> design_surface::create_preview_window() const
 {
-    design_surface temporary(U"preview_builder");
+    design_surface temporary(U"control_design_surface_preview_builder");
     temporary.document = document;
     temporary.registry = registry;
     REQUIRE(document != nullptr, error_key_t::control_required, "designer_document");
@@ -1610,7 +1615,7 @@ void design_surface::nudge_selection(double dx, double dy)
     {
         const auto &node = document->get_node(key);
 
-        if(((key == document->get_root().key) || (node.type == U"menubar")) || (node.type == U"menuitem"))
+        if(((key == document->get_root().key) || (registry->get_registration(node.type).node_type == designer_node_type_t::menu)) || (registry->get_registration(node.type).node_type == designer_node_type_t::menu))
         {
             continue;
         }

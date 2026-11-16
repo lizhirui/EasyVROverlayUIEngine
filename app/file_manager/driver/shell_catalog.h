@@ -13,6 +13,7 @@ struct shell_item_info_t
     std::wstring display_name;
     std::wstring type_name;
     std::shared_ptr<const drawing_image> icon;
+    std::u32string network_target;
 };
 
 struct shell_visibility_t
@@ -30,6 +31,8 @@ class shell_catalog
     public:
         shell_catalog();
         ~shell_catalog();
+        void clear_item_cache();
+        std::shared_ptr<const drawing_image> get_default_icon(bool directory, bool drive, uint32_t icon_size);
         shell_item_info_t get_item_info(const std::filesystem::path &path, uint32_t icon_size);
         std::optional<shell_item_info_t> get_cached_item_info(const std::filesystem::path &path, uint32_t icon_size);
         shell_visibility_t get_visibility_setting() const;

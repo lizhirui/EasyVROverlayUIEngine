@@ -1,0 +1,69 @@
+{
+    "format": "easyvruifrm",
+    "next_key": 4,
+    "root":
+    {
+        "child_list":
+        [
+            {
+                "child_list":
+                [
+                    {
+                        "child_list": [],
+                        "collection_name": "control_list",
+                        "collection_text": "",
+                        "key": 3,
+                        "name": "blank_design_surface",
+                        "property_map":
+                        {
+                            "rect":
+                            {
+                                "type": "rect",
+                                "value":
+                                {
+                                    "height": 1000,
+                                    "left": 0,
+                                    "top": 0,
+                                    "width": 1200
+                                }
+                            }
+                        },
+                        "type": "blank"
+                    }
+                ],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 2,
+                "name": "scrollpanel_design",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 800,
+                            "left": 0,
+                            "top": 0,
+                            "width": 900
+                        }
+                    }
+                },
+                "type": "scrollpanel"
+            }
+        ],
+        "collection_name": "",
+        "collection_text": "",
+        "key": 1,
+        "name": "designer_document_page_ui",
+        "property_map":
+        {
+            "show_title_bar":
+            {
+                "type": "bool",
+                "value": false
+            }
+        },
+        "type": "window"
+    }
+}

@@ -1,0 +1,186 @@
+{
+    "format": "easyvruifrm",
+    "next_key": 6,
+    "root":
+    {
+        "child_list":
+        [
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 2,
+                "name": "label_display",
+                "property_map":
+                {
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 20
+                        }
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 40,
+                            "left": 24,
+                            "top": 80,
+                            "width": 120
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Display"
+                    }
+                },
+                "type": "label"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 3,
+                "name": "combobox_display",
+                "property_map":
+                {
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 20
+                        }
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 44,
+                            "left": 156,
+                            "top": 78,
+                            "width": 844
+                        }
+                    },
+                    "row_height":
+                    {
+                        "type": "uint64",
+                        "value": 32
+                    }
+                },
+                "type": "combobox"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 4,
+                "name": "label_screen_error",
+                "property_map":
+                {
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 28,
+                            "left": 24,
+                            "top": 138,
+                            "width": 976
+                        }
+                    },
+                    "visible":
+                    {
+                        "type": "bool",
+                        "value": false
+                    }
+                },
+                "type": "label"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 5,
+                "name": "screen_view",
+                "property_map":
+                {
+                    "background_color":
+                    {
+                        "type": "uint32",
+                        "value": 255
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 558,
+                            "left": 24,
+                            "top": 178,
+                            "width": 976
+                        }
+                    }
+                },
+                "type": "screen"
+            }
+        ],
+        "collection_name": "",
+        "collection_text": "",
+        "key": 1,
+        "name": "screen_window_ui",
+        "property_map":
+        {
+            "rect":
+            {
+                "type": "rect",
+                "value":
+                {
+                    "height": 768,
+                    "left": 0,
+                    "top": 0,
+                    "width": 1024
+                }
+            },
+            "title":
+            {
+                "type": "string",
+                "value": "Screen viewer"
+            },
+            "title_font":
+            {
+                "type": "font",
+                "value":
+                {
+                    "bold": false,
+                    "family": "Segoe UI",
+                    "italic": false,
+                    "size": 20
+                }
+            }
+        },
+        "type": "window"
+    }
+}

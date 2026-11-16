@@ -41,7 +41,6 @@ enum class common_key_t
     gpu_percent,
     icon_path,
     memory_bytes,
-    single_instance,
     window_count,
     window_list,
     active,
@@ -87,7 +86,6 @@ enum class common_key_t
     process_id,
     reference,
     reference_map,
-    reference_window,
     rotation,
     screen_id,
     server_nonce,
@@ -117,7 +115,9 @@ enum class common_key_t
     provider_id,
     language,
     desktop,
-    lock_position
+    lock_position,
+    startup_position,
+    startup_owner
 };
 
 std::string_view get_common_key(common_key_t value);
@@ -197,10 +197,8 @@ enum class reference_type_key_t
 {
     body,
     head,
-    input_ui,
     left,
     right,
-    window,
     world
 };
 

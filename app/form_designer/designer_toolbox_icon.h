@@ -1,6 +1,6 @@
 #pragma once
 
-#include "easyvr/render/render_context.h"
+#include <easyvrui.h>
 #include <array>
 #include <span>
 #include <cstdint>
@@ -25,7 +25,7 @@ class designer_toolbox_icon
         struct primitive_t
         {
             primitive_operation_t operation;
-            easyvr::render_rectangle_t geometry;
+            easyvrui::render_rectangle_t geometry;
             uint32_t color;
         };
 
@@ -45,7 +45,7 @@ class designer_toolbox_icon
         static constexpr uint32_t INK = 0xdce7f5ffu;
         static constexpr uint32_t ACCENT = 0x6eb9ffffu;
         static constexpr uint32_t BACKGROUND_COLOR = 0x243348ffu;
-        static constexpr easyvr::render_rectangle_t CONTROL_FRAME{1.0, 3.0, 30.0, 18.0};
+        static constexpr easyvrui::render_rectangle_t CONTROL_FRAME{1.0, 3.0, 30.0, 18.0};
         static constexpr int64_t ARROW_LEFT = 4;
         static constexpr int64_t ARROW_RIGHT = 19;
         static constexpr int64_t ARROW_TOP = 3;
@@ -98,10 +98,35 @@ class designer_toolbox_icon
         void draw_line(int64_t left, int64_t top, int64_t right, int64_t bottom, uint32_t color);
         void draw_box(int64_t left, int64_t top, int64_t right, int64_t bottom, uint32_t color);
         void draw_raster_list(std::span<const raster_segment_t> segment_list);
-        static void render_primitive_list(easyvr::render_context &context, const easyvr::render_rectangle_t &rectangle, std::span<const primitive_t> primitive_list);
+        static void render_primitive_list(easyvrui::render_context &context, const easyvrui::render_rectangle_t &rectangle, std::span<const primitive_t> primitive_list);
         void draw_command(const std::u32string &command);
 
     public:
-        static void render_control(easyvr::render_context &context, const std::u32string &type, const easyvr::render_rectangle_t &rectangle);
+        enum class symbol_t
+        {
+            frame,
+            label,
+            textbox,
+            combobox,
+            button,
+            checkbox,
+            radiobutton,
+            numericupdown,
+            slider,
+            progressbar,
+            listbox,
+            listview,
+            treeview,
+            grid,
+            panel,
+            scrollpanel,
+            tabcontrol,
+            splitter,
+            image,
+            screen,
+            toolbar
+        };
+
+        static void render_control(easyvrui::render_context &context, symbol_t type, const easyvrui::render_rectangle_t &rectangle);
         static std::shared_ptr<const drawing_image> create_command_image(const std::u32string &command);
 };

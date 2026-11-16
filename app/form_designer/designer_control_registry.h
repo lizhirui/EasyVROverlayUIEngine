@@ -1,53 +1,185 @@
 #pragma once
 
-#include "easyvr/control/control.h"
-#include "easyvr/control/grid.h"
-#include "easyvr/control/property.h"
-#include "easyvr/control/treeview.h"
-#include <functional>
-#include <filesystem>
+#include <easyvrui.h>
+#include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-class drawing_image;
+enum class designer_value_type_t
+{
+    text,
+    boolean,
+    uint32,
+    uint64,
+    int32,
+    int64,
+    number,
+    rgba,
+    text_list,
+    rectangle,
+    font,
+    vector3,
+    reference_object,
+    reference_set,
+    tab_position,
+    grid_selection_mode,
+    startup_position,
+    collection,
+    image,
+    icon
+};
+
+enum class designer_editor_type_t
+{
+    text,
+    number,
+    boolean,
+    color,
+    font,
+    choice,
+    multi_choice,
+    structure,
+    image,
+    icon,
+    collection
+};
+
+enum class designer_node_type_t
+{
+    control,
+    surface,
+    menu,
+    page,
+    page_container
+};
+
+enum class designer_content_type_t
+{
+    none,
+    item,
+    table,
+    tree,
+    toolbar
+};
+
+enum class designer_property_role_t
+{
+    none,
+    identity,
+    geometry,
+    visibility,
+    selection,
+    text,
+    availability,
+    shortcut,
+    separator,
+    checkable,
+    checked,
+    asset,
+    physical_scale
+};
+
+enum class designer_apply_phase_t
+{
+    all,
+    before_children,
+    after_children
+};
+
+enum class designer_range_role_t
+{
+    none,
+    minimum,
+    maximum,
+    value
+};
 
 struct designer_property_t
 {
     std::u32string name;
-    easyvr::property_value value;
+    easyvrui::property_value value;
     bool read_only = false;
     bool mixed = false;
-    std::unordered_map<std::string, std::vector<easyvr::grid_value_t>> choice_list;
+    std::unordered_map<std::string, std::vector<easyvrui::grid_value_t>> choice_list;
     std::u32string action;
     bool multi_choice = false;
-    easyvr::property_value default_value;
+    easyvrui::property_value default_value;
+    designer_value_type_t type = designer_value_type_t::text;
+    designer_editor_type_t editor = designer_editor_type_t::text;
+    designer_property_role_t role = designer_property_role_t::none;
+};
+
+struct designer_property_definition_t
+{
+    std::u32string name;
+    designer_value_type_t type = designer_value_type_t::text;
+    designer_editor_type_t editor = designer_editor_type_t::text;
+    designer_property_role_t role = designer_property_role_t::none;
+    size_t value_index = 0u;
+    bool read_only = false;
+    bool persisted = true;
+    designer_apply_phase_t phase = designer_apply_phase_t::before_children;
+    std::function<easyvrui::property_value(const easyvrui::control &)> getter;
+    std::function<void(easyvrui::control &, const easyvrui::property_value &)> setter;
+    std::u32string setter_name;
+    designer_range_role_t range_role = designer_range_role_t::none;
+    std::unordered_map<std::string, std::vector<easyvrui::grid_value_t>> choice_list;
+    std::u32string action;
+    bool multi_choice = false;
+    bool menu_editor = false;
+};
+
+struct designer_control_registration_t
+{
+    bool toolbox_visible = true;
+    std::function<std::shared_ptr<easyvrui::control>(const std::u32string &)> preview_factory;
+    std::function<void(easyvrui::render_context &, const easyvrui::render_rectangle_t &)> toolbox_renderer;
+    designer_node_type_t node_type = designer_node_type_t::control;
+    designer_content_type_t content_type = designer_content_type_t::none;
+    bool text_cell_only = false;
+    std::u32string default_child_type;
+    std::u32string collection_name;
+    std::u32string reference_name;
+    std::function<void(easyvrui::container_control &, std::shared_ptr<easyvrui::control>, const std::u32string &)> add_control;
+    std::function<easyvrui::control *(const easyvrui::container_control &)> get_selected_control;
 };
 
 class designer_control_registry
 {
     private:
+        class definition_builder;
+
         struct entry_t
         {
-            std::function<std::shared_ptr<easyvr::control>(const std::u32string &)> factory;
-            std::vector<std::u32string> event_list;
+            std::function<std::shared_ptr<easyvrui::control>(const std::u32string &)> factory;
+            std::vector<designer_property_definition_t> definition_list;
+            designer_control_registration_t registration;
         };
 
         std::unordered_map<std::u32string, entry_t> entry_map;
         std::vector<std::u32string> type_list;
-        mutable std::unordered_map<std::u32string, easyvr::property_container> default_property_cache;
-
-        const easyvr::property_container &get_default_property_container(const easyvr::control &item) const;
+        mutable std::unordered_map<std::u32string, easyvrui::property_container> default_property_cache;
 
     public:
         designer_control_registry();
-        void register_control(const std::u32string &type, std::function<std::shared_ptr<easyvr::control>(const std::u32string &)> factory, std::vector<std::u32string> event_list = {});
+        void register_control(const std::u32string &type, std::function<std::shared_ptr<easyvrui::control>(const std::u32string &)> factory, std::vector<designer_property_definition_t> definition_list = {}, designer_control_registration_t registration = {});
+        void add_control(easyvrui::container_control &owner, std::shared_ptr<easyvrui::control> item, const std::u32string &text) const;
+        easyvrui::control *get_selected_control(const easyvrui::container_control &owner) const;
         bool contains(const std::u32string &type) const;
         const std::vector<std::u32string> &get_type_list() const;
-        std::shared_ptr<easyvr::control> create_control(const std::u32string &type, const std::u32string &name, bool design_mode = false) const;
-        void apply_property_map(easyvr::control &item, const easyvr::property_container &value, const std::filesystem::path &base_directory = {}) const;
-        std::vector<designer_property_t> get_property_list(const easyvr::control &item) const;
-        std::vector<std::u32string> get_event_list(const std::u32string &type) const;
+        std::vector<std::u32string> get_toolbox_type_list() const;
+        const std::u32string &get_type_name(designer_node_type_t node_type) const;
+        const designer_control_registration_t &get_registration(const std::u32string &type) const;
+        std::shared_ptr<easyvrui::control> create_control(const std::u32string &type, const std::u32string &name, bool design_mode = false) const;
+        const std::vector<designer_property_definition_t> &get_property_definition_list(const std::u32string &type) const;
+        const std::u32string &get_property_name(const std::u32string &type, designer_property_role_t role) const;
+        easyvrui::property_container get_property_map(const easyvrui::control &item) const;
+        const easyvrui::property_container &get_default_property_map(const std::u32string &type) const;
+        void apply_property_map(easyvrui::control &item, const easyvrui::property_container &value, const std::filesystem::path &base_directory = {}, designer_apply_phase_t phase = designer_apply_phase_t::all) const;
+        std::vector<designer_property_t> get_property_list(const easyvrui::control &item) const;
 };

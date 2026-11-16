@@ -1,0 +1,12 @@
+config_version: "1.0"
+schema_list:
+    - schema: easyvrui_japanese
+menu:
+    page_size: 5
+key_binder:
+    bindings:
+        - {when: has_menu, accept: Page_Up, send: Page_Up}
+        - {when: has_menu, accept: Page_Down, send: Page_Down}
+        - {when: composing, accept: ISO_Left_Tab, send: Shift+Tab}
+recognizer:
+    patterns: {}

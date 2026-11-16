@@ -255,7 +255,7 @@ bool keyboard_policy::process_global_shortcut(const keyboard_packet_t &packet, b
         return true;
     }
 
-    if((((!packet.down || packet.repeat) || was_held) || passed[packet.key]) || ((packet.shift || packet.win) || packet.alt_gr))
+    if((((!packet.down || packet.repeat) || was_held) || passed[packet.key]) || (packet.shift || packet.win))
     {
         return false;
     }

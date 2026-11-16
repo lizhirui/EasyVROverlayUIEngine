@@ -1,23 +1,13 @@
 #include "designer_toolbar_dialog.h"
 #include "designer_error.h"
 #include "designer_image_dialog.h"
-#include "drawing_image.h"
-#include "easyvr/common/error_diagnostic.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/common/value.h"
-#include "easyvr/control/button.h"
-#include "easyvr/control/checkbox.h"
-#include "easyvr/control/image.h"
-#include "easyvr/control/label.h"
-#include "easyvr/control/listbox.h"
-#include "easyvr/control/textbox.h"
-#include "easyvr/core/ui_runtime.h"
-#include "easyvr/internal/control_access.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <set>
 #include <string>
@@ -25,7 +15,7 @@
 #include <vector>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 void designer_toolbar_dialog::validate_button_list(const vector<design_toolbar_button_t> &value)
 {
@@ -77,19 +67,10 @@ void designer_toolbar_dialog::refresh_list(int64_t selection)
     if(selection >= 0)
     {
         const uint64_t INDEX = static_cast<uint64_t>(selection);
-        const uint64_t VISIBLE_COUNT = LIST_HEIGHT / listbox_button->get_row_height();
-
-        if(INDEX < control_access::get_scroll_offset(*listbox_button))
-        {
-            control_access::set_scroll_offset(*listbox_button, INDEX);
-        }
-        else if(INDEX >= (control_access::get_scroll_offset(*listbox_button) + VISIBLE_COUNT))
-        {
-            control_access::set_scroll_offset(*listbox_button, (INDEX - VISIBLE_COUNT) + uint64_t{1u});
-        }
+        listbox_button->scroll_into_view(INDEX);
     }
 
-    for(const auto &action : action_list)
+    for(const auto &action : {button_toolbar_add_button, button_toolbar_add_separator, button_remove, button_up, button_down, button_confirm, button_cancel})
     {
         auto name = action->get_name();
         bool action_enabled = true;
@@ -141,9 +122,7 @@ void designer_toolbar_dialog::request_editor_refresh()
         return;
     }
 
-    auto &runtime = ui_runtime::get_current();
-
-    if((runtime.focus != textbox_name->get_id()) && (runtime.focus != textbox_tooltip->get_id()))
+    if(!textbox_name->get_focused() && !textbox_tooltip->get_focused())
     {
         refresh_editor();
         return;
@@ -152,7 +131,7 @@ void designer_toolbar_dialog::request_editor_refresh()
     refresh_pending = true;
     weak_ptr<uint8_t> weak_lifetime = lifetime;
 
-    runtime.hide_input_ui([this, weak_lifetime](const json &)
+    hide_input_ui([this, weak_lifetime](const json &)
     {
         if(weak_lifetime.expired() || get_closed())
         {
@@ -296,7 +275,7 @@ void designer_toolbar_dialog::execute_action(const u32string &action)
         confirm_pending = true;
         weak_ptr<uint8_t> weak_lifetime = lifetime;
 
-        ui_runtime::get_current().hide_input_ui([this, weak_lifetime](const json &response)
+        hide_input_ui([this, weak_lifetime](const json &response)
         {
             if(weak_lifetime.expired() || get_closed())
             {
@@ -364,36 +343,26 @@ void designer_toolbar_dialog::execute_action(const u32string &action)
     request_editor_refresh();
 }
 
-void designer_toolbar_dialog::create_label(const u32string &name, const u32string &text, uint64_t top)
+void designer_toolbar_dialog::localize_label(const u32string &name, const u32string &text)
 {
-    auto item = make_shared<label>(U"label_" + name);
-    item->set_text(text);
-    item->set_rect(rectangle_t{LABEL_LEFT, top, FIELD_LEFT - LABEL_LEFT, FIELD_HEIGHT});
-    get_control_list().add(item);
+    auto &label = dynamic_cast<easyvrui::label &>(get_control_list()[U"label_" + name]);
+    label.set_text(text);
 }
 
-void designer_toolbar_dialog::create_action(const u32string &action, uint64_t index)
+void designer_toolbar_dialog::bind_action(const u32string &action)
 {
-    auto item = make_shared<button>(U"button_" + action);
+    auto item = dynamic_pointer_cast<button>(get_control_list()[U"button_" + action].shared_from_this());
     item->set_text(language.get_text(action));
-    item->set_rect(rectangle_t{MARGIN + (index * (ACTION_WIDTH + ACTION_GAP)), ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
 
     item->on_click += [this, action](control_base &, event_data_t &)
     {
         execute_action(action);
     };
-
-    get_control_list().add(item);
-    action_list.push_back(item);
 }
 
-designer_toolbar_dialog::designer_toolbar_dialog(const u32string &name) : window(name)
+designer_toolbar_dialog::designer_toolbar_dialog(const u32string &name) : designer_toolbar_dialog_ui(name)
 {
-    set_rect(rectangle_t{0u, 0u, WINDOW_WIDTH, WINDOW_HEIGHT});
     set_title(language.get_text(U"edit_toolbar"));
-    listbox_button = make_shared<listbox>(U"listbox_button");
-    listbox_button->set_rect(rectangle_t{MARGIN, LIST_TOP, LIST_WIDTH, LIST_HEIGHT});
-    listbox_button->set_clear_selection_on_blank_click(true);
 
     listbox_button->on_selection_changed += [this](control_base &, event_data_t &)
     {
@@ -403,42 +372,18 @@ designer_toolbar_dialog::designer_toolbar_dialog(const u32string &name) : window
         }
     };
 
-    get_control_list().add(listbox_button);
-    create_label(U"name", language.get_text(U"property_name"), LIST_TOP);
-    textbox_name = make_shared<textbox>(U"textbox_name");
-    textbox_name->set_rect(rectangle_t{FIELD_LEFT, LIST_TOP, FIELD_WIDTH, FIELD_HEIGHT});
-    get_control_list().add(textbox_name);
-    create_label(U"icon", language.get_text(U"toolbar_icon"), ICON_TOP);
-    image_icon = make_shared<image>(U"image_icon");
-    image_icon->set_rect(rectangle_t{FIELD_LEFT, ICON_TOP, ICON_SIZE, ICON_SIZE});
-    image_icon->set_stretch_mode(U"contain");
-    get_control_list().add(image_icon);
-    button_choose_icon = make_shared<button>(U"button_choose_icon");
+    localize_label(U"name", language.get_text(U"property_name"));
+    localize_label(U"icon", language.get_text(U"toolbar_icon"));
     button_choose_icon->set_text(language.get_text(U"image_replace"));
-    button_choose_icon->set_rect(rectangle_t{(FIELD_LEFT + ICON_SIZE) + ACTION_GAP, ICON_TOP, ACTION_WIDTH, ACTION_HEIGHT});
 
     button_choose_icon->on_click += [this](control_base &, event_data_t &)
     {
         choose_icon();
     };
 
-    get_control_list().add(button_choose_icon);
-    checkbox_separator = make_shared<checkbox>(U"checkbox_separator");
     checkbox_separator->set_text(language.get_text(U"property_separator"));
-    checkbox_separator->set_rect(rectangle_t{FIELD_LEFT, OPTION_TOP, FIELD_WIDTH / uint64_t{2u}, FIELD_HEIGHT});
-    get_control_list().add(checkbox_separator);
-    checkbox_enabled = make_shared<checkbox>(U"checkbox_enabled");
     checkbox_enabled->set_text(language.get_text(U"property_enabled"));
-    checkbox_enabled->set_rect(rectangle_t{FIELD_LEFT + (FIELD_WIDTH / uint64_t{2u}), OPTION_TOP, FIELD_WIDTH / uint64_t{2u}, FIELD_HEIGHT});
-    get_control_list().add(checkbox_enabled);
-    create_label(U"tooltip", language.get_text(U"toolbar_tooltip"), TOOLTIP_TOP);
-    textbox_tooltip = make_shared<textbox>(U"textbox_tooltip");
-    textbox_tooltip->set_rect(rectangle_t{FIELD_LEFT, TOOLTIP_TOP, FIELD_WIDTH, TOOLTIP_HEIGHT});
-    textbox_tooltip->set_multiline(true);
-    get_control_list().add(textbox_tooltip);
-    label_error = make_shared<label>(U"label_error");
-    label_error->set_rect(rectangle_t{MARGIN, (ACTION_TOP + ACTION_HEIGHT) + (ACTION_GAP * uint64_t{2u}), WINDOW_WIDTH - (MARGIN * uint64_t{2u}), ACTION_HEIGHT});
-    get_control_list().add(label_error);
+    localize_label(U"tooltip", language.get_text(U"toolbar_tooltip"));
 
     for(const auto &field : {textbox_name, textbox_tooltip})
     {
@@ -456,11 +401,9 @@ designer_toolbar_dialog::designer_toolbar_dialog(const u32string &name) : window
         };
     }
 
-    uint64_t index = 0u;
-
     for(const u32string &action : {U"toolbar_add_button", U"toolbar_add_separator", U"remove", U"up", U"down", U"confirm", U"cancel"})
     {
-        create_action(action, index++);
+        bind_action(action);
     }
 
     refresh_list(-1);
@@ -470,6 +413,17 @@ designer_toolbar_dialog::designer_toolbar_dialog(const u32string &name) : window
 designer_toolbar_dialog::~designer_toolbar_dialog()
 {
     lifetime.reset();
+    listbox_button->on_selection_changed.clear();
+    textbox_name->on_text_changed.clear();
+    textbox_tooltip->on_text_changed.clear();
+    checkbox_separator->on_checked_changed.clear();
+    checkbox_enabled->on_checked_changed.clear();
+    button_choose_icon->on_click.clear();
+
+    for(const auto &action : {button_toolbar_add_button, button_toolbar_add_separator, button_remove, button_up, button_down, button_confirm, button_cancel})
+    {
+        action->on_click.clear();
+    }
 
     if(icon_picker && !icon_picker->get_closed())
     {

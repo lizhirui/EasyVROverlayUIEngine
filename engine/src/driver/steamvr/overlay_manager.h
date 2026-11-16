@@ -51,11 +51,11 @@ class overlay_manager
         inline static const u32string LEFT_HAND = U"left";
         inline static const u32string RIGHT_HAND = U"right";
         inline static const u32string HEAD_FRAME = U"head";
-        static constexpr char OVERLAY_PREFIX[] = "com.easyvr.service.";
+        static constexpr char OVERLAY_PREFIX[] = "com.easyvrui.service.";
         static constexpr char LASER_OVERLAY_SEGMENT[] = ".laser.";
         static constexpr char WINDOW_OVERLAY_SEGMENT[] = ".window.";
         static constexpr char BACK_OVERLAY_SUFFIX[] = ".back";
-        static constexpr char LASER_OVERLAY_TITLE[] = "EasyVR laser";
+        static constexpr char LASER_OVERLAY_TITLE[] = "EasyVRUI laser";
         static constexpr char SUBMIT_TEXTURE_OPERATION[] = "IVROverlay::SetOverlayTexture";
         static constexpr char CREATE_LASER_OPERATION[] = "IVROverlay::CreateOverlay(laser)";
         static constexpr char SET_LASER_INPUT_OPERATION[] = "IVROverlay::SetOverlayInputMethod(laser)";

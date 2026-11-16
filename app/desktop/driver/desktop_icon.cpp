@@ -1,5 +1,5 @@
 #include "desktop_icon.h"
-#include "drawing_image.h"
+#include <easyvrui.h>
 #include <Windows.h>
 #include <wincodec.h>
 #include <wrl/client.h>

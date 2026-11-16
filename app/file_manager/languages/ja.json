@@ -35,7 +35,7 @@
     "directory_partial": "一部の項目を表示できません：{0}",
     "item_open_error": "この項目を開けません：{0}",
     "item_cannot_open": "この項目を開けません",
-    "no_association": "{0}に関連付けられたEasyVRアプリがありません",
+    "no_association": "{0}に関連付けられたEasyVRUIアプリがありません",
     "started": "{0}を起動しました（PID {1}）",
     "opened_with": "{0}で開きました（PID {1}）",
     "open_failed": "開けません：{0}",
@@ -44,5 +44,7 @@
     "navigation_failed": "移動できません：{0}",
     "refresh_failed": "更新できません：{0}",
     "configuration_warning": "設定の警告：{0}",
-    "size_unknown": "サイズを取得できません"
+    "size_unknown": "サイズを取得できません",
+    "column_total_size": "合計サイズ",
+    "column_free_space": "空き領域"
 }

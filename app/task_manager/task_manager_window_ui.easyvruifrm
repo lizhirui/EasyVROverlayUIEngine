@@ -1,0 +1,310 @@
+{
+    "format": "easyvruifrm",
+    "next_key": 11,
+    "root":
+    {
+        "child_list":
+        [
+            {
+                "child_list":
+                [
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "column_list":
+                                [
+                                    {
+                                        "editable": false,
+                                        "text": "Window",
+                                        "width": 300
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "Application",
+                                        "width": 220
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "PID",
+                                        "width": 90
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "Session",
+                                        "width": 135
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "Visible",
+                                        "width": 130
+                                    }
+                                ],
+                                "key": 4,
+                                "name": "listview_window",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 350,
+                                            "left": 16,
+                                            "top": 42,
+                                            "width": 920
+                                        }
+                                    }
+                                },
+                                "row_list": [],
+                                "type": "listview"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "key": 5,
+                                "name": "label_window_hint",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 32,
+                                            "left": 16,
+                                            "top": 402,
+                                            "width": 920
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "Select a window; double-click it to see its process."
+                                    }
+                                },
+                                "type": "label"
+                            }
+                        ],
+                        "collection_name": "page_list",
+                        "collection_text": "Windows",
+                        "key": 3,
+                        "name": "tabpage_window",
+                        "property_map": {},
+                        "type": "tabpage"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "collection_text": "",
+                                "column_list":
+                                [
+                                    {
+                                        "editable": false,
+                                        "text": "Application",
+                                        "width": 200
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "CPU",
+                                        "width": 90
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "Memory",
+                                        "width": 170
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "GPU",
+                                        "width": 90
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "Session",
+                                        "width": 145
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "PID",
+                                        "width": 90
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "Windows",
+                                        "width": 105
+                                    }
+                                ],
+                                "key": 7,
+                                "name": "listview_detail",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 350,
+                                            "left": 16,
+                                            "top": 42,
+                                            "width": 920
+                                        }
+                                    }
+                                },
+                                "row_list": [],
+                                "type": "listview"
+                            }
+                        ],
+                        "collection_name": "page_list",
+                        "collection_text": "Details",
+                        "key": 6,
+                        "name": "tabpage_detail",
+                        "property_map": {},
+                        "type": "tabpage"
+                    }
+                ],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 2,
+                "name": "tabcontrol_page",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 478,
+                            "left": 24,
+                            "top": 64,
+                            "width": 952
+                        }
+                    }
+                },
+                "type": "tabcontrol"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 8,
+                "name": "label_error",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 38,
+                            "left": 24,
+                            "top": 550,
+                            "width": 952
+                        }
+                    },
+                    "visible":
+                    {
+                        "type": "bool",
+                        "value": false
+                    }
+                },
+                "type": "label"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 9,
+                "name": "button_end",
+                "property_map":
+                {
+                    "enabled":
+                    {
+                        "type": "bool",
+                        "value": false
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 48,
+                            "left": 24,
+                            "top": 610,
+                            "width": 220
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "End Application"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 10,
+                "name": "button_refresh",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 48,
+                            "left": 756,
+                            "top": 610,
+                            "width": 220
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Refresh"
+                    }
+                },
+                "type": "button"
+            }
+        ],
+        "collection_name": "",
+        "collection_text": "",
+        "key": 1,
+        "name": "task_manager_window_ui",
+        "property_map":
+        {
+            "physical_scale":
+            {
+                "type": "double",
+                "value": 1.0
+            },
+            "rect":
+            {
+                "type": "rect",
+                "value":
+                {
+                    "height": 700,
+                    "left": 0,
+                    "top": 0,
+                    "width": 1000
+                }
+            },
+            "title":
+            {
+                "type": "string",
+                "value": "Task Manager"
+            }
+        },
+        "type": "window"
+    }
+}

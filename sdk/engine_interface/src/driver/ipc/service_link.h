@@ -1,6 +1,6 @@
 #pragma once
 
-#include "easyvr/serialization/protocol_key.h"
+#include "easyvrui/serialization/protocol_key.h"
 #include "engine_interface_api.h"
 #include "channel.h"
 #include <chrono>
@@ -23,7 +23,7 @@ namespace wire
             static constexpr size_t NONCE_BYTE_COUNT = 32u;
             static constexpr std::chrono::seconds SERVICE_START_TIMEOUT{15};
             static constexpr std::chrono::milliseconds SERVICE_RETRY_DELAY{20};
-            static constexpr char AUTHENTICATION_CONTEXT[] = "easyvr-ipc-auth-v1";
+            static constexpr char AUTHENTICATION_CONTEXT[] = "easyvrui-ipc-auth-v1";
 
             static string build_authentication_message(const string &client_nonce, const string &server_nonce);
 

@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace easyvr
+namespace easyvrui
 {
     struct shell_file_entry_t
     {
@@ -22,7 +22,7 @@ namespace easyvr
         std::wstring size_text;
     };
 
-    enum class shell_file_batch_kind_t
+    enum class shell_file_batch_type_t
     {
         entry_base,
         entry_detail,
@@ -34,7 +34,7 @@ namespace easyvr
 
     struct shell_file_batch_t
     {
-        shell_file_batch_kind_t kind = shell_file_batch_kind_t::entry_base;
+        shell_file_batch_type_t type = shell_file_batch_type_t::entry_base;
         uint64_t generation = 0u;
         std::filesystem::path directory;
         std::shared_ptr<const std::vector<shell_file_entry_t>> entry_list;

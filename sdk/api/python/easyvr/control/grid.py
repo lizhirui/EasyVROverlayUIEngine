@@ -1,6 +1,0 @@
-from easyvr.driver.ipc.native_module import engine_interface_native
-grid = engine_interface_native.grid
-grid_column = engine_interface_native.grid_column
-grid_cell = engine_interface_native.grid_cell
-grid_selection_mode = engine_interface_native.grid_selection_mode
-grid_cell_render = engine_interface_native.grid_cell_render

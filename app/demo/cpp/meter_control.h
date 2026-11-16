@@ -1,12 +1,11 @@
 #pragma once
 
-#include "easyvr/common/value.h"
-#include "easyvr/control/control.h"
+#include <easyvrui.h>
 #include <cstdint>
 #include <string>
 #include <unordered_set>
 
-class meter_control : public easyvr::control
+class meter_control : public easyvrui::control
 {
     private:
         static constexpr double INITIAL_VALUE = 0.5;
@@ -16,14 +15,14 @@ class meter_control : public easyvr::control
         static constexpr uint32_t FILL_COLOR = 0x316b9affu;
         static constexpr uint32_t TEXT_COLOR = 0xffffffffu;
         double value = INITIAL_VALUE;
-        easyvr::font_t font;
+        easyvrui::font_t font;
         std::unordered_set<std::u32string> active_pointer_set;
 
-        void update_pointer_value(const easyvr::event_data_t &event);
+        void update_pointer_value(const easyvrui::event_data_t &event);
 
     protected:
-        void render(easyvr::render_context &context) const override;
-        void process_input(easyvr::event_data_t &event) override;
+        void render(easyvrui::render_context &context) const override;
+        void process_input(easyvrui::event_data_t &event) override;
 
     public:
         explicit meter_control(const std::u32string &name);

@@ -1,7 +1,7 @@
-from easyvr.control.control import control
-from easyvr.render.drawing_fill_rule import drawing_fill_rule
-from easyvr.render.drawing_image import drawing_image
-from easyvr.render.drawing_path import drawing_path
+from easyvrui.control.control import control
+from easyvrui.render.drawing_fill_rule import drawing_fill_rule
+from easyvrui.render.drawing_image import drawing_image
+from easyvrui.render.drawing_path import drawing_path
 
 class drawing_control(control):
     BACKGROUND_COLOR = 0x182B42FF

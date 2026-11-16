@@ -1,17 +1,12 @@
 #include "meter_control.h"
-#include "easyvr/common/error.h"
-#include "easyvr/common/keyboard_key.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/control/property.h"
-#include "easyvr/core/ui_runtime.h"
-#include "easyvr/render/render_context.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 void meter_control::update_pointer_value(const event_data_t &event)
 {
@@ -19,7 +14,7 @@ void meter_control::update_pointer_value(const event_data_t &event)
 
     if(event.data.contains(U"left"))
     {
-        auto rectangle = get_runtime().get_absolute_rect(*this);
+        auto rectangle = get_absolute_rectangle();
         pointer_left = event.data.get_property<double>(U"left") - static_cast<double>(rectangle.left);
     }
     else

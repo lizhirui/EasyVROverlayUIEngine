@@ -1,43 +1,42 @@
 #pragma once
 
+#include "designer_table_dialog_ui.h"
 #include "designer_language.h"
-#include "easyvr/control/grid.h"
-#include "easyvr/control/window.h"
+#include <easyvrui.h>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
-namespace easyvr
+namespace easyvrui
 {
     class label;
 }
 
-class designer_table_dialog : public easyvr::window
+class designer_table_dialog : public designer_table_dialog_ui
 {
     private:
-        static constexpr uint64_t WINDOW_WIDTH = 1040u;
-        static constexpr uint64_t WINDOW_HEIGHT = 690u;
-        static constexpr uint64_t TABLE_TOP = 88u;
-        static constexpr uint64_t TABLE_HEIGHT = 460u;
-        static constexpr uint64_t ACTION_TOP = 568u;
-        static constexpr uint64_t ACTION_WIDTH = 140u;
-        static constexpr uint64_t ACTION_GAP = 16u;
-        static constexpr uint64_t MARGIN = 28u;
+        class content_grid;
         designer_language language;
-        std::shared_ptr<easyvr::grid> grid_content;
-        std::shared_ptr<easyvr::label> label_error;
-        std::vector<easyvr::grid_column_t> column_list;
-        std::vector<std::vector<easyvr::grid_value_t>> row_list;
-        std::function<bool(const std::vector<std::vector<easyvr::grid_value_t>> &, std::u32string &)> writer;
+        std::shared_ptr<easyvrui::grid> grid_content;
+        std::vector<easyvrui::grid_column_t> column_list;
+        std::vector<std::vector<easyvrui::grid_value_t>> row_list;
+        std::vector<uint64_t> positive_integer_column_list;
+        bool edit_error_pending = false;
+        std::shared_ptr<uint8_t> callback_lifetime = std::make_shared<uint8_t>(uint8_t{0u});
+        std::function<bool(const std::vector<std::vector<easyvrui::grid_value_t>> &, std::u32string &)> writer;
 
         void refresh_table();
+        bool validate_cell(easyvrui::grid_cell_t cell, const easyvrui::grid_value_t &value, std::u32string &error) const;
+        void show_edit_error(const std::u32string &error);
         void execute_action(const std::u32string &action);
-        void create_action(const std::u32string &action, uint64_t index);
+        void bind_action(const std::u32string &action);
 
     public:
         explicit designer_table_dialog(const std::u32string &name);
         ~designer_table_dialog() override;
-        virtual void set_source(std::vector<easyvr::grid_column_t> column, std::vector<std::vector<easyvr::grid_value_t>> row, std::function<bool(const std::vector<std::vector<easyvr::grid_value_t>> &, std::u32string &)> callback);
-        virtual const std::vector<std::vector<easyvr::grid_value_t>> &get_row_list() const;
+        virtual void set_source(std::vector<easyvrui::grid_column_t> column, std::vector<std::vector<easyvrui::grid_value_t>> row, std::function<bool(const std::vector<std::vector<easyvrui::grid_value_t>> &, std::u32string &)> callback);
+        virtual void set_positive_integer_column_list(std::vector<uint64_t> value);
+        virtual const std::vector<std::vector<easyvrui::grid_value_t>> &get_row_list() const;
 };

@@ -31,32 +31,32 @@
     "actions":
     [
         {
-            "name": "/actions/easyvr/in/trigger",
+            "name": "/actions/easyvrui/in/trigger",
             "requirement": "mandatory",
             "type": "boolean"
         },
         {
-            "name": "/actions/easyvr/in/grip",
+            "name": "/actions/easyvrui/in/grip",
             "requirement": "mandatory",
             "type": "boolean"
         },
         {
-            "name": "/actions/easyvr/in/joystick",
+            "name": "/actions/easyvrui/in/joystick",
             "requirement": "optional",
             "type": "vector2"
         },
         {
-            "name": "/actions/easyvr/in/joystick_pressed",
+            "name": "/actions/easyvrui/in/joystick_pressed",
             "requirement": "optional",
             "type": "boolean"
         },
         {
-            "name": "/actions/easyvr/in/primary",
+            "name": "/actions/easyvrui/in/primary",
             "requirement": "optional",
             "type": "boolean"
         },
         {
-            "name": "/actions/easyvr/in/secondary",
+            "name": "/actions/easyvrui/in/secondary",
             "requirement": "optional",
             "type": "boolean"
         }
@@ -64,7 +64,7 @@
     "action_sets":
     [
         {
-            "name": "/actions/easyvr",
+            "name": "/actions/easyvrui",
             "usage": "leftright"
         }
     ],
@@ -72,33 +72,33 @@
     [
         {
             "language_tag": "en_us",
-            "/actions/easyvr": "EasyVR UI",
-            "/actions/easyvr/in/trigger": "UI trigger",
-            "/actions/easyvr/in/grip": "UI grip",
-            "/actions/easyvr/in/joystick": "UI joystick",
-            "/actions/easyvr/in/joystick_pressed": "UI joystick press",
-            "/actions/easyvr/in/primary": "UI primary button (X/A)",
-            "/actions/easyvr/in/secondary": "UI secondary button (Y/B)"
+            "/actions/easyvrui": "EasyVRUI UI",
+            "/actions/easyvrui/in/trigger": "UI trigger",
+            "/actions/easyvrui/in/grip": "UI grip",
+            "/actions/easyvrui/in/joystick": "UI joystick",
+            "/actions/easyvrui/in/joystick_pressed": "UI joystick press",
+            "/actions/easyvrui/in/primary": "UI primary button (X/A)",
+            "/actions/easyvrui/in/secondary": "UI secondary button (Y/B)"
         },
         {
             "language_tag": "zh_cn",
-            "/actions/easyvr": "EasyVR 界面",
-            "/actions/easyvr/in/trigger": "界面扳机",
-            "/actions/easyvr/in/grip": "界面侧握",
-            "/actions/easyvr/in/joystick": "界面摇杆",
-            "/actions/easyvr/in/joystick_pressed": "界面摇杆按压",
-            "/actions/easyvr/in/primary": "界面主按钮（X/A）",
-            "/actions/easyvr/in/secondary": "界面副按钮（Y/B）"
+            "/actions/easyvrui": "EasyVRUI 界面",
+            "/actions/easyvrui/in/trigger": "界面扳机",
+            "/actions/easyvrui/in/grip": "界面侧握",
+            "/actions/easyvrui/in/joystick": "界面摇杆",
+            "/actions/easyvrui/in/joystick_pressed": "界面摇杆按压",
+            "/actions/easyvrui/in/primary": "界面主按钮（X/A）",
+            "/actions/easyvrui/in/secondary": "界面副按钮（Y/B）"
         },
         {
             "language_tag": "ja_jp",
-            "/actions/easyvr": "EasyVR UI",
-            "/actions/easyvr/in/trigger": "UIトリガー",
-            "/actions/easyvr/in/grip": "UIグリップ",
-            "/actions/easyvr/in/joystick": "UIジョイスティック",
-            "/actions/easyvr/in/joystick_pressed": "UIジョイスティック押下",
-            "/actions/easyvr/in/primary": "UIプライマリボタン（X/A）",
-            "/actions/easyvr/in/secondary": "UIセカンダリボタン（Y/B）"
+            "/actions/easyvrui": "EasyVRUI UI",
+            "/actions/easyvrui/in/trigger": "UIトリガー",
+            "/actions/easyvrui/in/grip": "UIグリップ",
+            "/actions/easyvrui/in/joystick": "UIジョイスティック",
+            "/actions/easyvrui/in/joystick_pressed": "UIジョイスティック押下",
+            "/actions/easyvrui/in/primary": "UIプライマリボタン（X/A）",
+            "/actions/easyvrui/in/secondary": "UIセカンダリボタン（Y/B）"
         }
     ]
 }

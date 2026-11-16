@@ -1,19 +1,7 @@
 #include "desktop_window.h"
 #include "desktop_app_tile.h"
 #include "driver/desktop_icon.h"
-#include "easyvr/application_catalog.h"
-#include "easyvr/common/error_diagnostic.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/control/button.h"
-#include "easyvr/control/control_base.h"
-#include "easyvr/control/control_collection.h"
-#include "easyvr/control/label.h"
-#include "easyvr/control/reference_object.h"
-#include "easyvr/control/scrollpanel.h"
-#include "easyvr/core/ui_runtime.h"
-#include "easyvr/geometry/pose.h"
-#include "easyvr/geometry/quat.h"
-#include "easyvr/geometry/vec3.h"
+#include <easyvrui.h>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -24,7 +12,7 @@
 #include <utility>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 u32string desktop_window::get_network_text() const
 {
@@ -41,38 +29,12 @@ u32string desktop_window::get_network_text() const
     return language.get_text(desktop_text_key_t::unknown);
 }
 
-void desktop_window::create_static_control()
+void desktop_window::bind_design_control()
 {
-    clock_label = make_shared<label>(U"clock");
-    clock_label->set_rect(RECTANGLE_CLOCK);
-    clock_label->set_foreground_color(COLOR_ACCENT);
-    clock_label->set_font(font_t{U"Segoe UI", 20u, true, false});
-    get_control_list().add(clock_label);
-    network_label = make_shared<label>(U"network");
-    network_label->set_rect(RECTANGLE_NETWORK);
-    network_label->set_foreground_color(COLOR_MUTED);
-    get_control_list().add(network_label);
-    auto heading = make_shared<label>(U"heading");
-    heading->set_rect(RECTANGLE_HEADING);
-    heading->set_text(language.get_text(desktop_text_key_t::apps));
-    heading->set_font(font_t{U"Segoe UI", 26u, true, false});
-    get_control_list().add(heading);
-    refresh_button = make_shared<button>(U"refresh");
-    refresh_button->set_rect(RECTANGLE_REFRESH);
-    refresh_button->set_text(language.get_text(desktop_text_key_t::refresh));
-    get_control_list().add(refresh_button);
-    app_panel = make_shared<scrollpanel>(U"app_panel");
-    app_panel->set_rect(RECTANGLE_APP_PANEL);
-    app_panel->set_background_color(COLOR_PANEL_BACKGROUND);
-    app_panel->set_horizontal_scrollbar_visible(false);
-    get_control_list().add(app_panel);
-    error_label = make_shared<label>(U"error");
-    error_label->set_rect(RECTANGLE_STATUS);
-    error_label->set_foreground_color(COLOR_MUTED);
-    error_label->set_visible(false);
-    get_control_list().add(error_label);
+    label_heading->set_text(language.get_text(desktop_text_key_t::apps));
+    button_refresh->set_text(language.get_text(desktop_text_key_t::refresh));
 
-    refresh_button->on_click += [this](control_base &, event_data_t &event)
+    button_refresh->on_click += [this](control_base &, event_data_t &event)
     {
         button_refresh_click(event);
     };
@@ -89,10 +51,10 @@ void desktop_window::create_app_tile(const filesystem::path &manifest_path, cons
     auto tile = make_shared<desktop_app_tile>(U"app_" + suffix);
     tile->set_rect(rectangle_t{left, top, TILE_WIDTH, TILE_HEIGHT});
     tile->set_text(entry.name);
-    tile->set_background_color(COLOR_PANEL_BACKGROUND);
+    tile->set_background_color(scrollpanel_app->get_background_color());
     tile->set_icon_color(ICON_COLOR_LIST[static_cast<size_t>(index % ICON_COLOR_LIST.size())]);
     tile->set_icon_source(desktop_icon::load(entry.icon_path, entry.icon_data));
-    app_panel->add(tile);
+    scrollpanel_app->get_control_list().add(tile);
 
     tile->on_click += [this, manifest_path, name = entry.name](control_base &, event_data_t &)
     {
@@ -104,12 +66,12 @@ void desktop_window::reload_application_list()
 {
     configuration.reload();
 
-    for(control *item : app_panel->get_child_list())
+    for(control *item : scrollpanel_app->get_control_list().get_item_list())
     {
         item->on_click.clear();
     }
 
-    app_panel->clear();
+    scrollpanel_app->get_control_list().clear();
     uint64_t index = 0u;
     u32string failure_text;
 
@@ -134,15 +96,15 @@ void desktop_window::reload_application_list()
 
     if(index == 0u)
     {
-        auto empty = make_shared<label>(U"empty");
+        auto empty = make_shared<label>(U"label_empty");
         empty->set_rect(rectangle_t{24u, 24u, 728u, 44u});
         empty->set_text(language.get_text(desktop_text_key_t::empty));
-        app_panel->add(empty);
+        scrollpanel_app->get_control_list().add(empty);
     }
 
-    error_label->set_text(failure_text);
-    error_label->set_foreground_color(COLOR_ERROR);
-    error_label->set_visible(!failure_text.empty());
+    label_error->set_text(failure_text);
+    label_error->set_foreground_color(COLOR_ERROR);
+    label_error->set_visible(!failure_text.empty());
 }
 
 void desktop_window::launch_manifest(const filesystem::path &manifest_path, const u32string &name)
@@ -155,13 +117,13 @@ void desktop_window::launch_manifest(const filesystem::path &manifest_path, cons
     try
     {
         launch_application(manifest_path);
-        error_label->set_visible(false);
+        label_error->set_visible(false);
     }
     catch(const exception &error)
     {
-        error_label->set_text(((name + U": ") + language.get_text(desktop_text_key_t::failed)) + convert_str_to_u32str(get_error_message(error)));
-        error_label->set_foreground_color(COLOR_ERROR);
-        error_label->set_visible(true);
+        label_error->set_text(((name + U": ") + language.get_text(desktop_text_key_t::failed)) + convert_str_to_u32str(get_error_message(error)));
+        label_error->set_foreground_color(COLOR_ERROR);
+        label_error->set_visible(true);
     }
 }
 
@@ -173,39 +135,20 @@ void desktop_window::button_refresh_click(event_data_t &)
     }
     catch(const exception &error)
     {
-        error_label->set_text(convert_str_to_u32str(get_error_message(error)));
-        error_label->set_foreground_color(COLOR_ERROR);
-        error_label->set_visible(true);
+        label_error->set_text(convert_str_to_u32str(get_error_message(error)));
+        label_error->set_foreground_color(COLOR_ERROR);
+        label_error->set_visible(true);
     }
 }
 
 void desktop_window::desktop_window_shown(control_base &, event_data_t &)
 {
-    auto &runtime = get_runtime();
-    auto head = runtime.frame_map.find(get_reference_object_type_name(reference_object_type_t::head));
-    auto reference = runtime.get_reference(*this);
-
-    if(((head == runtime.frame_map.end()) || !head->second) || !reference)
-    {
-        return;
-    }
-
-    double width = get_physical_width();
-    double height = get_physical_height();
-    pose_t offset{vec3_t{-width * 0.5, height * 0.5, -WINDOW_DISTANCE}, quat_t{}};
-    auto local = reference->get_inverse() * ((*head->second) * offset);
-    set_position(local.position);
-    set_rotation(local.rotation.get_euler_angle_vector());
+    center_at_view(WINDOW_DISTANCE);
 }
 
-desktop_window::desktop_window(const u32string &name) : window(name)
+desktop_window::desktop_window(const u32string &name) : desktop_window_ui(name)
 {
-    set_title(U"EasyVR Desktop");
-    set_size(WINDOW_WIDTH, WINDOW_HEIGHT);
-    set_physical_scale((WINDOW_PHYSICAL_WIDTH * render_style::LOGICAL_PIXELS_PER_METER) / static_cast<double>(WINDOW_WIDTH));
-    set_background_color(COLOR_DESKTOP_BACKGROUND);
-    set_show_close_button(true);
-    create_static_control();
+    bind_design_control();
     reload_application_list();
     update_status();
 
@@ -223,12 +166,12 @@ desktop_window::desktop_window(const u32string &name) : window(name)
 
 desktop_window::~desktop_window()
 {
-    for(control *item : app_panel->get_child_list())
+    for(control *item : scrollpanel_app->get_control_list().get_item_list())
     {
         item->on_click.clear();
     }
 
-    refresh_button->on_click.clear();
+    button_refresh->on_click.clear();
     on_shown.clear();
     on_closing.clear();
 }
@@ -240,11 +183,11 @@ void desktop_window::update_status()
         return;
     }
 
-    u32string clock = desktop_status::get_clock_text();
+    u32string clock_text = desktop_status::get_clock_text();
 
-    if(clock_label->get_text() != clock)
+    if(label_clock->get_text() != clock_text)
     {
-        clock_label->set_text(clock);
+        label_clock->set_text(clock_text);
     }
 
     auto now = chrono::steady_clock::now();
@@ -253,6 +196,6 @@ void desktop_window::update_status()
     {
         network_state = desktop_status::get_network_state();
         next_network_refresh = now + chrono::seconds(NETWORK_REFRESH_SECOND);
-        network_label->set_text(get_network_text());
+        label_network->set_text(get_network_text());
     }
 }

@@ -1,0 +1,6 @@
+get_filename_component(EngineInterface_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+get_filename_component(EngineInterface_API_DIRECTORY "${EngineInterface_ROOT}/../api/cpp" ABSOLUTE)
+get_filename_component(EngineInterface_PYTHON_API_DIRECTORY "${EngineInterface_ROOT}/../api/python" ABSOLUTE)
+include("${CMAKE_CURRENT_LIST_DIR}/EngineInterfaceTargets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/EngineInterfaceRuntime.cmake")
+set(EngineInterface_FOUND TRUE)

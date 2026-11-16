@@ -1,10 +1,10 @@
 #pragma once
 
-#include "easyvr/common/value.h"
+#include "easyvrui/common/value.h"
 #include <cstdint>
 #include <memory>
 
-namespace easyvr
+namespace easyvrui
 {
     class control;
 }
@@ -12,16 +12,17 @@ namespace easyvr
 class python_rect
 {
     private:
-        easyvr::rectangle_t value;
-        std::shared_ptr<easyvr::control> owner;
+        easyvrui::rectangle_t value;
+        std::shared_ptr<easyvrui::control> owner;
         bool attached = false;
 
-        void set_value(const easyvr::rectangle_t &next);
+        void set_value(const easyvrui::rectangle_t &next);
 
     public:
-        explicit python_rect(const easyvr::rectangle_t &value = easyvr::rectangle_t{});
-        explicit python_rect(const std::shared_ptr<easyvr::control> &owner);
-        easyvr::rectangle_t get_value() const;
+        explicit python_rect(const easyvrui::rectangle_t &value = easyvrui::rectangle_t{});
+        explicit python_rect(const std::shared_ptr<easyvrui::control> &owner);
+        easyvrui::rectangle_t get_value() const;
+        bool refers_to(const easyvrui::control &item) const;
         uint64_t get_left() const;
         void set_left(uint64_t coordinate);
         uint64_t get_top() const;

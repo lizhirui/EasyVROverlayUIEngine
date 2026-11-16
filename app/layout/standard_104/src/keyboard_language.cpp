@@ -1,7 +1,5 @@
 #include "keyboard_language.h"
-#include "driver/process/application_environment.h"
-#include "easyvr/common/error.h"
-#include "easyvr/common/text_encoding.h"
+#include <easyvrui.h>
 #include <json.hpp>
 #include <filesystem>
 #include <fstream>
@@ -14,17 +12,17 @@ using namespace std;
 unordered_map<u32string, u32string> keyboard_language::load_language(const filesystem::path &path)
 {
     ifstream stream(path, ios::binary);
-    easyvr::REQUIRE(stream.good(), easyvr::error_key_t::language_pack_unavailable, path.string());
+    easyvrui::REQUIRE(stream.good(), easyvrui::error_key_t::language_pack_unavailable, path.string());
     auto document = nlohmann::json::parse(stream, nullptr, false);
-    easyvr::REQUIRE(document.is_object(), easyvr::error_key_t::language_pack_object_required, path.string());
+    easyvrui::REQUIRE(document.is_object(), easyvrui::error_key_t::language_pack_object_required, path.string());
     unordered_map<u32string, u32string> result;
 
     for(const auto &[key, value] : document.items())
     {
-        easyvr::REQUIRE(value.is_string(), easyvr::error_key_t::language_value_text_required, key);
+        easyvrui::REQUIRE(value.is_string(), easyvrui::error_key_t::language_value_text_required, key);
         auto text = value.get<string>();
-        easyvr::REQUIRE(!text.empty(), easyvr::error_key_t::language_key_unavailable, key);
-        result.emplace(easyvr::convert_str_to_u32str(key), easyvr::convert_str_to_u32str(text));
+        easyvrui::REQUIRE(!text.empty(), easyvrui::error_key_t::language_key_unavailable, key);
+        result.emplace(easyvrui::convert_str_to_u32str(key), easyvrui::convert_str_to_u32str(text));
     }
 
     return result;
@@ -32,7 +30,7 @@ unordered_map<u32string, u32string> keyboard_language::load_language(const files
 
 keyboard_language::keyboard_language()
 {
-    select_language(easyvr::convert_str_to_u32str(get_preferred_ui_language()));
+    select_language(easyvrui::convert_str_to_u32str(easyvrui::get_preferred_ui_language()));
 }
 
 void keyboard_language::select_language(const u32string &language)
@@ -65,13 +63,13 @@ void keyboard_language::select_language(const u32string &language)
         code = "en";
     }
 
-    const auto DIRECTORY = easyvr::get_application_directory() / RESOURCE_DIRECTORY;
+    const auto DIRECTORY = easyvrui::get_application_directory() / RESOURCE_DIRECTORY;
     auto next = load_language(DIRECTORY / "en.json");
 
     for(string_view key : KEY_LIST)
     {
-        auto found = next.find(easyvr::convert_str_to_u32str(string(key)));
-        easyvr::REQUIRE(found != next.end(), easyvr::error_key_t::language_key_unavailable, string(key));
+        auto found = next.find(easyvrui::convert_str_to_u32str(string(key)));
+        easyvrui::REQUIRE(found != next.end(), easyvrui::error_key_t::language_key_unavailable, string(key));
     }
 
     auto localized = DIRECTORY / (code + ".json");
@@ -90,6 +88,6 @@ void keyboard_language::select_language(const u32string &language)
 u32string keyboard_language::get_text(const u32string &key) const
 {
     auto found = text_map.find(key);
-    easyvr::REQUIRE(found != text_map.end(), easyvr::error_key_t::language_key_unavailable, easyvr::convert_u32str_to_str(key));
+    easyvrui::REQUIRE(found != text_map.end(), easyvrui::error_key_t::language_key_unavailable, easyvrui::convert_u32str_to_str(key));
     return found->second;
 }

@@ -1,13 +1,12 @@
 #pragma once
 
-#include "easyvr/control/window.h"
-#include "easyvr/render/render_context.h"
+#include <easyvrui.h>
 #include <string>
 
-class designer_preview_window : public easyvr::window
+class designer_preview_window : public easyvrui::window
 {
     protected:
-        void render(easyvr::render_context &context) const override;
+        void render(easyvrui::render_context &context) const override;
 
     public:
         explicit designer_preview_window(const std::u32string &name);

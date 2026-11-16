@@ -1,7 +1,7 @@
 from math import isfinite
-from easyvr.common.error import create_language_error
-from easyvr.common.font import font
-from easyvr.control.control import control
+from easyvrui.common.error import create_language_error
+from easyvrui.common.font import font
+from easyvrui.control.control import control
 
 class meter_control(control):
     DEFAULT_VALUE = 0.5
@@ -57,13 +57,13 @@ class meter_control(control):
         if "left" in event.data:
             coordinate = event.data["left"] - left
         else:
-            coordinate = event.data.get_property("x", 0)
+            coordinate = event.data.get("x", 0)
 
         return (coordinate - self.BAR_INSET) / max(1, width - (self.BAR_INSET * 2))
 
     def process_input(self, event):
         super().process_input(event)
-        pointer = event.data.get_property("pointer", "")
+        pointer = event.data.get("pointer", "")
 
         if event.name == "pointer_down":
             self._active_pointer_set.add(pointer)
@@ -74,6 +74,6 @@ class meter_control(control):
             event.data["handled"] = True
         elif event.name == "pointer_up":
             self._active_pointer_set.discard(pointer)
-        elif (event.name == "key_down") and (event.data.get_property("key") in ("Left", "Right")):
+        elif (event.name == "key_down") and (event.data.get("key") in ("Left", "Right")):
             self.value = self.value + ((-self.KEY_STEP) if (event.data["key"] == "Left") else self.KEY_STEP)
             event.data["handled"] = True

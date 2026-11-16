@@ -1,13 +1,13 @@
 #pragma once
 
-#include "easyvr/control/button.h"
+#include <easyvrui.h>
 #include <cstdint>
 #include <memory>
 #include <string>
 
 class drawing_image;
 
-class desktop_app_tile : public easyvr::button
+class desktop_app_tile : public easyvrui::button
 {
     private:
         static constexpr double CORNER_RADIUS = 14.0;
@@ -19,10 +19,10 @@ class desktop_app_tile : public easyvr::button
         static constexpr uint32_t FALLBACK_TEXT_COLOR = 0xffffffffu;
         std::shared_ptr<const drawing_image> icon_source;
         uint32_t icon_color = 0x346eaaffu;
-        easyvr::font_t icon_font{U"Segoe UI", 30u, true, false};
+        easyvrui::font_t icon_font{U"Segoe UI", 30u, true, false};
 
     protected:
-        void render(easyvr::render_context &context) const override;
+        void render(easyvrui::render_context &context) const override;
 
     public:
         explicit desktop_app_tile(const std::u32string &name);

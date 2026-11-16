@@ -1,6 +1,6 @@
 #pragma once
 
-namespace easyvr
+namespace easyvrui
 {
     class console_control
     {

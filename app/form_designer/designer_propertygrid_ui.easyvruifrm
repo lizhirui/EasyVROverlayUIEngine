@@ -1,0 +1,77 @@
+{
+    "format": "easyvruifrm",
+    "next_key": 4,
+    "root":
+    {
+        "child_list":
+        [
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 2,
+                "name": "blank_table",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 40,
+                            "left": 0,
+                            "top": 0,
+                            "width": 160
+                        }
+                    }
+                },
+                "type": "blank"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 3,
+                "name": "tooltip_property_error",
+                "property_map":
+                {
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    },
+                    "foreground_color":
+                    {
+                        "type": "uint32",
+                        "value": 3521048831
+                    },
+                    "visible":
+                    {
+                        "type": "bool",
+                        "value": false
+                    }
+                },
+                "type": "tooltip"
+            }
+        ],
+        "collection_name": "",
+        "collection_text": "",
+        "key": 1,
+        "name": "designer_propertygrid_ui",
+        "property_map":
+        {
+            "show_title_bar":
+            {
+                "type": "bool",
+                "value": false
+            }
+        },
+        "type": "window"
+    }
+}

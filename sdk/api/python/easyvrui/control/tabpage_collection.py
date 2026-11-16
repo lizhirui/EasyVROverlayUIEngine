@@ -1,0 +1,2 @@
+from easyvrui._driver.ipc.native_module import engine_interface_native as _native
+tabpage_collection = _native.tabpage_collection

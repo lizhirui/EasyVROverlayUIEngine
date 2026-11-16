@@ -1,12 +1,12 @@
 #pragma once
 
-#include "easyvr/common/error_diagnostic.h"
+#include <easyvrui.h>
 #include <source_location>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 
-class designer_error : public std::runtime_error, public easyvr::error_diagnostic
+class designer_error : public std::runtime_error, public easyvrui::error_diagnostic
 {
     private:
         const std::u32string KEY;

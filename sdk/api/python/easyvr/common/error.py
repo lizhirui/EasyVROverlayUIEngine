@@ -1,5 +1,0 @@
-from easyvr.driver.ipc.native_module import engine_interface_native
-get_error_language = engine_interface_native.get_error_language
-select_error_language = engine_interface_native.select_error_language
-get_localized_error = engine_interface_native.get_localized_error
-create_language_error = engine_interface_native.create_language_error

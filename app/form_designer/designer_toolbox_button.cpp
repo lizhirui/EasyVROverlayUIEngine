@@ -1,16 +1,14 @@
 #include "designer_toolbox_button.h"
-#include "designer_toolbox_icon.h"
 #include "designer_render_context.h"
-#include "easyvr/control/scrollpanel.h"
-#include "easyvr/render/render_context.h"
-#include "easyvr/render/render_style.h"
+#include <easyvrui.h>
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
-designer_toolbox_button::designer_toolbox_button(const u32string &name, u32string type) : button(name), control_type(move(type))
+designer_toolbox_button::designer_toolbox_button(const u32string &name, function<void(render_context &, const render_rectangle_t &)> renderer) : button(name), icon_renderer(move(renderer))
 {
     set_font(font_t{});
 }
@@ -30,7 +28,11 @@ void designer_toolbox_button::render(render_context &context) const
         clipped.fill(full, render_style::HOVER_OVERLAY_COLOR);
     }
 
-    designer_toolbox_icon::render_control(clipped, control_type, render_rectangle_t{full.left + PADDING, full.top + ((full.height - ICON_HEIGHT) * 0.5), ICON_WIDTH, ICON_HEIGHT});
+    if(icon_renderer)
+    {
+        icon_renderer(clipped, render_rectangle_t{full.left + PADDING, full.top + ((full.height - ICON_HEIGHT) * 0.5), ICON_WIDTH, ICON_HEIGHT});
+    }
+
     double label_left = ((full.left + PADDING) + ICON_WIDTH) + LABEL_GAP;
     render_rectangle_t label_rectangle{label_left, full.top, max(0.0, ((full.left + full.width) - PADDING) - label_left), full.height};
     auto label_text = get_text();

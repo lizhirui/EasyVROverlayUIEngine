@@ -24,6 +24,7 @@
     "physical_scale_invalid": "physical_scaleは有限の正の倍率である必要があります",
     "curvature_invalid": "曲率は非負で、ウィンドウ全体の弧は一周未満である必要があります",
     "invalid_reference_object_type": "参照オブジェクトの種類が無効です",
+    "startup_placement_invalid": "ウィンドウの初期配置が無効、または現在利用できません",
     "invalid_rotation": "回転値が無効です",
     "zero_direction": "方向ベクトルをゼロにすることはできません",
     "invalid_utf8_leading_byte": "UTF-8 の先頭バイトが無効です",

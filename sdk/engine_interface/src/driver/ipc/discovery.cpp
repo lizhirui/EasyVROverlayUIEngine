@@ -1,9 +1,9 @@
 #include "discovery.h"
-#include "easyvr/serialization/protocol_key.h"
+#include "easyvrui/serialization/protocol_key.h"
 #include "wire.h"
 #include "json_encode.h"
 #include "driver/process/application_environment.h"
-#include "easyvr/localization/error.h"
+#include "easyvrui/localization/error.h"
 #include <json.hpp>
 #include <Windows.h>
 #include <algorithm>
@@ -32,12 +32,12 @@ namespace wire
     static constexpr DWORD PIPE_WAIT_MILLISECOND = 50u;
     static constexpr chrono::seconds PIPE_OPERATION_TIMEOUT{5};
     static constexpr wchar_t BOOTSTRAP_PIPE_NAME[] = L"\\\\.\\pipe\\EasyVROverlayUIEngine.Bootstrap";
-    static constexpr wchar_t ENGINE_ENVIRONMENT_NAME[] = L"EASYVR_ENGINE";
-    static constexpr wchar_t HOST_ARGUMENT_NAME[] = L"--easyvr-host";
-    static constexpr wchar_t PORT_ARGUMENT_NAME[] = L"--easyvr-port";
-    static constexpr wchar_t CREDENTIAL_ARGUMENT_NAME[] = L"--easyvr-access-credential";
-    static constexpr wchar_t FINGERPRINT_ARGUMENT_NAME[] = L"--easyvr-public-key-fingerprint";
-    static constexpr wchar_t ENGINE_FILE_NAME[] = L"easyvr_engine.exe";
+    static constexpr wchar_t ENGINE_ENVIRONMENT_NAME[] = L"EASYVRUI_ENGINE";
+    static constexpr wchar_t HOST_ARGUMENT_NAME[] = L"--easyvrui-host";
+    static constexpr wchar_t PORT_ARGUMENT_NAME[] = L"--easyvrui-port";
+    static constexpr wchar_t CREDENTIAL_ARGUMENT_NAME[] = L"--easyvrui-access-credential";
+    static constexpr wchar_t FINGERPRINT_ARGUMENT_NAME[] = L"--easyvrui-public-key-fingerprint";
+    static constexpr wchar_t ENGINE_FILE_NAME[] = L"easyvrui_engine.exe";
     static constexpr wchar_t DEVELOPMENT_ENGINE_DIRECTORY[] = L"build/native/bin";
 
     class pipe_handle
@@ -96,7 +96,7 @@ namespace wire
         }
 
         int32_t required = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(), static_cast<int32_t>(value.size()), nullptr, 0, nullptr, nullptr);
-        easyvr::REQUIRE_TRANSPORT(required > 0, easyvr::language_key_t::service_identity_mismatch);
+        easyvrui::REQUIRE_TRANSPORT(required > 0, easyvrui::language_key_t::service_identity_mismatch);
         string result(static_cast<size_t>(required), char{});
         WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(), static_cast<int32_t>(value.size()), result.data(), required, nullptr, nullptr);
         return result;
@@ -105,13 +105,13 @@ namespace wire
     static filesystem::path get_module_path()
     {
         HMODULE module = nullptr;
-        easyvr::REQUIRE_TRANSPORT(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&get_module_path), &module), easyvr::language_key_t::executable_location_failed);
+        easyvrui::REQUIRE_TRANSPORT(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&get_module_path), &module), easyvrui::language_key_t::executable_location_failed);
         vector<wchar_t> value(INITIAL_PATH_CAPACITY);
 
         for(;;)
         {
             DWORD length = GetModuleFileNameW(module, value.data(), static_cast<DWORD>(value.size()));
-            easyvr::REQUIRE_TRANSPORT(length != 0u, easyvr::language_key_t::executable_location_failed);
+            easyvrui::REQUIRE_TRANSPORT(length != 0u, easyvrui::language_key_t::executable_location_failed);
 
             if(static_cast<size_t>(length) < value.size())
             {
@@ -125,7 +125,7 @@ namespace wire
     static bool read_exact(HANDLE pipe, uint8_t *data, size_t size, chrono::steady_clock::time_point deadline)
     {
         pipe_handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
-        easyvr::REQUIRE_TRANSPORT(event.get_handle() != nullptr, easyvr::language_key_t::service_identity_mismatch);
+        easyvrui::REQUIRE_TRANSPORT(event.get_handle() != nullptr, easyvrui::language_key_t::service_identity_mismatch);
 
         while(size > 0u)
         {
@@ -210,7 +210,7 @@ namespace wire
 
             vector<uint8_t> payload;
             size_t byte_count = static_cast<size_t>(length);
-            easyvr::REQUIRE_TRANSPORT(byte_count <= payload.max_size(), easyvr::language_key_t::invalid_frame_length);
+            easyvrui::REQUIRE_TRANSPORT(byte_count <= payload.max_size(), easyvrui::language_key_t::invalid_frame_length);
 
             while(payload.size() < byte_count)
             {
@@ -226,19 +226,19 @@ namespace wire
 
             nlohmann::json value = decode_json(string_view(reinterpret_cast<const char *>(payload.data()), payload.size()));
 
-            if((read_json_unsigned(value.at(easyvr::get_common_key(easyvr::common_key_t::version))) != static_cast<uint64_t>(PROTOCOL_VERSION)) || !value.at(easyvr::get_response_key(easyvr::response_key_t::port)).is_number_unsigned())
+            if((read_json_unsigned(value.at(easyvrui::get_common_key(easyvrui::common_key_t::version))) != static_cast<uint64_t>(PROTOCOL_VERSION)) || !value.at(easyvrui::get_response_key(easyvrui::response_key_t::port)).is_number_unsigned())
             {
                 return {};
             }
 
             service_descriptor_t result;
             result.host = "127.0.0.1";
-            result.port = static_cast<uint16_t>(read_json_unsigned(value.at(easyvr::get_response_key(easyvr::response_key_t::port)), numeric_limits<uint16_t>::max()));
-            easyvr::REQUIRE_TRANSPORT(result.port != 0u, easyvr::language_key_t::service_identity_mismatch);
-            result.access_credential = value.at(easyvr::get_response_key(easyvr::response_key_t::access_credential)).get<string>();
-            result.public_key_fingerprint = value.at(easyvr::get_response_key(easyvr::response_key_t::public_key_fingerprint)).get<string>();
-            result.process_id = static_cast<uint32_t>(read_json_unsigned(value.at(easyvr::get_common_key(easyvr::common_key_t::process_id)), numeric_limits<uint32_t>::max()));
-            easyvr::REQUIRE_TRANSPORT(!result.access_credential.empty() && !result.public_key_fingerprint.empty(), easyvr::language_key_t::service_identity_mismatch);
+            result.port = static_cast<uint16_t>(read_json_unsigned(value.at(easyvrui::get_response_key(easyvrui::response_key_t::port)), numeric_limits<uint16_t>::max()));
+            easyvrui::REQUIRE_TRANSPORT(result.port != 0u, easyvrui::language_key_t::service_identity_mismatch);
+            result.access_credential = value.at(easyvrui::get_response_key(easyvrui::response_key_t::access_credential)).get<string>();
+            result.public_key_fingerprint = value.at(easyvrui::get_response_key(easyvrui::response_key_t::public_key_fingerprint)).get<string>();
+            result.process_id = static_cast<uint32_t>(read_json_unsigned(value.at(easyvrui::get_common_key(easyvrui::common_key_t::process_id)), numeric_limits<uint32_t>::max()));
+            easyvrui::REQUIRE_TRANSPORT(!result.access_credential.empty() && !result.public_key_fingerprint.empty(), easyvrui::language_key_t::service_identity_mismatch);
             result.local = true;
             return result;
         }
@@ -264,10 +264,10 @@ namespace wire
                 continue;
             }
 
-            easyvr::REQUIRE_TRANSPORT(separator != wstring_view::npos, easyvr::language_key_t::service_identity_mismatch);
+            easyvrui::REQUIRE_TRANSPORT(separator != wstring_view::npos, easyvrui::language_key_t::service_identity_mismatch);
             wstring value(argument.substr(separator + size_t{1u}));
-            easyvr::REQUIRE_TRANSPORT(!value.empty(), easyvr::language_key_t::service_identity_mismatch);
-            easyvr::REQUIRE_TRANSPORT(value_map.emplace(name, move(value)).second, easyvr::language_key_t::service_identity_mismatch);
+            easyvrui::REQUIRE_TRANSPORT(!value.empty(), easyvrui::language_key_t::service_identity_mismatch);
+            easyvrui::REQUIRE_TRANSPORT(value_map.emplace(name, move(value)).second, easyvrui::language_key_t::service_identity_mismatch);
         }
 
         if(value_map.empty())
@@ -275,7 +275,7 @@ namespace wire
             return {};
         }
 
-        easyvr::REQUIRE_TRANSPORT((value_map.contains(HOST_ARGUMENT_NAME) && value_map.contains(CREDENTIAL_ARGUMENT_NAME)) && value_map.contains(FINGERPRINT_ARGUMENT_NAME), easyvr::language_key_t::service_identity_mismatch);
+        easyvrui::REQUIRE_TRANSPORT((value_map.contains(HOST_ARGUMENT_NAME) && value_map.contains(CREDENTIAL_ARGUMENT_NAME)) && value_map.contains(FINGERPRINT_ARGUMENT_NAME), easyvrui::language_key_t::service_identity_mismatch);
         uint16_t port = DEFAULT_SERVICE_PORT;
 
         if(auto configured = value_map.find(PORT_ARGUMENT_NAME); configured != value_map.end())
@@ -284,13 +284,13 @@ namespace wire
 
             for(wchar_t character : configured->second)
             {
-                easyvr::REQUIRE_TRANSPORT((character >= L'0') && (character <= L'9'), easyvr::language_key_t::service_identity_mismatch);
+                easyvrui::REQUIRE_TRANSPORT((character >= L'0') && (character <= L'9'), easyvrui::language_key_t::service_identity_mismatch);
                 uint32_t digit = static_cast<uint32_t>(character - L'0');
-                easyvr::REQUIRE_TRANSPORT(value <= ((static_cast<uint32_t>(numeric_limits<uint16_t>::max()) - digit) / PORT_DIGIT_BASE), easyvr::language_key_t::service_identity_mismatch);
+                easyvrui::REQUIRE_TRANSPORT(value <= ((static_cast<uint32_t>(numeric_limits<uint16_t>::max()) - digit) / PORT_DIGIT_BASE), easyvrui::language_key_t::service_identity_mismatch);
                 value = (value * PORT_DIGIT_BASE) + digit;
             }
 
-            easyvr::REQUIRE_TRANSPORT(value != 0u, easyvr::language_key_t::service_identity_mismatch);
+            easyvrui::REQUIRE_TRANSPORT(value != 0u, easyvrui::language_key_t::service_identity_mismatch);
             port = static_cast<uint16_t>(value);
         }
 
@@ -309,12 +309,12 @@ namespace wire
 
     bool is_remote_service_configured()
     {
-        return get_remote_descriptor(easyvr::get_command_argument_list()).has_value();
+        return get_remote_descriptor(easyvrui::get_command_argument_list()).has_value();
     }
 
     optional<service_descriptor_t> discover_service()
     {
-        if(auto descriptor = get_remote_descriptor(easyvr::get_command_argument_list()); descriptor)
+        if(auto descriptor = get_remote_descriptor(easyvrui::get_command_argument_list()); descriptor)
         {
             return descriptor;
         }
@@ -342,12 +342,12 @@ namespace wire
             }
         }
 
-        easyvr::REQUIRE_TRANSPORT(filesystem::is_regular_file(executable), easyvr::language_key_t::native_service_required);
+        easyvrui::REQUIRE_TRANSPORT(filesystem::is_regular_file(executable), easyvrui::language_key_t::native_service_required);
         wstring command = (L"\"" + executable.wstring()) + L"\"";
         STARTUPINFOW startup{};
         startup.cb = static_cast<DWORD>(sizeof(startup));
         PROCESS_INFORMATION process{};
-        easyvr::REQUIRE_TRANSPORT(CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, executable.parent_path().c_str(), &startup, &process), easyvr::language_key_t::native_service_start_failed);
+        easyvrui::REQUIRE_TRANSPORT(CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, executable.parent_path().c_str(), &startup, &process), easyvrui::language_key_t::native_service_start_failed);
         CloseHandle(process.hThread);
         CloseHandle(process.hProcess);
     }

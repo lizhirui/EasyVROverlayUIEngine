@@ -1,5 +1,6 @@
 #include "python_error.h"
-#include "easyvr/localization/language_pack.h"
+#include "python_diagnostic_binding.h"
+#include "easyvrui/localization/language_pack.h"
 #include <pybind11/stl.h>
 #include <Python.h>
 #include <cstdint>
@@ -10,13 +11,13 @@
 
 using namespace std;
 
-easyvr::error_diagnostic python_error::get_caller_diagnostic(const source_location &location)
+easyvrui::error_diagnostic python_error::get_caller_diagnostic(const source_location &location)
 {
     auto frame = PyEval_GetFrame();
 
     if(frame == nullptr)
     {
-        return easyvr::error_diagnostic(location);
+        return easyvrui::error_diagnostic(location);
     }
 
     auto code = pybind11::reinterpret_steal<pybind11::object>(reinterpret_cast<PyObject *>(PyFrame_GetCode(frame)));
@@ -41,16 +42,16 @@ easyvr::error_diagnostic python_error::get_caller_diagnostic(const source_locati
         }
     }
 
-    return easyvr::error_diagnostic(code.attr("co_filename").cast<string>(), (line > 0) ? static_cast<uint64_t>(line) : uint64_t{0u}, column, code.attr("co_name").cast<string>(), {});
+    return easyvrui::error_diagnostic(code.attr("co_filename").cast<string>(), (line > 0) ? static_cast<uint64_t>(line) : uint64_t{0u}, column, code.attr("co_name").cast<string>(), {});
 }
 
-pybind11::object python_error::create_error(pybind11::handle type, const string &key, const vector<string> &argument_list, const easyvr::error_diagnostic &diagnostic)
+pybind11::object python_error::create_error(pybind11::handle type, const string &key, const vector<string> &argument_list, const easyvrui::error_diagnostic &diagnostic)
 {
     string detail = key;
 
     try
     {
-        detail = easyvr::language_pack::get_current().get_message(key, argument_list);
+        detail = easyvrui::language_pack::get_current().get_message(key, argument_list);
     }
     catch(const exception &)
     {
@@ -64,6 +65,11 @@ pybind11::object python_error::create_error(pybind11::handle type, const string 
         message = failure->what();
     }
 
+    if(python_diagnostic_binding::is_error_type(type))
+    {
+        return python_diagnostic_binding::create_error(type, message, diagnostic, key, argument_list);
+    }
+
     auto result = pybind11::reinterpret_borrow<pybind11::object>(type)(message);
     result.attr("language_key") = key;
     result.attr("argument_list") = pybind11::cast(argument_list);
@@ -75,7 +81,7 @@ pybind11::object python_error::create_error(pybind11::handle type, const string 
     return result;
 }
 
-void python_error::raise_error(pybind11::handle type, const string &key, const vector<string> &argument_list, const easyvr::error_diagnostic &diagnostic)
+void python_error::raise_error(pybind11::handle type, const string &key, const vector<string> &argument_list, const easyvrui::error_diagnostic &diagnostic)
 {
     auto value = create_error(type, key, argument_list, diagnostic);
     PyErr_SetObject(type.ptr(), value.ptr());

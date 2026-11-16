@@ -1,6 +1,6 @@
 #include "image_decoder.h"
 #include "drawing_image.h"
-#include "easyvr/common/error.h"
+#include "easyvrui/common/error.h"
 #include <Windows.h>
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -28,7 +28,7 @@ class image_decoder::implementation
 
         void require_success(HRESULT result) const
         {
-            REQUIRE(SUCCEEDED(result), easyvr::error_key_t::invalid_drawing_image, to_string(static_cast<uint32_t>(result)));
+            REQUIRE(SUCCEEDED(result), easyvrui::error_key_t::invalid_drawing_image, to_string(static_cast<uint32_t>(result)));
         }
 
         static void append_little_endian(vector<uint8_t> &data, uint32_t value, size_t count)
@@ -44,7 +44,7 @@ class image_decoder::implementation
         {
             uint32_t frame_count = 0u;
             require_success(decoder.GetFrameCount(&frame_count));
-            REQUIRE(frame_count > 0u, easyvr::error_key_t::invalid_drawing_image);
+            REQUIRE(frame_count > 0u, easyvrui::error_key_t::invalid_drawing_image);
             Microsoft::WRL::ComPtr<IWICBitmapFrameDecode> frame;
             uint64_t selected_area = 0u;
 
@@ -64,18 +64,18 @@ class image_decoder::implementation
                 }
             }
 
-            REQUIRE(frame != nullptr, easyvr::error_key_t::invalid_drawing_image);
+            REQUIRE(frame != nullptr, easyvrui::error_key_t::invalid_drawing_image);
             Microsoft::WRL::ComPtr<IWICFormatConverter> converter;
             require_success(factory->CreateFormatConverter(&converter));
             require_success(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom));
             uint32_t width = 0u;
             uint32_t height = 0u;
             require_success(converter->GetSize(&width, &height));
-            REQUIRE((width > 0u) && (height > 0u), easyvr::error_key_t::invalid_drawing_image);
-            REQUIRE(width <= (numeric_limits<uint32_t>::max() / PIXEL_BYTES), easyvr::error_key_t::drawing_image_size_overflow);
+            REQUIRE((width > 0u) && (height > 0u), easyvrui::error_key_t::invalid_drawing_image);
+            REQUIRE(width <= (numeric_limits<uint32_t>::max() / PIXEL_BYTES), easyvrui::error_key_t::drawing_image_size_overflow);
             uint32_t stride = width * PIXEL_BYTES;
-            REQUIRE((width <= static_cast<uint32_t>(numeric_limits<int32_t>::max())) && (height <= static_cast<uint32_t>(numeric_limits<int32_t>::max())), easyvr::error_key_t::drawing_image_size_overflow);
-            REQUIRE(static_cast<uint64_t>(stride) <= (static_cast<uint64_t>(numeric_limits<size_t>::max()) / static_cast<uint64_t>(height)), easyvr::error_key_t::drawing_image_size_overflow);
+            REQUIRE((width <= static_cast<uint32_t>(numeric_limits<int32_t>::max())) && (height <= static_cast<uint32_t>(numeric_limits<int32_t>::max())), easyvrui::error_key_t::drawing_image_size_overflow);
+            REQUIRE(static_cast<uint64_t>(stride) <= (static_cast<uint64_t>(numeric_limits<size_t>::max()) / static_cast<uint64_t>(height)), easyvrui::error_key_t::drawing_image_size_overflow);
             vector<uint8_t> pixel_data(static_cast<size_t>(stride) * static_cast<size_t>(height));
 
             for(uint32_t row = 0u;row < height;row++)
@@ -91,7 +91,7 @@ class image_decoder::implementation
         implementation()
         {
             HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-            REQUIRE(SUCCEEDED(result) || (result == RPC_E_CHANGED_MODE), easyvr::error_key_t::invalid_drawing_image, to_string(static_cast<uint32_t>(result)));
+            REQUIRE(SUCCEEDED(result) || (result == RPC_E_CHANGED_MODE), easyvrui::error_key_t::invalid_drawing_image, to_string(static_cast<uint32_t>(result)));
             initialized = SUCCEEDED(result);
         }
 
@@ -119,8 +119,8 @@ class image_decoder::implementation
 
         shared_ptr<drawing_image> decode_memory(span<const uint8_t> data) const
         {
-            REQUIRE(!data.empty(), easyvr::error_key_t::invalid_drawing_image);
-            REQUIRE(data.size() <= static_cast<size_t>(numeric_limits<uint32_t>::max()), easyvr::error_key_t::drawing_image_size_overflow);
+            REQUIRE(!data.empty(), easyvrui::error_key_t::invalid_drawing_image);
+            REQUIRE(data.size() <= static_cast<size_t>(numeric_limits<uint32_t>::max()), easyvrui::error_key_t::drawing_image_size_overflow);
             vector<uint8_t> owned(data.begin(), data.end());
             Microsoft::WRL::ComPtr<IWICStream> stream;
             require_success(factory->CreateStream(&stream));
@@ -132,7 +132,7 @@ class image_decoder::implementation
 
         vector<uint8_t> encode_image(const drawing_image &image) const
         {
-            REQUIRE((image.get_width() <= static_cast<uint64_t>(MAXIMUM_ICON_DIMENSION)) && (image.get_height() <= static_cast<uint64_t>(MAXIMUM_ICON_DIMENSION)), easyvr::error_key_t::invalid_drawing_image);
+            REQUIRE((image.get_width() <= static_cast<uint64_t>(MAXIMUM_ICON_DIMENSION)) && (image.get_height() <= static_cast<uint64_t>(MAXIMUM_ICON_DIMENSION)), easyvrui::error_key_t::invalid_drawing_image);
             uint32_t width = static_cast<uint32_t>(image.get_width());
             uint32_t height = static_cast<uint32_t>(image.get_height());
             Microsoft::WRL::ComPtr<IStream> stream;
@@ -146,7 +146,7 @@ class image_decoder::implementation
             require_success(frame->SetSize(width, height));
             WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
             require_success(frame->SetPixelFormat(&format));
-            REQUIRE(IsEqualGUID(format, GUID_WICPixelFormat32bppBGRA), easyvr::error_key_t::invalid_drawing_image);
+            REQUIRE(IsEqualGUID(format, GUID_WICPixelFormat32bppBGRA), easyvrui::error_key_t::invalid_drawing_image);
             auto pixel = image.get_pixel_data();
 
             for(size_t offset = 0u;offset < pixel.size();offset += static_cast<size_t>(PIXEL_BYTES))
@@ -159,12 +159,12 @@ class image_decoder::implementation
             require_success(encoder->Commit());
             STATSTG stat{};
             require_success(stream->Stat(&stat, STATFLAG_NONAME));
-            REQUIRE(stat.cbSize.QuadPart <= static_cast<uint64_t>(numeric_limits<uint32_t>::max()), easyvr::error_key_t::drawing_image_size_overflow);
+            REQUIRE(stat.cbSize.QuadPart <= static_cast<uint64_t>(numeric_limits<uint32_t>::max()), easyvrui::error_key_t::drawing_image_size_overflow);
             vector<uint8_t> png(static_cast<size_t>(stat.cbSize.QuadPart));
             require_success(stream->Seek(LARGE_INTEGER{}, STREAM_SEEK_SET, nullptr));
             ULONG read_count = 0u;
             require_success(stream->Read(png.data(), static_cast<uint32_t>(png.size()), &read_count));
-            REQUIRE(static_cast<size_t>(read_count) == png.size(), easyvr::error_key_t::invalid_drawing_image);
+            REQUIRE(static_cast<size_t>(read_count) == png.size(), easyvrui::error_key_t::invalid_drawing_image);
             vector<uint8_t> result;
             append_little_endian(result, 0u, sizeof(uint16_t));
             append_little_endian(result, 1u, sizeof(uint16_t));

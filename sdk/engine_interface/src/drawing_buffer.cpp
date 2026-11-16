@@ -1,27 +1,35 @@
 #include "drawing_buffer.h"
 #include "drawing_path.h"
-#include "easyvr/common/drawing_validation.h"
-#include "easyvr/common/error.h"
-#include "easyvr/common/text_encoding.h"
+#include "easyvrui/common/drawing_validation.h"
+#include "easyvrui/common/error.h"
+#include "easyvrui/common/text_encoding.h"
 #include <array>
 #include <utility>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <memory>
 
 using namespace std;
 using nlohmann::json;
 
+class drawing_buffer::implementation
+{
+    public:
+        json command_list = json::array();
+        size_t clip_count = 0u;
+};
+
 json drawing_buffer::encode_rectangle(double left, double top, double width, double height)
 {
-    easyvr::validate_drawing_rectangle(left, top, width, height);
+    easyvrui::validate_drawing_rectangle(left, top, width, height);
     return {{"left", left}, {"top", top}, {"width", width}, {"height", height}};
 }
 
 json drawing_buffer::encode_ellipse(double center_x, double center_y, double radius_x, double radius_y)
 {
-    easyvr::validate_drawing_radius_pair(radius_x, radius_y);
-    easyvr::validate_drawing_coordinate_list(array<double, 6u>{center_x, center_y, center_x - radius_x, center_x + radius_x, center_y - radius_y, center_y + radius_y});
+    easyvrui::validate_drawing_radius_pair(radius_x, radius_y);
+    easyvrui::validate_drawing_coordinate_list(array<double, 6u>{center_x, center_y, center_x - radius_x, center_x + radius_x, center_y - radius_y, center_y + radius_y});
     return {{"center_x", center_x}, {"center_y", center_y}, {"radius_x", radius_x}, {"radius_y", radius_y}};
 }
 
@@ -74,7 +82,7 @@ json drawing_buffer::encode_path(const drawing_path &path)
 
             default:
             {
-                easyvr::fail(easyvr::error_key_t::invalid_drawing_path);
+                easyvrui::fail(easyvrui::error_key_t::invalid_drawing_path);
             }
         }
     }
@@ -82,105 +90,111 @@ json drawing_buffer::encode_path(const drawing_path &path)
     return {{"fill_rule", (path.get_fill_rule() == drawing_fill_rule_t::even_odd) ? "even_odd" : "non_zero"}, {"segment_list", move(segment_list)}};
 }
 
-drawing_buffer::drawing_buffer() = default;
+drawing_buffer::drawing_buffer() : state(make_unique<implementation>())
+{
+}
+
+drawing_buffer::~drawing_buffer() = default;
+drawing_buffer::drawing_buffer(drawing_buffer &&other) noexcept = default;
+drawing_buffer &drawing_buffer::operator=(drawing_buffer &&other) noexcept = default;
 
 void drawing_buffer::clear()
 {
-    command_list.clear();
-    clip_count = 0u;
+    state->command_list.clear();
+    state->clip_count = 0u;
 }
 
 const json &drawing_buffer::get_command_list() const
 {
-    easyvr::REQUIRE(clip_count == 0u, easyvr::error_key_t::invalid_drawing_path);
-    return command_list;
+    easyvrui::REQUIRE(state->clip_count == 0u, easyvrui::error_key_t::invalid_drawing_path);
+    return state->command_list;
 }
 
 void drawing_buffer::fill(double left, double top, double width, double height, uint32_t color)
 {
-    command_list.push_back({{"type", "fill_rectangle"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"color", color}});
+    state->command_list.push_back({{"type", "fill_rectangle"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"color", color}});
 }
 
 void drawing_buffer::outline(double left, double top, double width, double height, uint32_t color, double thickness)
 {
-    easyvr::validate_drawing_thickness(thickness);
-    command_list.push_back({{"type", "outline_rectangle"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"color", color}, {"thickness", thickness}});
+    easyvrui::validate_drawing_thickness(thickness);
+    state->command_list.push_back({{"type", "outline_rectangle"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"color", color}, {"thickness", thickness}});
 }
 
 void drawing_buffer::draw_line(double x1, double y1, double x2, double y2, uint32_t color, double thickness)
 {
-    easyvr::validate_drawing_coordinate_list(array<double, 4u>{x1, y1, x2, y2});
-    easyvr::validate_drawing_thickness(thickness);
-    command_list.push_back({{"type", "draw_line"}, {"x1", x1}, {"y1", y1}, {"x2", x2}, {"y2", y2}, {"color", color}, {"thickness", thickness}});
+    easyvrui::validate_drawing_coordinate_list(array<double, 4u>{x1, y1, x2, y2});
+    easyvrui::validate_drawing_thickness(thickness);
+    state->command_list.push_back({{"type", "draw_line"}, {"x1", x1}, {"y1", y1}, {"x2", x2}, {"y2", y2}, {"color", color}, {"thickness", thickness}});
 }
 
 void drawing_buffer::draw_text(string_view text, string_view family, uint64_t size, bool bold, bool italic, double left, double top, double width, double height, uint32_t color, bool center)
 {
-    easyvr::REQUIRE(!family.empty() && (family.find('\0') == string_view::npos), easyvr::error_key_t::font_family_invalid);
-    easyvr::REQUIRE(size > 0u, easyvr::error_key_t::font_size_invalid);
-    easyvr::convert_str_to_u32str(string(family));
-    easyvr::convert_str_to_u32str(string(text));
-    command_list.push_back({{"type", "draw_text"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"text", text}, {"font", {{"family", family}, {"size", size}, {"bold", bold}, {"italic", italic}}}, {"color", color}, {"center", center}});
+    easyvrui::REQUIRE(!family.empty() && (family.find('\0') == string_view::npos), easyvrui::error_key_t::font_family_invalid);
+    easyvrui::REQUIRE(size > 0u, easyvrui::error_key_t::font_size_invalid);
+    easyvrui::convert_str_to_u32str(string(family));
+    easyvrui::convert_str_to_u32str(string(text));
+    state->command_list.push_back({{"type", "draw_text"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"text", text}, {"font", {{"family", family}, {"size", size}, {"bold", bold}, {"italic", italic}}}, {"color", color}, {"center", center}});
 }
 
 void drawing_buffer::push_clip(double left, double top, double width, double height)
 {
-    command_list.push_back({{"type", "push_clip"}, {"rectangle", encode_rectangle(left, top, width, height)}});
-    clip_count++;
+    state->command_list.push_back({{"type", "push_clip"}, {"rectangle", encode_rectangle(left, top, width, height)}});
+    state->clip_count++;
 }
 
 void drawing_buffer::pop_clip()
 {
-    easyvr::REQUIRE(clip_count > 0u, easyvr::error_key_t::invalid_drawing_path);
-    command_list.push_back({{"type", "pop_clip"}});
-    clip_count--;
+    easyvrui::REQUIRE(state->clip_count > 0u, easyvrui::error_key_t::invalid_drawing_path);
+    state->command_list.push_back({{"type", "pop_clip"}});
+    state->clip_count--;
 }
 
 void drawing_buffer::fill_ellipse(double center_x, double center_y, double radius_x, double radius_y, uint32_t color)
 {
-    command_list.push_back({{"type", "fill_ellipse"}, {"ellipse", encode_ellipse(center_x, center_y, radius_x, radius_y)}, {"color", color}});
+    state->command_list.push_back({{"type", "fill_ellipse"}, {"ellipse", encode_ellipse(center_x, center_y, radius_x, radius_y)}, {"color", color}});
 }
 
 void drawing_buffer::outline_ellipse(double center_x, double center_y, double radius_x, double radius_y, uint32_t color, double thickness)
 {
-    easyvr::validate_drawing_thickness(thickness);
-    command_list.push_back({{"type", "outline_ellipse"}, {"ellipse", encode_ellipse(center_x, center_y, radius_x, radius_y)}, {"color", color}, {"thickness", thickness}});
+    easyvrui::validate_drawing_thickness(thickness);
+    state->command_list.push_back({{"type", "outline_ellipse"}, {"ellipse", encode_ellipse(center_x, center_y, radius_x, radius_y)}, {"color", color}, {"thickness", thickness}});
 }
 
 void drawing_buffer::fill_rounded_rectangle(double left, double top, double width, double height, double radius_x, double radius_y, uint32_t color)
 {
-    easyvr::validate_drawing_radius_pair(radius_x, radius_y);
-    command_list.push_back({{"type", "fill_rounded_rectangle"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"radius_x", radius_x}, {"radius_y", radius_y}, {"color", color}});
+    easyvrui::validate_drawing_radius_pair(radius_x, radius_y);
+    state->command_list.push_back({{"type", "fill_rounded_rectangle"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"radius_x", radius_x}, {"radius_y", radius_y}, {"color", color}});
 }
 
 void drawing_buffer::outline_rounded_rectangle(double left, double top, double width, double height, double radius_x, double radius_y, uint32_t color, double thickness)
 {
-    easyvr::validate_drawing_radius_pair(radius_x, radius_y);
-    easyvr::validate_drawing_thickness(thickness);
-    command_list.push_back({{"type", "outline_rounded_rectangle"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"radius_x", radius_x}, {"radius_y", radius_y}, {"color", color}, {"thickness", thickness}});
+    easyvrui::validate_drawing_radius_pair(radius_x, radius_y);
+    easyvrui::validate_drawing_thickness(thickness);
+    state->command_list.push_back({{"type", "outline_rounded_rectangle"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"radius_x", radius_x}, {"radius_y", radius_y}, {"color", color}, {"thickness", thickness}});
 }
 
 void drawing_buffer::draw_image(double left, double top, double width, double height, uint64_t image_width, uint64_t image_height, span<const uint8_t> pixel_data, double opacity)
 {
-    easyvr::validate_drawing_opacity(opacity);
-    easyvr::validate_drawing_image(image_width, image_height, pixel_data.size());
-    command_list.push_back({{"type", "draw_image"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"image_width", image_width}, {"image_height", image_height}, {"pixel_data", easyvr::encode_base64(pixel_data)}, {"opacity", opacity}});
+    easyvrui::validate_drawing_opacity(opacity);
+    easyvrui::validate_drawing_image(image_width, image_height, pixel_data.size());
+    state->command_list.push_back({{"type", "draw_image"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"image_width", image_width}, {"image_height", image_height}, {"pixel_data", easyvrui::encode_base64(pixel_data)}, {"opacity", opacity}});
 }
 
 void drawing_buffer::draw_screen(double left, double top, double width, double height, uint64_t screen_id)
 {
-    command_list.push_back({{"type", "draw_screen"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"screen_id", screen_id}});
+    state->command_list.push_back({{"type", "draw_screen"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"screen_id", screen_id}});
 }
 
 void drawing_buffer::fill_path(const drawing_path &path, uint32_t color)
 {
-    command_list.push_back({{"type", "fill_path"}, {"path", encode_path(path)}, {"color", color}});
+    state->command_list.push_back({{"type", "fill_path"}, {"path", encode_path(path)}, {"color", color}});
 }
 
 void drawing_buffer::outline_path(const drawing_path &path, uint32_t color, double thickness)
 {
-    easyvr::validate_drawing_thickness(thickness);
-    command_list.push_back({{"type", "outline_path"}, {"path", encode_path(path)}, {"color", color}, {"thickness", thickness}});
+    easyvrui::validate_drawing_thickness(thickness);
+    state->command_list.push_back({{"type", "outline_path"}, {"path", encode_path(path)}, {"color", color}, {"thickness", thickness}});
 }
 
 void drawing_buffer::fill_circle(double center_x, double center_y, double radius, uint32_t color)

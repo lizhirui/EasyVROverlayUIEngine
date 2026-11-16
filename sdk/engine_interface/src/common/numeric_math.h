@@ -1,10 +1,10 @@
 #pragma once
 
-#include "easyvr/common/error.h"
+#include "easyvrui/common/error.h"
 #include <cmath>
 #include <cstdint>
 
-namespace easyvr
+namespace easyvrui
 {
     double get_range_fraction(double value, double minimum, double maximum);
     double get_range_value(double fraction, double minimum, double maximum);

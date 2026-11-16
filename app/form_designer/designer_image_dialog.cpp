@@ -1,13 +1,5 @@
 #include "designer_image_dialog.h"
-#include "drawing_image.h"
-#include "easyvr/common/error.h"
-#include "easyvr/common/error_diagnostic.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/control/button.h"
-#include "easyvr/control/image.h"
-#include "easyvr/control/label.h"
-#include "easyvr/dialog/file_open_dialog.h"
-#include "easyvr/dialog/messagebox.h"
+#include <easyvrui.h>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -20,7 +12,7 @@
 #include <vector>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 void designer_image_dialog::set_image(shared_ptr<const drawing_image> value, const u32string &data)
 {
@@ -56,57 +48,50 @@ void designer_image_dialog::restore_default_icon()
 
 void designer_image_dialog::choose_image()
 {
-    if(image_picker)
+    if(image_picker_open)
     {
         return;
     }
 
-    auto file_picker = make_shared<file_open_dialog>(U"choose_image_file");
+    auto retained = dynamic_pointer_cast<designer_image_dialog>(shared_from_this());
+    uint64_t revision = image_picker_revision;
+    file_open_dialog_option_t option;
 
     if(mode == designer_image_dialog_mode_t::icon)
     {
-        file_picker->set_filter_list({file_filter_t{language.get_text(U"icon_file_filter"), {U"*.ico"}}});
+        option.filter_list = {file_filter_t{language.get_text(U"icon_file_filter"), {U"*.ico"}}};
     }
     else
     {
-        file_picker->set_filter_list({file_filter_t{language.get_text(U"image_file_filter"), {U"*.png", U"*.jpg", U"*.jpeg", U"*.bmp", U"*.gif", U"*.tif", U"*.tiff", U"*.ico"}}, file_filter_t{language.get_text(U"all_file_filter"), {U"*"}}});
+        option.filter_list = {file_filter_t{language.get_text(U"image_file_filter"), {U"*.png", U"*.jpg", U"*.jpeg", U"*.bmp", U"*.gif", U"*.tif", U"*.tiff", U"*.ico"}}, file_filter_t{language.get_text(U"all_file_filter"), {U"*"}}};
     }
 
-    weak_ptr<control_base> weak_owner = weak_from_this();
-    weak_ptr<file_open_dialog> weak_dialog = file_picker;
+    image_picker_open = true;
 
-    file_picker->on_closed += [weak_owner, weak_dialog](control_base &, event_data_t &)
+    try
     {
-        auto owner = dynamic_pointer_cast<designer_image_dialog>(weak_owner.lock());
-        auto selected = weak_dialog.lock();
+        auto selected = file_open_dialog(option, retained.get());
+        retained->image_picker_open = false;
 
-        if((!owner || !selected) || owner->get_closed())
-        {
-            return;
-        }
-
-        if(owner->image_picker == selected)
-        {
-            owner->image_picker.reset();
-        }
-
-        if(selected->get_selected_path().empty())
+        if((selected.empty() || retained->get_closed()) || (retained->get_disposed() || (retained->image_picker_revision != revision)))
         {
             return;
         }
 
         try
         {
-            owner->load_image(filesystem::path(convert_u32str_to_wstr(selected->get_selected_path())));
+            retained->load_image(selected.front());
         }
         catch(const exception &failure)
         {
-            messagebox::show(*owner, convert_str_to_u32str(get_error_message(failure)), owner->language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_icon_t::error);
+            messagebox(convert_str_to_u32str(get_error_message(failure)), retained->language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_result_t::none, retained.get(), messagebox_icon_t::error);
         }
-    };
-
-    image_picker = file_picker;
-    file_picker->show_dialog(*this);
+    }
+    catch(...)
+    {
+        retained->image_picker_open = false;
+        throw;
+    }
 }
 
 void designer_image_dialog::execute_action(const u32string &action)
@@ -135,18 +120,16 @@ void designer_image_dialog::execute_action(const u32string &action)
     }
 }
 
-shared_ptr<button> designer_image_dialog::create_action(const u32string &action, uint64_t index)
+shared_ptr<button> designer_image_dialog::bind_action(const u32string &action)
 {
-    auto button_action = make_shared<button>(U"button_" + action);
+    auto button_action = dynamic_pointer_cast<button>(get_control_list()[U"button_" + action].shared_from_this());
     button_action->set_text(language.get_text(action));
-    button_action->set_rect(rectangle_t{MARGIN + (index * (ACTION_WIDTH + ACTION_GAP)), ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
 
     button_action->on_click += [this, action](control_base &, event_data_t &)
     {
         execute_action(action);
     };
 
-    get_control_list().add(button_action);
     return button_action;
 }
 
@@ -154,37 +137,38 @@ void designer_image_dialog::update_mode()
 {
     bool icon_mode = mode == designer_image_dialog_mode_t::icon;
     set_title(language.get_text(icon_mode ? U"icon_dialog_title" : U"image_dialog_title"));
-    button_default->set_visible(icon_mode);
-    uint64_t index = icon_mode ? uint64_t{3u} : uint64_t{2u};
-    button_confirm->set_rect(rectangle_t{MARGIN + (index * (ACTION_WIDTH + ACTION_GAP)), ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
-    index++;
-    button_cancel->set_rect(rectangle_t{MARGIN + (index * (ACTION_WIDTH + ACTION_GAP)), ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
+    button_icon_default->set_visible(icon_mode);
+    auto confirm = confirm_rectangle;
+    auto cancel = cancel_rectangle;
+
+    if(!icon_mode)
+    {
+        confirm.left = button_icon_default->get_rect().left;
+        cancel.left = confirm_rectangle.left;
+    }
+
+    button_confirm->set_rect(confirm);
+    button_cancel->set_rect(cancel);
 }
 
-designer_image_dialog::designer_image_dialog(const u32string &name) : window(name)
+designer_image_dialog::designer_image_dialog(const u32string &name) : designer_image_dialog_ui(name)
 {
-    set_rect(rectangle_t{0u, 0u, WINDOW_WIDTH, WINDOW_HEIGHT});
-    image_preview = make_shared<image>(U"image_preview");
-    image_preview->set_rect(rectangle_t{MARGIN, PREVIEW_TOP, PREVIEW_SIZE, PREVIEW_SIZE});
-    image_preview->set_stretch_mode(U"contain");
-    get_control_list().add(image_preview);
-    label_dimension = make_shared<label>(U"label_dimension");
-    label_dimension->set_rect(rectangle_t{(MARGIN * uint64_t{2u}) + PREVIEW_SIZE, PREVIEW_TOP, WINDOW_WIDTH - ((MARGIN * uint64_t{3u}) + PREVIEW_SIZE), PREVIEW_SIZE});
-    get_control_list().add(label_dimension);
-    create_action(U"image_replace", 0u);
-    create_action(U"image_clear", 1u);
-    button_default = create_action(U"icon_default", 2u);
-    button_confirm = create_action(U"confirm", 3u);
-    button_cancel = create_action(U"cancel", 4u);
+    bind_action(U"image_replace");
+    bind_action(U"image_clear");
+    bind_action(U"icon_default");
+    bind_action(U"confirm");
+    bind_action(U"cancel");
+    confirm_rectangle = button_confirm->get_rect();
+    cancel_rectangle = button_cancel->get_rect();
     update_mode();
     restore_default_icon();
 }
 
 designer_image_dialog::~designer_image_dialog()
 {
-    if(image_picker && !image_picker->get_closed())
+    for(const auto &action : {button_image_replace, button_image_clear, button_icon_default, button_confirm, button_cancel})
     {
-        image_picker->close();
+        action->on_click.clear();
     }
 }
 
@@ -197,11 +181,7 @@ void designer_image_dialog::set_mode(designer_image_dialog_mode_t value)
         return;
     }
 
-    if(image_picker && !image_picker->get_closed())
-    {
-        image_picker->close();
-    }
-
+    image_picker_revision++;
     mode = value;
     update_mode();
 

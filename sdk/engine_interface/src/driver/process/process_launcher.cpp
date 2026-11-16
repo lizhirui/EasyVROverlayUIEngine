@@ -15,7 +15,7 @@
 
 using namespace std;
 
-namespace easyvr
+namespace easyvrui
 {
     static bool is_environment_name(const wstring &entry, const wstring &name)
     {

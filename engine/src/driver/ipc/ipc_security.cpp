@@ -27,8 +27,8 @@ void require_security_status_condition(int32_t status, string_view expression, c
 }
 
 static constexpr size_t SHA256_BLOCK_BYTE_COUNT = 64u;
-#ifdef EASYVR_CRYPTOGRAPHY_TEST_CHUNK_BYTE_COUNT
-static constexpr size_t CRYPTOGRAPHY_CHUNK_BYTE_COUNT = EASYVR_CRYPTOGRAPHY_TEST_CHUNK_BYTE_COUNT;
+#ifdef EASYVRUI_CRYPTOGRAPHY_TEST_CHUNK_BYTE_COUNT
+static constexpr size_t CRYPTOGRAPHY_CHUNK_BYTE_COUNT = EASYVRUI_CRYPTOGRAPHY_TEST_CHUNK_BYTE_COUNT;
 
 #else
 

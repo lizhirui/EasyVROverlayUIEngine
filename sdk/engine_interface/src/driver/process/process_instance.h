@@ -4,7 +4,7 @@
 #include <memory>
 #include <string>
 
-namespace easyvr
+namespace easyvrui
 {
     class process_instance
     {

@@ -1,4 +1,4 @@
-from easyvr.geometry.vec3 import vec3
+from easyvrui.geometry.vec3 import vec3
 
 def set_up_scene(demo):
     demo.create_window("world", vec3())

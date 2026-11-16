@@ -1,0 +1,15 @@
+{
+    "id": "easyvrui_demo_cpp",
+    "name":
+    {
+        "en": "C++ Demo",
+        "zh": "C++演示",
+        "ja": "C++デモ"
+    },
+    "category": "application",
+    "launch":
+    {
+        "runtime": "native",
+        "executable": "easyvrui_demo_cpp.exe"
+    }
+}

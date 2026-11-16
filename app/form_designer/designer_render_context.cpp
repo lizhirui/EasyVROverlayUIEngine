@@ -1,10 +1,5 @@
 #include "designer_render_context.h"
-#include "drawing_path.h"
-#include "easyvr/control/container_control.h"
-#include "easyvr/control/item_control.h"
-#include "easyvr/control/menubar.h"
-#include "easyvr/control/scrollpanel.h"
-#include "easyvr/control/window.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -13,7 +8,7 @@
 #include <utility>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 render_rectangle_t designer_render_context::transform_rectangle(render_rectangle_t rectangle) const
 {
@@ -92,7 +87,7 @@ void designer_render_context::render_container(const control &item)
 
         push_clip(rectangle);
 
-        for(auto child : container->get_active_child_list())
+        for(auto child : container->get_active_item_list())
         {
             render_container(*child);
         }
@@ -209,9 +204,9 @@ void designer_render_context::pop_clip()
     }
 }
 
-void designer_render_context::render_child_list(const window &item)
+void designer_render_context::render_control_list(const window &item)
 {
-    for(auto child : item.get_active_child_list())
+    for(auto child : item.get_active_item_list())
     {
         if(child != item.get_menu().get())
         {

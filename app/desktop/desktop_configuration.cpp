@@ -1,9 +1,6 @@
 #include "desktop_configuration.h"
-#include "easyvr/application_catalog.h"
-#include "easyvr/common/error.h"
-#include "driver/process/application_environment.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/common/value.h"
+#include "driver/application_environment.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <cstddef>
 #include <cwctype>
@@ -25,15 +22,9 @@ filesystem::path desktop_configuration::get_configuration_path(const filesystem:
         return filesystem::absolute(path).lexically_normal();
     }
 
-    wstring profile = easyvr::get_environment_variable(L"USERPROFILE");
-
-    if(profile.empty())
-    {
-        profile = easyvr::get_environment_variable(L"HOME");
-    }
-
-    easyvr::REQUIRE(!profile.empty(), easyvr::error_key_t::operation_failed);
-    filesystem::path directory = (filesystem::absolute(filesystem::path(profile)) / "easyvr") / "desktop";
+    auto profile = application_environment::get_user_directory();
+    easyvrui::REQUIRE(!profile.empty(), easyvrui::error_key_t::operation_failed);
+    filesystem::path directory = (filesystem::absolute(profile) / "easyvrui") / "desktop";
     filesystem::create_directories(directory);
     return directory / "config.json";
 }
@@ -54,9 +45,9 @@ bool desktop_configuration::is_excluded_manifest(const filesystem::path &path) c
 
     try
     {
-        auto entry = easyvr::read_application_entry(path);
+        auto entry = easyvrui::read_application_entry(path);
 
-        if(entry.category != easyvr::application_category_t::application)
+        if(entry.category != easyvrui::application_category_t::application)
         {
             return true;
         }
@@ -67,12 +58,12 @@ bool desktop_configuration::is_excluded_manifest(const filesystem::path &path) c
     {
     }
 
-    return ((id == U"desktop") || (id == U"easyvr_desktop")) || (((id == U"standard_104") || (id == U"easyvr_english")) || ((id == U"easyvr_pinyin") || (id == U"easyvr_japanese")));
+    return ((id == U"desktop") || (id == U"easyvrui_desktop")) || (((id == U"standard_104") || (id == U"easyvrui_english")) || ((id == U"easyvrui_pinyin") || (id == U"easyvrui_japanese")));
 }
 
 filesystem::path desktop_configuration::find_default_manifest(const filesystem::path &directory, const filesystem::path &name) const
 {
-    filesystem::path adjacent = directory / (name.wstring() + L".easyvr");
+    filesystem::path adjacent = directory / (name.wstring() + L".easyvrui");
 
     if(filesystem::is_regular_file(adjacent))
     {
@@ -91,11 +82,11 @@ void desktop_configuration::write_manifest_path_list(const vector<filesystem::pa
     {
         filesystem::path relative = manifest.lexically_relative(directory);
         filesystem::path configured = relative.empty() ? manifest : relative;
-        text_list.push_back(easyvr::convert_u32str_to_str(configured.u32string()));
+        text_list.push_back(easyvrui::convert_u32str_to_str(configured.u32string()));
     }
 
     ofstream output(configuration_path, ios::binary | ios::trunc);
-    easyvr::REQUIRE(static_cast<bool>(output), easyvr::error_key_t::operation_failed, easyvr::convert_u32str_to_str(configuration_path.u32string()));
+    easyvrui::REQUIRE(static_cast<bool>(output), easyvrui::error_key_t::operation_failed, easyvrui::convert_u32str_to_str(configuration_path.u32string()));
 
     if(text_list.empty())
     {
@@ -107,19 +98,19 @@ void desktop_configuration::write_manifest_path_list(const vector<filesystem::pa
 
         for(size_t index = 0u;index < text_list.size();index++)
         {
-            (output << "        ") << easyvr::json(text_list[index]).dump();
+            (output << "        ") << easyvrui::json(text_list[index]).dump();
             output << (((index + 1u) == text_list.size()) ? "\n" : ",\n");
         }
 
         output << "    ]\n}\n";
     }
 
-    easyvr::REQUIRE(static_cast<bool>(output), easyvr::error_key_t::operation_failed, easyvr::convert_u32str_to_str(configuration_path.u32string()));
+    easyvrui::REQUIRE(static_cast<bool>(output), easyvrui::error_key_t::operation_failed, easyvrui::convert_u32str_to_str(configuration_path.u32string()));
 }
 
 void desktop_configuration::create_default_file()
 {
-    filesystem::path directory = easyvr::get_application_directory();
+    filesystem::path directory = easyvrui::get_application_directory();
     vector<filesystem::path> path_list;
 
     for(const filesystem::path &name : {filesystem::path("task_manager"), filesystem::path("file_manager"), filesystem::path("demo"), filesystem::path("demo_python"), filesystem::path("form_designer")})
@@ -153,19 +144,19 @@ void desktop_configuration::reload()
     }
 
     ifstream input(configuration_path, ios::binary);
-    easyvr::REQUIRE(static_cast<bool>(input), easyvr::error_key_t::operation_failed, easyvr::convert_u32str_to_str(configuration_path.u32string()));
-    easyvr::json document = easyvr::json::parse(input);
-    easyvr::REQUIRE((document.is_object() && document.contains("application_list")) && document.at("application_list").is_array(), easyvr::error_key_t::property_type_mismatch, string("application_list@") + easyvr::convert_u32str_to_str(configuration_path.u32string()));
+    easyvrui::REQUIRE(static_cast<bool>(input), easyvrui::error_key_t::operation_failed, easyvrui::convert_u32str_to_str(configuration_path.u32string()));
+    easyvrui::json document = easyvrui::json::parse(input);
+    easyvrui::REQUIRE((document.is_object() && document.contains("application_list")) && document.at("application_list").is_array(), easyvrui::error_key_t::property_type_mismatch, string("application_list@") + easyvrui::convert_u32str_to_str(configuration_path.u32string()));
     vector<filesystem::path> loaded;
     set<filesystem::path> unique_path_set;
     bool changed = false;
 
     for(const auto &value : document.at("application_list"))
     {
-        easyvr::REQUIRE(value.is_string(), easyvr::error_key_t::property_type_mismatch, string("application_list@") + easyvr::convert_u32str_to_str(configuration_path.u32string()));
-        auto text = easyvr::convert_str_to_u32str(value.get<string>());
-        filesystem::path manifest(easyvr::convert_u32str_to_wstr(text));
-        easyvr::REQUIRE(!manifest.empty(), easyvr::error_key_t::property_type_mismatch, string("application_list@") + easyvr::convert_u32str_to_str(configuration_path.u32string()));
+        easyvrui::REQUIRE(value.is_string(), easyvrui::error_key_t::property_type_mismatch, string("application_list@") + easyvrui::convert_u32str_to_str(configuration_path.u32string()));
+        auto text = easyvrui::convert_str_to_u32str(value.get<string>());
+        filesystem::path manifest(easyvrui::convert_u32str_to_wstr(text));
+        easyvrui::REQUIRE(!manifest.empty(), easyvrui::error_key_t::property_type_mismatch, string("application_list@") + easyvrui::convert_u32str_to_str(configuration_path.u32string()));
 
         if(manifest.is_relative())
         {
@@ -190,10 +181,53 @@ void desktop_configuration::reload()
         }
     }
 
+    filesystem::path catalog_path = easyvrui::get_application_directory() / "application_catalog.json";
+
+    if(filesystem::is_regular_file(catalog_path))
+    {
+        ifstream catalog_input(catalog_path, ios::binary);
+        easyvrui::REQUIRE(static_cast<bool>(catalog_input), easyvrui::error_key_t::operation_failed);
+        easyvrui::json catalog = easyvrui::json::parse(catalog_input);
+        easyvrui::REQUIRE((catalog.is_object() && catalog.contains("application_list")) && catalog.at("application_list").is_array(), easyvrui::error_key_t::property_type_mismatch);
+
+        for(const auto &value : catalog.at("application_list"))
+        {
+            easyvrui::REQUIRE(value.is_string(), easyvrui::error_key_t::property_type_mismatch);
+            filesystem::path manifest(easyvrui::convert_str_to_u32str(value.get<string>()));
+
+            if(manifest.is_relative())
+            {
+                manifest = catalog_path.parent_path() / manifest;
+            }
+
+            manifest = manifest.lexically_normal();
+
+            if(is_excluded_manifest(manifest))
+            {
+                continue;
+            }
+
+            try
+            {
+                easyvrui::read_application_entry(manifest);
+            }
+            catch(const exception &)
+            {
+                continue;
+            }
+
+            if(unique_path_set.insert(manifest).second)
+            {
+                loaded.push_back(manifest);
+                changed = true;
+            }
+        }
+    }
+
     vector<filesystem::path> discovered;
     error_code scan_error;
 
-    for(filesystem::directory_iterator iterator(easyvr::get_application_directory(), scan_error), end;(!scan_error) && (iterator != end);iterator.increment(scan_error))
+    for(filesystem::directory_iterator iterator(easyvrui::get_application_directory(), scan_error), end;(!scan_error) && (iterator != end);iterator.increment(scan_error))
     {
         const filesystem::path &manifest = iterator->path();
         error_code file_error;
@@ -204,7 +238,7 @@ void desktop_configuration::reload()
             return static_cast<wchar_t>(towlower(value));
         });
 
-        if((extension != L".easyvr") || !iterator->is_regular_file(file_error))
+        if((extension != L".easyvrui") || !iterator->is_regular_file(file_error))
         {
             continue;
         }
@@ -223,7 +257,7 @@ void desktop_configuration::reload()
 
         try
         {
-            easyvr::read_application_entry(manifest);
+            easyvrui::read_application_entry(manifest);
         }
         catch(const exception &)
         {

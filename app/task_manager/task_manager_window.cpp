@@ -1,22 +1,6 @@
 #include "task_manager_window.h"
 #include "driver/system_memory.h"
-#include "easyvr/client/connection.h"
-#include "easyvr/common/error.h"
-#include "easyvr/common/error_diagnostic.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/control/button.h"
-#include "easyvr/control/control_base.h"
-#include "easyvr/control/control_collection.h"
-#include "easyvr/control/label.h"
-#include "easyvr/control/listview.h"
-#include "easyvr/control/reference_object.h"
-#include "easyvr/control/tabcontrol.h"
-#include "easyvr/control/tabpage.h"
-#include "easyvr/core/ui_runtime.h"
-#include "easyvr/dialog/messagebox.h"
-#include "easyvr/geometry/pose.h"
-#include "easyvr/geometry/quat.h"
-#include "easyvr/geometry/vec3.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -32,7 +16,21 @@
 #include <vector>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
+
+void task_manager_window::localize_column_text(listview &item, const vector<u32string> &text_key_list)
+{
+    const auto &source_column_list = item.get_column_list();
+    vector<listview_column_t> column_list;
+
+    for(size_t index = 0u;index < source_column_list.size();index++)
+    {
+        u32string text = (index < text_key_list.size()) ? language.get_text(text_key_list[index]) : source_column_list[index].text;
+        column_list.push_back(listview_column_t{move(text), source_column_list[index].width});
+    }
+
+    item.set_column_list(move(column_list));
+}
 
 u32string task_manager_window::format_memory(uint64_t byte_count)
 {
@@ -217,23 +215,23 @@ void task_manager_window::update_window_list()
 
     updating_window_list = true;
 
-    if(!is_same_row_list(window_list->get_row_list(), row_list))
+    if(!is_same_row_list(listview_window->get_row_list(), row_list))
     {
-        window_list->set_row_list(move(row_list));
+        listview_window->set_row_list(move(row_list));
     }
 
-    if(window_list->get_selected_index() != selected_index)
+    if(listview_window->get_selected_index() != selected_index)
     {
-        window_list->set_selected_index(selected_index);
+        listview_window->set_selected_index(selected_index);
     }
 
     updating_window_list = false;
     u32string hint = window_entry_list.empty() ? language.get_text(U"window_empty") : language.get_text(U"select_window");
 
-    if(window_hint->get_text() != hint)
+    if(label_window_hint->get_text() != hint)
     {
-        window_hint->set_text(hint);
-        window_hint->set_visible(window_entry_list.empty());
+        label_window_hint->set_text(hint);
+        label_window_hint->set_visible(window_entry_list.empty());
     }
 
     update_end_button();
@@ -274,14 +272,14 @@ void task_manager_window::update_detail_list()
 
     updating_detail_list = true;
 
-    if(!is_same_row_list(detail_list->get_row_list(), row_list))
+    if(!is_same_row_list(listview_detail->get_row_list(), row_list))
     {
-        detail_list->set_row_list(move(row_list));
+        listview_detail->set_row_list(move(row_list));
     }
 
-    if(detail_list->get_selected_index() != selected_index)
+    if(listview_detail->get_selected_index() != selected_index)
     {
-        detail_list->set_selected_index(selected_index);
+        listview_detail->set_selected_index(selected_index);
     }
 
     updating_detail_list = false;
@@ -290,15 +288,15 @@ void task_manager_window::update_detail_list()
 
 void task_manager_window::update_end_button()
 {
-    bool detail_page = page_tab->get_selected_index() == DETAIL_PAGE_INDEX;
-    u32string label = language.get_text(detail_page ? U"end_application" : U"close_window");
+    bool detail_page_selected = tabcontrol_page->get_selected_index() == DETAIL_PAGE_INDEX;
+    u32string label = language.get_text(detail_page_selected ? U"end_application" : U"close_window");
 
-    if(end_button->get_text() != label)
+    if(button_end->get_text() != label)
     {
-        end_button->set_text(label);
+        button_end->set_text(label);
     }
 
-    end_button->set_enabled((((detail_page ? (get_selected_application() != nullptr) : selected_window.has_value()) && !confirmation_pending) && (!snapshot_request || !snapshot_request->action)) && (!confirmation_dialog || confirmation_dialog->get_closed()));
+    button_end->set_enabled((((detail_page_selected ? (get_selected_application() != nullptr) : selected_window.has_value()) && !confirmation_pending) && (!snapshot_request || !snapshot_request->action)) && !confirmation_open);
 }
 
 void task_manager_window::cancel_confirmation()
@@ -309,19 +307,19 @@ void task_manager_window::cancel_confirmation()
     update_end_button();
 }
 
-void task_manager_window::page_tab_selection_changed(event_data_t &)
+void task_manager_window::tabcontrol_page_selection_changed(event_data_t &)
 {
     update_end_button();
 }
 
-void task_manager_window::window_list_selection_changed(event_data_t &)
+void task_manager_window::listview_window_selection_changed(event_data_t &)
 {
     if(updating_window_list)
     {
         return;
     }
 
-    int64_t index = window_list->get_selected_index();
+    int64_t index = listview_window->get_selected_index();
 
     if((index < 0) || (static_cast<size_t>(index) >= window_entry_list.size()))
     {
@@ -335,9 +333,9 @@ void task_manager_window::window_list_selection_changed(event_data_t &)
     update_end_button();
 }
 
-void task_manager_window::window_list_row_double_click(event_data_t &event)
+void task_manager_window::listview_window_row_double_click(event_data_t &event)
 {
-    int64_t index = window_list->get_selected_index();
+    int64_t index = listview_window->get_selected_index();
 
     if(event.data.contains(U"row_index"))
     {
@@ -352,31 +350,31 @@ void task_manager_window::window_list_row_double_click(event_data_t &event)
     selected_window = window_entry_list[static_cast<size_t>(index)];
     selected_detail_session_id = selected_window->session_id;
     update_detail_list();
-    page_tab->set_selected_index(DETAIL_PAGE_INDEX);
+    tabcontrol_page->set_selected_index(DETAIL_PAGE_INDEX);
 }
 
-void task_manager_window::detail_list_selection_changed(event_data_t &)
+void task_manager_window::listview_detail_selection_changed(event_data_t &)
 {
     if(updating_detail_list)
     {
         return;
     }
 
-    int64_t index = detail_list->get_selected_index();
+    int64_t index = listview_detail->get_selected_index();
 
-    if((index < 0) || (static_cast<size_t>(index) >= detail_list->get_row_list().size()))
+    if((index < 0) || (static_cast<size_t>(index) >= listview_detail->get_row_list().size()))
     {
         selected_detail_session_id.reset();
     }
     else
     {
-        selected_detail_session_id = detail_list->get_row_list()[static_cast<size_t>(index)].id;
+        selected_detail_session_id = listview_detail->get_row_list()[static_cast<size_t>(index)].id;
     }
 
     update_end_button();
 }
 
-void task_manager_window::detail_list_column_click(event_data_t &event)
+void task_manager_window::listview_detail_column_click(event_data_t &event)
 {
     if(!event.data.contains(U"column_index"))
     {
@@ -405,15 +403,16 @@ void task_manager_window::detail_list_column_click(event_data_t &event)
 
 void task_manager_window::button_end_click(event_data_t &)
 {
-    if(confirmation_dialog && !confirmation_dialog->get_closed())
+    if((confirmation_open || confirmation_pending) || (snapshot_request && snapshot_request->action))
     {
         return;
     }
 
-    confirmation_dialog.reset();
-    bool detail_page = page_tab->get_selected_index() == DETAIL_PAGE_INDEX;
+    bool detail_page_selected = tabcontrol_page->get_selected_index() == DETAIL_PAGE_INDEX;
+    optional<uint64_t> target_session;
+    optional<window_entry_t> target_window;
 
-    if(detail_page)
+    if(detail_page_selected)
     {
         const application_snapshot_t *item = get_selected_application();
 
@@ -423,7 +422,7 @@ void task_manager_window::button_end_click(event_data_t &)
             return;
         }
 
-        confirmation_session_id = item->session_id;
+        target_session = item->session_id;
     }
     else
     {
@@ -433,48 +432,51 @@ void task_manager_window::button_end_click(event_data_t &)
             return;
         }
 
-        confirmation_window = selected_window;
+        target_window = selected_window;
     }
 
-    confirmation_dialog = make_shared<messagebox>(U"task_manager_confirmation");
-    confirmation_dialog->set_title(language.get_text(detail_page ? U"end_application" : U"close_window"));
-    confirmation_dialog->set_message(language.get_text(detail_page ? U"status_end_prompt" : U"status_close_prompt"));
-    confirmation_dialog->set_button_list({{U"confirm", language.get_text(U"confirm")}, {U"cancel", language.get_text(U"cancel")}});
-    weak_ptr<control_base> weak_owner = weak_from_this();
-
-    confirmation_dialog->on_dialog_finished += [weak_owner](control_base &, event_data_t &event)
-    {
-        auto item = dynamic_pointer_cast<task_manager_window>(weak_owner.lock());
-
-        if(item && !item->get_closed())
-        {
-            item->confirmation_dialog_finished(event);
-        }
-    };
-
-    confirmation_dialog->show_dialog(*this);
+    auto retained = shared_from_this();
+    confirmation_open = true;
     update_end_button();
-}
+    u32string result;
 
-void task_manager_window::confirmation_dialog_finished(event_data_t &event)
-{
-    bool accepted = event.data.get_property<u32string>(U"result") == U"confirm";
-    optional<uint64_t> target_session = confirmation_session_id;
-    optional<window_entry_t> target_window = confirmation_window;
-    cancel_confirmation();
+    try
+    {
+        result = messagebox(language.get_text(detail_page_selected ? U"status_end_prompt" : U"status_close_prompt"), language.get_text(detail_page_selected ? U"end_application" : U"close_window"), vector<messagebox_button_t>{{U"confirm", language.get_text(U"confirm")}, {U"cancel", language.get_text(U"cancel")}}, U"cancel", this, messagebox_icon_t::question);
+    }
+    catch(...)
+    {
+        confirmation_open = false;
 
-    if(!accepted)
+        if(!get_closed() && !get_disposed())
+        {
+            cancel_confirmation();
+            set_error_text(format_request_error(language.get_text(detail_page_selected ? U"status_end_failed" : U"status_close_failed"), current_exception()));
+        }
+
+        return;
+    }
+
+    confirmation_open = false;
+
+    if(get_closed() || get_disposed())
     {
         return;
     }
 
-    bool detail_page = page_tab->get_selected_index() == DETAIL_PAGE_INDEX;
-    bool same_detail = (detail_page && target_session) && (target_session == selected_detail_session_id);
-    bool same_window = (((!detail_page && target_window) && selected_window) && (target_window->session_id == selected_window->session_id)) && (target_window->window_id == selected_window->window_id);
+    if(result != U"confirm")
+    {
+        update_end_button();
+        return;
+    }
 
-    if(!same_detail && !same_window)
+    bool same_detail = (detail_page_selected && target_session) && (target_session == selected_detail_session_id);
+    bool same_window = (((!detail_page_selected && target_window) && selected_window) && (target_window->session_id == selected_window->session_id)) && (target_window->window_id == selected_window->window_id);
+
+    if(((tabcontrol_page->get_selected_index() == DETAIL_PAGE_INDEX) != detail_page_selected) || (!same_detail && !same_window))
     {
         set_error_text(language.get_text(U"status_selection_changed"));
+        update_end_button();
         return;
     }
 
@@ -490,173 +492,64 @@ void task_manager_window::button_refresh_click(event_data_t &)
     refresh_snapshot();
 }
 
-void task_manager_window::task_manager_window_shown(control_base &, event_data_t &)
+task_manager_window::task_manager_window(const u32string &name) : task_manager_window_ui(name)
 {
-    if(!initial_placement_pending)
-    {
-        return;
-    }
-
-    update_initial_placement();
-
-    if(initial_placement_pending)
-    {
-        hide();
-    }
-}
-
-task_manager_window::task_manager_window(const u32string &name) : window(name)
-{
+    set_startup_position(startup_position_t::center);
     total_physical_memory_bytes = get_total_physical_memory_bytes();
     set_title(language.get_text(U"title"));
-    set_rect(WINDOW_RECTANGLE);
-    set_physical_scale(WINDOW_PHYSICAL_SCALE);
-    page_tab = make_shared<tabcontrol>(U"page_tab");
-    page_tab->set_rect(TAB_RECTANGLE);
-    auto window_page = make_shared<tabpage>(U"window_page");
-    window_list = make_shared<listview>(U"window_list");
-    window_list->set_rect(PAGE_LIST_RECTANGLE);
-    window_list->set_column_list({{language.get_text(U"window"), 300u}, {language.get_text(U"application"), 220u}, {language.get_text(U"pid"), 90u}, {language.get_text(U"session"), 135u}, {language.get_text(U"visible"), 130u}});
-    window_page->get_control_list().add(window_list);
-    window_hint = make_shared<label>(U"window_hint");
-    window_hint->set_rect(PAGE_HINT_RECTANGLE);
-    window_hint->set_text(language.get_text(U"select_window"));
-    window_page->get_control_list().add(window_hint);
-    page_tab->tabpage_list.add(window_page, language.get_text(U"page_window"));
-    auto detail_page = make_shared<tabpage>(U"detail_page");
-    detail_list = make_shared<listview>(U"detail_list");
-    detail_list->set_rect(PAGE_LIST_RECTANGLE);
-    detail_list->set_column_list({{language.get_text(U"application"), 200u}, {language.get_text(U"cpu"), 90u}, {language.get_text(U"memory"), 170u}, {language.get_text(U"gpu"), 90u}, {language.get_text(U"session"), 145u}, {language.get_text(U"pid"), 90u}, {language.get_text(U"window_count"), 105u}});
-    detail_page->get_control_list().add(detail_list);
-    page_tab->tabpage_list.add(detail_page, language.get_text(U"page_detail"));
-    get_control_list().add(page_tab);
-    error_label = make_shared<label>(U"error");
-    error_label->set_rect(STATUS_RECTANGLE);
-    error_label->set_visible(false);
-    get_control_list().add(error_label);
-    end_button = make_shared<button>(U"end_button");
-    end_button->set_rect(END_BUTTON_RECTANGLE);
-    end_button->set_text(language.get_text(U"end_application"));
-    end_button->set_enabled(false);
-    get_control_list().add(end_button);
-    refresh_button = make_shared<button>(U"refresh_button");
-    refresh_button->set_rect(REFRESH_BUTTON_RECTANGLE);
-    refresh_button->set_text(language.get_text(U"refresh"));
-    get_control_list().add(refresh_button);
+    localize_column_text(*listview_window, {U"window", U"application", U"pid", U"session", U"visible"});
+    localize_column_text(*listview_detail, {U"application", U"cpu", U"memory", U"gpu", U"session", U"pid", U"window_count"});
+    label_window_hint->set_text(language.get_text(U"select_window"));
+    tabcontrol_page->page_list.set_text(*tabpage_window, language.get_text(U"page_window"));
+    tabcontrol_page->page_list.set_text(*tabpage_detail, language.get_text(U"page_detail"));
+    button_end->set_text(language.get_text(U"end_application"));
+    button_refresh->set_text(language.get_text(U"refresh"));
 
-    page_tab->on_selection_changed += [this](control_base &, event_data_t &event)
+    tabcontrol_page->on_selection_changed += [this](control_base &, event_data_t &event)
     {
-        page_tab_selection_changed(event);
+        tabcontrol_page_selection_changed(event);
     };
 
-    window_list->on_selection_changed += [this](control_base &, event_data_t &event)
+    listview_window->on_selection_changed += [this](control_base &, event_data_t &event)
     {
-        window_list_selection_changed(event);
+        listview_window_selection_changed(event);
     };
 
-    window_list->on_row_double_click += [this](control_base &, event_data_t &event)
+    listview_window->on_row_double_click += [this](control_base &, event_data_t &event)
     {
-        window_list_row_double_click(event);
+        listview_window_row_double_click(event);
     };
 
-    detail_list->on_selection_changed += [this](control_base &, event_data_t &event)
+    listview_detail->on_selection_changed += [this](control_base &, event_data_t &event)
     {
-        detail_list_selection_changed(event);
+        listview_detail_selection_changed(event);
     };
 
-    detail_list->on_column_click += [this](control_base &, event_data_t &event)
+    listview_detail->on_column_click += [this](control_base &, event_data_t &event)
     {
-        detail_list_column_click(event);
+        listview_detail_column_click(event);
     };
 
-    end_button->on_click += [this](control_base &, event_data_t &event)
+    button_end->on_click += [this](control_base &, event_data_t &event)
     {
         button_end_click(event);
     };
 
-    refresh_button->on_click += [this](control_base &, event_data_t &event)
+    button_refresh->on_click += [this](control_base &, event_data_t &event)
     {
         button_refresh_click(event);
-    };
-
-    on_shown += [this](control_base &source, event_data_t &event)
-    {
-        task_manager_window_shown(source, event);
     };
 }
 
 task_manager_window::~task_manager_window()
 {
-    if(confirmation_dialog)
-    {
-        confirmation_dialog->on_dialog_finished.clear();
-    }
-
-    page_tab->on_selection_changed.clear();
-    window_list->on_selection_changed.clear();
-    window_list->on_row_double_click.clear();
-    detail_list->on_selection_changed.clear();
-    detail_list->on_column_click.clear();
-    end_button->on_click.clear();
-    refresh_button->on_click.clear();
-    on_shown.clear();
-}
-
-void task_manager_window::update_initial_placement()
-{
-    if(get_closed() || !initial_placement_pending)
-    {
-        return;
-    }
-
-    auto &runtime = get_runtime();
-    auto head = runtime.frame_map.find(get_reference_object_type_name(reference_object_type_t::head));
-    auto reference = runtime.get_reference(*this);
-
-    if(((head == runtime.frame_map.end()) || !head->second) || !reference)
-    {
-        return;
-    }
-
-    double width = get_physical_width();
-    double height = get_physical_height();
-    pose_t offset{vec3_t{-width * 0.5, height * 0.5, -WINDOW_DISTANCE}, quat_t{}};
-    auto local = reference->get_inverse() * ((*head->second) * offset);
-    set_position(local.position);
-    set_rotation(local.rotation.get_euler_angle_vector());
-    initial_placement_pending = false;
-
-    if(!get_visible())
-    {
-        show();
-    }
-}
-
-vector<application_snapshot_t> task_manager_window::read_snapshot(const json &value)
-{
-    REQUIRE(value.is_array(), error_key_t::operation_failed);
-    vector<application_snapshot_t> result;
-    result.reserve(value.size());
-
-    for(const auto &item : value)
-    {
-        application_snapshot_t application;
-        application.session_id = item.at("session_id").get<uint64_t>();
-        application.process_id = item.at("process_id").get<uint32_t>();
-        application.name = convert_str_to_u32str(item.at("name").get<string>());
-        application.memory_bytes = item.at("memory_bytes").get<uint64_t>();
-        application.cpu_percent = item.at("cpu_percent").get<double>();
-        application.gpu_percent = item.at("gpu_percent").get<double>();
-
-        for(const auto &entry : item.at("window_list"))
-        {
-            application.window_list.push_back(application_window_t{entry.at("id").get<uint64_t>(), convert_str_to_u32str(entry.at("name").get<string>()), convert_str_to_u32str(entry.at("title").get<string>()), entry.at("visible").get<bool>()});
-        }
-
-        result.push_back(move(application));
-    }
-
-    return result;
+    tabcontrol_page->on_selection_changed.clear();
+    listview_window->on_selection_changed.clear();
+    listview_window->on_row_double_click.clear();
+    listview_detail->on_selection_changed.clear();
+    listview_detail->on_column_click.clear();
+    button_end->on_click.clear();
+    button_refresh->on_click.clear();
 }
 
 void task_manager_window::update_snapshot_list(vector<application_snapshot_t> value)
@@ -679,7 +572,7 @@ void task_manager_window::update_snapshot_list(vector<application_snapshot_t> va
     update_window_list();
     update_detail_list();
 
-    if(error_label->get_text().starts_with(language.get_text(U"status_refresh_failed")))
+    if(label_error->get_text().starts_with(language.get_text(U"status_refresh_failed")))
     {
         set_error_text(U"");
     }
@@ -687,23 +580,43 @@ void task_manager_window::update_snapshot_list(vector<application_snapshot_t> va
 
 void task_manager_window::set_error_text(const u32string &text)
 {
-    error_label->set_text(text);
-    error_label->set_visible(!text.empty());
+    label_error->set_text(text);
+    label_error->set_visible(!text.empty());
 }
 
-void task_manager_window::send_snapshot_request(json request, bool confirmation, bool action, bool detail_page)
+u32string task_manager_window::format_request_error(const u32string &prefix, exception_ptr error)
+{
+    if(!error)
+    {
+        return prefix;
+    }
+
+    try
+    {
+        rethrow_exception(error);
+    }
+    catch(const exception &detail)
+    {
+        return (prefix + U": ") + convert_str_to_u32str(get_error_message(detail));
+    }
+    catch(...)
+    {
+        return prefix;
+    }
+}
+
+void task_manager_window::request_snapshot(bool confirmation)
 {
     auto pending = make_shared<snapshot_request_t>();
     pending->confirmation = confirmation;
-    pending->action = action;
-    pending->detail_page = detail_page;
     snapshot_request = pending;
 
     try
     {
-        get_runtime().get_connection().send(move(request), [pending](const json &response)
+        request_application_snapshot_list([pending](vector<application_snapshot_t> value, exception_ptr error)
         {
-            pending->response = response;
+            pending->snapshot_list = move(value);
+            pending->error = error;
             pending->ready = true;
         });
     }
@@ -714,11 +627,43 @@ void task_manager_window::send_snapshot_request(json request, bool confirmation,
     }
 }
 
+void task_manager_window::request_action(uint64_t session_id, optional<uint64_t> window_id, bool detail_page_selected)
+{
+    auto pending = make_shared<snapshot_request_t>();
+    pending->action = true;
+    pending->detail_page = detail_page_selected;
+    snapshot_request = pending;
+
+    auto completed = [pending](bool succeeded, exception_ptr error)
+    {
+        pending->succeeded = succeeded;
+        pending->error = error;
+        pending->ready = true;
+    };
+
+    try
+    {
+        if(window_id)
+        {
+            request_close_application_window(session_id, *window_id, completed);
+        }
+        else
+        {
+            request_terminate_application(session_id, completed);
+        }
+    }
+    catch(...)
+    {
+        snapshot_request.reset();
+        throw;
+    }
+}
+
 void task_manager_window::complete_confirmation()
 {
-    bool detail_page = page_tab->get_selected_index() == DETAIL_PAGE_INDEX;
-    bool same_detail = (detail_page && confirmation_session_id) && (confirmation_session_id == selected_detail_session_id);
-    bool same_window = (((!detail_page && confirmation_window) && selected_window) && (confirmation_window->session_id == selected_window->session_id)) && (confirmation_window->window_id == selected_window->window_id);
+    bool detail_page_selected = tabcontrol_page->get_selected_index() == DETAIL_PAGE_INDEX;
+    bool same_detail = (detail_page_selected && confirmation_session_id) && (confirmation_session_id == selected_detail_session_id);
+    bool same_window = (((!detail_page_selected && confirmation_window) && selected_window) && (confirmation_window->session_id == selected_window->session_id)) && (confirmation_window->window_id == selected_window->window_id);
 
     if(!same_detail && !same_window)
     {
@@ -754,18 +699,12 @@ void task_manager_window::complete_confirmation()
         }
     }
 
-    json request{{"op", "application_terminate"}, {"target_session_id", target_id}};
-
-    if(same_window)
-    {
-        request["window"] = confirmation_window->window_id;
-    }
-
+    optional<uint64_t> target_window = same_window ? optional<uint64_t>{confirmation_window->window_id} : nullopt;
     cancel_confirmation();
 
     try
     {
-        send_snapshot_request(move(request), false, true, same_detail);
+        request_action(target_id, target_window, same_detail);
         update_end_button();
     }
     catch(const exception &)
@@ -778,42 +717,41 @@ void task_manager_window::complete_snapshot_request(const snapshot_request_t &re
 {
     if(request.action)
     {
-        auto value = request.response.find("value");
-        bool sent = ((request.response.value("ok", false) && (value != request.response.end())) && value->is_boolean()) && value->get<bool>();
-        set_error_text(sent ? u32string{} : language.get_text(request.detail_page ? U"status_end_failed" : U"status_close_failed"));
+        bool sent = !request.error && request.succeeded;
+        set_error_text(sent ? u32string{} : format_request_error(language.get_text(request.detail_page ? U"status_end_failed" : U"status_close_failed"), request.error));
         next_snapshot_refresh = {};
         update_end_button();
         return;
     }
 
-    try
-    {
-        if(!request.response.value("ok", false))
-        {
-            if(request.confirmation)
-            {
-                cancel_confirmation();
-            }
-
-            set_error_text(language.get_text(U"status_refresh_failed"));
-            return;
-        }
-
-        update_snapshot_list(read_snapshot(request.response.at("value")));
-
-        if(request.confirmation && confirmation_pending)
-        {
-            complete_confirmation();
-        }
-    }
-    catch(const exception &error)
+    if(request.error)
     {
         if(request.confirmation)
         {
             cancel_confirmation();
         }
 
-        set_error_text((language.get_text(U"status_refresh_failed") + U": ") + convert_str_to_u32str(get_error_message(error)));
+        set_error_text(format_request_error(language.get_text(U"status_refresh_failed"), request.error));
+        return;
+    }
+
+    try
+    {
+        update_snapshot_list(request.snapshot_list);
+
+        if(request.confirmation && confirmation_pending)
+        {
+            complete_confirmation();
+        }
+    }
+    catch(...)
+    {
+        if(request.confirmation)
+        {
+            cancel_confirmation();
+        }
+
+        set_error_text(format_request_error(language.get_text(U"status_refresh_failed"), current_exception()));
     }
 }
 
@@ -852,7 +790,7 @@ void task_manager_window::pump_snapshot()
 
     try
     {
-        send_snapshot_request(json{{"op", "application_list"}}, confirmation_pending);
+        request_snapshot(confirmation_pending);
     }
     catch(const exception &error)
     {

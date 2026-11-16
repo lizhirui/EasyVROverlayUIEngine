@@ -1,0 +1,267 @@
+{
+    "format": "easyvruifrm",
+    "next_key": 7,
+    "root":
+    {
+        "child_list":
+        [
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 2,
+                "name": "blank_label_preedit",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 24,
+                            "left": 4,
+                            "top": 0,
+                            "width": 920
+                        }
+                    }
+                },
+                "type": "blank"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 3,
+                "name": "button_mode",
+                "property_map":
+                {
+                    "background_color":
+                    {
+                        "type": "uint32",
+                        "value": 472926719
+                    },
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Yu Gothic UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    },
+                    "foreground_color":
+                    {
+                        "type": "uint32",
+                        "value": 4294967295
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 24,
+                            "left": 928,
+                            "top": 0,
+                            "width": 144
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "かな"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 4,
+                "name": "button_previous",
+                "property_map":
+                {
+                    "background_color":
+                    {
+                        "type": "uint32",
+                        "value": 472926719
+                    },
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Yu Gothic UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    },
+                    "foreground_color":
+                    {
+                        "type": "uint32",
+                        "value": 4294967295
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 24,
+                            "left": 1072,
+                            "top": 0,
+                            "width": 144
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Previous page"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 5,
+                "name": "button_next",
+                "property_map":
+                {
+                    "background_color":
+                    {
+                        "type": "uint32",
+                        "value": 472926719
+                    },
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Yu Gothic UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    },
+                    "foreground_color":
+                    {
+                        "type": "uint32",
+                        "value": 4294967295
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 24,
+                            "left": 1216,
+                            "top": 0,
+                            "width": 144
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Next page"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "collection_text": "",
+                "key": 6,
+                "name": "blank_candidate_area",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 24,
+                            "left": 4,
+                            "top": 24,
+                            "width": 1352
+                        }
+                    }
+                },
+                "type": "blank"
+            }
+        ],
+        "collection_name": "",
+        "collection_text": "",
+        "key": 1,
+        "name": "japanese_candidate_ui",
+        "property_map":
+        {
+            "background_color":
+            {
+                "type": "uint32",
+                "value": 337984511
+            },
+            "curvature_adjustable":
+            {
+                "type": "bool",
+                "value": false
+            },
+            "movable":
+            {
+                "type": "bool",
+                "value": false
+            },
+            "position":
+            {
+                "type": "vec3",
+                "value":
+                {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "rect":
+            {
+                "type": "rect",
+                "value":
+                {
+                    "height": 48,
+                    "left": 0,
+                    "top": 0,
+                    "width": 1360
+                }
+            },
+            "resizable":
+            {
+                "type": "bool",
+                "value": false
+            },
+            "show_close_button":
+            {
+                "type": "bool",
+                "value": false
+            },
+            "show_title_bar":
+            {
+                "type": "bool",
+                "value": false
+            },
+            "title":
+            {
+                "type": "string",
+                "value": "EasyVRUI日本語"
+            },
+            "tracking_mode_set":
+            {
+                "type": "reference_set",
+                "value": []
+            }
+        },
+        "type": "window"
+    }
+}

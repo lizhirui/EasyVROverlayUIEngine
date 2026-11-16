@@ -1,2 +1,0 @@
-from easyvr.driver.ipc import native_environment
-import engine_interface_native

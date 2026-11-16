@@ -1,6 +1,6 @@
 #include "python_rect.h"
 #include "python_error.h"
-#include "easyvr/control/control.h"
+#include "easyvrui/control/control.h"
 #include <Python.h>
 #include <pybind11/pybind11.h>
 #include <cstdint>
@@ -8,11 +8,11 @@
 
 using namespace std;
 
-python_rect::python_rect(const easyvr::rectangle_t &value) : value(value)
+python_rect::python_rect(const easyvrui::rectangle_t &value) : value(value)
 {
 }
 
-python_rect::python_rect(const shared_ptr<easyvr::control> &owner) : owner(owner), attached(true)
+python_rect::python_rect(const shared_ptr<easyvrui::control> &owner) : owner(owner), attached(true)
 {
     if(owner == nullptr)
     {
@@ -20,7 +20,7 @@ python_rect::python_rect(const shared_ptr<easyvr::control> &owner) : owner(owner
     }
 }
 
-easyvr::rectangle_t python_rect::get_value() const
+easyvrui::rectangle_t python_rect::get_value() const
 {
     if(!attached)
     {
@@ -35,7 +35,7 @@ easyvr::rectangle_t python_rect::get_value() const
     python_error::raise_error(pybind11::handle(PyExc_ReferenceError), "object_disposed");
 }
 
-void python_rect::set_value(const easyvr::rectangle_t &next)
+void python_rect::set_value(const easyvrui::rectangle_t &next)
 {
     if(!attached)
     {
@@ -98,4 +98,9 @@ void python_rect::set_height(uint64_t size)
     auto next = get_value();
     next.height = size;
     set_value(next);
+}
+
+bool python_rect::refers_to(const easyvrui::control &item) const
+{
+    return attached && (owner.get() == &item);
 }

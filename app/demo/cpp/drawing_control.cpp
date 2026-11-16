@@ -1,13 +1,12 @@
 #include "drawing_control.h"
-#include "drawing_path.h"
-#include "easyvr/render/render_context.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 drawing_control::drawing_control(const u32string &name) : control(name), image(IMAGE_WIDTH, IMAGE_HEIGHT, vector<uint8_t>(IMAGE_PIXEL_DATA.begin(), IMAGE_PIXEL_DATA.end()))
 {

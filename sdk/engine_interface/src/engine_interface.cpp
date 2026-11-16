@@ -2,8 +2,8 @@
 #include "client_session.h"
 #include "json_encode.h"
 #include "text_engine.h"
-#include "easyvr/localization/error.h"
-#include "easyvr/serialization/error_encode.h"
+#include "easyvrui/localization/error.h"
+#include "easyvrui/serialization/error_encode.h"
 #include <json.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -32,7 +32,7 @@ class engine_interface
         {
             try
             {
-                last_error = wire::encode_json(easyvr::encode_error_payload(error, location));
+                last_error = wire::encode_json(easyvrui::encode_error_payload(error, location));
             }
             catch(...)
             {
@@ -61,13 +61,13 @@ class engine_interface
 
         static client_session &get_client(void *client)
         {
-            easyvr::REQUIRE_TRANSPORT(client != nullptr, easyvr::language_key_t::service_disconnected);
+            easyvrui::REQUIRE_TRANSPORT(client != nullptr, easyvrui::language_key_t::service_disconnected);
             return *static_cast<client_session *>(client);
         }
 
         static void set_buffer(engine_interface_buffer_t *result, string_view value)
         {
-            easyvr::REQUIRE_TRANSPORT(result != nullptr, easyvr::language_key_t::invalid_frame_length);
+            easyvrui::REQUIRE_TRANSPORT(result != nullptr, easyvrui::language_key_t::invalid_frame_length);
             auto buffer = make_unique<uint8_t[]>(value.size());
 
             if(!value.empty())
@@ -89,7 +89,7 @@ class engine_interface
         {
             if((text == nullptr) && (count != 0u))
             {
-                throw easyvr::localized_invalid_argument(easyvr::language_key_t::operation_failed);
+                throw easyvrui::localized_invalid_argument(easyvrui::language_key_t::operation_failed);
             }
 
             return (count == 0u) ? u32string_view{} : u32string_view(text, count);
@@ -99,7 +99,7 @@ class engine_interface
         {
             if((font == nullptr) || (font->size == 0u))
             {
-                throw easyvr::localized_invalid_argument(easyvr::language_key_t::operation_failed);
+                throw easyvrui::localized_invalid_argument(easyvrui::language_key_t::operation_failed);
             }
         }
 
@@ -108,7 +108,7 @@ class engine_interface
         {
             return invoke([&]()
             {
-                easyvr::REQUIRE_TRANSPORT(client != nullptr, easyvr::language_key_t::service_disconnected);
+                easyvrui::REQUIRE_TRANSPORT(client != nullptr, easyvrui::language_key_t::service_disconnected);
                 *client = nullptr;
                 auto result = make_unique<client_session>(u32string(get_text(name, name_size)));
                 *client = result.release();
@@ -146,7 +146,7 @@ class engine_interface
         {
             return invoke([&]()
             {
-                easyvr::REQUIRE_TRANSPORT((data != nullptr) && (size != 0u), easyvr::language_key_t::invalid_outgoing_frame_size);
+                easyvrui::REQUIRE_TRANSPORT((data != nullptr) && (size != 0u), easyvrui::language_key_t::invalid_outgoing_frame_size);
                 get_client(client).send(span<const uint8_t>{data, size});
                 return SUCCESS_STATUS;
             });
@@ -160,7 +160,7 @@ class engine_interface
 
                 if(width == nullptr)
                 {
-                    throw easyvr::localized_invalid_argument(easyvr::language_key_t::operation_failed);
+                    throw easyvrui::localized_invalid_argument(easyvrui::language_key_t::operation_failed);
                 }
 
                 *width = get_text_engine().measure(get_text(text, count), get_text(font->family, font->family_size), font->size, font->bold, font->italic);
@@ -176,7 +176,7 @@ class engine_interface
 
                 if(index == nullptr)
                 {
-                    throw easyvr::localized_invalid_argument(easyvr::language_key_t::operation_failed);
+                    throw easyvrui::localized_invalid_argument(easyvrui::language_key_t::operation_failed);
                 }
 
                 *index = get_text_engine().get_text_index(get_text(text, count), get_text(font->family, font->family_size), font->size, font->bold, font->italic, x);

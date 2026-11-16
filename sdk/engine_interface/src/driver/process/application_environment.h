@@ -5,9 +5,7 @@
 #include <string>
 #include <vector>
 
-ENGINE_INTERFACE_API std::string get_preferred_ui_language();
-
-namespace easyvr
+namespace easyvrui
 {
     ENGINE_INTERFACE_API std::wstring get_environment_variable(const std::wstring &name);
     ENGINE_INTERFACE_API std::vector<std::wstring> get_command_argument_list();

@@ -1,11 +1,18 @@
 #include "python_toolbar_binding.h"
+#include "python_collection_binding.h"
+#include "python_tooltip_trampoline.h"
+#include "python_toolbar_trampoline.h"
+#include "python_toolbar_button_trampoline.h"
 #include "python_control_binding.h"
 #include "python_control_trampoline.h"
 #include "python_container_trampoline.h"
 #include "python_error.h"
 #include "drawing_image.h"
-#include "easyvr/control/toolbar.h"
-#include "easyvr/control/tooltip.h"
+#include "easyvrui/control/button.h"
+#include "easyvrui/control/toolbar.h"
+#include "easyvrui/control/toolbar_button.h"
+#include "easyvrui/control/toolbar_button_collection.h"
+#include "easyvrui/control/tooltip.h"
 #include <pybind11/stl.h>
 #include <algorithm>
 #include <cstddef>
@@ -16,21 +23,16 @@
 namespace py = pybind11;
 using namespace std;
 
-class python_toolbar_binding::button_trampoline : public easyvr::toolbar_button, public py::trampoline_self_life_support
-{
-    public:
-        using easyvr::toolbar_button::toolbar_button;
-};
-
 void python_toolbar_binding::bind_type_list(py::module_ &module)
 {
-    using button_type = easyvr::toolbar_button;
-    using collection_type = easyvr::toolbar_button_collection;
-    py::class_<button_type, easyvr::control_base, button_trampoline, py::smart_holder> button(module, "toolbar_button", py::dynamic_attr());
+    using button_type = easyvrui::toolbar_button;
+    using collection_type = easyvrui::toolbar_button_collection;
+    py::class_<button_type, easyvrui::button, python_toolbar_button_trampoline<button_type>, py::smart_holder> button(module, "toolbar_button", py::dynamic_attr());
     button.def(py::init_alias<const u32string &>(), py::arg("name"));
-    python_control_binding::bind_property_table<button_type>(button);
-    python_control_binding::bind_state<button_type>(button);
-    python_control_binding::bind_event<button_type>(button, "on_click", &button_type::on_click);
+    python_control_binding::bind_render<button_type>(button);
+    python_control_binding::bind_toolbar_button_protected<button_type, python_toolbar_button_trampoline<button_type>>(button);
+    python_control_binding::bind_attribute<button_type>(button, "separator", &button_type::get_separator, &button_type::set_separator);
+    python_control_binding::bind_attribute<button_type>(button, "tooltip_text", &button_type::get_tooltip_text, &button_type::set_tooltip_text);
     python_control_binding::bind_event<button_type>(button, "on_icon_changed", &button_type::on_icon_changed);
 
     auto get_icon = [](const button_type &self)
@@ -117,7 +119,7 @@ void python_toolbar_binding::bind_type_list(py::module_ &module)
         return object;
     };
 
-    py::class_<collection_type, py::smart_holder>(module, "toolbar_button_collection")
+    py::class_<collection_type, py::smart_holder>(module, "toolbar_button_collection", py::dynamic_attr(), py::custom_type_setup(&python_collection_binding::configure_gc_type))
     .def("__len__", &collection_type::get_size)
     .def("get_size", &collection_type::get_size)
     .def("is_empty", &collection_type::is_empty)
@@ -167,25 +169,28 @@ void python_toolbar_binding::bind_type_list(py::module_ &module)
     })
 
     .def("clear", &collection_type::clear);
-    using bar_type = easyvr::toolbar;
-    py::class_<bar_type, easyvr::container_control, python_container_trampoline<bar_type>, py::smart_holder> bar(module, "toolbar", py::dynamic_attr());
+    using bar_type = easyvrui::toolbar;
+    py::class_<bar_type, easyvrui::container_control, python_toolbar_trampoline<bar_type>, py::smart_holder> bar(module, "toolbar", py::dynamic_attr());
     bar.def(py::init_alias<const u32string &>(), py::arg("name"));
     python_control_binding::bind_render<bar_type>(bar);
-    python_control_binding::bind_property_table<bar_type>(bar);
-    python_control_binding::bind_state<bar_type>(bar);
+    python_control_binding::bind_toolbar_protected<bar_type, python_toolbar_trampoline<bar_type>>(bar);
+    python_control_binding::bind_attribute<bar_type>(bar, "tool_size", &bar_type::get_tool_size, &bar_type::set_tool_size);
+    python_control_binding::bind_attribute<bar_type>(bar, "spacing", &bar_type::get_spacing, &bar_type::set_spacing);
     python_control_binding::bind_event<bar_type>(bar, "on_spacing_changed", &bar_type::on_spacing_changed);
     python_control_binding::bind_event<bar_type>(bar, "on_tool_size_changed", &bar_type::on_tool_size_changed);
-    bar.def_property_readonly("button_list", [](bar_type &self) -> collection_type &
+
+    bar.def_property_readonly("button_list", [](py::object owner)
     {
-        return self.button_list;
-    },
-    py::return_value_policy::reference_internal);
-    using tip_type = easyvr::tooltip;
-    py::class_<tip_type, easyvr::text_control, python_control_trampoline<tip_type>, py::smart_holder> tip(module, "tooltip", py::dynamic_attr());
+        auto &self = owner.cast<bar_type &>();
+        return python_collection_binding::get_reference(owner, py::cast(&self.button_list, py::return_value_policy::reference));
+    });
+
+    using tip_type = easyvrui::tooltip;
+    py::class_<tip_type, easyvrui::text_control, python_tooltip_trampoline<tip_type>, py::smart_holder> tip(module, "tooltip", py::dynamic_attr());
     tip.def(py::init_alias<const u32string &>(), py::arg("name"));
     python_control_binding::bind_render<tip_type>(tip);
-    python_control_binding::bind_property_table<tip_type>(tip);
-    python_control_binding::bind_state<tip_type>(tip);
+    python_control_binding::bind_tooltip_protected<tip_type, python_tooltip_trampoline<tip_type>>(tip);
+    python_control_binding::bind_attribute<tip_type>(tip, "text", &tip_type::get_text, &tip_type::set_text);
     tip.def_property("target", &tip_type::get_target, &tip_type::set_target, py::return_value_policy::reference);
     tip.def("get_target", &tip_type::get_target, py::return_value_policy::reference);
     tip.def("set_target", &tip_type::set_target, py::arg("target"));

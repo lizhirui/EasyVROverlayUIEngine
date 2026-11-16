@@ -1,9 +1,9 @@
 #include "python_drawing_resource_binding.h"
 #include "drawing_image.h"
 #include "drawing_path.h"
-#include "easyvr/common/drawing_validation.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/localization/error.h"
+#include "_internal/drawing_validation.h"
+#include "easyvrui/common/text_encoding.h"
+#include "easyvrui/localization/error.h"
 #include <Python.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -24,7 +24,7 @@ pybind11::bytes python_drawing_resource_binding::get_image_pixel_data(const draw
 
     if(pixel_data.size() > static_cast<size_t>(numeric_limits<pybind11::ssize_t>::max()))
     {
-        throw easyvr::localized_invalid_argument(easyvr::language_key_t::operation_failed);
+        throw easyvrui::localized_invalid_argument(easyvrui::language_key_t::operation_failed);
     }
 
     return pybind11::bytes(reinterpret_cast<const char *>(pixel_data.data()), pixel_data.size());
@@ -43,10 +43,10 @@ vector<uint8_t> python_drawing_resource_binding::get_pixel_data(pybind11::handle
     {
         if(((buffer.len < Py_ssize_t{0}) || (buffer.itemsize != Py_ssize_t{1})) || ((buffer.buf == nullptr) || (PyBuffer_IsContiguous(&buffer, 'C') == 0)))
         {
-            throw easyvr::localized_invalid_argument(easyvr::language_key_t::operation_failed);
+            throw easyvrui::localized_invalid_argument(easyvrui::language_key_t::operation_failed);
         }
 
-        easyvr::validate_drawing_image(width, height, static_cast<size_t>(buffer.len));
+        easyvrui::validate_drawing_image(width, height, static_cast<size_t>(buffer.len));
         vector<uint8_t> pixel_data;
 
         if(buffer.len > Py_ssize_t{0})
@@ -70,10 +70,11 @@ void python_drawing_resource_binding::bind_type_list(pybind11::module_ &module)
     pybind11::enum_<drawing_fill_rule_t>(module, "drawing_fill_rule").value("even_odd", drawing_fill_rule_t::even_odd).value("non_zero", drawing_fill_rule_t::non_zero);
     pybind11::enum_<drawing_path_operation_t>(module, "drawing_path_operation").value("move", drawing_path_operation_t::move).value("line", drawing_path_operation_t::line).value("quadratic", drawing_path_operation_t::quadratic).value("cubic", drawing_path_operation_t::cubic).value("arc", drawing_path_operation_t::arc).value("close", drawing_path_operation_t::close);
     pybind11::class_<drawing_path_segment_t>(module, "drawing_path_segment")
-    .def_readonly("operation", &drawing_path_segment_t::operation)
-    .def_readonly("value_list", &drawing_path_segment_t::value_list)
-    .def_readonly("clockwise", &drawing_path_segment_t::clockwise)
-    .def_readonly("large_arc", &drawing_path_segment_t::large_arc);
+    .def(pybind11::init<>())
+    .def_readwrite("operation", &drawing_path_segment_t::operation)
+    .def_readwrite("value_list", &drawing_path_segment_t::value_list)
+    .def_readwrite("clockwise", &drawing_path_segment_t::clockwise)
+    .def_readwrite("large_arc", &drawing_path_segment_t::large_arc);
     pybind11::class_<drawing_path>(module, "drawing_path")
     .def(pybind11::init<>())
     .def("get_segment_list", &drawing_path::get_segment_list, pybind11::return_value_policy::copy)
@@ -97,7 +98,7 @@ void python_drawing_resource_binding::bind_type_list(pybind11::module_ &module)
 
     .def_static("load_file", [](const u32string &path)
     {
-        return drawing_image::load_file(filesystem::path(easyvr::convert_u32str_to_wstr(path)));
+        return drawing_image::load_file(filesystem::path(easyvrui::convert_u32str_to_wstr(path)));
     },
     pybind11::arg("path"))
     .def("get_width", &drawing_image::get_width)

@@ -1,10 +1,12 @@
 #pragma once
 
+#include "file_manager_window_ui.h"
 #include "driver/drive_catalog.h"
+#include "driver/filesystem_watcher.h"
 #include "driver/file_manager_language.h"
 #include "icon_view.h"
 #include "driver/shell_catalog.h"
-#include "easyvr/control/window.h"
+#include <easyvrui.h>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -21,7 +23,7 @@
 #include <utility>
 #include <vector>
 
-namespace easyvr
+namespace easyvrui
 {
     class button;
     class combobox;
@@ -30,7 +32,7 @@ namespace easyvr
     class textbox;
 }
 
-class file_manager_window : public easyvr::window
+class file_manager_window : public file_manager_window_ui
 {
     private:
         enum class placeholder_icon_type_t
@@ -86,38 +88,8 @@ class file_manager_window : public easyvr::window
             bool opened = false;
         };
 
-        static constexpr easyvr::rectangle_t WINDOW_RECTANGLE{0u, 0u, 1220u, 780u};
-        static constexpr easyvr::rectangle_t COMPUTER_RECTANGLE{20u, 72u, 118u, 40u};
-        static constexpr easyvr::rectangle_t UP_RECTANGLE{146u, 72u, 72u, 40u};
-        static constexpr easyvr::rectangle_t PATH_RECTANGLE{226u, 72u, 650u, 40u};
-        static constexpr easyvr::rectangle_t GO_RECTANGLE{884u, 72u, 70u, 40u};
-        static constexpr easyvr::rectangle_t VIEW_RECTANGLE{962u, 72u, 236u, 40u};
-        static constexpr easyvr::rectangle_t NAV_RECTANGLE{20u, 124u, 246u, 568u};
-        static constexpr easyvr::rectangle_t CONTENT_RECTANGLE{278u, 124u, 920u, 568u};
-        static constexpr easyvr::rectangle_t STATUS_RECTANGLE{278u, 702u, 618u, 48u};
-        static constexpr easyvr::rectangle_t OPEN_RECTANGLE{906u, 702u, 138u, 44u};
-        static constexpr easyvr::rectangle_t REFRESH_RECTANGLE{1052u, 702u, 146u, 44u};
-        static constexpr uint64_t ROW_HEIGHT = 32u;
-        static constexpr uint64_t HEADER_HEIGHT = 32u;
-        static constexpr uint64_t NAV_ROW_HEIGHT = 40u;
-        static constexpr uint32_t COLOR_PLACEHOLDER_FILE = 0xd4deebffu;
-        static constexpr uint32_t COLOR_PLACEHOLDER_FOLDER = 0xf0bc5cffu;
-        static constexpr uint32_t COLOR_PLACEHOLDER_DRIVE = 0x8baacaffu;
-        static constexpr uint32_t COLOR_PLACEHOLDER_DETAIL = 0x527da8ffu;
-        static constexpr double WINDOW_DISTANCE = 1.2;
-        static constexpr std::chrono::milliseconds CONTENT_REFRESH_INTERVAL{100};
         static constexpr std::chrono::milliseconds DOUBLE_CLICK_INTERVAL{450};
-        std::shared_ptr<easyvr::button> button_computer;
-        std::shared_ptr<easyvr::button> button_up;
-        std::shared_ptr<easyvr::button> button_go;
-        std::shared_ptr<easyvr::button> button_open;
-        std::shared_ptr<easyvr::button> button_refresh;
-        std::shared_ptr<easyvr::combobox> combobox_view;
-        std::shared_ptr<easyvr::textbox> textbox_path;
-        std::shared_ptr<easyvr::listview> listview_navigation;
-        std::shared_ptr<easyvr::listview> listview_entry;
-        std::shared_ptr<icon_view> iconview_entry;
-        std::shared_ptr<easyvr::label> error_label;
+        std::shared_ptr<icon_view> icon_view_entry;
         std::filesystem::path executable_directory;
         file_manager_language language;
         shell_catalog shell;
@@ -130,20 +102,35 @@ class file_manager_window : public easyvr::window
         std::unordered_set<std::wstring> requested_icon_set;
         std::unordered_set<size_t> loaded_icon_index_set;
         std::unordered_map<uint64_t, std::shared_ptr<const drawing_image>> placeholder_icon_map;
+        uint64_t detail_header_height = 0u;
         file_view_mode_t view_mode = file_view_mode_t::details;
         file_view_mode_t default_view_mode = file_view_mode_t::details;
+        file_view_mode_t computer_view_mode = file_view_mode_t::tiles;
         uint64_t generation = 0u;
         bool updating_view = false;
         bool updating_navigation = false;
         bool content_refresh_pending = false;
-        bool initial_placement_pending = true;
-        std::chrono::steady_clock::time_point last_content_refresh{};
         std::chrono::steady_clock::time_point last_content_click{};
         std::mutex shell_lock;
         std::condition_variable_any shell_condition;
         std::deque<shell_request_t> shell_request_list;
         std::vector<shell_result_t> shell_result_list;
         std::jthread shell_thread;
+        std::condition_variable_any volume_condition;
+        std::deque<shell_request_t> volume_request_list;
+        std::unordered_set<std::filesystem::path> volume_query_set;
+        std::jthread volume_thread;
+        std::shared_ptr<uint8_t> update_lifetime = std::make_shared<uint8_t>(uint8_t{0u});
+        std::weak_ptr<uint8_t> update_token = update_lifetime;
+        std::unique_ptr<filesystem_watcher> watcher;
+        uint64_t watch_revision = 0u;
+        std::mutex watch_lock;
+        std::optional<filesystem_change_t> pending_directory_change;
+        bool pending_computer_change = false;
+        bool watch_callback_queued = false;
+        bool scan_inflight = false;
+        bool scan_refresh_pending = false;
+        std::atomic<bool> result_callback_queued{false};
         std::atomic<uint64_t> active_scan_generation{0u};
         std::mutex scan_lock;
         std::condition_variable_any scan_condition;
@@ -179,26 +166,30 @@ class file_manager_window : public easyvr::window
         void request_visible_icon();
         void queue_shell_request(size_t index, bool navigation);
         void process_shell_request(std::stop_token stop);
+        void process_volume_request(std::stop_token stop);
+        void dispatch_pending_result();
+        void queue_watch_change(const filesystem_change_t &change);
+        void apply_watch_change();
+        void request_directory_refresh();
+        void refresh_computer_metadata();
         void process_scan_request(std::stop_token stop);
         void apply_shell_result();
         void apply_scan_result();
         void refresh_pending_drive_volume();
-        void button_computer_click(easyvr::event_data_t &event);
-        void button_up_click(easyvr::event_data_t &event);
-        void button_go_click(easyvr::event_data_t &event);
-        void button_open_click(easyvr::event_data_t &event);
-        void button_refresh_click(easyvr::event_data_t &event);
-        void combobox_view_selection_changed(easyvr::event_data_t &event);
-        void listview_navigation_selection_changed(easyvr::event_data_t &event);
-        void listview_entry_row_double_click(easyvr::event_data_t &event);
-        void iconview_entry_item_double_click(easyvr::event_data_t &event);
-        void content_scroll_offset_changed(easyvr::event_data_t &event);
-        void textbox_path_key_down(easyvr::event_data_t &event);
-        void file_manager_window_shown(easyvr::control_base &source, easyvr::event_data_t &event);
+        void button_computer_click(easyvrui::event_data_t &event);
+        void button_up_click(easyvrui::event_data_t &event);
+        void button_go_click(easyvrui::event_data_t &event);
+        void button_open_click(easyvrui::event_data_t &event);
+        void button_refresh_click(easyvrui::event_data_t &event);
+        void combobox_view_selection_changed(easyvrui::event_data_t &event);
+        void listview_navigation_selection_changed(easyvrui::event_data_t &event);
+        void listview_entry_row_double_click(easyvrui::event_data_t &event);
+        void icon_view_entry_item_double_click(easyvrui::event_data_t &event);
+        void content_scroll_offset_changed(easyvrui::event_data_t &event);
+        void textbox_path_key_down(easyvrui::event_data_t &event);
 
     public:
         explicit file_manager_window(const std::u32string &name);
         ~file_manager_window() override;
         virtual void poll_shell_result();
-        virtual void update_initial_placement();
 };

@@ -1,8 +1,8 @@
 #include "client_session.h"
 #include "json_encode.h"
-#include "easyvr/serialization/protocol_key.h"
+#include "easyvrui/serialization/protocol_key.h"
 #include "driver/ipc/service_link.h"
-#include "easyvr/localization/error.h"
+#include "easyvrui/localization/error.h"
 #include <json.hpp>
 #include <atomic>
 #include <chrono>
@@ -77,18 +77,18 @@ class client_session::implementation
                     }
 
                     auto message = wire::decode_json(*payload);
-                    easyvr::REQUIRE_TRANSPORT((wire::read_json_unsigned(message.at(easyvr::get_common_key(easyvr::common_key_t::session_id))) == link.session_id) && (message.value(easyvr::get_common_key(easyvr::common_key_t::session_token), string{}) == link.session_token), easyvr::language_key_t::invalid_session);
-                    auto type = easyvr::parse_message_type_key(message.at(easyvr::get_common_key(easyvr::common_key_t::message_type)).get_ref<const string &>());
-                    easyvr::REQUIRE_TRANSPORT(((type == easyvr::message_type_key_t::heartbeat) || (type == easyvr::message_type_key_t::response)) || (type == easyvr::message_type_key_t::event), easyvr::language_key_t::invalid_session);
+                    easyvrui::REQUIRE_TRANSPORT((wire::read_json_unsigned(message.at(easyvrui::get_common_key(easyvrui::common_key_t::session_id))) == link.session_id) && (message.value(easyvrui::get_common_key(easyvrui::common_key_t::session_token), string{}) == link.session_token), easyvrui::language_key_t::invalid_session);
+                    auto type = easyvrui::parse_message_type_key(message.at(easyvrui::get_common_key(easyvrui::common_key_t::message_type)).get_ref<const string &>());
+                    easyvrui::REQUIRE_TRANSPORT(((type == easyvrui::message_type_key_t::heartbeat) || (type == easyvrui::message_type_key_t::response)) || (type == easyvrui::message_type_key_t::event), easyvrui::language_key_t::invalid_session);
 
-                    if(type == easyvr::message_type_key_t::response)
+                    if(type == easyvrui::message_type_key_t::response)
                     {
                         wire::read_json_unsigned(message.at("id"));
-                        easyvr::REQUIRE_TRANSPORT(message.at("ok").is_boolean(), easyvr::language_key_t::invalid_session);
+                        easyvrui::REQUIRE_TRANSPORT(message.at("ok").is_boolean(), easyvrui::language_key_t::invalid_session);
                     }
-                    else if(type == easyvr::message_type_key_t::event)
+                    else if(type == easyvrui::message_type_key_t::event)
                     {
-                        easyvr::REQUIRE_TRANSPORT(message.at("event_type").is_string(), easyvr::language_key_t::invalid_session);
+                        easyvrui::REQUIRE_TRANSPORT(message.at("event_type").is_string(), easyvrui::language_key_t::invalid_session);
                     }
                     {
                         lock_guard lock(state_mutex);
@@ -100,7 +100,7 @@ class client_session::implementation
 
                         last_received = chrono::steady_clock::now();
 
-                        if(type != easyvr::message_type_key_t::heartbeat)
+                        if(type != easyvrui::message_type_key_t::heartbeat)
                         {
                             incoming.push_back(move(*payload));
                         }
@@ -139,7 +139,7 @@ class client_session::implementation
                         }
 
                         auto now = chrono::steady_clock::now();
-                        easyvr::REQUIRE_TRANSPORT((now - last_received) < HEARTBEAT_TIMEOUT, easyvr::language_key_t::heartbeat_timeout);
+                        easyvrui::REQUIRE_TRANSPORT((now - last_received) < HEARTBEAT_TIMEOUT, easyvrui::language_key_t::heartbeat_timeout);
                         heartbeat = now >= next_heartbeat;
 
                         if(heartbeat)
@@ -155,11 +155,11 @@ class client_session::implementation
 
                     if(heartbeat)
                     {
-                        easyvr::REQUIRE_TRANSPORT(link.socket.write(nlohmann::json{{easyvr::get_common_key(easyvr::common_key_t::message_type), easyvr::get_message_type_key(easyvr::message_type_key_t::heartbeat)}, {easyvr::get_common_key(easyvr::common_key_t::session_id), link.session_id}, {easyvr::get_common_key(easyvr::common_key_t::session_token), link.session_token}}), easyvr::language_key_t::service_disconnected);
+                        easyvrui::REQUIRE_TRANSPORT(link.socket.write(nlohmann::json{{easyvrui::get_common_key(easyvrui::common_key_t::message_type), easyvrui::get_message_type_key(easyvrui::message_type_key_t::heartbeat)}, {easyvrui::get_common_key(easyvrui::common_key_t::session_id), link.session_id}, {easyvrui::get_common_key(easyvrui::common_key_t::session_token), link.session_token}}), easyvrui::language_key_t::service_disconnected);
                     }
                     else
                     {
-                        easyvr::REQUIRE_TRANSPORT(link.socket.write_payload(payload), easyvr::language_key_t::service_disconnected);
+                        easyvrui::REQUIRE_TRANSPORT(link.socket.write_payload(payload), easyvrui::language_key_t::service_disconnected);
                     }
                 }
             }
@@ -200,7 +200,7 @@ class client_session::implementation
 
         string get_identity() const
         {
-            return wire::encode_json(nlohmann::json{{easyvr::get_common_key(easyvr::common_key_t::session_id), link.session_id}, {easyvr::get_common_key(easyvr::common_key_t::session_token), link.session_token}, {easyvr::get_common_key(easyvr::common_key_t::process_id), link.server_process_id}});
+            return wire::encode_json(nlohmann::json{{easyvrui::get_common_key(easyvrui::common_key_t::session_id), link.session_id}, {easyvrui::get_common_key(easyvrui::common_key_t::session_token), link.session_token}, {easyvrui::get_common_key(easyvrui::common_key_t::process_id), link.server_process_id}});
         }
 
         optional<string> receive()
@@ -239,7 +239,7 @@ class client_session::implementation
                         rethrow_exception(failure);
                     }
 
-                    throw easyvr::localized_runtime_error(easyvr::language_key_t::service_disconnected);
+                    throw easyvrui::localized_runtime_error(easyvrui::language_key_t::service_disconnected);
                 }
 
                 outgoing.emplace_back(byte_buffer.begin(), byte_buffer.end());

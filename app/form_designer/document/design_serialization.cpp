@@ -1,9 +1,7 @@
 #include "design_serialization.h"
+#include "../export/design_schema.h"
 #include "../designer_error.h"
-#include "easyvr/common/text_encoding.h"
-#include "easyvr/control/tabcontrol.h"
-#include "easyvr/control/grid.h"
-#include "easyvr/control/window.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -16,7 +14,7 @@
 #include <variant>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 json design_serialization::encode_property(const property_value &value)
 {
@@ -66,7 +64,7 @@ json design_serialization::encode_property(const property_value &value)
         }
         else if constexpr(is_same_v<value_type, reference_object_t>)
         {
-            return json{{"type", convert_u32str_to_str(get_reference_object_type_name(item.type))}, {"window", item.window}};
+            return json{{"type", convert_u32str_to_str(get_reference_object_type_name(item.type))}};
         }
         else if constexpr(is_same_v<value_type, tab_position_t>)
         {
@@ -324,7 +322,7 @@ property_value design_serialization::decode_property(const json &value)
     }
     else if(type == "reference")
     {
-        result = reference_object_t{parse_reference_object_type(convert_str_to_u32str(raw.at("type").get<string>())), read_unsigned(raw.at("window"))};
+        result = reference_object_t{parse_reference_object_type(convert_str_to_u32str(raw.at("type").get<string>()))};
     }
     else if(type == "tab_position")
     {
@@ -498,12 +496,26 @@ vector<grid_column_t> design_serialization::decode_column_list(const json &value
             throw designer_error(U"designer_collection", "column fields exist");
         }
 
-        if((!column.at("text").is_string() || !column.at("width").is_number_unsigned()) || !column.at("editable").is_boolean())
+        if((!column.at("text").is_string() || !column.at("width").is_number_integer()) || !column.at("editable").is_boolean())
         {
             throw designer_error(U"designer_collection", "column fields have native types");
         }
 
-        result.push_back(grid_column_t{convert_str_to_u32str(column.at("text").get<string>()), column.at("width").get<uint64_t>(), column.at("editable").get<bool>()});
+        const auto &raw_width = column.at("width");
+
+        if(!raw_width.is_number_unsigned() && (raw_width.get<int64_t>() <= int64_t{0}))
+        {
+            throw designer_error(U"designer_column_width", "width > 0");
+        }
+
+        uint64_t width = raw_width.is_number_unsigned() ? raw_width.get<uint64_t>() : static_cast<uint64_t>(raw_width.get<int64_t>());
+
+        if((width == 0u) || (width > static_cast<uint64_t>(numeric_limits<int64_t>::max())))
+        {
+            throw designer_error(U"designer_column_width", "width is positive and representable");
+        }
+
+        result.push_back(grid_column_t{convert_str_to_u32str(column.at("text").get<string>()), width, column.at("editable").get<bool>()});
     }
 
     return result;
@@ -598,20 +610,36 @@ vector<vector<grid_value_t>> design_serialization::decode_row_list(const json &v
     return result;
 }
 
+void design_serialization::validate_property_map(const design_node_t &node)
+{
+    const auto &definition_map = design_schema::get_property_definition_map(node.type);
+
+    for(const auto &[name, value] : node.property_map.get_item_list())
+    {
+        auto definition = definition_map.find(name);
+
+        if((((definition == definition_map.end()) || definition->second.read_only) || !definition->second.persisted) || definition->second.setter_name.empty())
+        {
+            throw designer_error(U"designer_property", "stored property is explicitly registered and writable");
+        }
+
+        if(value.index() != definition->second.value_index)
+        {
+            throw designer_error(U"designer_property_type", "stored property has its declared Designer type");
+        }
+
+        encode_property(value);
+    }
+}
+
 json design_serialization::encode_node(const design_node_t &node)
 {
+    validate_property_map(node);
     json property_map = json::object();
 
     for(const auto &[name, value] : node.property_map.get_item_list())
     {
         property_map[convert_u32str_to_str(name)] = encode_property(value);
-    }
-
-    json event_map = json::object();
-
-    for(const auto &[event, handler] : node.event_handler_map)
-    {
-        event_map[convert_u32str_to_str(event)] = convert_u32str_to_str(handler);
     }
 
     json child_list = json::array();
@@ -621,19 +649,19 @@ json design_serialization::encode_node(const design_node_t &node)
         child_list.push_back(encode_node(child));
     }
 
-    json result{{"key", node.key}, {"type", convert_u32str_to_str(node.type)}, {"name", convert_u32str_to_str(node.name)}, {"property_map", move(property_map)}, {"collection_name", convert_u32str_to_str(node.collection_name)}, {"collection_text", convert_u32str_to_str(node.collection_text)}, {"event_handler_map", move(event_map)}, {"child_list", move(child_list)}};
+    json result{{"key", node.key}, {"type", convert_u32str_to_str(node.type)}, {"name", convert_u32str_to_str(node.name)}, {"property_map", move(property_map)}, {"collection_name", convert_u32str_to_str(node.collection_name)}, {"collection_text", convert_u32str_to_str(node.collection_text)}, {"child_list", move(child_list)}};
 
-    if(node.type == U"treeview")
+    if(design_schema::get_control_registration(node.type).content_type == designer_content_type_t::tree)
     {
         result["node_list"] = encode_tree_node_list(node.node_list);
     }
 
-    if(node.type == U"toolbar")
+    if(design_schema::get_control_registration(node.type).content_type == designer_content_type_t::toolbar)
     {
         result["button_list"] = encode_button_list(node.button_list);
     }
 
-    if((node.type == U"grid") || (node.type == U"listview"))
+    if(design_schema::get_control_registration(node.type).content_type == designer_content_type_t::table)
     {
         result["column_list"] = encode_column_list(node.column_list);
         result["row_list"] = encode_row_list(node.row_list);
@@ -644,6 +672,21 @@ json design_serialization::encode_node(const design_node_t &node)
 
 design_node_t design_serialization::decode_node(const json &value, size_t depth)
 {
+    static const std::set<std::string> FIELD_NAME_SET{"key", "type", "name", "property_map", "collection_name", "collection_text", "child_list", "node_list", "button_list", "column_list", "row_list"};
+
+    if(!value.is_object())
+    {
+        throw designer_error(U"designer_format", "design node is an object");
+    }
+
+    for(auto entry = value.begin();entry != value.end();entry++)
+    {
+        if(!FIELD_NAME_SET.contains(entry.key()))
+        {
+            throw designer_error(U"designer_format", "design node field is explicitly supported");
+        }
+    }
+
     design_node_t result;
     result.key = get<uint64_t>(decode_property(json{{"type", "uint64"}, {"value", value.at("key")}}));
     result.type = convert_str_to_u32str(value.at("type").get<string>());
@@ -653,7 +696,7 @@ design_node_t design_serialization::decode_node(const json &value, size_t depth)
 
     if(value.contains("node_list"))
     {
-        if(result.type != U"treeview")
+        if(design_schema::get_control_registration(result.type).content_type != designer_content_type_t::tree)
         {
             throw designer_error(U"designer_type", "node_list belongs to treeview");
         }
@@ -663,7 +706,7 @@ design_node_t design_serialization::decode_node(const json &value, size_t depth)
 
     if(value.contains("button_list"))
     {
-        if(result.type != U"toolbar")
+        if(design_schema::get_control_registration(result.type).content_type != designer_content_type_t::toolbar)
         {
             throw designer_error(U"designer_type", "button_list belongs to toolbar");
         }
@@ -673,7 +716,7 @@ design_node_t design_serialization::decode_node(const json &value, size_t depth)
 
     if(value.contains("column_list") || value.contains("row_list"))
     {
-        if((result.type != U"grid") && (result.type != U"listview"))
+        if(design_schema::get_control_registration(result.type).content_type != designer_content_type_t::table)
         {
             throw designer_error(U"designer_type", "table data belongs to grid or listview");
         }
@@ -683,12 +726,11 @@ design_node_t design_serialization::decode_node(const json &value, size_t depth)
     }
 
     const auto &property_map = value.at("property_map");
-    const auto &event_map = value.at("event_handler_map");
     const auto &child_list = value.at("child_list");
 
-    if((!property_map.is_object() || !event_map.is_object()) || !child_list.is_array())
+    if(!property_map.is_object() || !child_list.is_array())
     {
-        throw designer_error(U"designer_tree", "property_map.is_object() && event_map.is_object() && child_list.is_array()");
+        throw designer_error(U"designer_tree", "property_map.is_object() && child_list.is_array()");
     }
 
     for(auto entry = property_map.begin();entry != property_map.end();entry++)
@@ -696,10 +738,7 @@ design_node_t design_serialization::decode_node(const json &value, size_t depth)
         result.property_map.insert(convert_str_to_u32str(entry.key()), decode_property(entry.value()));
     }
 
-    for(auto entry = event_map.begin();entry != event_map.end();entry++)
-    {
-        result.event_handler_map.emplace(convert_str_to_u32str(entry.key()), convert_str_to_u32str(entry.value().get<string>()));
-    }
+    validate_property_map(result);
 
     for(const auto &child : child_list)
     {

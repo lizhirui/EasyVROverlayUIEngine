@@ -1,13 +1,12 @@
 #include "designer_toolbox_icon.h"
-#include "drawing_image.h"
-#include "easyvr/common/value.h"
+#include <easyvrui.h>
 #include <algorithm>
 #include <cmath>
 #include <utility>
 #include <numbers>
 
 using namespace std;
-using namespace easyvr;
+using namespace easyvrui;
 
 designer_toolbox_icon::designer_toolbox_icon() : pixel_buffer(static_cast<size_t>((IMAGE_SIZE * IMAGE_SIZE) * PIXEL_CHANNEL_COUNT), uint8_t{0u})
 {
@@ -190,21 +189,21 @@ shared_ptr<const drawing_image> designer_toolbox_icon::create_command_image(cons
     return make_shared<drawing_image>(static_cast<uint64_t>(IMAGE_SIZE), static_cast<uint64_t>(IMAGE_SIZE), move(renderer.pixel_buffer));
 }
 
-void designer_toolbox_icon::render_control(render_context &context, const u32string &type, const render_rectangle_t &rectangle)
+void designer_toolbox_icon::render_control(render_context &context, symbol_t type, const render_rectangle_t &rectangle)
 {
-    if(type == U"label")
+    if(type == symbol_t::label)
     {
         render_primitive_list(context, rectangle, LABEL_PRIMITIVE_LIST);
     }
-    else if(type == U"checkbox")
+    else if(type == symbol_t::checkbox)
     {
         render_primitive_list(context, rectangle, CHECKBOX_PRIMITIVE_LIST);
     }
-    else if(type == U"radiobutton")
+    else if(type == symbol_t::radiobutton)
     {
         render_primitive_list(context, rectangle, RADIOBUTTON_PRIMITIVE_LIST);
     }
-    else if(type == U"slider")
+    else if(type == symbol_t::slider)
     {
         render_primitive_list(context, rectangle, SLIDER_PRIMITIVE_LIST);
     }
@@ -214,63 +213,63 @@ void designer_toolbox_icon::render_control(render_context &context, const u32str
         context.fill(frame, BACKGROUND_COLOR);
         context.outline(frame, INK, OUTLINE_THICKNESS);
 
-        if(type == U"button")
+        if(type == symbol_t::button)
         {
             render_primitive_list(context, rectangle, BUTTON_PRIMITIVE_LIST);
         }
-        else if(((type == U"textbox") || (type == U"combobox")) || (type == U"numericupdown"))
+        else if(((type == symbol_t::textbox) || (type == symbol_t::combobox)) || (type == symbol_t::numericupdown))
         {
             render_primitive_list(context, rectangle, TEXTBOX_PRIMITIVE_LIST);
 
-            if(type != U"textbox")
+            if(type != symbol_t::textbox)
             {
                 render_primitive_list(context, rectangle, COMBOBOX_ARROW_PRIMITIVE_LIST);
 
-                if(type == U"numericupdown")
+                if(type == symbol_t::numericupdown)
                 {
                     render_primitive_list(context, rectangle, NUMERICUPDOWN_ARROW_PRIMITIVE_LIST);
                 }
             }
         }
-        else if(type == U"progressbar")
+        else if(type == symbol_t::progressbar)
         {
             render_primitive_list(context, rectangle, PROGRESSBAR_PRIMITIVE_LIST);
         }
-        else if(((type == U"grid") || (type == U"listview")) || (type == U"listbox"))
+        else if(((type == symbol_t::grid) || (type == symbol_t::listview)) || (type == symbol_t::listbox))
         {
             render_primitive_list(context, rectangle, LIST_PRIMITIVE_LIST);
 
-            if(type != U"listbox")
+            if(type != symbol_t::listbox)
             {
                 render_primitive_list(context, rectangle, LIST_COLUMN_PRIMITIVE_LIST);
             }
         }
-        else if(type == U"treeview")
+        else if(type == symbol_t::treeview)
         {
             render_primitive_list(context, rectangle, TREEVIEW_PRIMITIVE_LIST);
         }
-        else if(type == U"tabcontrol")
+        else if(type == symbol_t::tabcontrol)
         {
             render_primitive_list(context, rectangle, TABCONTROL_PRIMITIVE_LIST);
         }
-        else if(type == U"scrollpanel")
+        else if(type == symbol_t::scrollpanel)
         {
             render_primitive_list(context, rectangle, SCROLLPANEL_PRIMITIVE_LIST);
         }
-        else if((type == U"image") || (type == U"screen"))
+        else if((type == symbol_t::image) || (type == symbol_t::screen))
         {
             render_primitive_list(context, rectangle, IMAGE_PRIMITIVE_LIST);
 
-            if(type == U"screen")
+            if(type == symbol_t::screen)
             {
                 render_primitive_list(context, rectangle, SCREEN_STAND_PRIMITIVE_LIST);
             }
         }
-        else if(type == U"splitter")
+        else if(type == symbol_t::splitter)
         {
             render_primitive_list(context, rectangle, SPLITTER_PRIMITIVE_LIST);
         }
-        else if(type == U"panel")
+        else if(type == symbol_t::panel)
         {
             render_primitive_list(context, rectangle, PANEL_PRIMITIVE_LIST);
         }

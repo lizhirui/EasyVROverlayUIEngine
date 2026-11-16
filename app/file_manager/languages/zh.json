@@ -35,7 +35,7 @@
     "directory_partial": "部分项目无法列出：{0}",
     "item_open_error": "无法打开此项目：{0}",
     "item_cannot_open": "无法打开此项目",
-    "no_association": "没有与{0}关联的EasyVR应用",
+    "no_association": "没有与{0}关联的EasyVRUI应用",
     "started": "已启动{0}（PID {1}）",
     "opened_with": "已用{0}打开（PID {1}）",
     "open_failed": "打开失败：{0}",
@@ -44,5 +44,7 @@
     "navigation_failed": "导航失败：{0}",
     "refresh_failed": "刷新失败：{0}",
     "configuration_warning": "配置警告：{0}",
-    "size_unknown": "大小不可用"
+    "size_unknown": "大小不可用",
+    "column_total_size": "总大小",
+    "column_free_space": "可用空间"
 }

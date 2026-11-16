@@ -1,2 +1,0 @@
-from easyvr.driver.ipc.native_module import engine_interface_native
-tabcontrol = engine_interface_native.tabcontrol

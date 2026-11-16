@@ -37,7 +37,7 @@ class engine_host
         static constexpr char STEAMVR_ACTION_MANIFEST_RELATIVE_PATH[] = "actions/actions.json";
         static constexpr char CONFIGURATION_FILE_NAME[] = "config.json";
         static constexpr wchar_t USER_PROFILE_ENVIRONMENT_NAME[] = L"USERPROFILE";
-        static constexpr wchar_t IME_CONFIGURATION_RELATIVE_PATH[] = L"easyvr/ime.json";
+        static constexpr wchar_t IME_CONFIGURATION_RELATIVE_PATH[] = L"easyvrui/ime.json";
         static constexpr uint32_t FRAME_SYNC_TIMEOUT_MILLISECOND = 100u;
         static constexpr std::chrono::milliseconds PROVIDER_UPDATE_INTERVAL{250};
         static constexpr std::chrono::milliseconds PROVIDER_SHUTDOWN_TIMEOUT{2000};

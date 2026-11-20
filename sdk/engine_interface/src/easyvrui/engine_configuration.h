@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine_interface_api.h"
+#include "easyvrui/serialization/wire_value.h"
 #include "geometry/vec3.h"
 #include "input/input_provider.h"
 #include <cstdint>

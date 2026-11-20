@@ -84,6 +84,7 @@ class overlay_manager
         graphics_renderer &graphics;
         shared_ptr<void> beam_texture;
         string prefix;
+        bool handles_abandoned = false;
 
         void destroy(vr::VROverlayHandle_t handle) noexcept;
         void invalidate_texture_list();
@@ -96,6 +97,8 @@ class overlay_manager
     public:
         overlay_manager(openvr_runtime &vr, steamvr_input &input, graphics_renderer &graphics);
         ~overlay_manager();
+        void abandon_handles() noexcept;
+        bool process_quit_event();
         bool update_tracking(service_runtime &runtime);
         void discard_missing_window_list(const service_frame_t &frame);
         void render(service_runtime &runtime, const service_frame_t &frame);

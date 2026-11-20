@@ -1,4 +1,5 @@
 #include "tabpage_collection.h"
+#include "easyvrui/common/require.h"
 #include "common/error.h"
 #include "tabcontrol.h"
 #include "tabpage.h"
@@ -29,17 +30,6 @@ namespace easyvrui
         return static_cast<tabpage &>(get_control(name));
     }
 
-    const u32string &tabpage_collection::get_text(size_t index) const
-    {
-        return title_map.at(&get_control(index));
-    }
-
-    const u32string &tabpage_collection::get_text(const tabpage &page) const
-    {
-        REQUIRE(contains(page), error_key_t::item_not_in_collection);
-        return title_map.at(&page);
-    }
-
     void tabpage_collection::notify_selection_changed(int64_t previous, int64_t next)
     {
         auto owner = static_cast<tabcontrol *>(&get_owner());
@@ -47,8 +37,7 @@ namespace easyvrui
 
         if(changed)
         {
-            event_data_t event{*owner, {}, U"selection_changed"};
-            event.data.insert(U"selected", next);
+            event_args_t event;
             owner->on_selection_changed.call(*owner, event);
         }
     }
@@ -59,11 +48,7 @@ namespace easyvrui
         int64_t previous_selected = owner->get_selected_index();
         owner->handle_page_inserted(index);
         int64_t next_selected = owner->get_selected_index();
-        u32string text = get_text(static_cast<const tabpage &>(item));
-        event_data_t event{*owner, {}};
-        event.data.insert(U"page", item.get_id());
-        event.data.insert(U"index", static_cast<uint64_t>(index));
-        event.data.insert(U"text", text);
+        tabpage_event_args_t event{{}, &static_cast<tabpage &>(item), index};
         owner->on_page_added.call(*owner, event);
         owner->refresh_layout();
         notify_selection_changed(previous_selected, next_selected);
@@ -72,9 +57,7 @@ namespace easyvrui
     void tabpage_collection::notify_control_removed(control &item, size_t index, bool)
     {
         auto owner = static_cast<tabcontrol *>(&get_owner());
-        event_data_t event{*owner, {}};
-        event.data.insert(U"page", item.get_id());
-        event.data.insert(U"index", static_cast<uint64_t>(index));
+        tabpage_event_args_t event{{}, &static_cast<tabpage &>(item), index};
         owner->on_page_removed.call(*owner, event);
     }
 
@@ -85,10 +68,8 @@ namespace easyvrui
         release_control_list();
     }
 
-    void tabpage_collection::insert(size_t index, control &page, const u32string &text)
+    void tabpage_collection::insert(size_t index, control &page)
     {
-        auto owner = static_cast<tabcontrol *>(&get_owner());
-        auto retained_owner = control_access::get_retained_owner(*owner);
         REQUIRE(dynamic_cast<tabpage *>(&page) != nullptr, error_key_t::tabpage_required);
 
         if(contains(page.get_name()))
@@ -96,27 +77,11 @@ namespace easyvrui
             fail(error_key_t::duplicate_tabpage_name, convert_u32str_to_str(page.get_name()));
         }
 
-        title_map.insert_or_assign(&page, text);
-
-        try
-        {
-            control_collection::insert(index, page);
-        }
-        catch(...)
-        {
-            if(!contains(page))
-            {
-                title_map.erase(&page);
-            }
-
-            throw;
-        }
+        control_collection::insert(index, page);
     }
 
-    void tabpage_collection::insert(size_t index, shared_ptr<control> page, const u32string &text)
+    void tabpage_collection::insert(size_t index, shared_ptr<control> page)
     {
-        auto owner = static_cast<tabcontrol *>(&get_owner());
-        auto retained_owner = control_access::get_retained_owner(*owner);
         REQUIRE(page != nullptr, error_key_t::tabpage_required);
         REQUIRE(dynamic_cast<tabpage *>(page.get()) != nullptr, error_key_t::tabpage_required);
 
@@ -125,42 +90,7 @@ namespace easyvrui
             fail(error_key_t::duplicate_tabpage_name, convert_u32str_to_str(page->get_name()));
         }
 
-        auto pointer = page.get();
-        title_map.insert_or_assign(pointer, text);
-
-        try
-        {
-            control_collection::insert(index, page);
-        }
-        catch(...)
-        {
-            if(!contains(*pointer))
-            {
-                title_map.erase(pointer);
-            }
-
-            throw;
-        }
-    }
-
-    void tabpage_collection::insert(size_t index, control &page)
-    {
-        insert(index, page, U"");
-    }
-
-    void tabpage_collection::insert(size_t index, shared_ptr<control> page)
-    {
-        insert(index, move(page), U"");
-    }
-
-    void tabpage_collection::add(control &page, const u32string &text)
-    {
-        insert(get_size(), page, text);
-    }
-
-    void tabpage_collection::add(shared_ptr<control> page, const u32string &text)
-    {
-        insert(get_size(), move(page), text);
+        control_collection::insert(index, move(page));
     }
 
     shared_ptr<control> tabpage_collection::remove(size_t index)
@@ -172,7 +102,6 @@ namespace easyvrui
         int64_t previous_selected = owner->get_selected_index();
         owner->handle_page_removed(index, get_size() - size_t{1u});
         int64_t next_selected = owner->get_selected_index();
-        title_map.erase(&page);
         shared_ptr<control> removed_page;
         exception_ptr error;
 
@@ -211,8 +140,6 @@ namespace easyvrui
         auto owner = static_cast<tabcontrol *>(&get_owner());
         auto retained_owner = control_access::get_retained_owner(*owner);
         int64_t previous_selected = owner->get_selected_index();
-        auto removed_title_map = move(title_map);
-        title_map.clear();
         owner->handle_page_list_cleared();
         int64_t next_selected = owner->get_selected_index();
         exception_ptr error;
@@ -243,35 +170,6 @@ namespace easyvrui
         {
             rethrow_exception(error);
         }
-    }
-
-    void tabpage_collection::set_text(size_t index, const u32string &text)
-    {
-        auto owner = static_cast<tabcontrol *>(&get_owner());
-        auto retained_owner = control_access::get_retained_owner(*owner);
-        control &page = get_control(index);
-        auto previous = title_map.at(&page);
-
-        if(previous == text)
-        {
-            return;
-        }
-
-        u32string next = text;
-        title_map.at(&page) = next;
-        uint64_t page_id = page.get_id();
-        owner->refresh_layout();
-        owner->invalidate();
-        event_data_t event{*owner, {}};
-        event.data.insert(U"old", previous);
-        event.data.insert(U"new", next);
-        event.data.insert(U"page", page_id);
-        owner->on_page_text_changed.call(*owner, event);
-    }
-
-    void tabpage_collection::set_text(tabpage &page, const u32string &text)
-    {
-        set_text(get_index(page), text);
     }
 
     tabpage &tabpage_collection::operator[](size_t index) const

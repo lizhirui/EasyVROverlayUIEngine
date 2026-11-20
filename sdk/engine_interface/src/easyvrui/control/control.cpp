@@ -1,4 +1,5 @@
 #include "control.h"
+#include "easyvrui/common/require.h"
 #include "window.h"
 #include "core/ui_runtime.h"
 #include "common/value.h"
@@ -78,13 +79,13 @@ namespace easyvrui
 
         if(event && ((previous.left != current.left) || (previous.top != current.top)))
         {
-            event_data_t moved{*this, event->data, U"moved"};
+            event_args_t moved;
             on_moved.call(*this, moved);
         }
 
         if(event && ((previous.width != current.width) || (previous.height != current.height)))
         {
-            event_data_t resized{*this, event->data, U"size_changed"};
+            event_args_t resized;
             on_size_changed.call(*this, resized);
         }
     }
@@ -325,12 +326,24 @@ namespace easyvrui
         }
     }
 
-    view_state control::capture_view_state() const
+    const u32string &control::get_tooltip_text() const
     {
-        return {};
+        return tooltip_text;
     }
 
-    void control::restore_view_state(const view_state &)
+    void control::set_tooltip_text(const u32string &value)
     {
+        auto retained = get_retained_owner();
+        auto previous = tooltip_text;
+        tooltip_text = value;
+        notify_property_changed(U"tooltip_text", previous, tooltip_text, &on_tooltip_text_changed);
+    }
+
+    void control::notify_viewport_changed()
+    {
+        auto retained_owner = get_retained_owner();
+        invalidate();
+        event_args_t event;
+        on_viewport_changed.call(*this, event);
     }
 }

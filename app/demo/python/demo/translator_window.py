@@ -14,7 +14,6 @@ class translator_window(translator_window_ui):
         super().__init__(name)
         self._listview_sort_column = -1
         self._listview_sort_ascending = True
-        self._listview_updating = False
         self._replace_blank_control("blank_meter_local", meter_control("meter_local"))
         self._replace_blank_control("blank_drawing_local", drawing_control("drawing_local"))
         slider_value = self.slider_value
@@ -22,19 +21,19 @@ class translator_window(translator_window_ui):
         slider_source = ref(slider_value)
         owner = ref(self)
 
-        def slider_value_changed(event):
+        def slider_value_changed(source, event):
             source = slider_source()
 
-            if (source is not None) and (not source.get_disposed()):
+            if (source is not None) and (not source.disposed):
                 progress_value.value = source.value
 
         slider_value.on_value_changed += slider_value_changed
         tree_view = self.treeview_view
-        tree_view.set_node_expanded("project", True)
+        tree_view.node_list[0].expand()
         self._toolbar_behavior = toolbar_demo_page(self.tabpage_toolbar)
         self._toolbar_behavior.set_dialog_owner(self)
 
-        def listview_sample_column_click(event):
+        def listview_sample_column_click(source, event):
             target = owner()
 
             if target is not None:
@@ -50,7 +49,7 @@ class translator_window(translator_window_ui):
 
         self.grid_sample.set_edit_validator(validate_grid_cell)
 
-        def grid_edit_changed(event):
+        def grid_edit_changed(source, event):
             target = owner()
 
             if target is not None:
@@ -61,52 +60,52 @@ class translator_window(translator_window_ui):
         self.grid_sample.on_edit_cancelled += grid_edit_changed
         self.grid_sample.on_edit_failed += grid_edit_changed
 
-        def menu_item_click(event):
+        def menu_item_click(source, event):
             target = owner()
 
             if target is not None:
-                target.menu_item_click(event)
+                target.menu_item_click(source)
 
-        file = self.menu.get_control_list()["menuitem_file"]
-        view = self.menu.get_control_list()["menuitem_view"]
-        selection = view.get_control_list()["menuitem_selection"]
-        tools = self.menu.get_control_list()["menuitem_tools"]
+        file = self.menu.control_list["menuitem_file"]
+        view = self.menu.control_list["menuitem_view"]
+        selection = view.control_list["menuitem_selection"]
+        tools = self.menu.control_list["menuitem_tools"]
 
-        for item in [file.get_control_list()["menuitem_close"], view.get_control_list()["menuitem_grid"], selection.get_control_list()["menuitem_multi"], selection.get_control_list()["menuitem_row"], tools.get_control_list()["menuitem_font"],]:
+        for item in [file.control_list["menuitem_close"], view.control_list["menuitem_grid"], selection.control_list["menuitem_multi"], selection.control_list["menuitem_row"], tools.control_list["menuitem_font"],]:
             item.on_click += menu_item_click
 
-        def combobox_frame_selection_changed(event):
+        def combobox_frame_selection_changed(source, event):
             target = owner()
 
             if target is not None:
                 target.combobox_frame_selection_changed(event)
 
-        self.get_control_list()["combobox_frame"].on_selection_changed += combobox_frame_selection_changed
+        self.control_list["combobox_frame"].on_selection_changed += combobox_frame_selection_changed
 
     def _replace_blank_control(self, name, item):
-        page = self.get_control_list()["tabcontrol_local"].page_list["tabpage_custom"]
-        collection = page.get_control_list()
+        page = self.control_list["tabcontrol_local"].page_list["tabpage_custom"]
+        collection = page.control_list
         placeholder = collection[name]
-        index = collection.get_index(placeholder)
+        index = collection.index_of(placeholder)
         item.rect = placeholder.rect
         collection.insert(index, item)
         removed = collection.remove(placeholder)
         removed.dispose()
 
     def grid_edit_changed(self, event):
-        failed = event.name == "edit_failed"
-        self.label_grid_status.text = self.grid_sample.edit_error if failed else ""
+        failed = bool(event.error)
+        self.label_grid_status.text = event.error
         self.label_grid_status.visible = failed
 
     def open_font_dialog(self):
         caption = self.label_caption
         selected = font_dialog(caption.font, owner = self, default_font = font())
 
-        if ((selected is not None) and (not self.closed)) and (not caption.get_disposed()):
+        if ((selected is not None) and (not self.closed)) and (not caption.disposed):
             caption.font = selected
 
-    def menu_item_click(self, event):
-        name = event.source.name
+    def menu_item_click(self, source):
+        name = source.name
 
         if name == "menuitem_close":
             self.close()
@@ -115,42 +114,26 @@ class translator_window(translator_window_ui):
         if name == "menuitem_font":
             self.open_font_dialog()
         elif name == "menuitem_grid":
-            tab = self.get_control_list()["tabcontrol_local"]
-            tab.selected_index = tab.page_list.get_index(tab.page_list["tabpage_grid"])
+            tab = self.control_list["tabcontrol_local"]
+            tab.selected_index = tab.page_list.index_of(tab.page_list["tabpage_grid"])
         elif name == "menuitem_multi":
-            checked = event.source.checked
+            checked = source.checked
             self.grid_sample.multi_select = checked
         elif name == "menuitem_row":
-            checked = event.source.checked
+            checked = source.checked
             self.grid_sample.selection_mode = grid_selection_mode.row if checked else grid_selection_mode.cell
 
     def get_screen_viewer_button(self):
-        return (self.get_control_list()["tabcontrol_local"].page_list["tabpage_screen"].get_control_list()["button_screen_viewer"])
+        return (self.control_list["tabcontrol_local"].page_list["tabpage_screen"].control_list["button_screen_viewer"])
 
-    def update_listview_row_list(self):
-        current_row_list = self.listview_sample.row_list
-        selected_index = self.listview_sample.selected_index
-        selected_id = (current_row_list[selected_index].id if (0 <= selected_index < len(current_row_list)) else None)
-
-        if self._listview_sort_column < 0:
-            row_list = list(current_row_list)
-        else:
-            sort_key = lambda item: item.cell_list[self._listview_sort_column]
-            sort_descending = not self._listview_sort_ascending
-            row_list = sorted(current_row_list, key = sort_key, reverse = sort_descending)
-
-        self._listview_updating = True
-
-        try:
-            self.listview_sample.row_list = row_list
-            self.listview_sample.selected_index = next((index for index, item in enumerate(row_list) if item.id == selected_id), -1)
-        finally:
-            self._listview_updating = False
+    def sort_listview_item_list(self):
+        column = self._listview_sort_column
+        self.listview_sample.item_list = sorted(self.listview_sample.item_list, key = lambda item: item.cell_list[column], reverse = not self._listview_sort_ascending,)
 
     def listview_sample_column_click(self, event):
-        column_index = event.data.get("column_index", -1)
+        column_index = event.index
 
-        if (column_index < 0) or (column_index > 2):
+        if (column_index < 0) or (column_index >= len(self.listview_sample.column_list)):
             return
 
         if column_index == self._listview_sort_column:
@@ -159,14 +142,14 @@ class translator_window(translator_window_ui):
             self._listview_sort_column = column_index
             self._listview_sort_ascending = True
 
-        self.update_listview_row_list()
+        self.sort_listview_item_list()
 
     def combobox_frame_selection_changed(self, event):
         if not self.loaded:
             return
 
         frame_list = ("world", "left", "right", "head", "body")
-        selected_index = self.get_control_list()["combobox_frame"].selected_index
+        selected_index = self.control_list["combobox_frame"].selected_index
 
         if (selected_index < 0) or (selected_index >= len(frame_list)):
             return
@@ -175,9 +158,9 @@ class translator_window(translator_window_ui):
 
         try:
             self.reparent(frame, keep_world = True)
-            self.get_control_list()["label_error"].visible = False
+            self.control_list["label_error"].visible = False
         except (ValueError, RuntimeError) as exc:
-            self.get_control_list()["label_error"].text = str(exc)
-            self.get_control_list()["label_error"].visible = True
+            self.control_list["label_error"].text = str(exc)
+            self.control_list["label_error"].visible = True
             previous_frame = get_reference_object_type_name(self.reference_object.type)
-            self.get_control_list()["combobox_frame"].selected_index = (frame_list.index(previous_frame) if (previous_frame in frame_list) else (-1))
+            self.control_list["combobox_frame"].selected_index = (frame_list.index(previous_frame) if (previous_frame in frame_list) else (-1))

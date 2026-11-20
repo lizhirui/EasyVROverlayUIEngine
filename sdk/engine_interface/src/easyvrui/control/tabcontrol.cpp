@@ -1,4 +1,5 @@
 #include "tabcontrol.h"
+#include "easyvrui/common/require.h"
 #include "common/error.h"
 #include "tabpage.h"
 #include "scrollpanel.h"
@@ -27,7 +28,7 @@ namespace easyvrui
 
     double tabcontrol::get_tab_extent(size_t index) const
     {
-        const auto &text = page_list.get_text(index);
+        const auto &text = page_list[index].get_text();
 
         if((index < tab_extent_cache.size()) && ((index < tab_text_cache.size()) && (tab_text_cache[index] == text)))
         {
@@ -137,9 +138,9 @@ namespace easyvrui
             return;
         }
 
-        event_data_t event{*this, {}, U"page_close"};
-        event.data.insert(U"page_id", page_list.get_page(index).get_id());
-        event.data.insert(U"index", static_cast<int64_t>(index));
+        tabpage &page = page_list.get_page(index);
+        auto retained_page = page.weak_from_this().lock();
+        tabpage_event_args_t event{{}, &page, index};
         on_page_close.call(*this, event);
     }
 
@@ -302,6 +303,17 @@ namespace easyvrui
         }
     }
 
+    void tabcontrol::notify_page_text_changed(tabpage &page)
+    {
+        auto retained = get_retained_owner();
+        auto retained_page = page.weak_from_this().lock();
+        size_t index = page_list.get_index(page);
+        refresh_layout();
+        invalidate();
+        tabpage_event_args_t event{{}, &page, index};
+        on_page_text_changed.call(*this, event);
+    }
+
     void tabcontrol::handle_page_list_cleared()
     {
         auto retained_owner = get_retained_owner();
@@ -439,6 +451,16 @@ namespace easyvrui
         notify_property_changed(U"selected_tab_background_color", previous, selected_tab_background_color, &on_selected_tab_background_color_changed);
     }
 
+    tabpage_collection &tabcontrol::get_page_list()
+    {
+        return page_list;
+    }
+
+    const tabpage_collection &tabcontrol::get_page_list() const
+    {
+        return page_list;
+    }
+
     tabpage_collection &tabcontrol::get_control_list()
     {
         return page_list;
@@ -544,7 +566,7 @@ namespace easyvrui
         return {};
     }
 
-    void tabcontrol::process_input(event_data_t &event)
+    void tabcontrol::process_input(control_input_event_args_t &event)
     {
         container_control::process_input(event);
 
@@ -553,35 +575,35 @@ namespace easyvrui
             return;
         }
 
-        if(((event.name == U"click") && event.data.contains(U"x")) && event.data.contains(U"y"))
+        if(((event.type == control_input_type_t::click) && event.has_local_position) && event.has_local_position)
         {
             auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
             rectangle_t local{0u, 0u, static_cast<uint64_t>(rectangle.width), static_cast<uint64_t>(rectangle.height)};
-            double left = event.data.get_property<double>(U"x");
-            double top = event.data.get_property<double>(U"y");
+            double left = event.x;
+            double top = event.y;
 
             if(auto index = get_close_index_at(left, top, local))
             {
                 request_page_close(*index);
-                event.data.insert(U"handled", true);
+                event.handled = true;
                 return;
             }
 
-            size_t target = get_focus_target_at(event.data.get_property<double>(U"x"), event.data.get_property<double>(U"y"), local);
+            size_t target = get_focus_target_at(event.x, event.y, local);
 
             if(target != FOCUS_TARGET_HEADER)
             {
                 scroll_header((target == FOCUS_TARGET_PREVIOUS) ? -1 : 1);
             }
         }
-        else if((event.name == U"key_down") && event.data.contains(U"key"))
+        else if((event.type == control_input_type_t::key_down) && !event.key.empty())
         {
-            auto key = parse_keyboard_key(event.data.get_property<u32string>(U"key"));
+            auto key = parse_keyboard_key(event.key);
 
             if((page_close_button_visible && (selected_index >= 0)) && (key == keyboard_key_t::delete_key))
             {
                 request_page_close(static_cast<size_t>(selected_index));
-                event.data.insert(U"handled", true);
+                event.handled = true;
             }
             else if((get_focus_target_index() != FOCUS_TARGET_HEADER) && ((key == keyboard_key_t::enter) || (key == keyboard_key_t::space)))
             {
@@ -617,7 +639,7 @@ namespace easyvrui
 
             for(size_t index = 0u;index < count;index++)
             {
-                const auto &text = page_list.get_text(index);
+                const auto &text = page_list[index].get_text();
 
                 if((index >= cached_count) || (tab_text_cache[index] != text))
                 {
@@ -693,7 +715,7 @@ namespace easyvrui
                     }
                 }
 
-                context.draw_text(page_list.get_text(index), get_tab_font(), text_rectangle, selected ? get_selected_tab_foreground_color() : get_tab_foreground_color(), true);
+                context.draw_text(page_list[index].get_text(), get_tab_font(), text_rectangle, selected ? get_selected_tab_foreground_color() : get_tab_foreground_color(), true);
 
                 if((focus && selected) && (get_focus_target_index() == FOCUS_TARGET_HEADER))
                 {
@@ -761,8 +783,7 @@ namespace easyvrui
 
         if(changed)
         {
-            event_data_t event{*this, {}, U"selection_changed"};
-            event.data.insert(U"selected", next);
+            event_args_t event;
             on_selection_changed.call(*this, event);
         }
     }

@@ -1,4 +1,5 @@
 #include "toolbar.h"
+#include "easyvrui/common/require.h"
 #include "toolbar_button.h"
 #include "common/error.h"
 #include "render/render_context.h"
@@ -29,8 +30,28 @@ namespace easyvrui
             implementation() = default;
     };
 
-    toolbar::toolbar(const u32string &name) : container_control(name, U"toolbar"), state(make_unique<implementation>()), button_list(*this)
+    toolbar::toolbar(const u32string &name) : container_control(name, U"toolbar"), button_list(*this), state(make_unique<implementation>())
     {
+    }
+
+    control_collection &toolbar::get_control_list()
+    {
+        return container_control::get_control_list();
+    }
+
+    const control_collection &toolbar::get_control_list() const
+    {
+        return container_control::get_control_list();
+    }
+
+    toolbar_button_collection &toolbar::get_button_list()
+    {
+        return button_list;
+    }
+
+    const toolbar_button_collection &toolbar::get_button_list() const
+    {
+        return button_list;
     }
 
     toolbar::~toolbar() = default;

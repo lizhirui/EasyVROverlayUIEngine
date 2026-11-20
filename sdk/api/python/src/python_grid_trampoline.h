@@ -39,42 +39,6 @@ class python_grid_trampoline : public python_selection_trampoline<base_type>, pu
             PYBIND11_OVERRIDE(return_type, base_type, notify_selection_changed, previous, previous_index);
         }
 
-        uint64_t get_scroll_offset() const override
-        {
-            using return_type = uint64_t;
-            PYBIND11_OVERRIDE(return_type, base_type, get_scroll_offset);
-        }
-
-        void set_scroll_offset(uint64_t value) override
-        {
-            using return_type = void;
-            PYBIND11_OVERRIDE(return_type, base_type, set_scroll_offset, value);
-        }
-
-        uint64_t get_horizontal_scroll_offset() const override
-        {
-            using return_type = uint64_t;
-            PYBIND11_OVERRIDE(return_type, base_type, get_horizontal_scroll_offset);
-        }
-
-        void set_horizontal_scroll_offset(uint64_t value) override
-        {
-            using return_type = void;
-            PYBIND11_OVERRIDE(return_type, base_type, set_horizontal_scroll_offset, value);
-        }
-
-        uint64_t get_maximum_scroll_offset() const override
-        {
-            using return_type = uint64_t;
-            PYBIND11_OVERRIDE(return_type, base_type, get_maximum_scroll_offset);
-        }
-
-        uint64_t get_maximum_horizontal_scroll_offset() const override
-        {
-            using return_type = uint64_t;
-            PYBIND11_OVERRIDE(return_type, base_type, get_maximum_horizontal_scroll_offset);
-        }
-
         void set_horizontal_scrollbar_enabled(bool value) override
         {
             using return_type = void;
@@ -261,7 +225,7 @@ class python_grid_trampoline : public python_selection_trampoline<base_type>, pu
         bool get_cell_selected(uint64_t row, uint64_t column) const override
         {
             using return_type = bool;
-            PYBIND11_OVERRIDE(return_type, base_type, get_cell_selected, row, column);
+            PYBIND11_OVERRIDE_NAME(return_type, base_type, "is_cell_selected", get_cell_selected, row, column);
         }
 
         void select_cell(uint64_t row, uint64_t column, bool extend, bool toggle) override
@@ -328,24 +292,6 @@ class python_grid_trampoline : public python_selection_trampoline<base_type>, pu
         {
             using return_type = void;
             PYBIND11_OVERRIDE(return_type, base_type, set_column_width, column, value);
-        }
-
-        bool begin_scrollbar_drag(double local_left, double local_top) override
-        {
-            using return_type = bool;
-            PYBIND11_OVERRIDE(return_type, base_type, begin_scrollbar_drag, local_left, local_top);
-        }
-
-        void update_scrollbar_drag(double local_left, double local_top) override
-        {
-            using return_type = void;
-            PYBIND11_OVERRIDE(return_type, base_type, update_scrollbar_drag, local_left, local_top);
-        }
-
-        void end_scrollbar_drag() override
-        {
-            using return_type = void;
-            PYBIND11_OVERRIDE(return_type, base_type, end_scrollbar_drag);
         }
 
         bool get_read_only() const override
@@ -440,30 +386,6 @@ class python_grid_trampoline : public python_selection_trampoline<base_type>, pu
         {
             using return_type = void;
             PYBIND11_OVERRIDE(return_type, base_type, set_enabled, value);
-        }
-
-        void scroll_into_view(uint64_t index) override
-        {
-            using return_type = void;
-            PYBIND11_OVERRIDE(return_type, base_type, scroll_into_view, index);
-        }
-
-        easyvrui::view_state capture_view_state() const override
-        {
-            using return_type = easyvrui::view_state;
-            PYBIND11_OVERRIDE(return_type, base_type, capture_view_state);
-        }
-
-        void restore_view_state(const easyvrui::view_state &value) override
-        {
-            using return_type = void;
-            PYBIND11_OVERRIDE(return_type, base_type, restore_view_state, value);
-        }
-
-        uint64_t get_first_visible_index() const override
-        {
-            using return_type = uint64_t;
-            PYBIND11_OVERRIDE(return_type, base_type, get_first_visible_index);
         }
 
         easyvrui::grid_value_t get_cell_value(uint64_t row, uint64_t column) const override
@@ -602,36 +524,6 @@ class python_grid_trampoline : public python_selection_trampoline<base_type>, pu
         void call_base_notify_selection_changed(const std::vector<easyvrui::grid_cell_t> &previous, int64_t previous_index)
         {
             base_type::notify_selection_changed(previous, previous_index);
-        }
-
-        uint64_t call_base_get_scroll_offset() const
-        {
-            return base_type::get_scroll_offset();
-        }
-
-        void call_base_set_scroll_offset(uint64_t value)
-        {
-            base_type::set_scroll_offset(value);
-        }
-
-        uint64_t call_base_get_horizontal_scroll_offset() const
-        {
-            return base_type::get_horizontal_scroll_offset();
-        }
-
-        void call_base_set_horizontal_scroll_offset(uint64_t value)
-        {
-            base_type::set_horizontal_scroll_offset(value);
-        }
-
-        uint64_t call_base_get_maximum_scroll_offset() const
-        {
-            return base_type::get_maximum_scroll_offset();
-        }
-
-        uint64_t call_base_get_maximum_horizontal_scroll_offset() const
-        {
-            return base_type::get_maximum_horizontal_scroll_offset();
         }
 
         void call_base_set_horizontal_scrollbar_enabled(bool value)

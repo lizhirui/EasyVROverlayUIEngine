@@ -1,4 +1,5 @@
 #include "item_control.h"
+#include "easyvrui/common/require.h"
 #include "common/value.h"
 #include "render/render_context.h"
 #include "render/render_style.h"
@@ -24,15 +25,14 @@ namespace easyvrui
         return true;
     }
 
-    const vector<u32string> &item_control::get_item_list() const
+    item_collection &item_control::get_item_list()
     {
-        return item_list.get_item_list();
+        return item_list;
     }
 
-    void item_control::set_item_list(const vector<u32string> &value)
+    const item_collection &item_control::get_item_list() const
     {
-        auto retained_owner = get_retained_owner();
-        item_list.assign(value);
+        return item_list;
     }
 
     void item_control::handle_item_list_changed(const vector<u32string> &previous)
@@ -57,6 +57,12 @@ namespace easyvrui
         int64_t previous = selected_index;
         auto previous_item = get_selected_item();
         selected_index = value;
+
+        if(value >= 0)
+        {
+            reveal_item(static_cast<uint64_t>(value));
+        }
+
         notify_selection_changed(previous, previous_item, selected_index, get_selected_item());
     }
 
@@ -77,7 +83,13 @@ namespace easyvrui
 
     uint64_t item_control::get_maximum_scroll_offset() const
     {
-        return numeric_limits<uint64_t>::max();
+        uint64_t count = static_cast<uint64_t>(item_list.get_size());
+        return count - min(count, get_visible_item_count());
+    }
+
+    uint64_t item_control::get_visible_item_count() const
+    {
+        return max(uint64_t{1u}, get_absolute_rectangle().height / get_row_height());
     }
 
     uint64_t item_control::get_scroll_offset() const
@@ -90,7 +102,11 @@ namespace easyvrui
         auto retained_owner = get_retained_owner();
         uint64_t previous = scroll_offset;
         scroll_offset = min(value, get_maximum_scroll_offset());
-        notify_property_changed(U"scroll_offset", previous, scroll_offset, &on_scroll_offset_changed);
+
+        if(previous != scroll_offset)
+        {
+            notify_viewport_changed();
+        }
     }
 
     uint64_t item_control::get_row_height() const
@@ -161,7 +177,7 @@ namespace easyvrui
             selected_index = NO_SELECTION_INDEX;
         }
 
-        scroll_offset = 0u;
+        scroll_offset = min(scroll_offset, get_maximum_scroll_offset());
         refresh_layout();
     }
 
@@ -173,8 +189,7 @@ namespace easyvrui
 
         if(changed)
         {
-            event_data_t event{*this, {}, U"selection_changed"};
-            event.data.insert(U"selected", next_index);
+            event_args_t event;
             on_selection_changed.call(*this, event);
         }
     }
@@ -182,12 +197,17 @@ namespace easyvrui
     void item_control::notify_item_list_changed(const vector<u32string> &previous, int64_t previous_index, const u32string &previous_item, uint64_t previous_scroll)
     {
         auto retained_owner = get_retained_owner();
-        auto next = get_item_list();
+        auto next = item_list.get_item_list();
         int64_t next_index = selected_index;
         auto next_item = get_selected_item();
         uint64_t next_scroll = scroll_offset;
         notify_property_changed(U"item_list", previous, next, &on_item_list_changed);
-        notify_property_changed(U"scroll_offset", previous_scroll, next_scroll, &on_scroll_offset_changed);
+
+        if(previous_scroll != next_scroll)
+        {
+            notify_viewport_changed();
+        }
+
         notify_selection_changed(previous_index, previous_item, next_index, next_item);
     }
 
@@ -197,12 +217,16 @@ namespace easyvrui
         selection_control::refresh_layout();
         uint64_t previous = scroll_offset;
         scroll_offset = min(scroll_offset, get_maximum_scroll_offset());
-        notify_property_changed(U"scroll_offset", previous, scroll_offset, &on_scroll_offset_changed);
+
+        if(previous != scroll_offset)
+        {
+            notify_viewport_changed();
+        }
     }
 
-    void item_control::scroll_into_view(uint64_t index)
+    void item_control::reveal_item(uint64_t index)
     {
-        uint64_t count = static_cast<uint64_t>(get_item_list().size());
+        uint64_t count = static_cast<uint64_t>(get_item_list().get_size());
 
         if(index >= count)
         {
@@ -210,9 +234,7 @@ namespace easyvrui
         }
 
         auto retained = get_retained_owner();
-        uint64_t height = get_rect().height;
-        uint64_t row_height = get_row_height();
-        uint64_t visible_count = max(uint64_t{1u}, (row_height == 0u) ? uint64_t{1u} : (height / row_height));
+        uint64_t visible_count = get_visible_item_count();
         uint64_t first = get_scroll_offset();
 
         if(index < first)
@@ -223,28 +245,6 @@ namespace easyvrui
         {
             set_scroll_offset((index - visible_count) + uint64_t{1u});
         }
-    }
-
-    view_state item_control::capture_view_state() const
-    {
-        return view_state::create_item(get_scroll_offset());
-    }
-
-    void item_control::restore_view_state(const view_state &value)
-    {
-        if(value.get_empty())
-        {
-            return;
-        }
-
-        auto retained = get_retained_owner();
-        auto position = value.get_item_position();
-        set_scroll_offset(position[0u]);
-    }
-
-    uint64_t item_control::get_first_visible_index() const
-    {
-        return std::min(get_scroll_offset(), get_maximum_scroll_offset());
     }
 
     bool item_control::get_vertical_scrollbar_visible() const

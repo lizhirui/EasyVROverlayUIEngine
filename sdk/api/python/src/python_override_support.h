@@ -1,6 +1,7 @@
 #pragma once
 
 #include "python_rect.h"
+#include <json.hpp>
 #include "python_property_binding.h"
 #include "easyvrui/common/error.h"
 #include "easyvrui/control/control_base.h"
@@ -110,7 +111,7 @@ class python_override_support
             {
                 return pybind11::cast(python_rect(value));
             }
-            else if constexpr(std::is_same_v<type, easyvrui::json>)
+            else if constexpr(std::is_same_v<type, nlohmann::json>)
             {
                 return python_property_binding::convert_from_json(value);
             }
@@ -120,7 +121,7 @@ class python_override_support
             }
             else if constexpr(std::is_same_v<type, std::set<easyvrui::reference_object_type_t>>)
             {
-                return python_property_binding::encode_value(easyvrui::property_value(value));
+                return python_property_binding::encode_value(python_property_value_t(value));
             }
             else if constexpr(std::is_base_of_v<easyvrui::control_base, type>)
             {
@@ -145,7 +146,7 @@ class python_override_support
             {
                 return value.is_none() ? std::nullopt : std::optional<easyvrui::rectangle_t>{value.cast<python_rect>().get_value()};
             }
-            else if constexpr(std::is_same_v<type, easyvrui::json>)
+            else if constexpr(std::is_same_v<type, nlohmann::json>)
             {
                 return python_property_binding::convert_to_json(value);
             }

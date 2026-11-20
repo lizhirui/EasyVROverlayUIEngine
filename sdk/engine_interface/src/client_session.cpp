@@ -1,4 +1,5 @@
 #include "client_session.h"
+#include "easyvrui/localization/require.h"
 #include "json_encode.h"
 #include "easyvrui/serialization/protocol_key.h"
 #include "driver/ipc/service_link.h"

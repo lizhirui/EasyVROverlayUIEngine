@@ -8,7 +8,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 2,
                 "name": "image_preview",
                 "property_map":
@@ -35,7 +34,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 3,
                 "name": "label_dimension",
                 "property_map":
@@ -73,7 +71,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 4,
                 "name": "button_image_replace",
                 "property_map":
@@ -116,7 +113,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 5,
                 "name": "button_image_clear",
                 "property_map":
@@ -159,7 +155,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 6,
                 "name": "button_icon_default",
                 "property_map":
@@ -202,7 +197,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 7,
                 "name": "button_confirm",
                 "property_map":
@@ -245,7 +239,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 8,
                 "name": "button_cancel",
                 "property_map":
@@ -287,7 +280,6 @@
             }
         ],
         "collection_name": "",
-        "collection_text": "",
         "key": 1,
         "name": "designer_image_dialog_ui",
         "property_map":

@@ -10,22 +10,22 @@ namespace easyvrui
         set_curvature_adjustable(false);
     }
 
-    const json &dialog_window::get_result_value() const
+    bool dialog_window::complete(dialog_result_t value)
     {
-        return result_value;
-    }
+        auto previous = get_dialog_result();
+        set_dialog_result(value);
 
-    bool dialog_window::close(const json &result, bool force)
-    {
-        auto previous = result_value;
-        result_value = result;
-
-        if(!window::close(result, force))
+        if(get_closed())
         {
-            result_value = previous;
-            return false;
+            return true;
         }
 
-        return true;
+        if((get_dialog_result() == value) && close())
+        {
+            return true;
+        }
+
+        set_dialog_result(previous);
+        return false;
     }
 }

@@ -21,12 +21,13 @@ namespace easyvrui
             ENGINE_INTERFACE_API static std::shared_ptr<control_base> get_retained_owner(control_base &source);
             ENGINE_INTERFACE_API static void render(const control &source, render_context &context);
             ENGINE_INTERFACE_API static void render_overlay(const control &source, render_context &context);
-            ENGINE_INTERFACE_API static void process_input(control_base &destination, event_data_t &event);
-            ENGINE_INTERFACE_API static event_container<event_data_t &> &get_controller_input_event(control_base &source);
+            ENGINE_INTERFACE_API static void process_input(control_base &destination, control_input_event_args_t &event);
+            ENGINE_INTERFACE_API static event_container<controller_event_args_t> &get_controller_input_event(control_base &source);
             ENGINE_INTERFACE_API static text_editor *get_editor(control_base &source);
             ENGINE_INTERFACE_API static const text_editor *get_editor(const control_base &source);
             ENGINE_INTERFACE_API static rectangle_t get_input_rectangle(const control &source);
             ENGINE_INTERFACE_API static double get_content_top(const control &source);
+            ENGINE_INTERFACE_API static bool is_modal(const window &source);
             ENGINE_INTERFACE_API static std::vector<control *> get_active_control_list(const container_control &source);
             ENGINE_INTERFACE_API static bool is_control_active(const container_control &source, const control &item);
             ENGINE_INTERFACE_API static std::optional<rectangle_t> get_managed_control_rectangle(const container_control &source, const control &item, const rectangle_t &rectangle);

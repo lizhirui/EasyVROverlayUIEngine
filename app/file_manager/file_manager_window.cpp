@@ -1,4 +1,6 @@
 #include "file_manager_window.h"
+#include <json.hpp>
+#include "application_support.h"
 #include <easyvrui.h>
 #include <algorithm>
 #include <chrono>
@@ -25,6 +27,16 @@
 using namespace std;
 using namespace easyvrui;
 
+class file_manager_window::listview_access : public listview
+{
+    public:
+        static optional<size_t> get_visible_item(const listview &item)
+        {
+            auto query = &listview_access::get_item_index_at;
+            return (item.*query)(0.5, static_cast<double>(item.get_header_height()) + 0.5);
+        }
+};
+
 wstring file_manager_window::get_lowercase_text(const wstring &value) const
 {
     wstring result = value;
@@ -39,7 +51,7 @@ wstring file_manager_window::get_lowercase_text(const wstring &value) const
 
 u32string file_manager_window::get_path_text(const filesystem::path &path) const
 {
-    return convert_wstr_to_u32str(path.wstring());
+    return file_manager_support::convert_wstr_to_u32str(path.wstring());
 }
 
 u32string file_manager_window::get_drive_text(const drive_entry_t &drive) const
@@ -49,7 +61,7 @@ u32string file_manager_window::get_drive_text(const drive_entry_t &drive) const
         return drive.display_name;
     }
 
-    auto name = drive.label.empty() ? get_drive_type_text(drive) : convert_wstr_to_u32str(drive.label);
+    auto name = drive.label.empty() ? get_drive_type_text(drive) : file_manager_support::convert_wstr_to_u32str(drive.label);
     auto device = drive.path.root_name().empty() ? get_path_text(drive.path) : get_path_text(drive.path.root_name());
     auto result = ((name + U" (") + device) + U")";
 
@@ -91,7 +103,7 @@ u32string file_manager_window::get_drive_type_text(const drive_entry_t &drive) c
 
 u32string file_manager_window::get_size_text(uint64_t byte_count) const
 {
-    return convert_wstr_to_u32str(drive_catalog::get_byte_count_text(byte_count));
+    return file_manager_support::convert_wstr_to_u32str(drive_catalog::get_byte_count_text(byte_count));
 }
 
 u32string file_manager_window::get_modified_text(const filesystem::path &path) const
@@ -115,7 +127,7 @@ u32string file_manager_window::get_modified_text(const filesystem::path &path) c
 
     wostringstream output;
     output << put_time(&local, L"%Y-%m-%d %H:%M");
-    return convert_wstr_to_u32str(output.str());
+    return file_manager_support::convert_wstr_to_u32str(output.str());
 }
 
 uint32_t file_manager_window::get_icon_size() const
@@ -166,12 +178,13 @@ pair<size_t, size_t> file_manager_window::get_visible_entry_range() const
 
     if((view_mode == file_view_mode_t::details) || (view_mode == file_view_mode_t::list))
     {
-        first = static_cast<size_t>(listview_entry->get_first_visible_index());
+        auto cell = listview_access::get_visible_item(*listview_entry);
+        first = cell.value_or(0u);
         count = static_cast<size_t>(listview_entry->get_rect().height / listview_entry->get_row_height()) + size_t{2u};
     }
     else
     {
-        first = static_cast<size_t>(icon_view_entry->get_first_visible_index());
+        first = static_cast<size_t>(icon_view_entry->find_visible_item_index());
         count = static_cast<size_t>(icon_view_entry->get_visible_count()) + size_t{8u};
     }
 
@@ -263,30 +276,30 @@ void file_manager_window::set_error_text(const u32string &text)
 void file_manager_window::load_configuration()
 {
     filesystem::path configuration_path = executable_directory / L"file_manager.json";
-    json configuration = json::object();
+    nlohmann::json configuration = nlohmann::json::object();
 
     if(filesystem::exists(configuration_path))
     {
         ifstream input(configuration_path, ios::binary);
-        easyvrui::REQUIRE(static_cast<bool>(input), easyvrui::error_key_t::operation_failed, easyvrui::convert_u32str_to_str(configuration_path.u32string()));
+        FILE_MANAGER_REQUIRE(static_cast<bool>(input), easyvrui::error_key_t::operation_failed, file_manager_support::convert_u32str_to_str(configuration_path.u32string()));
         input >> configuration;
     }
 
-    easyvrui::REQUIRE(configuration.is_object(), easyvrui::error_key_t::property_type_mismatch, easyvrui::convert_u32str_to_str(configuration_path.u32string()) + string(":root"));
+    FILE_MANAGER_REQUIRE(configuration.is_object(), easyvrui::error_key_t::property_type_mismatch, file_manager_support::convert_u32str_to_str(configuration_path.u32string()) + string(":root"));
 
     if(configuration.contains("view_mode"))
     {
-        easyvrui::REQUIRE(configuration.at("view_mode").is_string(), easyvrui::error_key_t::property_type_mismatch, string("view_mode"));
+        FILE_MANAGER_REQUIRE(configuration.at("view_mode").is_string(), easyvrui::error_key_t::property_type_mismatch, string("view_mode"));
         auto mode = get_view_mode_from_key(configuration.at("view_mode").get<string>());
-        easyvrui::REQUIRE(mode.has_value(), easyvrui::error_key_t::property_type_mismatch, string("view_mode"));
+        FILE_MANAGER_REQUIRE(mode.has_value(), easyvrui::error_key_t::property_type_mismatch, string("view_mode"));
         default_view_mode = *mode;
     }
 
     if(configuration.contains("computer_view_mode"))
     {
-        easyvrui::REQUIRE(configuration.at("computer_view_mode").is_string(), easyvrui::error_key_t::property_type_mismatch, string("computer_view_mode"));
+        FILE_MANAGER_REQUIRE(configuration.at("computer_view_mode").is_string(), easyvrui::error_key_t::property_type_mismatch, string("computer_view_mode"));
         auto mode = get_view_mode_from_key(configuration.at("computer_view_mode").get<string>());
-        easyvrui::REQUIRE(mode.has_value(), easyvrui::error_key_t::property_type_mismatch, string("computer_view_mode"));
+        FILE_MANAGER_REQUIRE(mode.has_value(), easyvrui::error_key_t::property_type_mismatch, string("computer_view_mode"));
         computer_view_mode = *mode;
     }
 
@@ -294,15 +307,15 @@ void file_manager_window::load_configuration()
 
     if(configuration.contains("folder_view_mode_map"))
     {
-        const json &folder_map = configuration.at("folder_view_mode_map");
-        easyvrui::REQUIRE(folder_map.is_object(), easyvrui::error_key_t::property_type_mismatch, string("folder_view_mode_map"));
+        const nlohmann::json &folder_map = configuration.at("folder_view_mode_map");
+        FILE_MANAGER_REQUIRE(folder_map.is_object(), easyvrui::error_key_t::property_type_mismatch, string("folder_view_mode_map"));
 
         for(auto iterator = folder_map.begin();iterator != folder_map.end();iterator++)
         {
-            easyvrui::REQUIRE(iterator.value().is_string(), easyvrui::error_key_t::property_type_mismatch, string("folder_view_mode_map.") + iterator.key());
+            FILE_MANAGER_REQUIRE(iterator.value().is_string(), easyvrui::error_key_t::property_type_mismatch, string("folder_view_mode_map.") + iterator.key());
             auto mode = get_view_mode_from_key(iterator.value().get<string>());
-            easyvrui::REQUIRE(mode.has_value(), easyvrui::error_key_t::property_type_mismatch, string("folder_view_mode_map.") + iterator.key());
-            wstring path = convert_u32str_to_wstr(convert_str_to_u32str(iterator.key()));
+            FILE_MANAGER_REQUIRE(mode.has_value(), easyvrui::error_key_t::property_type_mismatch, string("folder_view_mode_map.") + iterator.key());
+            wstring path = file_manager_support::convert_u32str_to_wstr(file_manager_support::convert_str_to_u32str(iterator.key()));
             next_folder_view_mode_map.insert_or_assign(path, *mode);
         }
     }
@@ -311,22 +324,22 @@ void file_manager_window::load_configuration()
 
     if(configuration.contains("association_map"))
     {
-        const json &entry_map = configuration.at("association_map");
-        easyvrui::REQUIRE(entry_map.is_object(), easyvrui::error_key_t::property_type_mismatch, string("association_map"));
+        const nlohmann::json &entry_map = configuration.at("association_map");
+        FILE_MANAGER_REQUIRE(entry_map.is_object(), easyvrui::error_key_t::property_type_mismatch, string("association_map"));
 
         for(auto iterator = entry_map.begin();iterator != entry_map.end();iterator++)
         {
-            easyvrui::REQUIRE(iterator.value().is_string(), easyvrui::error_key_t::property_type_mismatch, string("association_map.") + iterator.key());
-            wstring extension = get_lowercase_text(convert_u32str_to_wstr(convert_str_to_u32str(iterator.key())));
-            easyvrui::REQUIRE((extension.size() >= 2u) && (extension.front() == L'.'), easyvrui::error_key_t::property_type_mismatch, string("association_map.") + iterator.key());
-            filesystem::path manifest_path(convert_u32str_to_wstr(convert_str_to_u32str(iterator.value().get<string>())));
+            FILE_MANAGER_REQUIRE(iterator.value().is_string(), easyvrui::error_key_t::property_type_mismatch, string("association_map.") + iterator.key());
+            wstring extension = get_lowercase_text(file_manager_support::convert_u32str_to_wstr(file_manager_support::convert_str_to_u32str(iterator.key())));
+            FILE_MANAGER_REQUIRE((extension.size() >= 2u) && (extension.front() == L'.'), easyvrui::error_key_t::property_type_mismatch, string("association_map.") + iterator.key());
+            filesystem::path manifest_path(file_manager_support::convert_u32str_to_wstr(file_manager_support::convert_str_to_u32str(iterator.value().get<string>())));
 
             if(manifest_path.is_relative())
             {
                 manifest_path = executable_directory / manifest_path;
             }
 
-            easyvrui::REQUIRE(get_lowercase_text(manifest_path.extension().wstring()) == L".easyvrui", easyvrui::error_key_t::property_type_mismatch, string("association_map.") + iterator.key());
+            FILE_MANAGER_REQUIRE(get_lowercase_text(manifest_path.extension().wstring()) == L".easyvrui", easyvrui::error_key_t::property_type_mismatch, string("association_map.") + iterator.key());
             next_association_map[extension] = manifest_path.lexically_normal();
         }
     }
@@ -351,20 +364,20 @@ void file_manager_window::load_configuration()
 void file_manager_window::save_view_mode()
 {
     filesystem::path configuration_path = executable_directory / L"file_manager.json";
-    json configuration = json::object();
+    nlohmann::json configuration = nlohmann::json::object();
 
     if(filesystem::exists(configuration_path))
     {
         ifstream input(configuration_path, ios::binary);
-        easyvrui::REQUIRE(static_cast<bool>(input), easyvrui::error_key_t::operation_failed, easyvrui::convert_u32str_to_str(configuration_path.u32string()));
+        FILE_MANAGER_REQUIRE(static_cast<bool>(input), easyvrui::error_key_t::operation_failed, file_manager_support::convert_u32str_to_str(configuration_path.u32string()));
         input >> configuration;
     }
 
-    easyvrui::REQUIRE(configuration.is_object(), easyvrui::error_key_t::property_type_mismatch, easyvrui::convert_u32str_to_str(configuration_path.u32string()) + string(":root"));
+    FILE_MANAGER_REQUIRE(configuration.is_object(), easyvrui::error_key_t::property_type_mismatch, file_manager_support::convert_u32str_to_str(configuration_path.u32string()) + string(":root"));
 
     if(!configuration.contains("association_map"))
     {
-        configuration["association_map"] = json::object();
+        configuration["association_map"] = nlohmann::json::object();
     }
 
     filesystem::path designer_manifest = executable_directory / L"form_designer.easyvrui";
@@ -376,18 +389,18 @@ void file_manager_window::save_view_mode()
 
     configuration["view_mode"] = get_view_mode_key(default_view_mode);
     configuration["computer_view_mode"] = get_view_mode_key(computer_view_mode);
-    json folder_map = json::object();
+    nlohmann::json folder_map = nlohmann::json::object();
 
     for(const auto &[path, mode] : folder_view_mode_map)
     {
-        folder_map[convert_u32str_to_str(convert_wstr_to_u32str(path))] = get_view_mode_key(mode);
+        folder_map[file_manager_support::convert_u32str_to_str(file_manager_support::convert_wstr_to_u32str(path))] = get_view_mode_key(mode);
     }
 
     configuration["folder_view_mode_map"] = move(folder_map);
     ofstream output(configuration_path, ios::binary | ios::trunc);
-    easyvrui::REQUIRE(static_cast<bool>(output), easyvrui::error_key_t::operation_failed, easyvrui::convert_u32str_to_str(configuration_path.u32string()));
+    FILE_MANAGER_REQUIRE(static_cast<bool>(output), easyvrui::error_key_t::operation_failed, file_manager_support::convert_u32str_to_str(configuration_path.u32string()));
     (output << configuration.dump(4)) << '\n';
-    easyvrui::REQUIRE(static_cast<bool>(output), easyvrui::error_key_t::operation_failed, easyvrui::convert_u32str_to_str(configuration_path.u32string()));
+    FILE_MANAGER_REQUIRE(static_cast<bool>(output), easyvrui::error_key_t::operation_failed, file_manager_support::convert_u32str_to_str(configuration_path.u32string()));
 }
 
 void file_manager_window::populate_navigation()
@@ -429,28 +442,29 @@ void file_manager_window::populate_navigation()
         }
     }
 
-    vector<listview_row_t> row_list;
+    vector<shared_ptr<listview_item>> row_list;
     row_list.reserve(navigation_list.size());
 
     for(size_t index = 0u;index < navigation_list.size();index++)
     {
         const entry_t &entry = navigation_list[index];
         bool drive = entry.path.empty() || (entry.path == entry.path.root_path());
-        row_list.push_back(listview_row_t{static_cast<uint64_t>(index) + 1u, {entry.display_name}, get_display_icon(entry, 24u, drive)});
+        row_list.push_back(make_shared<listview_item>(vector<u32string>{entry.display_name}, get_display_icon(entry, 24u, drive), get_path_text(entry.path)));
     }
 
     updating_navigation = true;
     listview_navigation->set_selected_index(-1);
-    listview_navigation->set_row_list(move(row_list));
+    listview_navigation->get_item_list().assign(move(row_list));
     updating_navigation = false;
 }
 
 void file_manager_window::populate_content()
 {
-    vector<listview_row_t> row_list;
+    vector<shared_ptr<listview_item>> row_list;
     vector<icon_view_item_t> item_list;
     row_list.reserve(entry_list.size());
     item_list.reserve(entry_list.size());
+    const auto &previous = listview_entry->get_item_list();
     auto [first, end] = get_visible_entry_range();
     uint32_t icon_size = get_icon_size();
 
@@ -460,11 +474,24 @@ void file_manager_window::populate_content()
         u32string size = entry.directory ? u32string{} : get_size_text(entry.size_byte_count);
         shared_ptr<const drawing_image> file_icon = ((index >= first) && (index < end)) ? get_display_icon(entry, icon_size, !current_directory) : entry.icon;
         auto cell_list = current_directory ? vector<u32string>{entry.display_name, entry.type_name, size, entry.modified} : vector<u32string>{entry.display_name, entry.type_name, entry.capacity_available ? get_size_text(entry.total_byte_count) : u32string{}, entry.capacity_available ? get_size_text(entry.free_byte_count) : u32string{}};
-        row_list.push_back(listview_row_t{static_cast<uint64_t>(index) + 1u, move(cell_list), file_icon});
+        auto path_tag = get_path_text(entry.path);
+        auto row = (index < previous.get_size()) ? previous[index] : shared_ptr<listview_item>{};
+
+        if(row && (row->get_tag() == path_tag))
+        {
+            row->get_cell_list().assign(move(cell_list));
+            row->set_icon(file_icon);
+        }
+        else
+        {
+            row = make_shared<listview_item>(move(cell_list), file_icon, move(path_tag));
+        }
+
+        row_list.push_back(move(row));
         item_list.push_back(icon_view_item_t{static_cast<uint64_t>(index) + 1u, entry.display_name, entry.type_name, entry.detail, file_icon, entry.total_byte_count, entry.free_byte_count, entry.capacity_available, !current_directory.has_value()});
     }
 
-    listview_entry->set_row_list(move(row_list));
+    listview_entry->get_item_list().assign(move(row_list));
     icon_view_entry->set_item_list(move(item_list));
 }
 
@@ -478,17 +505,17 @@ void file_manager_window::apply_view_mode()
 
     if(view_mode == file_view_mode_t::list)
     {
-        listview_entry->set_column_list({listview_column_t{language.get_text("column_name"), 880u}});
+        listview_entry->get_column_list().assign({make_shared<listview_column>(language.get_text("column_name"), 880u)});
         listview_entry->set_header_height(0u);
     }
     else if(!current_directory)
     {
-        listview_entry->set_column_list({listview_column_t{language.get_text("column_name"), 420u}, listview_column_t{language.get_text("column_type"), 174u}, listview_column_t{language.get_text("column_total_size"), 116u}, listview_column_t{language.get_text("column_free_space"), 190u}});
+        listview_entry->get_column_list().assign({make_shared<listview_column>(language.get_text("column_name"), 420u), make_shared<listview_column>(language.get_text("column_type"), 174u), make_shared<listview_column>(language.get_text("column_total_size"), 116u), make_shared<listview_column>(language.get_text("column_free_space"), 190u)});
         listview_entry->set_header_height(detail_header_height);
     }
     else
     {
-        listview_entry->set_column_list({listview_column_t{language.get_text("column_name"), 420u}, listview_column_t{language.get_text("column_type"), 174u}, listview_column_t{language.get_text("column_size"), 116u}, listview_column_t{language.get_text("column_modified"), 190u}});
+        listview_entry->get_column_list().assign({make_shared<listview_column>(language.get_text("column_name"), 420u), make_shared<listview_column>(language.get_text("column_type"), 174u), make_shared<listview_column>(language.get_text("column_size"), 116u), make_shared<listview_column>(language.get_text("column_modified"), 190u)});
         listview_entry->set_header_height(detail_header_height);
     }
 
@@ -526,8 +553,6 @@ void file_manager_window::show_computer()
         selected_path = entry_list[static_cast<size_t>(selected)].path;
     }
 
-    view_state table_view_state = preserve ? listview_entry->capture_view_state() : view_state{};
-    view_state icon_view_state = preserve ? icon_view_entry->capture_view_state() : view_state{};
     auto next_drive = drive_catalog::get_drive_list();
 
     for(auto &drive : next_drive)
@@ -572,7 +597,7 @@ void file_manager_window::show_computer()
 
         if(drive.capacity_available)
         {
-            entry.detail = language.get_text("drive_capacity", {convert_wstr_to_u32str(drive_catalog::get_byte_count_text(drive.free_byte_count)), convert_wstr_to_u32str(drive_catalog::get_byte_count_text(drive.total_byte_count))});
+            entry.detail = language.get_text("drive_capacity", {file_manager_support::convert_wstr_to_u32str(drive_catalog::get_byte_count_text(drive.free_byte_count)), file_manager_support::convert_wstr_to_u32str(drive_catalog::get_byte_count_text(drive.total_byte_count))});
         }
 
         entry_list.push_back(move(entry));
@@ -606,7 +631,6 @@ void file_manager_window::show_computer()
     }
 
     listview_entry->set_selected_index(-1);
-    listview_entry->scroll_into_view(0u);
     icon_view_entry->set_selected_index(-1);
     textbox_path->set_text(language.get_text("computer"));
     set_title(language.get_text("title", {language.get_text("computer")}));
@@ -627,8 +651,6 @@ void file_manager_window::show_computer()
 
     listview_entry->set_selected_index(restored);
     icon_view_entry->set_selected_index(restored);
-    listview_entry->restore_view_state(table_view_state);
-    icon_view_entry->restore_view_state(icon_view_state);
 }
 
 void file_manager_window::show_directory(const filesystem::path &path)
@@ -644,7 +666,7 @@ void file_manager_window::show_directory(const filesystem::path &path)
 
     if(!filesystem::is_directory(normalized_path, operation_error))
     {
-        set_error_text(operation_error ? language.get_text("directory_error", {convert_str_to_u32str(operation_error.message())}) : language.get_text("directory_unavailable"));
+        set_error_text(operation_error ? language.get_text("directory_error", {file_manager_support::convert_str_to_u32str(operation_error.message())}) : language.get_text("directory_unavailable"));
         return;
     }
 
@@ -673,7 +695,6 @@ void file_manager_window::show_directory(const filesystem::path &path)
     }
 
     listview_entry->set_selected_index(-1);
-    listview_entry->scroll_into_view(0u);
     icon_view_entry->set_selected_index(-1);
     textbox_path->set_text(get_path_text(normalized_path));
     set_title(language.get_text("title", {get_path_text(normalized_path)}));
@@ -715,7 +736,7 @@ void file_manager_window::open_path(const filesystem::path &path)
 
         if(operation_error || !filesystem::is_regular_file(path, operation_error))
         {
-            set_error_text(operation_error ? language.get_text("item_open_error", {convert_str_to_u32str(operation_error.message())}) : language.get_text("item_cannot_open"));
+            set_error_text(operation_error ? language.get_text("item_open_error", {file_manager_support::convert_str_to_u32str(operation_error.message())}) : language.get_text("item_cannot_open"));
             return;
         }
 
@@ -739,7 +760,7 @@ void file_manager_window::open_path(const filesystem::path &path)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("open_failed", {convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("open_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
     }
 }
 
@@ -849,7 +870,8 @@ void file_manager_window::request_visible_icon()
         content_refresh_pending = false;
     }
 
-    size_t first_navigation = max(size_t{1u}, static_cast<size_t>(listview_navigation->get_first_visible_index()));
+    auto navigation_cell = listview_access::get_visible_item(*listview_navigation);
+    size_t first_navigation = max(size_t{1u}, navigation_cell.value_or(1u));
     size_t navigation_count = static_cast<size_t>(listview_navigation->get_rect().height / listview_navigation->get_row_height()) + size_t{2u};
     size_t end_navigation = min(navigation_list.size(), first_navigation + navigation_count);
     uint32_t content_icon_size = get_icon_size();
@@ -1075,7 +1097,7 @@ void file_manager_window::apply_watch_change()
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("refresh_failed", {convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("refresh_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
     }
 }
 
@@ -1302,8 +1324,6 @@ void file_manager_window::apply_scan_result()
             selected_path = entry_list[static_cast<size_t>(selected)].path;
         }
 
-        view_state table_view_state = listview_entry->capture_view_state();
-        view_state icon_view_state = icon_view_entry->capture_view_state();
         unordered_map<filesystem::path, const entry_t *> previous_map;
         previous_map.reserve(entry_list.size());
 
@@ -1347,8 +1367,6 @@ void file_manager_window::apply_scan_result()
 
         listview_entry->set_selected_index(restored);
         icon_view_entry->set_selected_index(restored);
-        listview_entry->restore_view_state(table_view_state);
-        icon_view_entry->restore_view_state(icon_view_state);
     }
 
     if(result->error.empty())
@@ -1357,7 +1375,7 @@ void file_manager_window::apply_scan_result()
     }
     else
     {
-        set_error_text(language.get_text(result->opened ? "directory_partial" : "directory_open_error", {convert_str_to_u32str(result->error)}));
+        set_error_text(language.get_text(result->opened ? "directory_partial" : "directory_open_error", {file_manager_support::convert_str_to_u32str(result->error)}));
     }
 
     request_visible_icon();
@@ -1473,7 +1491,7 @@ void file_manager_window::apply_shell_result()
 
             if(drive != drive_entry_list.end())
             {
-                drive->display_name = convert_wstr_to_u32str(result.info.display_name);
+                drive->display_name = file_manager_support::convert_wstr_to_u32str(result.info.display_name);
 
                 if(!result.info.network_target.empty())
                 {
@@ -1486,12 +1504,12 @@ void file_manager_window::apply_shell_result()
         }
         else if(!result.info.display_name.empty())
         {
-            entry.display_name = convert_wstr_to_u32str(result.info.display_name);
+            entry.display_name = file_manager_support::convert_wstr_to_u32str(result.info.display_name);
         }
 
         if(!result.info.type_name.empty())
         {
-            entry.type_name = convert_wstr_to_u32str(result.info.type_name);
+            entry.type_name = file_manager_support::convert_wstr_to_u32str(result.info.type_name);
         }
 
         entry.icon = move(result.info.icon);
@@ -1520,19 +1538,16 @@ void file_manager_window::apply_shell_result()
 
     if(navigation_changed)
     {
-        vector<listview_row_t> row_list;
-        row_list.reserve(navigation_list.size());
+        auto &row_list = listview_navigation->get_item_list();
+        size_t count = min(row_list.get_size(), navigation_list.size());
 
-        for(size_t index = 0u;index < navigation_list.size();index++)
+        for(size_t index = 0u;index < count;index++)
         {
             const entry_t &entry = navigation_list[index];
             bool drive = entry.path.empty() || (entry.path == entry.path.root_path());
-            row_list.push_back(listview_row_t{static_cast<uint64_t>(index) + 1u, {entry.display_name}, get_display_icon(entry, 24u, drive)});
+            row_list[index]->get_cell_list().set_cell(0u, entry.display_name);
+            row_list[index]->set_icon(get_display_icon(entry, 24u, drive));
         }
-
-        updating_navigation = true;
-        listview_navigation->set_row_list(move(row_list));
-        updating_navigation = false;
     }
 
     content_refresh_pending |= content_changed;
@@ -1588,7 +1603,7 @@ void file_manager_window::poll_shell_result()
     request_visible_icon();
 }
 
-void file_manager_window::button_computer_click(event_data_t &)
+void file_manager_window::button_computer_click(event_args_t &)
 {
     try
     {
@@ -1596,11 +1611,11 @@ void file_manager_window::button_computer_click(event_data_t &)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("drive_list_failed", {convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("drive_list_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
     }
 }
 
-void file_manager_window::button_up_click(event_data_t &event)
+void file_manager_window::button_up_click(event_args_t &event)
 {
     if(!current_directory)
     {
@@ -1622,11 +1637,11 @@ void file_manager_window::button_up_click(event_data_t &event)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("navigation_failed", {convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("navigation_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
     }
 }
 
-void file_manager_window::button_go_click(event_data_t &event)
+void file_manager_window::button_go_click(event_args_t &event)
 {
     try
     {
@@ -1638,7 +1653,7 @@ void file_manager_window::button_go_click(event_data_t &event)
             return;
         }
 
-        filesystem::path path(convert_u32str_to_wstr(location));
+        filesystem::path path(file_manager_support::convert_u32str_to_wstr(location));
 
         if(path.is_relative() && current_directory)
         {
@@ -1649,16 +1664,16 @@ void file_manager_window::button_go_click(event_data_t &event)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("navigation_failed", {convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("navigation_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
     }
 }
 
-void file_manager_window::button_open_click(event_data_t &)
+void file_manager_window::button_open_click(event_args_t &)
 {
     open_selected_entry();
 }
 
-void file_manager_window::button_refresh_click(event_data_t &)
+void file_manager_window::button_refresh_click(event_args_t &)
 {
     try
     {
@@ -1667,11 +1682,11 @@ void file_manager_window::button_refresh_click(event_data_t &)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("refresh_failed", {convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("refresh_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
     }
 }
 
-void file_manager_window::combobox_view_selection_changed(event_data_t &)
+void file_manager_window::combobox_view_selection_changed(event_args_t &)
 {
     if(updating_view)
     {
@@ -1704,11 +1719,11 @@ void file_manager_window::combobox_view_selection_changed(event_data_t &)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("configuration_warning", {convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("configuration_warning", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
     }
 }
 
-void file_manager_window::listview_navigation_selection_changed(event_data_t &)
+void file_manager_window::listview_navigation_selection_changed(event_args_t &)
 {
     if(updating_navigation)
     {
@@ -1737,13 +1752,13 @@ void file_manager_window::listview_navigation_selection_changed(event_data_t &)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("navigation_failed", {convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("navigation_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
     }
 }
 
-void file_manager_window::listview_entry_row_double_click(event_data_t &event)
+void file_manager_window::listview_entry_row_double_click(listview_item_event_args_t &event)
 {
-    uint64_t index = event.data.get_property<uint64_t>(U"row_index");
+    uint64_t index = event.index;
 
     if(index < entry_list.size())
     {
@@ -1751,9 +1766,9 @@ void file_manager_window::listview_entry_row_double_click(event_data_t &event)
     }
 }
 
-void file_manager_window::icon_view_entry_item_double_click(event_data_t &event)
+void file_manager_window::icon_view_entry_item_double_click(icon_view_item_event_args_t &event)
 {
-    uint64_t index = event.data.get_property<uint64_t>(U"index");
+    uint64_t index = event.index;
 
     if(index < entry_list.size())
     {
@@ -1761,27 +1776,28 @@ void file_manager_window::icon_view_entry_item_double_click(event_data_t &event)
     }
 }
 
-void file_manager_window::content_scroll_offset_changed(event_data_t &)
+void file_manager_window::content_viewport_changed(event_args_t &)
 {
     request_visible_icon();
 }
 
-void file_manager_window::textbox_path_key_down(event_data_t &event)
+void file_manager_window::textbox_path_key_down(key_event_args_t &event)
 {
-    if(!event.data.contains(U"key"))
+    if(!!event.key.empty())
     {
         return;
     }
 
-    const u32string &key = event.data.get_property<u32string>(U"key");
+    const u32string &key = event.key;
 
     if((key == U"Enter") || (key == U"Return"))
     {
-        button_go_click(event);
+        event_args_t click_event;
+        button_go_click(click_event);
     }
 }
 
-file_manager_window::file_manager_window(const u32string &name) : file_manager_window_ui(name), executable_directory(drive_catalog::get_executable_directory()), language(executable_directory)
+file_manager_window::file_manager_window(const u32string &name) : file_manager_window_ui(name), executable_directory(drive_catalog::get_executable_directory())
 {
     set_startup_position(startup_position_t::center);
     auto placeholder_rectangle = blank_iconview_entry->get_rect();
@@ -1800,83 +1816,75 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
     button_go->set_text(language.get_text("go"));
     button_open->set_text(language.get_text("open"));
     button_refresh->set_text(language.get_text("refresh"));
-    combobox_view->item_list.assign({language.get_text("view_details"), language.get_text("view_list"), language.get_text("view_small"), language.get_text("view_medium"), language.get_text("view_large"), language.get_text("view_extra_large"), language.get_text("view_tiles"), language.get_text("view_content")});
-    vector<listview_column_t> navigation_column_list;
+    combobox_view->get_item_list().assign({language.get_text("view_details"), language.get_text("view_list"), language.get_text("view_small"), language.get_text("view_medium"), language.get_text("view_large"), language.get_text("view_extra_large"), language.get_text("view_tiles"), language.get_text("view_content")});
+    listview_navigation->get_column_list()[0u]->set_text(language.get_text("navigation"));
 
-    for(const auto &column : listview_navigation->get_column_list())
-    {
-        navigation_column_list.push_back(listview_column_t{column.text, column.width});
-    }
-
-    navigation_column_list.front().text = language.get_text("navigation");
-    listview_navigation->set_column_list(move(navigation_column_list));
-
-    button_computer->on_click += [this](control_base &, event_data_t &event)
+    button_computer->on_click += [this](control_base &, event_args_t &event)
     {
         button_computer_click(event);
     };
 
-    button_up->on_click += [this](control_base &, event_data_t &event)
+    button_up->on_click += [this](control_base &, event_args_t &event)
     {
         button_up_click(event);
     };
 
-    button_go->on_click += [this](control_base &, event_data_t &event)
+    button_go->on_click += [this](control_base &, event_args_t &event)
     {
         button_go_click(event);
     };
 
-    button_open->on_click += [this](control_base &, event_data_t &event)
+    button_open->on_click += [this](control_base &, event_args_t &event)
     {
         button_open_click(event);
     };
 
-    button_refresh->on_click += [this](control_base &, event_data_t &event)
+    button_refresh->on_click += [this](control_base &, event_args_t &event)
     {
         button_refresh_click(event);
     };
 
-    combobox_view->on_selection_changed += [this](control_base &, event_data_t &event)
+    combobox_view->on_selection_changed += [this](control_base &, event_args_t &event)
     {
         combobox_view_selection_changed(event);
     };
 
-    listview_navigation->on_selection_changed += [this](control_base &, event_data_t &event)
+    listview_navigation->on_selection_changed += [this](control_base &, event_args_t &event)
     {
         listview_navigation_selection_changed(event);
     };
 
-    listview_navigation->on_scroll_offset_changed += [this](control_base &, event_data_t &event)
+    listview_navigation->on_viewport_changed += [this](control_base &, event_args_t &event)
     {
-        content_scroll_offset_changed(event);
+        content_viewport_changed(event);
     };
 
-    listview_entry->on_row_double_click += [this](control_base &, event_data_t &event)
+    listview_entry->on_row_double_click += [this](control_base &, listview_item_event_args_t &event)
     {
         listview_entry_row_double_click(event);
     };
 
-    listview_entry->on_click += [this](control_base &, event_data_t &)
+    listview_entry->on_click += [this](control_base &, event_args_t &)
     {
         last_content_click = chrono::steady_clock::now();
     };
 
-    icon_view_entry->on_item_double_click += [this](control_base &, event_data_t &event)
+    icon_view_entry->on_item_double_click += [this](control_base &, icon_view_item_event_args_t &event)
     {
         icon_view_entry_item_double_click(event);
     };
 
-    listview_entry->on_scroll_offset_changed += [this](control_base &, event_data_t &event)
+    listview_entry->on_viewport_changed += [this](control_base &, event_args_t &event)
     {
-        content_scroll_offset_changed(event);
+        content_viewport_changed(event);
     };
 
-    icon_view_entry->on_scroll_offset_changed += [this](control_base &, event_data_t &event)
+    icon_view_entry->on_viewport_changed += [this](control_base &, event_args_t &event)
     {
-        content_scroll_offset_changed(event);
+        content_viewport_changed(event);
     };
 
-    textbox_path->on_key_down += [this](control_base &, event_data_t &event)
+    textbox_path->on_key_down += [this](control_base &, key_event_args_t &event)
     {
         textbox_path_key_down(event);
     };
@@ -1889,7 +1897,7 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
     }
     catch(const exception &operation_error)
     {
-        startup_error = language.get_text("configuration_warning", {convert_str_to_u32str(get_error_message(operation_error))});
+        startup_error = language.get_text("configuration_warning", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))});
     }
 
     try
@@ -1903,7 +1911,7 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
             startup_error += U"; ";
         }
 
-        startup_error += language.get_text("drive_list_failed", {convert_str_to_u32str(get_error_message(operation_error))});
+        startup_error += language.get_text("drive_list_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))});
     }
 
     if(!startup_error.empty())
@@ -1936,7 +1944,7 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
 
     watch_revision = watcher->set_directory(current_directory);
 
-    on_closed += [this](control_base &, event_data_t &)
+    on_closed += [this](control_base &, event_args_t &)
     {
         update_lifetime.reset();
         watcher->stop();
@@ -1982,12 +1990,12 @@ file_manager_window::~file_manager_window()
     button_refresh->on_click.clear();
     combobox_view->on_selection_changed.clear();
     listview_navigation->on_selection_changed.clear();
-    listview_navigation->on_scroll_offset_changed.clear();
+    listview_navigation->on_viewport_changed.clear();
     listview_entry->on_row_double_click.clear();
     listview_entry->on_click.clear();
-    listview_entry->on_scroll_offset_changed.clear();
+    listview_entry->on_viewport_changed.clear();
     icon_view_entry->on_item_double_click.clear();
-    icon_view_entry->on_scroll_offset_changed.clear();
+    icon_view_entry->on_viewport_changed.clear();
     textbox_path->on_key_down.clear();
     on_closed.clear();
 }

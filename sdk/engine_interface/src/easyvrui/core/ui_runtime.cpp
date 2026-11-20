@@ -1,4 +1,6 @@
 #include "ui_runtime.h"
+#include "easyvrui/serialization/wire_value.h"
+#include "easyvrui/common/require.h"
 #include "easyvrui/serialization/protocol_key.h"
 #include "ui_runtime_state.h"
 #include "internal/control_access.h"
@@ -263,8 +265,17 @@ namespace easyvrui
         }
     }
 
-    bool ui_runtime::emit_event(control_base &item, const u32string &name, event_container<event_data_t &> &handler_list, const json &data)
+    control_input_event_args_t ui_runtime::dispatch_input(control_base &item, control_input_type_t type, const json &data)
     {
+        control_input_event_args_t local;
+        local.type = type;
+        local.cancelled = data.value("cancelled", false);
+
+        if(type == control_input_type_t::none)
+        {
+            return local;
+        }
+
         json payload = data;
 
         if(auto hand = payload.find("pointer"); (hand != payload.end()) && hand->is_string())
@@ -328,23 +339,24 @@ namespace easyvrui
             }
         }
 
-        event_data_t local{item, decode_event_property_container(payload)};
-        local.name = name;
+        local.hand = convert_str_to_u32str(payload.value("hand", payload.value("pointer", string{})));
+        local.key = convert_str_to_u32str(payload.value("key", string{}));
+        local.text = convert_str_to_u32str(payload.value("text", string{}));
+        local.left = payload.value("left", 0.0);
+        local.top = payload.value("top", 0.0);
+        local.x = payload.value("x", 0.0);
+        local.y = payload.value("y", 0.0);
+        local.steps = payload.value("steps", int64_t{0});
+        local.horizontal = payload.value("horizontal", false);
+        local.shift = payload.value("shift", false);
+        local.ctrl = payload.value("ctrl", false);
+        local.alt = payload.value("alt", false);
+        local.meta = payload.value("meta", false);
+        local.captured = payload.value("captured", false);
+        local.has_position = payload.contains("left") && payload.contains("top");
+        local.has_local_position = payload.contains("x") && payload.contains("y");
         item.process_input(local);
-        handler_list.call(item, local);
-
-        auto get_flag = [&local](const u32string &key)
-        {
-            if(!local.data.contains(key))
-            {
-                return false;
-            }
-
-            const auto &value = local.data.get_value(key);
-            return holds_alternative<bool>(value) && std::get<bool>(value);
-        };
-
-        return (name == U"closing") ? get_flag(U"cancel") : get_flag(U"handled");
+        return local;
     }
 
     void ui_runtime::show(window &item)
@@ -419,7 +431,7 @@ namespace easyvrui
 
             try
             {
-                emit_event(item, U"load", item.on_load);
+                emit_event(item, control_input_type_t::none, item.on_load);
             }
             catch(...)
             {
@@ -448,10 +460,10 @@ namespace easyvrui
         }
 
         notify_changed(item);
-        emit_event(item, U"shown", item.on_shown);
+        emit_event(item, control_input_type_t::none, item.on_shown);
     }
 
-    void ui_runtime::finish_dialog(window &item, const json &result)
+    void ui_runtime::finish_dialog(window &item, dialog_result_t result)
     {
         if(!item.dialog)
         {
@@ -459,7 +471,16 @@ namespace easyvrui
         }
 
         auto owner = get_window_by_id(item.owner);
-        item.dialog_result = result;
+
+        if(result != dialog_result_t::none)
+        {
+            item.dialog_result = result;
+        }
+        else if(item.dialog_result == dialog_result_t::none)
+        {
+            item.dialog_result = dialog_result_t::cancel;
+        }
+
         item.dialog = false;
         item.owner = 0u;
 
@@ -468,15 +489,7 @@ namespace easyvrui
             notify_changed(*owner);
         }
 
-        auto completion = std::move(item.pending_dialog);
-
-        if(completion)
-        {
-            completion->finish(result);
-        }
-
         notify_changed(item);
-        emit_event(item, U"dialog_finished", item.on_dialog_finished, {{"result", result}});
     }
 
     optional<pose_t> ui_runtime::get_reference(const window &item) const
@@ -663,7 +676,7 @@ namespace easyvrui
 
         if(auto surface = dynamic_pointer_cast<window>(item))
         {
-            close(surface, "cancel", U"dispose", true);
+            close(surface, dialog_result_t::cancel, U"dispose", true);
         }
 
         if(auto container = dynamic_pointer_cast<container_control>(item))
@@ -682,7 +695,7 @@ namespace easyvrui
         }
 
         item->disposed = true;
-        emit_event(*item, U"disposed", item->on_disposed);
+        emit_event(*item, control_input_type_t::none, item->on_disposed);
     }
 
     void ui_runtime::hide(window &item)
@@ -702,21 +715,21 @@ namespace easyvrui
         {
             if(auto child = get_window_by_id(id); child && (child->owner == metadata.id))
             {
-                close(child, "cancel", U"owner_hidden", true);
+                close(child, dialog_result_t::cancel, U"owner_hidden", true);
             }
         }
 
         cancel_window(metadata.id);
-        finish_dialog(item, "cancel");
+        finish_dialog(item, dialog_result_t::cancel);
         notify_changed(item);
 
         if(visible)
         {
-            emit_event(item, U"hidden", item.on_hidden);
+            emit_event(item, control_input_type_t::none, item.on_hidden);
         }
     }
 
-    void ui_runtime::close(shared_ptr<window> item, const json &result, const u32string &reason, bool force, reply respond)
+    void ui_runtime::close(shared_ptr<window> item, dialog_result_t result, const u32string &reason, bool force, reply respond)
     {
         if(!item)
         {
@@ -754,7 +767,7 @@ namespace easyvrui
 
         try
         {
-            if(!force && emit_event(*item, U"closing", item->on_closing, {{"reason", convert_u32str_to_str(reason)}}))
+            if(!force && emit_event(*item, control_input_type_t::none, item->on_closing, {{"reason", convert_u32str_to_str(reason)}}))
             {
                 item->closing = false;
 
@@ -772,7 +785,7 @@ namespace easyvrui
             {
                 if(auto child = get_window_by_id(id); child && (child->owner == metadata.id))
                 {
-                    close(child, "cancel", U"owner_closed", true);
+                    close(child, dialog_result_t::cancel, U"owner_closed", true);
                 }
             }
 
@@ -799,7 +812,7 @@ namespace easyvrui
 
             finish_dialog(*item, result);
             notify_changed(*item);
-            emit_event(*item, U"closed", item->on_closed, {{"reason", convert_u32str_to_str(reason)}});
+            emit_event(*item, control_input_type_t::none, item->on_closed, {{"reason", convert_u32str_to_str(reason)}});
 
             if(respond)
             {
@@ -1099,7 +1112,7 @@ namespace easyvrui
             {
                 if(auto item = get_window_by_id(id))
                 {
-                    close(item, "cancel", U"shutdown", true);
+                    close(item, dialog_result_t::cancel, U"shutdown", true);
                 }
             }
             catch(...)

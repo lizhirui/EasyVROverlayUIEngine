@@ -10,12 +10,11 @@ set(ENGINE_INTERFACE_HEADER_LIST
     easyvrui.h
     easyvrui/application.h
     easyvrui/application_catalog.h
-    easyvrui/client/dialog_future.h
+    easyvrui/dialog/dialog_result.h
     easyvrui/common/color.h
     easyvrui/common/error.h
     easyvrui/common/error_diagnostic.h
     easyvrui/common/keyboard_key.h
-    easyvrui/common/text_encoding.h
     easyvrui/common/u32string_hash.h
     easyvrui/common/value.h
     easyvrui/control/blank.h
@@ -33,13 +32,17 @@ set(ENGINE_INTERFACE_HEADER_LIST
     easyvrui/control/label.h
     easyvrui/control/listbox.h
     easyvrui/control/listview.h
+    easyvrui/control/listview_column.h
+    easyvrui/control/listview_column_collection.h
+    easyvrui/control/listview_item.h
+    easyvrui/control/listview_item_collection.h
+    easyvrui/control/listview_cell_collection.h
     easyvrui/control/menu_container.h
     easyvrui/control/menubar.h
     easyvrui/control/menuitem.h
     easyvrui/control/numericupdown.h
     easyvrui/control/panel.h
     easyvrui/control/progressbar.h
-    easyvrui/control/property.h
     easyvrui/control/radiobutton.h
     easyvrui/control/reference_object.h
     easyvrui/control/screen.h
@@ -55,9 +58,9 @@ set(ENGINE_INTERFACE_HEADER_LIST
     easyvrui/control/toolbar.h
     easyvrui/control/toolbar_button.h
     easyvrui/control/toolbar_button_collection.h
-    easyvrui/control/tooltip.h
     easyvrui/control/treeview.h
-    easyvrui/control/view_state.h
+    easyvrui/control/tree_node.h
+    easyvrui/control/tree_node_collection.h
     easyvrui/control/window.h
     easyvrui/dialog/color_dialog.h
     easyvrui/dialog/file_open_dialog.h
@@ -65,6 +68,7 @@ set(ENGINE_INTERFACE_HEADER_LIST
     easyvrui/dialog/font_dialog.h
     easyvrui/dialog/inputbox.h
     easyvrui/dialog/messagebox.h
+    easyvrui/event/event_args.h
     easyvrui/event/event_container.h
     easyvrui/event/event_signal.h
     easyvrui/geometry/pose.h
@@ -88,6 +92,7 @@ foreach(relative IN LISTS ENGINE_INTERFACE_HEADER_LIST)
 endforeach()
 configure_file("third_party/json/json.hpp" "${ENGINE_INTERFACE_PUBLIC_INCLUDE_DIRECTORY}/json.hpp" COPYONLY)
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/EngineInterfaceRuntime.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/EngineInterfaceLanguage.cmake")
 set(ENGINE_INTERFACE_UNICODE_DEFINITION_LIST UNI_ALGO_DISABLE_CASE UNI_ALGO_DISABLE_NORM UNI_ALGO_DISABLE_PROP UNI_ALGO_DISABLE_SCRIPT UNI_ALGO_DISABLE_SEGMENT_WORD)
 foreach(type static shared)
     add_library(engine_interface_unicode_${type} OBJECT third_party/uni_algo/src/data.cpp)
@@ -101,6 +106,7 @@ file(GLOB_RECURSE ENGINE_INTERFACE_SOURCE_LIST CONFIGURE_DEPENDS "${CMAKE_CURREN
 add_library(engine_interface_static STATIC ${ENGINE_INTERFACE_SOURCE_LIST})
 add_library(engine_interface SHARED ${ENGINE_INTERFACE_SOURCE_LIST})
 foreach(target engine_interface_static engine_interface)
+    easyvrui_embed_language(${target} sdk)
     if(target STREQUAL "engine_interface_static")
         set(type static)
     else()
@@ -113,23 +119,16 @@ foreach(target engine_interface_static engine_interface)
     target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/src/easyvrui" "${CMAKE_CURRENT_SOURCE_DIR}/src/driver/text" "${CMAKE_CURRENT_SOURCE_DIR}/src/driver/process" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/json" PUBLIC $<BUILD_INTERFACE:${ENGINE_INTERFACE_PUBLIC_INCLUDE_DIRECTORY}> $<BUILD_INTERFACE:${ENGINE_INTERFACE_PUBLIC_INCLUDE_DIRECTORY}/easyvrui> $<BUILD_INTERFACE:${ENGINE_INTERFACE_PUBLIC_INCLUDE_DIRECTORY}> $<INSTALL_INTERFACE:include> $<INSTALL_INTERFACE:include/easyvrui>)
 
     if(EASYVRUI_BUILD_TESTS OR ENGINE_INTERFACE_ENABLE_PRIVATE_TEST_INTERFACE)
-        target_include_directories(${target} INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src> $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/easyvrui> $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/driver/text> $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/driver/process>)
+        target_include_directories(${target} BEFORE INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src> $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/easyvrui> $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/driver/text> $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/driver/process>)
     endif()
     target_include_directories(${target} SYSTEM PRIVATE third_party/magic_enum/include third_party/uni_algo/include)
     target_compile_features(${target} PUBLIC cxx_std_20)
-    target_compile_definitions(${target} PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX SCHANNEL_USE_BLACKLISTS SECURITY_WIN32 _WIN32_WINNT=0x0A00 WINVER=0x0A00 PRIVATE ${ENGINE_INTERFACE_UNICODE_DEFINITION_LIST} ENGINE_INTERFACE_RESOURCE_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/languages")
+    target_compile_definitions(${target} PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX SCHANNEL_USE_BLACKLISTS SECURITY_WIN32 _WIN32_WINNT=0x0A00 WINVER=0x0A00 PRIVATE ${ENGINE_INTERFACE_UNICODE_DEFINITION_LIST})
     target_link_libraries(${target} PUBLIC ws2_32 bcrypt crypt32 secur32 dwrite shell32 ole32 windowscodecs mpr)
     target_compile_options(${target} PUBLIC /Zc:preprocessor PRIVATE /W4 /permissive- /utf-8 /EHsc /bigobj)
 endforeach()
 target_compile_definitions(engine_interface_static PUBLIC ENGINE_INTERFACE_STATIC)
 target_compile_definitions(engine_interface PRIVATE ENGINE_INTERFACE_BUILD)
-if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    add_custom_target(engine_interface_language_resource ALL COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/languages" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/languages" VERBATIM)
-else()
-    add_custom_target(engine_interface_language_resource ALL)
-endif()
-add_dependencies(engine_interface_static engine_interface_language_resource)
-add_dependencies(engine_interface engine_interface_language_resource)
 list(SORT ENGINE_INTERFACE_HEADER_LIST)
 set(ENGINE_INTERFACE_INSTALL_HEADER_CODE [=[
 include("@CMAKE_CURRENT_LIST_DIR@/cmake/EngineInterfaceHeaderPackage.cmake")
@@ -146,5 +145,5 @@ endforeach()
 install(TARGETS engine_interface engine_interface_static EXPORT EngineInterfaceTargets RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(EXPORT EngineInterfaceTargets NAMESPACE engine_interface:: DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/EngineInterface")
 install(FILES third_party/json/json.hpp DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(DIRECTORY languages/ DESTINATION "${CMAKE_INSTALL_BINDIR}/languages")
+install(FILES "${CMAKE_CURRENT_LIST_DIR}/cmake/EngineInterfaceLanguage.cmake" DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/EngineInterface")
 install(FILES "${CMAKE_CURRENT_LIST_DIR}/cmake/synchronize_sdk_tree.py" "${CMAKE_CURRENT_LIST_DIR}/cmake/EngineInterfaceHeaderPackage.cmake" "${CMAKE_CURRENT_LIST_DIR}/cmake/EngineInterfaceConfig.cmake" "${CMAKE_CURRENT_LIST_DIR}/cmake/EngineInterfaceApplication.cmake" "${CMAKE_CURRENT_LIST_DIR}/cmake/EngineInterfacePythonBinding.cmake" "${CMAKE_CURRENT_LIST_DIR}/cmake/EngineInterfaceRuntime.cmake" "${CMAKE_CURRENT_LIST_DIR}/cmake/application.manifest" DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/EngineInterface")

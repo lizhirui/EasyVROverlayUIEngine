@@ -415,7 +415,7 @@ class keyboard_broker::implementation
                 }
                 else
                 {
-                    runtime.handle_key_up(keyboard_decoder::get_key_name(packet.key), packet.shift, packet.ctrl && !packet.alt_gr, packet.alt && !packet.alt_gr, packet.win);
+                    runtime.handle_key_up(keyboard_decoder::get_key_name(packet.key), packet.shift, packet.ctrl && !packet.alt_gr, packet.alt && !packet.alt_gr, packet.win, packet.alt_tap);
                 }
             }
 

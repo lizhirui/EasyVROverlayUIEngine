@@ -78,7 +78,7 @@ class python_selection_trampoline : public python_text_control_trampoline<base_t
 
             if constexpr(std::is_same_v<base_type, easyvrui::selection_control>)
             {
-                easyvrui::fail(easyvrui::error_key_t::operation_failed);
+                throw easyvrui::engine_error(easyvrui::error_key_t::operation_failed);
             }
             else
             {

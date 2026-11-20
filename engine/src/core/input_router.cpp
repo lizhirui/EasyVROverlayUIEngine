@@ -218,6 +218,8 @@ void input_router::finish_transition()
     draining = false;
     ime_shortcut_pending.reset();
     ime_shortcut_cancelled = false;
+    layout_alt_down = false;
+    layout_alt_candidate = false;
     old_layout = 0u;
     old_ime = 0u;
     old_window.reset();
@@ -274,6 +276,7 @@ void input_router::begin_transition(function<void()> action)
     completion = move(action);
     motion_cache.clear();
     ime_shortcut_pending.reset();
+    layout_alt_candidate = false;
     old_window = runtime.get_surface_by_id(current_window);
     old_window_valid = selection_valid;
     old_layout = layout_session;
@@ -284,6 +287,11 @@ void input_router::begin_transition(function<void()> action)
         json release = event;
         release[get_common_key(common_key_t::event_type)] = get_event_type_key(event_type_key_t::key_up);
         release.erase(get_common_key(common_key_t::text));
+
+        if(key == U"Alt")
+        {
+            release[get_common_key(common_key_t::alt)] = false;
+        }
 
         if((old_ime != 0u) && is_session_live(old_ime))
         {
@@ -431,7 +439,7 @@ bool input_router::is_ime_shortcut_modifier(keyboard_key_t key)
     return (((key == keyboard_key_t::control) || ((key == keyboard_key_t::left_control) || (key == keyboard_key_t::right_control))) || ((key == keyboard_key_t::shift) || ((key == keyboard_key_t::left_shift) || (key == keyboard_key_t::right_shift)))) || ((key == keyboard_key_t::alt) || ((key == keyboard_key_t::left_alt) || (key == keyboard_key_t::right_alt)));
 }
 
-optional<input_router::shortcut_type_t> input_router::process_ime_shortcut(const json &event, event_type_key_t type)
+optional<input_router::shortcut_type_t> input_router::process_ime_shortcut(json &event, event_type_key_t type)
 {
     keyboard_key_t key = parse_keyboard_key(event.at(get_common_key(common_key_t::key)).get_ref<const string &>());
     bool modifier = is_ime_shortcut_modifier(key);
@@ -439,7 +447,25 @@ optional<input_router::shortcut_type_t> input_router::process_ime_shortcut(const
     bool ctrl = event.value(get_common_key(common_key_t::ctrl), false);
     bool alt = event.value(get_common_key(common_key_t::alt), false);
     bool shift = event.value(get_common_key(common_key_t::shift), false);
-    bool blocked = event.value(get_common_key(common_key_t::meta), false) || (ctrl && alt);
+    bool meta = event.value(get_common_key(common_key_t::meta), false);
+    bool blocked = meta || (ctrl && alt);
+    bool alt_key = (key == keyboard_key_t::alt) || ((key == keyboard_key_t::left_alt) || (key == keyboard_key_t::right_alt));
+
+    if((down && alt_key) && !layout_alt_down)
+    {
+        layout_alt_down = true;
+        layout_alt_candidate = (!draining && !shift) && (!ctrl && !meta);
+    }
+    else if(down && !alt_key)
+    {
+        layout_alt_candidate = false;
+    }
+    else if(!down && alt_key)
+    {
+        event[get_common_key(common_key_t::alt_tap)] = (layout_alt_candidate && !draining) && ((!alt && !shift) && (!ctrl && !meta));
+        layout_alt_down = alt;
+        layout_alt_candidate = false;
+    }
 
     if(down)
     {
@@ -462,7 +488,6 @@ optional<input_router::shortcut_type_t> input_router::process_ime_shortcut(const
     {
         bool shift_key = (key == keyboard_key_t::shift) || ((key == keyboard_key_t::left_shift) || (key == keyboard_key_t::right_shift));
         bool ctrl_key = (key == keyboard_key_t::control) || ((key == keyboard_key_t::left_control) || (key == keyboard_key_t::right_control));
-        bool alt_key = (key == keyboard_key_t::alt) || ((key == keyboard_key_t::left_alt) || (key == keyboard_key_t::right_alt));
 
         if(shift_key || (((*ime_shortcut_pending) == shortcut_type_t::ime) ? ctrl_key : alt_key))
         {
@@ -781,7 +806,7 @@ void input_router::forward_provider_event(uint64_t session, const json &event)
             convert_str_to_u32str(message.at(get_common_key(common_key_t::text)).get_ref<const string &>());
         }
 
-        for(string_view name : {get_common_key(common_key_t::shift), get_common_key(common_key_t::ctrl), get_common_key(common_key_t::alt), get_common_key(common_key_t::meta)})
+        for(string_view name : {get_common_key(common_key_t::shift), get_common_key(common_key_t::ctrl), get_common_key(common_key_t::alt), get_common_key(common_key_t::meta), get_common_key(common_key_t::alt_tap)})
         {
             REQUIRE(!message.contains(name) || message.at(name).is_boolean(), error_key_t::control_focus_failed);
         }
@@ -1111,7 +1136,7 @@ void input_router::release_key_state(const u32string &key)
     pressed_key_map.erase(key);
 }
 
-void input_router::handle_key(const u32string &key, bool down, bool shift, bool ctrl, const u32string &text, bool alt, bool meta)
+void input_router::handle_key(const u32string &key, bool down, bool shift, bool ctrl, const u32string &text, bool alt, bool meta, bool alt_tap)
 {
     json event = create_event(down ? event_type_key_t::key_down : event_type_key_t::key_up);
     event[get_common_key(common_key_t::key)] = convert_u32str_to_str(key);
@@ -1119,6 +1144,11 @@ void input_router::handle_key(const u32string &key, bool down, bool shift, bool 
     event[get_common_key(common_key_t::ctrl)] = ctrl;
     event[get_common_key(common_key_t::alt)] = alt;
     event[get_common_key(common_key_t::meta)] = meta;
+
+    if(alt_tap)
+    {
+        event[get_common_key(common_key_t::alt_tap)] = true;
+    }
 
     if(down && !text.empty())
     {

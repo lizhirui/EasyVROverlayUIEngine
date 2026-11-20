@@ -1,4 +1,5 @@
 #include "menu_container.h"
+#include "easyvrui/common/require.h"
 #include "menuitem.h"
 #include "menubar.h"
 #include <algorithm>
@@ -19,12 +20,12 @@ namespace easyvrui
 
     menu_container::menu_container(const u32string &name, const u32string &type) : container_control(name, type)
     {
-        on_enabled_changed.add([this](control_base &, event_data_t &)
+        on_enabled_changed.add([this](control_base &, event_args_t &)
         {
             notify_menu_changed();
         });
 
-        on_visible_changed.add([this](control_base &, event_data_t &)
+        on_visible_changed.add([this](control_base &, event_args_t &)
         {
             notify_menu_changed();
         });
@@ -60,9 +61,7 @@ namespace easyvrui
     void menu_container::notify_item_changed(control &child, size_t index, bool added)
     {
         auto retained_owner = get_retained_owner();
-        event_data_t event{*this, {}, added ? U"item_added" : U"item_removed"};
-        event.data.insert(U"menuitem", child.get_id());
-        event.data.insert(U"index", static_cast<uint64_t>(index));
+        menu_item_event_args_t event{{}, &static_cast<menuitem &>(child), index};
         auto &target = added ? on_item_added : on_item_removed;
         exception_ptr failure;
 

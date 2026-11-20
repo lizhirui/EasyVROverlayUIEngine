@@ -24,7 +24,6 @@ class python_image_trampoline : public python_control_trampoline<base_type>
 {
     private:
         mutable std::shared_ptr<const drawing_image> get_source_override_value{};
-        mutable std::u32string get_stretch_mode_override_value{};
 
     protected:
         void render(easyvrui::render_context &context) const override
@@ -67,7 +66,7 @@ class python_image_trampoline : public python_control_trampoline<base_type>
             base_type::set_source(value);
         }
 
-        const std::u32string &get_stretch_mode() const override
+        easyvrui::image_stretch_mode_t get_stretch_mode() const override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_stretch_mode");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -75,14 +74,13 @@ class python_image_trampoline : public python_control_trampoline<base_type>
             if(python_override_callback)
             {
                 auto python_override_result = python_override_callback();
-                get_stretch_mode_override_value = this->template convert_override_value<std::u32string>(python_override_result);
-                return get_stretch_mode_override_value;
+                return this->template convert_override_value<easyvrui::image_stretch_mode_t>(python_override_result);
             }
 
             return base_type::get_stretch_mode();
         }
 
-        void set_stretch_mode(const std::u32string &value) override
+        void set_stretch_mode(easyvrui::image_stretch_mode_t value) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "set_stretch_mode");
             const auto &python_override_callback = python_override_guard.get_callback();

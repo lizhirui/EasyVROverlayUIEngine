@@ -1,4 +1,6 @@
 #include "value.h"
+#include "easyvrui/common/require.h"
+#include "value_validation.h"
 #include "error.h"
 #include <cmath>
 #include <cstdint>

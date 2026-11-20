@@ -1,4 +1,6 @@
 #include "application_catalog.h"
+#include "easyvrui/serialization/wire_value.h"
+#include "easyvrui/common/require.h"
 #include "easyvrui/application.h"
 #include "client/connection.h"
 #include "common/error.h"
@@ -28,6 +30,7 @@ namespace easyvrui
     static constexpr wchar_t PYTHON_INTERPRETER_DEFAULT_NAME[] = L"python.exe";
     static constexpr wchar_t PYTHON_BYTECODE_ENVIRONMENT_NAME[] = L"PYTHONDONTWRITEBYTECODE";
     static constexpr wchar_t PYTHON_NATIVE_DIR_ENVIRONMENT_NAME[] = L"EASYVRUI_NATIVE_DIR";
+    static constexpr wchar_t PYTHON_MODULE_PATH_ENVIRONMENT_NAME[] = L"PYTHONPATH";
     static constexpr wchar_t PYTHON_DISABLE_BYTECODE_VALUE[] = L"1";
     static constexpr char32_t PYTHON_BYTECODE_FLAG[] = U"-B";
 
@@ -253,7 +256,31 @@ namespace easyvrui
             vector<u32string> python_argument_list{PYTHON_BYTECODE_FLAG, entry.script.u32string()};
             python_argument_list.insert(python_argument_list.end(), argument_list.begin(), argument_list.end());
             option.environment_list.push_back({PYTHON_BYTECODE_ENVIRONMENT_NAME, PYTHON_DISABLE_BYTECODE_VALUE});
-            option.environment_list.push_back({PYTHON_NATIVE_DIR_ENVIRONMENT_NAME, get_framework_directory().native()});
+            auto framework_directory = get_framework_directory();
+            auto installation = get_installation_directory(option.working_directory);
+
+            if(installation.empty())
+            {
+                installation = get_installation_directory(framework_directory);
+            }
+
+            if(!installation.empty())
+            {
+                framework_directory = installation / "sdk/api/python";
+                REQUIRE(filesystem::is_regular_file(framework_directory / "easyvrui/__init__.py"), error_key_t::operation_failed);
+                wstring path = framework_directory.native();
+                auto inherited = get_environment_variable(PYTHON_MODULE_PATH_ENVIRONMENT_NAME);
+
+                if(!inherited.empty())
+                {
+                    path += L';';
+                    path += inherited;
+                }
+
+                option.environment_list.push_back({PYTHON_MODULE_PATH_ENVIRONMENT_NAME, move(path)});
+            }
+
+            option.environment_list.push_back({PYTHON_NATIVE_DIR_ENVIRONMENT_NAME, framework_directory.native()});
             return launch_process(program, python_argument_list, option);
         }
 

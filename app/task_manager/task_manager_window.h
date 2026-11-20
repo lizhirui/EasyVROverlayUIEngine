@@ -10,11 +10,11 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace easyvrui
 {
-    struct listview_row_t;
     class button;
     class label;
     class listview;
@@ -74,7 +74,7 @@ class task_manager_window : public task_manager_window_ui
         void localize_column_text(easyvrui::listview &item, const std::vector<std::u32string> &text_key_list);
         static std::u32string format_memory(uint64_t byte_count);
         static int32_t compare_application(const easyvrui::application_snapshot_t &left, const easyvrui::application_snapshot_t &right, size_t column_index);
-        static bool is_same_row_list(const std::vector<easyvrui::listview_row_t> &left, const std::vector<easyvrui::listview_row_t> &right);
+        static void update_item_list(easyvrui::listview &view, std::vector<std::pair<std::u32string, std::vector<std::u32string>>> value);
         std::u32string format_percent(double value) const;
         std::u32string format_memory_percent(uint64_t byte_count) const;
         const easyvrui::application_snapshot_t *get_selected_application() const;
@@ -89,13 +89,13 @@ class task_manager_window : public task_manager_window_ui
         void update_detail_list();
         void update_end_button();
         void cancel_confirmation();
-        void tabcontrol_page_selection_changed(easyvrui::event_data_t &event);
-        void listview_window_selection_changed(easyvrui::event_data_t &event);
-        void listview_window_row_double_click(easyvrui::event_data_t &event);
-        void listview_detail_selection_changed(easyvrui::event_data_t &event);
-        void listview_detail_column_click(easyvrui::event_data_t &event);
-        void button_end_click(easyvrui::event_data_t &event);
-        void button_refresh_click(easyvrui::event_data_t &event);
+        void tabcontrol_page_selection_changed(easyvrui::event_args_t &event);
+        void listview_window_selection_changed(easyvrui::event_args_t &event);
+        void listview_window_row_double_click(easyvrui::listview_item_event_args_t &event);
+        void listview_detail_selection_changed(easyvrui::event_args_t &event);
+        void listview_detail_column_click(easyvrui::listview_column_event_args_t &event);
+        void button_end_click(easyvrui::event_args_t &event);
+        void button_refresh_click(easyvrui::event_args_t &event);
 
     public:
         explicit task_manager_window(const std::u32string &name);

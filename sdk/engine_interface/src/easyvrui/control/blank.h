@@ -9,6 +9,9 @@ namespace easyvrui
     class blank : public control
     {
         private:
+            using control::get_tooltip_text;
+            using control::on_tooltip_text_changed;
+            using control::set_tooltip_text;
             static constexpr char32_t CONTROL_TYPE[] = U"blank";
             using control::activate;
             using control::focus;
@@ -42,7 +45,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API bool is_focusable() const override;
 
         protected:
-            ENGINE_INTERFACE_API void process_input(event_data_t &event) override;
+            ENGINE_INTERFACE_API void process_input(control_input_event_args_t &event) override;
             ENGINE_INTERFACE_API void render(render_context &context) const override;
             ENGINE_INTERFACE_API void render_overlay(render_context &context) const override;
 

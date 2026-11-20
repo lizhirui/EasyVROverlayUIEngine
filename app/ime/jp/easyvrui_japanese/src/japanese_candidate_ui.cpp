@@ -43,11 +43,11 @@ japanese_candidate_ui::japanese_candidate_ui(const std::u32string &name) : easyv
     this->button_previous->set_font(easyvrui::font_t{std::u32string{U"Yu Gothic UI", std::size_t{12u}}, 18ull, false, false});
     this->button_previous->set_foreground_color(uint32_t{4294967295u});
     this->button_previous->set_rect(easyvrui::rectangle_t{1072ull, 0ull, 144ull, 24ull});
-    this->button_previous->set_text(std::u32string{U"Previous page", std::size_t{13u}});
+    this->button_previous->set_text(std::u32string{U"\U0000524d\U0000306e\U000030da\U000030fc\U000030b8", std::size_t{5u}});
     this->button_next->set_background_color(uint32_t{472926719u});
     this->button_next->set_font(easyvrui::font_t{std::u32string{U"Yu Gothic UI", std::size_t{12u}}, 18ull, false, false});
     this->button_next->set_foreground_color(uint32_t{4294967295u});
     this->button_next->set_rect(easyvrui::rectangle_t{1216ull, 0ull, 144ull, 24ull});
-    this->button_next->set_text(std::u32string{U"Next page", std::size_t{9u}});
+    this->button_next->set_text(std::u32string{U"\U00006b21\U0000306e\U000030da\U000030fc\U000030b8", std::size_t{5u}});
     this->blank_candidate_area->set_rect(easyvrui::rectangle_t{4ull, 24ull, 1352ull, 24ull});
 }

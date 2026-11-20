@@ -21,9 +21,9 @@ namespace easyvrui
             ENGINE_INTERFACE_API void render(render_context &context) const override;
 
         public:
-            event_container<event_data_t &> on_screen_id_changed;
-            event_container<event_data_t &> on_screen_unavailable;
-            event_container<event_data_t &> on_screen_restored;
+            event_container<event_args_t> on_screen_id_changed;
+            event_container<event_args_t> on_screen_unavailable;
+            event_container<event_args_t> on_screen_restored;
 
             ENGINE_INTERFACE_API explicit screen(const std::u32string &name);
             ENGINE_INTERFACE_API virtual uint64_t get_screen_id() const;

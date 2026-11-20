@@ -31,6 +31,7 @@ struct keyboard_packet_t
     bool alt = false;
     bool win = false;
     bool alt_gr = false;
+    bool alt_tap = false;
     bool caps_lock = false;
     bool num_lock = false;
 
@@ -77,6 +78,7 @@ class keyboard_policy
         bool ime_ctrl_down = false;
         bool ime_shift_down = false;
         bool ime_alt_down = false;
+        bool alt_tap_candidate = false;
         std::optional<bool> ime_shortcut_language;
         bool ime_shortcut_blocked = false;
         bool acknowledged_physical = false;

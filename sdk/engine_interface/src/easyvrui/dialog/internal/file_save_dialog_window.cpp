@@ -1,4 +1,6 @@
 #include "file_save_dialog_window.h"
+#include "core/ui_runtime.h"
+#include "easyvrui/common/require.h"
 #include "messagebox_window.h"
 #include "localization/language_pack.h"
 #include "common/error.h"
@@ -13,17 +15,17 @@ namespace easyvrui
 {
     file_save_dialog_window::file_save_dialog_window(const std::u32string &name) : file_dialog_window(name, language_pack::get_current().get_text(U"dialog_save_title"), language_pack::get_current().get_text(U"dialog_save"))
     {
-        closing_subscription = on_closing.add([this](control_base &, event_data_t &)
+        closing_subscription = on_closing.add([this](control_base &, cancel_event_args_t &)
         {
             reset_file_choice();
         });
 
-        hidden_subscription = on_hidden.add([this](control_base &, event_data_t &)
+        hidden_subscription = on_hidden.add([this](control_base &, event_args_t &)
         {
             reset_file_choice();
         });
 
-        disposed_subscription = on_disposed.add([this](control_base &, event_data_t &)
+        disposed_subscription = on_disposed.add([this](control_base &, event_args_t &)
         {
             reset_file_choice();
         });
@@ -50,7 +52,7 @@ namespace easyvrui
             return;
         }
 
-        bool approved = confirmation->get_result_enum() == messagebox_result_t::yes;
+        bool approved = confirmation->get_result_enum() == dialog_result_t::yes;
         overwrite_dialog.reset();
 
         if(((!approved || !get_visible()) || get_closed()) || get_disposed())
@@ -73,7 +75,7 @@ namespace easyvrui
         std::weak_ptr<messagebox_window> weak_dialog = confirmation;
         std::weak_ptr<uint8_t> lifetime = overwrite_lifetime;
 
-        confirmation->on_closed += [this, weak_dialog, lifetime](control_base &, event_data_t &)
+        confirmation->on_closed += [this, weak_dialog, lifetime](control_base &, event_args_t &)
         {
             auto current = weak_dialog.lock();
 
@@ -87,7 +89,7 @@ namespace easyvrui
 
         try
         {
-            confirmation->show_dialog(*this);
+            get_runtime().begin_dialog(*confirmation, this);
         }
         catch(...)
         {

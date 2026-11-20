@@ -346,7 +346,7 @@ rime_ime::~rime_ime()
 
     try
     {
-        panel->close("cancel", true);
+        panel->close(true);
     }
     catch(...)
     {

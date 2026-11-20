@@ -44,9 +44,15 @@ struct icon_view_item_t
     bool drive = false;
 };
 
-class icon_view : public easyvrui::listview
+struct icon_view_item_event_args_t
+{
+    size_t index = 0u;
+};
+
+class icon_view : public easyvrui::grid
 {
     private:
+        friend class file_manager_window;
         static constexpr double SCROLLBAR_WIDTH = 16.0;
         static constexpr double SCROLLBAR_MINIMUM_THUMB_HEIGHT = 24.0;
         static constexpr double ITEM_PADDING = 8.0;
@@ -115,20 +121,21 @@ class icon_view : public easyvrui::listview
         void draw_tile_item(easyvrui::render_context &context, const easyvrui::render_rectangle_t &rectangle, const icon_view_item_t &item) const;
         void draw_item(easyvrui::render_context &context, const easyvrui::render_rectangle_t &rectangle, const icon_view_item_t &item, bool selected, bool hovered) const;
         void draw_scrollbar(easyvrui::render_context &context, const easyvrui::render_rectangle_t &rectangle, double content_width) const;
+        bool begin_scrollbar_drag(double local_left, double local_top) override;
+        void update_scrollbar_drag(double local_left, double local_top) override;
+        void end_scrollbar_drag() override;
+        uint64_t find_visible_item_index() const;
+        void reveal_item(uint64_t index);
 
     protected:
         void refresh_layout() override;
         uint64_t get_scroll_offset() const override;
-        bool begin_scrollbar_drag(double local_left, double local_top) override;
-        void update_scrollbar_drag(double local_left, double local_top) override;
-        void end_scrollbar_drag() override;
-        void process_input(easyvrui::event_data_t &event) override;
+        void process_input(easyvrui::control_input_event_args_t &event) override;
         void render(easyvrui::render_context &context) const override;
 
     public:
-        easyvrui::event_container<easyvrui::event_data_t &> on_selection_changed;
-        easyvrui::event_container<easyvrui::event_data_t &> on_item_double_click;
-        easyvrui::event_container<easyvrui::event_data_t &> on_scroll_offset_changed;
+        easyvrui::event_container<easyvrui::event_args_t> on_selection_changed;
+        easyvrui::event_container<icon_view_item_event_args_t> on_item_double_click;
 
         explicit icon_view(const std::u32string &name);
         static uint32_t get_icon_size(file_view_mode_t mode, const easyvrui::font_t &font);
@@ -136,8 +143,6 @@ class icon_view : public easyvrui::listview
         virtual void set_item_list(std::vector<icon_view_item_t> value);
         virtual void set_mode(file_view_mode_t value);
         int64_t get_selected_index() const override;
-        uint64_t get_first_visible_index() const override;
-        void scroll_into_view(uint64_t index) override;
         virtual uint64_t get_visible_count() const;
         void set_selected_index(int64_t value) override;
 };

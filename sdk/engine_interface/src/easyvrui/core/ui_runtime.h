@@ -1,7 +1,9 @@
 #pragma once
 
 #include "engine_interface_api.h"
-#include "common/value.h"
+#include "easyvrui/serialization/wire_value.h"
+#include "easyvrui/common/value.h"
+#include "easyvrui/dialog/dialog_result.h"
 #include "event/event_container.h"
 #include "geometry/pose.h"
 #include <cstddef>
@@ -12,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <type_traits>
 #include <vector>
 
 namespace easyvrui
@@ -30,8 +33,6 @@ namespace easyvrui
     class item_control;
     class window;
     class menubar;
-    class dialog_future;
-    struct event_data_t;
     struct provider_info_t;
     struct reference_object_t;
     enum class reference_object_type_t;
@@ -150,8 +151,6 @@ namespace easyvrui
             bool focus_barrier = false;
             bool component_session = false;
             bool component_registration_pending = false;
-            bool input_completion_pending = false;
-            size_t message_depth = 0u;
             bool has_tracking = false;
             uint64_t next_id = FIRST_OBJECT_ID;
             unordered_map<const control_base *, object_record_t> object_record_map;
@@ -191,10 +190,11 @@ namespace easyvrui
             void change_text_selection(control &item, uint64_t anchor, uint64_t active_position);
             void move_tab_focus(bool reverse);
             void dispatch_message(const json &message);
-            void dispatch_deferred_event_list();
             void finish_input_hide(const json &response);
             uint64_t get_input_focus() const;
             uint64_t get_input_window() const;
+            uint64_t get_menu_alt_window() const;
+            void set_menu_alt_window(uint64_t id);
             void apply_window_focus(uint64_t window, uint64_t id, bool select_global);
             shared_ptr<window> get_blocking_dialog(const window &item) const;
             void refresh_focus_visual();
@@ -255,7 +255,8 @@ namespace easyvrui
             ENGINE_INTERFACE_API void complete_provider_registration(bool success);
             ENGINE_INTERFACE_API bool get_component_session() const;
             ENGINE_INTERFACE_API void send_request(json request);
-            ENGINE_INTERFACE_API shared_ptr<dialog_future> show_dialog(window &item, window &owner);
+            ENGINE_INTERFACE_API dialog_result_t show_dialog(window &item, window *owner);
+            void begin_dialog(window &item, window *owner);
             ENGINE_INTERFACE_API shared_ptr<window> get_window_by_id(uint64_t id) const;
             ENGINE_INTERFACE_API shared_ptr<control> get_widget(uint64_t id) const;
             ENGINE_INTERFACE_API shared_ptr<container_control> get_container(uint64_t id) const;
@@ -272,9 +273,62 @@ namespace easyvrui
             ENGINE_INTERFACE_API bool is_expanded(const combobox &item) const;
             ENGINE_INTERFACE_API void set_internal(window &item, bool value);
             ENGINE_INTERFACE_API void notify_changed(control_base &item);
-            ENGINE_INTERFACE_API bool emit_event(control_base &item, const u32string &name, event_container<event_data_t &> &handler_list, const json &data = json::object());
+            control_input_event_args_t dispatch_input(control_base &item, control_input_type_t type, const json &data);
+
+            template <typename argument_type>
+            bool emit_event(control_base &item, control_input_type_t type, event_container<argument_type> &handler, const json &data = json::object())
+            {
+                auto input = dispatch_input(item, type, data);
+                argument_type event;
+
+                if constexpr(std::is_same_v<argument_type, pointer_event_args_t>)
+                {
+                    event = {{}, input.hand, input.left, input.top, input.x, input.y, input.captured, input.cancelled, input.handled, input.has_position, input.has_local_position, input.shift, input.ctrl, input.alt, input.meta};
+                }
+                else if constexpr(std::is_same_v<argument_type, key_event_args_t>)
+                {
+                    event = {{}, input.key, input.shift, input.ctrl, input.alt, input.meta, input.handled};
+                }
+                else if constexpr(std::is_same_v<argument_type, text_input_event_args_t>)
+                {
+                    event = {{}, input.text, input.handled};
+                }
+                else if constexpr(std::is_same_v<argument_type, scroll_event_args_t>)
+                {
+                    double delta = static_cast<double>(input.steps);
+                    event = {{}, input.hand, input.horizontal ? delta : 0.0, input.horizontal ? 0.0 : delta, input.handled};
+                }
+                else if constexpr(std::is_same_v<argument_type, interaction_end_event_args_t>)
+                {
+                    event.cancelled = input.cancelled;
+                }
+                else if constexpr(std::is_same_v<argument_type, render_error_event_args_t>)
+                {
+                    event.message = data.value("message", std::string{});
+                }
+                else if constexpr(std::is_same_v<argument_type, controller_event_args_t>)
+                {
+                    event = {{}, input.hand, data.value("trigger", false), data.value("grip", false), data.value("joystick_x", uint8_t{128u}), data.value("joystick_y", uint8_t{128u}), data.value("joystick_pressed", false), data.value("primary", false), data.value("secondary", false)};
+                }
+
+                handler.call(item, event);
+
+                if constexpr(std::is_same_v<argument_type, cancel_event_args_t>)
+                {
+                    return event.cancel;
+                }
+                else if constexpr(requires{event.handled;})
+                {
+                    return event.handled;
+                }
+                else
+                {
+                    return input.handled;
+                }
+            }
+
             ENGINE_INTERFACE_API void show(window &item);
-            ENGINE_INTERFACE_API void finish_dialog(window &item, const json &result);
+            ENGINE_INTERFACE_API void finish_dialog(window &item, dialog_result_t result);
             ENGINE_INTERFACE_API optional<pose_t> get_reference(const window &item) const;
             ENGINE_INTERFACE_API optional<pose_t> get_anchor(const window &item) const;
             ENGINE_INTERFACE_API optional<pose_t> get_world_pose(const window &item) const;
@@ -287,14 +341,14 @@ namespace easyvrui
             ENGINE_INTERFACE_API vector<control *> get_descendant_list(const window &item) const;
             ENGINE_INTERFACE_API void activate(uint64_t id);
             ENGINE_INTERFACE_API void set_focus(uint64_t id);
-            ENGINE_INTERFACE_API void handle_key_up(const u32string &key, bool shift, bool ctrl, bool alt = false, bool meta = false);
+            ENGINE_INTERFACE_API void handle_key_up(const u32string &key, bool shift, bool ctrl, bool alt = false, bool meta = false, bool alt_tap = true);
             ENGINE_INTERFACE_API void replace_selection(control &item, const u32string &text);
             ENGINE_INTERFACE_API void input_text(const u32string &text);
             ENGINE_INTERFACE_API void select(control &item, uint64_t start, uint64_t length);
             ENGINE_INTERFACE_API rectangle_t get_popup_rectangle(const item_control &item) const;
             ENGINE_INTERFACE_API int64_t get_item_at(const item_control &item, double x, double y) const;
             ENGINE_INTERFACE_API void hide(window &item);
-            ENGINE_INTERFACE_API void close(shared_ptr<window> item, const json &result, const u32string &reason, bool force, reply respond = {});
+            ENGINE_INTERFACE_API void close(shared_ptr<window> item, dialog_result_t result, const u32string &reason, bool force, reply respond = {});
             ENGINE_INTERFACE_API void reparent(window &item, const reference_object_t &reference_object, bool keep_world);
             ENGINE_INTERFACE_API void cancel_window(uint64_t id, bool preserve_focus = false);
             ENGINE_INTERFACE_API void cancel_control(uint64_t id);

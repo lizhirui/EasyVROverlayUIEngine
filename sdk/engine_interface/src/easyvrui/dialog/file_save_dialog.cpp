@@ -9,15 +9,15 @@ namespace easyvrui
 {
     using namespace std;
 
-    optional<filesystem::path> file_save_dialog(const file_save_dialog_option_t &option, window *owner)
+    optional<filesystem::path> file_save_dialog(const u32string &title, const filesystem::path &initial_directory, const u32string &initial_filename, const vector<file_filter_t> &filter_list, size_t filter_index, const u32string &default_extension, bool confirm_overwrite, const u32string &confirm_text, window *owner, function<void(const filesystem::path &)> directory_changed, function<void(size_t)> filter_changed)
     {
         auto dialog = make_shared<file_save_dialog_window>(U"file_save_dialog");
-        dialog_context::configure_file(*dialog, option);
-        dialog->set_default_extension(option.default_extension);
-        dialog->set_confirm_overwrite(option.confirm_overwrite);
+        dialog_context::configure_file(*dialog, title, initial_directory, initial_filename, filter_list, filter_index, confirm_text, directory_changed, filter_changed);
+        dialog->set_default_extension(default_extension);
+        dialog->set_confirm_overwrite(confirm_overwrite);
         auto result = dialog_context::wait(dialog, owner);
 
-        if((dialog_context::is_cancelled(result)) || dialog->get_selected_path().empty())
+        if((result != dialog_result_t::ok) || dialog->get_selected_path().empty())
         {
             return nullopt;
         }

@@ -32,8 +32,9 @@ class desktop_window : public desktop_window_ui
         void create_app_tile(const std::filesystem::path &manifest_path, const easyvrui::application_entry_t &entry, uint64_t index);
         void reload_application_list();
         void launch_manifest(const std::filesystem::path &manifest_path, const std::u32string &name);
-        void button_refresh_click(easyvrui::event_data_t &event);
-        void desktop_window_shown(easyvrui::control_base &source, easyvrui::event_data_t &event);
+        void select_user_manifest(bool adding);
+        void button_refresh_click(easyvrui::event_args_t &event);
+        void desktop_window_shown(easyvrui::control_base &source, easyvrui::event_args_t &event);
 
     public:
         explicit desktop_window(const std::u32string &name);

@@ -114,7 +114,7 @@ namespace easyvrui
             void set_default_color(uint32_t value);
             bool get_accepted() const;
             void show() override;
-            std::shared_ptr<dialog_future> show_dialog(window &owner_window);
+            dialog_result_t show_dialog(window &owner_window) override;
             void render(render_context &context) const override;
     };
 }

@@ -2,9 +2,7 @@ import argparse
 import hashlib
 import json
 import re
-import tempfile
 import time
-import urllib.request
 from pathlib import Path
 from dictionary_entry import encode_json, normalize_code, replace_file, validate_entry
 UPSTREAM_REPOSITORY = "amzxyz/rime-wanxiang"
@@ -17,26 +15,16 @@ SOURCE_URL = (("https://github.com/" + UPSTREAM_REPOSITORY) + "/tree/") + UPSTRE
 def get_sha256(data):
     return hashlib.sha256(data).hexdigest()
 
-def read_source(path, cache_directory, offline):
-    cache_file = cache_directory / Path(path).name
-    data = cache_file.read_bytes() if cache_file.is_file() else None
+def read_source(path, source_directory):
+    source = source_directory / path
 
-    if ((data is None) or (get_sha256(data) != SOURCE_HASH_MAP[path])) and offline:
-        raise FileNotFoundError("Missing pinned source in offline cache: " + str(cache_file))
+    if not source.is_file():
+        raise FileNotFoundError("Missing pinned source: " + str(source))
 
-    if (data is None) or (get_sha256(data) != SOURCE_HASH_MAP[path]):
-        request = urllib.request.Request(RAW_BASE_URL + path, headers = {"User-Agent": "EasyVRUI-Pinyin-Dictionary-Importer"})
-
-        with urllib.request.urlopen(request, timeout = 60) as response:
-            data = response.read()
+    data = source.read_bytes()
 
     if get_sha256(data) != SOURCE_HASH_MAP[path]:
         raise ValueError("Pinned source SHA-256 mismatch: " + path)
-
-    cache_directory.mkdir(parents = True, exist_ok = True)
-
-    if (not cache_file.is_file()) or (cache_file.read_bytes() != data):
-        replace_file(cache_file, data)
 
     return data
 
@@ -110,21 +98,20 @@ def verify_resource(path, data, check):
         replace_file(path, data)
 
 def run_import():
-    parser = argparse.ArgumentParser(description = "Import the pinned CC-BY-4.0 Wanxiang dictionary without Lua or a grammar model.")
-    parser.add_argument("--cache-directory", type = Path, default = (Path(tempfile.gettempdir()) / "easyvrui-pinyin-source") / UPSTREAM_COMMIT,)
-    parser.add_argument("--offline", action = "store_true")
+    parser = argparse.ArgumentParser(description = "Import the pinned CC-BY-4.0 Wanxiang dictionary from a local source tree.")
+    parser.add_argument("--source-directory", type = Path, required = True, help = "Pinned Wanxiang source tree containing LICENSE and dicts/",)
     parser.add_argument("--check", action = "store_true")
     option = parser.parse_args()
     start = time.perf_counter()
     entry_map = {}
     source_record_list = []
-    license_data = read_source("LICENSE", option.cache_directory, option.offline)
+    license_data = read_source("LICENSE", option.source_directory)
 
     for path in SOURCE_HASH_MAP:
         if path == "LICENSE":
             continue
 
-        data = read_source(path, option.cache_directory, option.offline)
+        data = read_source(path, option.source_directory)
         source_record_list.append(import_source(path, data, entry_map))
 
     dictionary_data = create_dictionary(entry_map)

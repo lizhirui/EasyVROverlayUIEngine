@@ -1,4 +1,5 @@
 #include "window.h"
+#include "easyvrui/common/require.h"
 #include "menubar.h"
 #include "drawing_image.h"
 #include "core/ui_runtime.h"
@@ -47,7 +48,7 @@ namespace easyvrui
 
         if(event)
         {
-            event_data_t moved{*this, event->data, U"moved"};
+            event_args_t moved;
             on_moved.call(*this, moved);
         }
 
@@ -99,7 +100,7 @@ namespace easyvrui
 
         try
         {
-            get_runtime().emit_event(*this, U"menu_changed", on_menu_changed);
+            get_runtime().emit_event(*this, control_input_type_t::none, on_menu_changed);
         }
         catch(...)
         {
@@ -472,7 +473,7 @@ namespace easyvrui
 
         icon = std::move(value);
         invalidate();
-        get_runtime().emit_event(*this, U"icon_changed", on_icon_changed);
+        get_runtime().emit_event(*this, control_input_type_t::none, on_icon_changed);
     }
 
     double window::get_physical_scale() const
@@ -502,7 +503,7 @@ namespace easyvrui
 
         if(event)
         {
-            event_data_t resized{*this, event->data, U"size_changed"};
+            event_args_t resized;
             on_size_changed.call(*this, resized);
         }
     }
@@ -568,7 +569,7 @@ namespace easyvrui
 
         if(event)
         {
-            event_data_t moved{*this, event->data, U"moved"};
+            event_args_t moved;
             on_moved.call(*this, moved);
         }
     }
@@ -1332,7 +1333,7 @@ namespace easyvrui
 
         try
         {
-            get_runtime().close(get_runtime().get_window_by_id(get_id()), "cancel", U"destroy", true);
+            get_runtime().close(get_runtime().get_window_by_id(get_id()), dialog_result_t::cancel, U"destroy", true);
         }
         catch(...)
         {
@@ -1364,10 +1365,10 @@ namespace easyvrui
         get_runtime().hide(*this);
     }
 
-    bool window::close(const json &result, bool force)
+    bool window::close(bool force)
     {
         auto retained = get_retained_owner();
-        get_runtime().close(get_runtime().get_window_by_id(get_id()), result, U"program", force);
+        get_runtime().close(get_runtime().get_window_by_id(get_id()), dialog_result_t::none, U"program", force);
         return closed;
     }
 
@@ -1377,10 +1378,10 @@ namespace easyvrui
         get_runtime().activate(get_id());
     }
 
-    std::shared_ptr<dialog_future> window::show_dialog(window &owner_window)
+    dialog_result_t window::show_dialog(window &owner_window)
     {
         auto retained = get_retained_owner();
-        return get_runtime().show_dialog(*this, owner_window);
+        return get_runtime().show_dialog(*this, &owner_window);
     }
 
     bool window::get_loaded() const
@@ -1393,14 +1394,37 @@ namespace easyvrui
         return closed;
     }
 
-    bool window::get_dialog_active() const
-    {
-        return dialog;
-    }
-
-    const json &window::get_dialog_result() const
+    dialog_result_t window::get_dialog_result() const
     {
         return dialog_result;
+    }
+
+    void window::set_dialog_result(dialog_result_t value)
+    {
+        auto retained = get_retained_owner();
+        REQUIRE(value <= dialog_result_t::no, error_key_t::property_type_mismatch, "dialog_result");
+        auto previous = dialog_result;
+        dialog_result = value;
+
+        if((dialog && !closing) && (value != dialog_result_t::none))
+        {
+            try
+            {
+                if(!close())
+                {
+                    dialog_result = previous;
+                }
+            }
+            catch(...)
+            {
+                if(dialog)
+                {
+                    dialog_result = previous;
+                }
+
+                throw;
+            }
+        }
     }
 
     void window::set_rect(const rectangle_t &value)

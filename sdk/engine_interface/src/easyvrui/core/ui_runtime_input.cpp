@@ -1,4 +1,6 @@
 #include "ui_runtime.h"
+#include "easyvrui/serialization/wire_value.h"
+#include "easyvrui/common/require.h"
 #include "ui_runtime_state.h"
 #include "internal/control_access.h"
 #include "control/menubar.h"
@@ -73,7 +75,7 @@ namespace easyvrui
         uint64_t height = rectangle.height;
         uint64_t row = item.get_row_height();
 
-        if(!w || item.item_list.is_empty())
+        if(!w || item.get_item_list().is_empty())
         {
             return {left, get_coordinate_sum(top, height), width, 0u};
         }
@@ -88,7 +90,7 @@ namespace easyvrui
         uint64_t below = (content_bottom > item_bottom) ? (content_bottom - item_bottom) : uint64_t{0u};
         uint64_t content_top = static_cast<uint64_t>(w->get_content_top());
         uint64_t above = (top > content_top) ? (top - content_top) : uint64_t{0u};
-        uint64_t wanted = min(render_style::POPUP_MAXIMUM_VISIBLE_ITEM_COUNT, static_cast<uint64_t>(item.item_list.get_size()));
+        uint64_t wanted = min(render_style::POPUP_MAXIMUM_VISIBLE_ITEM_COUNT, static_cast<uint64_t>(item.get_item_list().get_size()));
         bool use_below = (wanted <= (below / row)) || (below >= above);
         uint64_t extent = min(wanted, (use_below ? below : above) / row) * row;
         return {left, use_below ? item_bottom : (top - extent), width, extent};
@@ -148,7 +150,7 @@ namespace easyvrui
             return NO_ITEM_INDEX;
         }
 
-        uint64_t count = static_cast<uint64_t>(item.item_list.get_size());
+        uint64_t count = static_cast<uint64_t>(item.get_item_list().get_size());
         uint64_t offset = item.get_scroll_offset();
 
         if(offset >= count)
@@ -321,11 +323,11 @@ namespace easyvrui
 
             if(auto c = get_widget(old->control))
             {
-                emit_event(*c, U"pointer_leave", c->on_pointer_leave, {{"pointer", convert_u32str_to_str(hand)}});
+                emit_event(*c, control_input_type_t::pointer_leave, c->on_pointer_leave, {{"pointer", convert_u32str_to_str(hand)}});
             }
             else
             {
-                emit_event(*w, U"pointer_leave", w->on_pointer_leave, {{"pointer", convert_u32str_to_str(hand)}});
+                emit_event(*w, control_input_type_t::pointer_leave, w->on_pointer_leave, {{"pointer", convert_u32str_to_str(hand)}});
             }
         }
     }
@@ -343,6 +345,7 @@ namespace easyvrui
             return;
         }
 
+        set_menu_alt_window(0u);
         auto old = get_window_by_id(active);
         active = id;
         state->activation_revision++;
@@ -355,14 +358,14 @@ namespace easyvrui
                 bar->close(false);
             }
 
-            emit_event(*old, U"deactivated", old->on_deactivated);
+            emit_event(*old, control_input_type_t::none, old->on_deactivated);
         }
 
         if(auto current = get_window_by_id(id); ((current && (active == id)) && (state->activation_revision == revision)) && is_interactable(*current))
         {
             erase(window_list, id);
             window_list.push_back(id);
-            emit_event(*current, U"activated", current->on_activated);
+            emit_event(*current, control_input_type_t::none, current->on_activated);
         }
     }
 
@@ -439,6 +442,8 @@ namespace easyvrui
 
             return;
         }
+
+        state->menu_alt_candidate = false;
 
         if((!component_session && changes_input_path) && ((input_ui_open || input_show_pending) || input_hide_pending))
         {
@@ -526,13 +531,13 @@ namespace easyvrui
         if(old && (old != current))
         {
             notify_changed(*old);
-            emit_event(*old, U"focus_out", old->on_focus_out);
+            emit_event(*old, control_input_type_t::focus_out, old->on_focus_out);
         }
 
         if((((current && (old != current)) && (state->window_focus_map[window] == id)) && (state->window_focus_revision_map[window] == revision)) && is_interactable(*current))
         {
             notify_changed(*current);
-            emit_event(*current, U"focus_in", current->on_focus_in);
+            emit_event(*current, control_input_type_t::focus_in, current->on_focus_in);
         }
 
         sync_input_ui();
@@ -725,7 +730,7 @@ namespace easyvrui
             }
         }
 
-        emit_event(*c, U"click", c->on_click, {{"pointer", convert_u32str_to_str(pointer)}});
+        emit_event(*c, control_input_type_t::click, c->on_click, {{"pointer", convert_u32str_to_str(pointer)}});
     }
 
     void ui_runtime::release(const u32string &hand, bool cancelled)
@@ -774,15 +779,14 @@ namespace easyvrui
                 p.last_curvature_release = chrono::steady_clock::now();
             }
 
-            emit_event(*w, U"curvature_adjust_end", w->on_curvature_adjust_end, {{"pointer", convert_u32str_to_str(hand)}, {"cancelled", cancelled}, {"captured", true}});
+            emit_event(*w, control_input_type_t::none, w->on_curvature_adjust_end, {{"pointer", convert_u32str_to_str(hand)}, {"cancelled", cancelled}, {"captured", true}});
             return;
         }
 
         if((capture->target == interaction_target_t::move) || (capture->target == interaction_target_t::resize))
         {
             auto &handler_list = (capture->target == interaction_target_t::move) ? w->on_move_end : w->on_resize_end;
-            u32string event_name = (capture->target == interaction_target_t::move) ? U"move_end" : U"resize_end";
-            emit_event(*w, event_name, handler_list, {{"pointer", convert_u32str_to_str(hand)}, {"cancelled", cancelled}, {"captured", true}});
+            emit_event(*w, control_input_type_t::none, handler_list, {{"pointer", convert_u32str_to_str(hand)}, {"cancelled", cancelled}, {"captured", true}});
             return;
         }
 
@@ -815,7 +819,7 @@ namespace easyvrui
         {
             if(same && is_interactable(*w))
             {
-                close(w, "cancel", U"close_button", false);
+                close(w, dialog_result_t::cancel, U"close_button", false);
             }
 
             return;
@@ -830,7 +834,7 @@ namespace easyvrui
 
             double left = p.hover ? p.hover->left : 0.0;
             double top = p.hover ? p.hover->top : 0.0;
-            emit_event(*c, U"pointer_up", c->on_pointer_up, {{"pointer", convert_u32str_to_str(hand)}, {"cancelled", cancelled}});
+            emit_event(*c, control_input_type_t::pointer_up, c->on_pointer_up, {{"pointer", convert_u32str_to_str(hand)}, {"cancelled", cancelled}});
 
             if((same && !capture->scrollbar_drag) && is_interactable(*c))
             {
@@ -916,7 +920,7 @@ namespace easyvrui
         auto selector = state->input_selector.surface;
         auto item = get_window_by_id(id);
 
-        if(((selector && item) && (state->input_selector.owner == id)) && (((selector->get_dialog_active() && item->get_visible()) && item->get_enabled()) && (get_blocking_dialog(*item) == selector)))
+        if(((selector && item) && (state->input_selector.owner == id)) && (((selector->dialog && item->get_visible()) && item->get_enabled()) && (get_blocking_dialog(*item) == selector)))
         {
             preserve_focus = true;
         }
@@ -1016,6 +1020,12 @@ namespace easyvrui
         auto &p = pointer_map.at(hand);
         bool was_down = p.down;
         bool was_grip_down = p.grip_down;
+
+        if((down != was_down) || (grip_down != was_grip_down))
+        {
+            state->menu_alt_candidate = false;
+        }
+
         p.down = down;
         p.grip_down = grip_down;
 
@@ -1062,7 +1072,7 @@ namespace easyvrui
 
                 if(source)
                 {
-                    emit_event(*source, U"pointer_enter", source->on_pointer_enter, {{"pointer", convert_u32str_to_str(hand)}});
+                    emit_event(*source, control_input_type_t::pointer_enter, source->on_pointer_enter, {{"pointer", convert_u32str_to_str(hand)}});
                 }
             }
         }
@@ -1096,7 +1106,7 @@ namespace easyvrui
 
                         if(source)
                         {
-                            emit_event(*source, U"pointer_move", source->on_pointer_move, {{"pointer", convert_u32str_to_str(hand)}, {"left", hit->left}, {"top", hit->top}});
+                            emit_event(*source, control_input_type_t::pointer_move, source->on_pointer_move, {{"pointer", convert_u32str_to_str(hand)}, {"left", hit->left}, {"top", hit->top}});
                         }
                     }
                 }
@@ -1369,7 +1379,7 @@ namespace easyvrui
                     set_focus(0);
                 }
 
-                emit_event(*w, U"curvature_adjust_start", w->on_curvature_adjust_start, {{"pointer", convert_u32str_to_str(hand)}});
+                emit_event(*w, control_input_type_t::none, w->on_curvature_adjust_start, {{"pointer", convert_u32str_to_str(hand)}});
             }
             else if((capture_target == interaction_target_t::move) || (capture_target == interaction_target_t::resize))
             {
@@ -1379,15 +1389,14 @@ namespace easyvrui
                 }
 
                 auto &handler_list = (capture_target == interaction_target_t::move) ? w->on_move_start : w->on_resize_start;
-                u32string event_name = (capture_target == interaction_target_t::move) ? U"move_start" : U"resize_start";
-                emit_event(*w, event_name, handler_list, {{"pointer", convert_u32str_to_str(hand)}});
+                emit_event(*w, control_input_type_t::none, handler_list, {{"pointer", convert_u32str_to_str(hand)}});
             }
             else if(auto c = get_widget(hit->control))
             {
                 if(begin_scrollbar_drag(*c, hit->left, hit->top))
                 {
                     p.capture->scrollbar_drag = true;
-                    emit_event(*c, U"pointer_down", c->on_pointer_down, {{"pointer", convert_u32str_to_str(hand)}, {"left", hit->left}, {"top", hit->top}});
+                    emit_event(*c, control_input_type_t::pointer_down, c->on_pointer_down, {{"pointer", convert_u32str_to_str(hand)}, {"left", hit->left}, {"top", hit->top}});
                     return;
                 }
 
@@ -1442,7 +1451,7 @@ namespace easyvrui
                         finish();
                     }
 
-                    emit_event(*c, U"pointer_down", c->on_pointer_down, {{"pointer", convert_u32str_to_str(hand)}, {"left", hit->left}, {"top", hit->top}});
+                    emit_event(*c, control_input_type_t::pointer_down, c->on_pointer_down, {{"pointer", convert_u32str_to_str(hand)}, {"left", hit->left}, {"top", hit->top}});
                     return;
                 }
 
@@ -1485,7 +1494,7 @@ namespace easyvrui
                     }
                 }
 
-                emit_event(*c, U"pointer_down", c->on_pointer_down, {{"pointer", convert_u32str_to_str(hand)}, {"left", hit->left}, {"top", hit->top}});
+                emit_event(*c, control_input_type_t::pointer_down, c->on_pointer_down, {{"pointer", convert_u32str_to_str(hand)}, {"left", hit->left}, {"top", hit->top}});
             }
         }
 
@@ -1497,6 +1506,11 @@ namespace easyvrui
 
     void ui_runtime::handle_pointer_scroll(const u32string &hand, int32_t step_count)
     {
+        if(step_count != 0)
+        {
+            state->menu_alt_candidate = false;
+        }
+
         auto &p = pointer_map.at(hand);
 
         if(!p.hover || p.hover->blocked)
@@ -1511,7 +1525,7 @@ namespace easyvrui
             return;
         }
 
-        emit_event(*c, U"scroll", c->on_scroll, {{"pointer", convert_u32str_to_str(hand)}, {"steps", step_count}});
+        emit_event(*c, control_input_type_t::scroll, c->on_scroll, {{"pointer", convert_u32str_to_str(hand)}, {"steps", step_count}});
 
         if(auto field = dynamic_pointer_cast<textbox>(c); (((field && !is_disposed(*field)) && field->get_multiline()) && field->get_vertical_scrollbar_visible()) && field->get_editor())
         {
@@ -1527,7 +1541,7 @@ namespace easyvrui
         }
 
         uint64_t row_count = get_visible_row_count(*choice_control);
-        uint64_t count = static_cast<uint64_t>(choice_control->item_list.get_size());
+        uint64_t count = static_cast<uint64_t>(choice_control->get_item_list().get_size());
         uint64_t maximum = (count > row_count) ? (count - row_count) : uint64_t{0u};
         uint64_t offset = min(choice_control->get_scroll_offset(), maximum);
 
@@ -1570,7 +1584,7 @@ namespace easyvrui
             return;
         }
 
-        if(emit_event(*source, U"text_input", editor->on_text_input, {{get_common_key(common_key_t::text), convert_u32str_to_str(text)}}))
+        if(emit_event(*source, control_input_type_t::text_input, editor->on_text_input, {{get_common_key(common_key_t::text), convert_u32str_to_str(text)}}))
         {
             return;
         }
@@ -1671,15 +1685,52 @@ namespace easyvrui
         }
     }
 
+    uint64_t ui_runtime::get_menu_alt_window() const
+    {
+        return state->menu_alt_window;
+    }
+
+    void ui_runtime::set_menu_alt_window(uint64_t id)
+    {
+        if(state->menu_alt_window == id)
+        {
+            return;
+        }
+
+        uint64_t previous = exchange(state->menu_alt_window, id);
+        state->menu_alt_candidate = false;
+
+        for(uint64_t window : {previous, id})
+        {
+            if(auto owner = get_window_by_id(window); owner && owner->get_menu())
+            {
+                owner->get_menu()->invalidate();
+            }
+        }
+    }
+
     void ui_runtime::handle_key_input(const u32string &key, bool shift, bool ctrl, const u32string &text, bool alt, bool meta)
     {
         state->key_modifier = keyboard_modifier_t{ctrl, shift, alt, meta};
         auto key_type = parse_keyboard_key(key);
+        bool alt_key = (key_type == keyboard_key_t::alt) || ((key_type == keyboard_key_t::left_alt) || (key_type == keyboard_key_t::right_alt));
+        uint64_t window = get_input_window();
+
+        if(!alt_key)
+        {
+            state->menu_alt_candidate = false;
+        }
+        else if((state->menu_alt_window == 0u) && (window != 0u))
+        {
+            set_menu_alt_window(window);
+            state->menu_alt_candidate = (!shift && !ctrl) && !meta;
+        }
+
         auto c = get_widget(get_input_focus());
         auto source = c ? c : get_widget(get_input_window());
         bool editor_shortcut = ((c && c->get_editor()) && ((ctrl && !alt) && !meta)) && (((((key == U"a") || (key == U"c")) || (key == U"x")) || (key == U"v")) || ((key == U"z") || (key == U"y")));
 
-        if(!editor_shortcut)
+        if(!alt_key && !editor_shortcut)
         {
             if(auto owner = get_window_by_id(get_input_window()); (owner && owner->get_menu()) && owner->get_menu()->handle_key(key, shift, ctrl, alt, meta))
             {
@@ -1832,9 +1883,9 @@ namespace easyvrui
                     input_text(text);
                 }
             }
-            else if(choice_control && !choice_control->item_list.is_empty())
+            else if(choice_control && !choice_control->get_item_list().is_empty())
             {
-                int64_t count = static_cast<int64_t>(choice_control->item_list.get_size());
+                int64_t count = static_cast<int64_t>(choice_control->get_item_list().get_size());
 
                 if((((key_type == keyboard_key_t::up) || (key_type == keyboard_key_t::down)) || (key_type == keyboard_key_t::home)) || (key_type == keyboard_key_t::end))
                 {
@@ -1874,8 +1925,9 @@ namespace easyvrui
 
         if(source)
         {
-            if(emit_event(*source, U"key_down", source->on_key_down, {{"key", convert_u32str_to_str(key)}, {"shift", shift}, {"ctrl", ctrl}, {"alt", alt}, {"meta", meta}}))
+            if(emit_event(*source, control_input_type_t::key_down, source->on_key_down, {{"key", convert_u32str_to_str(key)}, {"shift", shift}, {"ctrl", ctrl}, {"alt", alt}, {"meta", meta}}))
             {
+                state->menu_alt_candidate = false;
                 return;
             }
         }
@@ -1883,15 +1935,50 @@ namespace easyvrui
         action();
     }
 
-    void ui_runtime::handle_key_up(const u32string &key, bool shift, bool ctrl, bool alt, bool meta)
+    void ui_runtime::handle_key_up(const u32string &key, bool shift, bool ctrl, bool alt, bool meta, bool alt_tap)
     {
         state->key_modifier = keyboard_modifier_t{ctrl, shift, alt, meta};
         uint64_t selected = get_input_focus();
-        auto source = get_widget(selected ? selected : get_input_window());
+        uint64_t window = get_input_window();
+        auto key_type = parse_keyboard_key(key);
+        bool alt_key = (key_type == keyboard_key_t::alt) || ((key_type == keyboard_key_t::left_alt) || (key_type == keyboard_key_t::right_alt));
+        bool toggle_menu = ((alt_key && alt_tap) && (state->menu_alt_candidate && (state->menu_alt_window == window))) && ((!alt && !shift) && (!ctrl && !meta));
 
-        if(source)
+        if(alt_key)
         {
-            emit_event(*source, U"key_up", source->on_key_up, {{"key", convert_u32str_to_str(key)}, {"shift", shift}, {"ctrl", ctrl}, {"alt", alt}, {"meta", meta}});
+            state->menu_alt_candidate = false;
+
+            if(!alt)
+            {
+                set_menu_alt_window(0u);
+            }
+        }
+
+        auto source = get_widget(selected ? selected : window);
+
+        if(source && emit_event(*source, control_input_type_t::key_up, source->on_key_up, {{"key", convert_u32str_to_str(key)}, {"shift", shift}, {"ctrl", ctrl}, {"alt", alt}, {"meta", meta}}))
+        {
+            return;
+        }
+
+        if((toggle_menu && (get_input_window() == window)) && (get_input_focus() == selected))
+        {
+            if(auto owner = get_window_by_id(window); owner && is_interactable(*owner))
+            {
+                auto bar = owner->get_menu();
+
+                if((bar && bar->get_visible()) && bar->get_enabled())
+                {
+                    if(bar->get_is_open())
+                    {
+                        bar->close();
+                    }
+                    else
+                    {
+                        bar->open();
+                    }
+                }
+            }
         }
     }
 }

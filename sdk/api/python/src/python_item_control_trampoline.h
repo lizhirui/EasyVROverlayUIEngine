@@ -23,7 +23,6 @@ template <typename base_type = easyvrui::item_control>
 class python_item_control_trampoline : public python_selection_trampoline<base_type>
 {
     private:
-        mutable std::vector<std::u32string> get_item_list_override_value{};
 
     protected:
         bool get_vertical_scrollbar_visible() const override
@@ -37,47 +36,6 @@ class python_item_control_trampoline : public python_selection_trampoline<base_t
             }
 
             return base_type::get_vertical_scrollbar_visible();
-        }
-
-        bool begin_scrollbar_drag(double left, double top) override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "begin_scrollbar_drag");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<bool>(python_override_callback(this->convert_override_argument(left), this->convert_override_argument(top)));
-            }
-
-            return base_type::begin_scrollbar_drag(left, top);
-        }
-
-        void update_scrollbar_drag(double left, double top) override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "update_scrollbar_drag");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                python_override_callback(this->convert_override_argument(left), this->convert_override_argument(top));
-                return;
-            }
-
-            base_type::update_scrollbar_drag(left, top);
-        }
-
-        void end_scrollbar_drag() override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "end_scrollbar_drag");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                python_override_callback();
-                return;
-            }
-
-            base_type::end_scrollbar_drag();
         }
 
         void refresh_layout() override
@@ -136,46 +94,6 @@ class python_item_control_trampoline : public python_selection_trampoline<base_t
             base_type::notify_item_list_changed(previous, previous_index, previous_item, previous_scroll);
         }
 
-        uint64_t get_scroll_offset() const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_scroll_offset");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<uint64_t>(python_override_callback());
-            }
-
-            return base_type::get_scroll_offset();
-        }
-
-        void set_scroll_offset(uint64_t value) override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "set_scroll_offset");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                python_override_callback(this->convert_override_argument(value));
-                return;
-            }
-
-            base_type::set_scroll_offset(value);
-        }
-
-        uint64_t get_maximum_scroll_offset() const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_maximum_scroll_offset");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<uint64_t>(python_override_callback());
-            }
-
-            return base_type::get_maximum_scroll_offset();
-        }
-
         void handle_item_list_changed(const std::vector<std::u32string> &previous) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "handle_item_list_changed");
@@ -212,35 +130,6 @@ class python_item_control_trampoline : public python_selection_trampoline<base_t
             }
 
             return base_type::is_focusable();
-        }
-
-        const std::vector<std::u32string> &get_item_list() const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_item_list");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                auto python_override_result = python_override_callback();
-                get_item_list_override_value = this->template convert_override_value<std::vector<std::u32string>>(python_override_result);
-                return get_item_list_override_value;
-            }
-
-            return base_type::get_item_list();
-        }
-
-        void set_item_list(const std::vector<std::u32string> &value) override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "set_item_list");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                python_override_callback(this->convert_override_argument(value));
-                return;
-            }
-
-            base_type::set_item_list(value);
         }
 
         int64_t get_selected_index() const override
@@ -324,78 +213,9 @@ class python_item_control_trampoline : public python_selection_trampoline<base_t
             base_type::set_row_height(value);
         }
 
-        void scroll_into_view(uint64_t index) override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "scroll_into_view");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                python_override_callback(this->convert_override_argument(index));
-                return;
-            }
-
-            base_type::scroll_into_view(index);
-        }
-
-        easyvrui::view_state capture_view_state() const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "capture_view_state");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<easyvrui::view_state>(python_override_callback());
-            }
-
-            return base_type::capture_view_state();
-        }
-
-        void restore_view_state(const easyvrui::view_state &value) override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "restore_view_state");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                python_override_callback(this->convert_override_argument(value));
-                return;
-            }
-
-            base_type::restore_view_state(value);
-        }
-
-        uint64_t get_first_visible_index() const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_first_visible_index");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<uint64_t>(python_override_callback());
-            }
-
-            return base_type::get_first_visible_index();
-        }
-
         bool call_base_get_vertical_scrollbar_visible() const
         {
             return base_type::get_vertical_scrollbar_visible();
-        }
-
-        bool call_base_begin_scrollbar_drag(double left, double top)
-        {
-            return base_type::begin_scrollbar_drag(left, top);
-        }
-
-        void call_base_update_scrollbar_drag(double left, double top)
-        {
-            base_type::update_scrollbar_drag(left, top);
-        }
-
-        void call_base_end_scrollbar_drag()
-        {
-            base_type::end_scrollbar_drag();
         }
 
         void call_base_refresh_layout()
@@ -416,21 +236,6 @@ class python_item_control_trampoline : public python_selection_trampoline<base_t
         void call_base_notify_item_list_changed(const std::vector<std::u32string> &previous, int64_t previous_index, const std::u32string &previous_item, uint64_t previous_scroll)
         {
             base_type::notify_item_list_changed(previous, previous_index, previous_item, previous_scroll);
-        }
-
-        uint64_t call_base_get_scroll_offset() const
-        {
-            return base_type::get_scroll_offset();
-        }
-
-        void call_base_set_scroll_offset(uint64_t value)
-        {
-            base_type::set_scroll_offset(value);
-        }
-
-        uint64_t call_base_get_maximum_scroll_offset() const
-        {
-            return base_type::get_maximum_scroll_offset();
         }
 
         void call_base_handle_item_list_changed(const std::vector<std::u32string> &previous)

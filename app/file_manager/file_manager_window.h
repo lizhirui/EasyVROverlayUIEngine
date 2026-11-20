@@ -35,6 +35,8 @@ namespace easyvrui
 class file_manager_window : public file_manager_window_ui
 {
     private:
+        class listview_access;
+
         enum class placeholder_icon_type_t
         {
             file,
@@ -176,17 +178,17 @@ class file_manager_window : public file_manager_window_ui
         void apply_shell_result();
         void apply_scan_result();
         void refresh_pending_drive_volume();
-        void button_computer_click(easyvrui::event_data_t &event);
-        void button_up_click(easyvrui::event_data_t &event);
-        void button_go_click(easyvrui::event_data_t &event);
-        void button_open_click(easyvrui::event_data_t &event);
-        void button_refresh_click(easyvrui::event_data_t &event);
-        void combobox_view_selection_changed(easyvrui::event_data_t &event);
-        void listview_navigation_selection_changed(easyvrui::event_data_t &event);
-        void listview_entry_row_double_click(easyvrui::event_data_t &event);
-        void icon_view_entry_item_double_click(easyvrui::event_data_t &event);
-        void content_scroll_offset_changed(easyvrui::event_data_t &event);
-        void textbox_path_key_down(easyvrui::event_data_t &event);
+        void button_computer_click(easyvrui::event_args_t &event);
+        void button_up_click(easyvrui::event_args_t &event);
+        void button_go_click(easyvrui::event_args_t &event);
+        void button_open_click(easyvrui::event_args_t &event);
+        void button_refresh_click(easyvrui::event_args_t &event);
+        void combobox_view_selection_changed(easyvrui::event_args_t &event);
+        void listview_navigation_selection_changed(easyvrui::event_args_t &event);
+        void listview_entry_row_double_click(easyvrui::listview_item_event_args_t &event);
+        void icon_view_entry_item_double_click(icon_view_item_event_args_t &event);
+        void content_viewport_changed(easyvrui::event_args_t &event);
+        void textbox_path_key_down(easyvrui::key_event_args_t &event);
 
     public:
         explicit file_manager_window(const std::u32string &name);

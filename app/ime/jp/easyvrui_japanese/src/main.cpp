@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <exception>
 #include <iostream>
-#include <utility>
 
 using namespace std;
 
@@ -21,12 +20,7 @@ int32_t main()
         }
 
         easyvrui::set_application_name(U"easyvrui_japanese");
-        candidate_window_configuration_t configuration;
-        configuration.title = U"EasyVRUI日本語";
-        configuration.native_mode_text = U"かな";
-        configuration.empty_preedit_text = U"ローマ字で入力";
-        configuration.font_family = U"Yu Gothic UI";
-        japanese_ime ime(get_resource_directory(U"rime/japanese"), get_user_data_directory(U"japanese"), move(configuration));
+        japanese_ime ime(get_resource_directory(U"rime/japanese"), get_user_data_directory(U"japanese"), candidate_window_configuration_t{});
         ime.register_provider(easyvrui::input_role_t::ime, false, U"EasyVRUI日本語", U"ja");
         ime.run();
         return 0;

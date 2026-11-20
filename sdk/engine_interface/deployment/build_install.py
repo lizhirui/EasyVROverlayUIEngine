@@ -80,11 +80,15 @@ def write_document(path, value):
 
 def get_application_directory_list():
     result = []
+    application_root = REPOSITORY_DIRECTORY / "app"
 
-    for candidate in sorted((REPOSITORY_DIRECTORY / "app").rglob("CMakeLists.txt")):
+    for candidate in sorted(application_root.rglob("CMakeLists.txt")):
         directory = candidate.parent
 
-        if any((parent / "CMakeLists.txt").is_file() for parent in directory.parents if parent.is_relative_to(REPOSITORY_DIRECTORY / "app")):
+        if "third_party" in directory.relative_to(application_root).parts:
+            continue
+
+        if any((parent / "CMakeLists.txt").is_file() for parent in directory.parents if parent.is_relative_to(application_root)):
             continue
 
         if "add_executable(" in candidate.read_text(encoding = "utf-8-sig"):
@@ -199,22 +203,6 @@ def copy_directory(source, destination):
 
     shutil.copytree(source, destination, dirs_exist_ok = True, ignore = shutil.ignore_patterns("__pycache__", "*.pyc", ".git", "*.pdb", "*.ilk", "*.obj", "*.tmp"),)
 
-def merge_path_list(current, incoming):
-    if not isinstance(current, list) or not all(isinstance(item, str) for item in current):
-        raise ValueError("application_list must be an array of paths")
-
-    result = list(current)
-    known = {os.path.normcase(item.replace("/", os.sep)) for item in current}
-
-    for item in incoming:
-        key = os.path.normcase(item.replace("/", os.sep))
-
-        if key not in known:
-            result.append(item)
-            known.add(key)
-
-    return result
-
 def get_manifest_list():
     result = []
 
@@ -242,10 +230,22 @@ def get_provider_name(directory):
 
 def copy_sdk_directory(source, destination, installation_root):
     script = REPOSITORY_DIRECTORY / "sdk/engine_interface/cmake/synchronize_sdk_tree.py"
-    subprocess.run([sys.executable, str(script), "--source", str(source), "--target", str(destination), "--managed-root", str(installation_root)], check = True)
+    subprocess.run([sys.executable, str(script), "--source", str(source), "--target", str(destination), "--managed-root", str(installation_root),], check = True,)
 
-def install_python_application(source, destination, runtime_directory, installed_api_directory, installation_root):
-    copy_directory(source, destination)
+def install_python_application(source, destination, installed_api_directory):
+    for path in sorted(source.rglob("*")):
+        relative = path.relative_to(source)
+
+        if any(part in {"easyvrui", "__pycache__", "third_party"} for part in relative.parts):
+            continue
+
+        if not path.is_file() or ((path.suffix != ".py") and ("resources" not in relative.parts[: -1])):
+            continue
+
+        target = destination / relative
+        target.parent.mkdir(parents = True, exist_ok = True)
+        shutil.copy2(path, target)
+
     requirement = source / "requirements.txt"
 
     if requirement.is_file():
@@ -264,18 +264,21 @@ def install_python_application(source, destination, runtime_directory, installed
 
         (destination / "requirements.txt").write_text("\n".join(line_list), encoding = "utf-8")
 
-    copy_sdk_directory(REPOSITORY_DIRECTORY / "sdk/api/python/easyvrui", destination / "easyvrui", installation_root)
+def install_application_resource(source, destination, resource_list):
+    for name in resource_list:
+        relative = Path(name)
+        path = (source / relative).resolve()
 
-    for path in runtime_directory.glob("engine_interface_native*"):
-        if path.is_file() and (path.suffix in {".pyd", ".json"}):
-            shutil.copy2(path, destination / path.name)
+        if relative.is_absolute() or not path.is_relative_to(source.resolve()):
+            raise ValueError(f"Application resource must stay within its source directory: {name}")
 
-    library = runtime_directory / "engine_interface.dll"
+        target = destination / relative
 
-    if library.is_file():
-        shutil.copy2(library, destination / library.name)
-
-    copy_directory(runtime_directory / "languages", destination / "languages")
+        if path.is_dir():
+            copy_directory(path, target)
+        else:
+            target.parent.mkdir(parents = True, exist_ok = True)
+            shutil.copy2(path, target)
 
 def install_repository(argument):
     configured = argument.destination
@@ -306,9 +309,10 @@ def install_repository(argument):
         raise FileNotFoundError("Build output is incomplete; run build.bat first")
 
     native_list = list(runtime_directory.glob("engine_interface_native*.pyd"))
+    binding_descriptor = runtime_directory / "engine_interface_native.json"
 
-    if not native_list:
-        raise FileNotFoundError("The native Python SDK module is missing; run build.bat first")
+    if (len(native_list) != 1) or (read_document(binding_descriptor).get("link_shared") is not False):
+        raise ValueError("Expected a single statically linked native Python SDK module; run build.bat first")
 
     for name in ("engine_interface.lib", "engine_interface_static.lib"):
         if not ((build_directory / "lib") / name).is_file():
@@ -327,30 +331,23 @@ def install_repository(argument):
 
     bin_directory = destination / "bin"
     engine_configuration_path = bin_directory / "config.json"
-    catalog_path = bin_directory / "application_catalog.json"
     configuration = read_document(engine_configuration_path) if engine_configuration_path.exists() else {}
-    catalog = read_document(catalog_path) if catalog_path.exists() else {}
     provider_list = configuration.setdefault("provider_list", [])
 
     if not isinstance(provider_list, list) or not all(isinstance(item, dict) for item in provider_list):
         raise ValueError("provider_list must be an array of objects")
 
     bin_directory.mkdir(parents = True, exist_ok = True)
-
-    for source in runtime_directory.iterdir():
-        if (source.name in {"config.json", "application_catalog.json"}) or (source.suffix == MANIFEST_EXTENSION):
-            continue
-
-        if source.is_dir():
-            if source.name == "easyvrui":
-                copy_sdk_directory(REPOSITORY_DIRECTORY / "sdk/api/python/easyvrui", bin_directory / source.name, destination)
-            else:
-                copy_directory(source, bin_directory / source.name)
-        elif source.suffix not in {".pdb", ".ilk", ".obj", ".tmp"}:
-            shutil.copy2(source, bin_directory / source.name)
-
-    copy_directory(REPOSITORY_DIRECTORY / "sdk/api", destination / "sdk/api")
+    shutil.copy2(runtime_directory / completion["engine"], bin_directory / completion["engine"])
+    copy_directory(runtime_directory / "actions", bin_directory / "actions")
+    installed_api_directory = destination / "sdk/api/python"
+    python_api_source = REPOSITORY_DIRECTORY / "sdk/api/python"
+    copy_sdk_directory(python_api_source / "easyvrui", installed_api_directory / "easyvrui", destination)
+    shutil.copy2(native_list[0], installed_api_directory / native_list[0].name)
+    shutil.copy2(binding_descriptor, installed_api_directory / binding_descriptor.name)
+    shutil.copy2(python_api_source / "requirements.txt", installed_api_directory / "requirements.txt")
     copy_sdk_directory(REPOSITORY_DIRECTORY / "sdk/api/cpp/include", destination / "sdk/api/cpp/include", destination)
+    copy_directory(REPOSITORY_DIRECTORY / "sdk/api/cpp/third_party/json", destination / "sdk/api/cpp/third_party/json")
     library_directory = destination / "sdk/engine_interface/lib"
     library_directory.mkdir(parents = True, exist_ok = True)
 
@@ -360,34 +357,37 @@ def install_repository(argument):
     sdk_runtime = destination / "sdk/engine_interface/bin"
     sdk_runtime.mkdir(parents = True, exist_ok = True)
     shutil.copy2(runtime_directory / "engine_interface.dll", sdk_runtime / "engine_interface.dll")
-    copy_directory(runtime_directory / "languages", sdk_runtime / "languages")
     copy_directory(REPOSITORY_DIRECTORY / "sdk/engine_interface/cmake", library_directory / "cmake/EngineInterface")
-    copy_sdk_directory(REPOSITORY_DIRECTORY / "sdk/api/cpp/include", destination / "sdk/engine_interface/include", destination)
+    copy_sdk_directory(REPOSITORY_DIRECTORY / "sdk/api/cpp/include", destination / "sdk/engine_interface/include", destination,)
     shutil.copy2(REPOSITORY_DIRECTORY / "sdk/api/cpp/third_party/json/json.hpp", destination / "sdk/engine_interface/include/json.hpp",)
 
     for path in export_file_list:
         if path.name in required_export_name_set:
             shutil.copy2(path, (library_directory / "cmake/EngineInterface") / path.name)
 
-    install_python_application(REPOSITORY_DIRECTORY / "sdk/api/python", destination / "sdk/api/python", runtime_directory, destination / "sdk/api/python", destination)
+    application_root = destination / "app"
+    desktop_configuration_path = (application_root / "desktop") / "config.json"
     record_map = {item["directory"]: item for item in completion["application_list"]}
     registered_provider_set = {(item.get("role"), item.get("name")) for item in provider_list}
 
     for relative, record in record_map.items():
         part_list = Path(relative).parts
-        executable = record["executable"]
-
-        if not (bin_directory / executable).is_file():
-            raise FileNotFoundError(bin_directory / executable)
+        executable = record["installed_executable"]
+        installed_directory = application_root / relative
+        installed_directory.mkdir(parents = True, exist_ok = True)
+        shutil.copy2(runtime_directory / record["executable"], installed_directory / executable)
+        install_application_resource(runtime_directory, installed_directory, record["build_resource_list"])
+        install_application_resource((REPOSITORY_DIRECTORY / "app") / relative, installed_directory, record["source_resource_list"])
+        configured_executable = (((Path("..") / "app") / relative) / executable).as_posix()
 
         if part_list[0] == "desktop":
-            configuration.setdefault("desktop", {"executable": executable, "argument_list": []})
+            configuration.setdefault("desktop", {"executable": configured_executable, "argument_list": []})
         elif part_list[0] in {"ime", "layout"}:
             role = part_list[0]
             name = get_provider_name((REPOSITORY_DIRECTORY / "app") / relative)
 
             if (role, name) not in registered_provider_set:
-                provider = {"name": name, "role": role, "executable": executable, "argument_list": []}
+                provider = {"name": name, "role": role, "executable": configured_executable, "argument_list": [],}
 
                 if role == "ime":
                     provider["language"] = LANGUAGE_MAP.get(part_list[1], part_list[1])
@@ -397,6 +397,7 @@ def install_repository(argument):
 
     manifest_name_set = set()
     application_path_list = []
+    desktop_path_list = []
     manifest_list = get_manifest_list()
     described_directory_set = {source.parent.relative_to(REPOSITORY_DIRECTORY / "app").as_posix() for source, manifest in manifest_list}
 
@@ -420,16 +421,17 @@ def install_repository(argument):
         if not isinstance(manifest_id, str) or (re.fullmatch(r"[A-Za-z0-9_-]+", manifest_id) is None):
             raise ValueError(f"Invalid application id: {source}")
 
-        name = manifest_id + MANIFEST_EXTENSION
+        identifier = manifest_id.casefold()
 
-        if name.casefold() in manifest_name_set:
+        if identifier in manifest_name_set:
             raise ValueError(f"Duplicate application manifest id: {manifest_id}")
 
-        manifest_name_set.add(name.casefold())
+        manifest_name_set.add(identifier)
+        installed_directory = application_root / relative
 
         if launch["runtime"] == "python":
-            installed_directory = (bin_directory / "python") / relative
-            install_python_application(source.parent, installed_directory, runtime_directory, destination / "sdk/api/python", destination)
+            install_python_application(source.parent, installed_directory, installed_api_directory)
+            name = (manifest_id if manifest_id.startswith("easyvrui_") else ("easyvrui_" + manifest_id)) + MANIFEST_EXTENSION
             script = Path(launch["script"])
 
             if script.is_absolute() or not (source.parent / script).resolve().is_relative_to(source.parent.resolve()):
@@ -438,14 +440,15 @@ def install_repository(argument):
             if not (installed_directory / script).is_file():
                 raise FileNotFoundError(installed_directory / script)
 
-            launch["script"] = ((Path("python") / relative) / script).as_posix()
+            launch["script"] = script.as_posix()
         elif launch["runtime"] == "native":
             record = record_map.get(relative)
 
             if record is None:
                 raise ValueError(f"Application has no compiled main.cpp target: {source}")
 
-            launch["executable"] = record["executable"]
+            launch["executable"] = record["installed_executable"]
+            name = Path(record["installed_executable"]).with_suffix(MANIFEST_EXTENSION).name
         else:
             raise ValueError(f"Unsupported application runtime: {source}")
 
@@ -455,14 +458,15 @@ def install_repository(argument):
             image = (source.parent / icon["path"]).resolve().read_bytes()
             manifest["icon"] = {"base64": base64.b64encode(image).decode("ascii")}
 
-        write_document(bin_directory / name, manifest)
-        application_path_list.append(name)
+        manifest_path = installed_directory / name
+        write_document(manifest_path, manifest)
+        application_path_list.append(manifest_path.relative_to(destination).as_posix())
+        desktop_path_list.append(Path(os.path.relpath(manifest_path, desktop_configuration_path.parent)).as_posix())
 
     configuration.setdefault("ipc_service_port", 49537)
     configuration.setdefault("access_credential", secrets.token_hex(32))
-    catalog["application_list"] = merge_path_list(catalog.get("application_list", []), application_path_list)
     write_document(engine_configuration_path, configuration)
-    write_document(catalog_path, catalog)
+    write_document(desktop_configuration_path, {"application_list": desktop_path_list})
     write_document(destination / "installation.json", {"configuration": completion["configuration"], "application_list": application_path_list, "provider_count": len(provider_list), "python_version": completion["python_version"],},)
     print(f"Installed: {destination}\nStart: {bin_directory / completion['engine']}")
 

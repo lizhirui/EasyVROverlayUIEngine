@@ -1,6 +1,7 @@
 #pragma once
 
 #include "easyvrui/common/value.h"
+#include <json.hpp>
 #include <pybind11/pybind11.h>
 #include <exception>
 #include <functional>
@@ -25,7 +26,7 @@ class python_module
             };
         }
 
-        static std::function<void(const easyvrui::json &)> create_completion(pybind11::object completion);
+        static std::function<void(const nlohmann::json &)> create_completion(pybind11::object completion);
         static std::function<void(bool)> create_input_completion(pybind11::object completion);
         static void translate_exception(std::exception_ptr error);
         static void run_application(const std::string &application_name);

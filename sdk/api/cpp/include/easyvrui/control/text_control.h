@@ -21,8 +21,8 @@ namespace easyvrui
             ENGINE_INTERFACE_API text_control(const u32string &name, const u32string &type);
 
         public:
-            event_container<event_data_t &> on_foreground_color_changed;
-            event_container<event_data_t &> on_font_changed;
+            event_container<event_args_t> on_foreground_color_changed;
+            event_container<event_args_t> on_font_changed;
 
             ENGINE_INTERFACE_API virtual uint32_t get_foreground_color() const;
             ENGINE_INTERFACE_API virtual void set_foreground_color(uint32_t value);

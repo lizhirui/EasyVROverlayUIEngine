@@ -1,4 +1,6 @@
 #include "control_base.h"
+#include "easyvrui/common/require.h"
+#include "common/value_validation.h"
 #include "common/value.h"
 #include "core/ui_runtime.h"
 #include "text_editor.h"
@@ -33,6 +35,27 @@ namespace easyvrui
     const u32string &control_base::get_type() const
     {
         return TYPE;
+    }
+
+    const u32string &control_base::get_tag() const
+    {
+        return tag;
+    }
+
+    void control_base::set_tag(const u32string &value)
+    {
+        auto retained = get_retained_owner();
+
+        if(tag == value)
+        {
+            return;
+        }
+
+        auto previous = tag;
+        tag = value;
+        notify_property_changed(U"tag", previous, value, nullptr, false);
+        event_args_t event;
+        on_tag_changed.call(*this, event);
     }
 
     control_base::~control_base()
@@ -163,7 +186,7 @@ namespace easyvrui
         }
     }
 
-    void control_base::process_input(event_data_t &)
+    void control_base::process_input(control_input_event_args_t &)
     {
     }
 
@@ -173,13 +196,13 @@ namespace easyvrui
         return weak_from_this().lock();
     }
 
-    optional<event_data_t> control_base::notify_property_changed(u32string_view name, const property_value &old, const property_value &next, event_container<event_data_t &> *specific, bool redraw)
+    bool control_base::notify_property_changed(u32string_view name, bool changed, event_container<event_args_t> *specific, bool redraw)
     {
         auto retained = get_retained_owner();
 
-        if(old == next)
+        if(!changed)
         {
-            return nullopt;
+            return false;
         }
 
         if(redraw)
@@ -187,17 +210,15 @@ namespace easyvrui
             invalidate();
         }
 
-        event_data_t event{*this, {}, u32string(name) + U"_changed"};
-        event.data.insert(U"property", u32string(name));
-        event.data.insert(U"old", old);
-        event.data.insert(U"new", next);
-        on_property_changed.call(*this, event);
+        property_changed_event_args_t property{{}, u32string(name)};
+        on_property_changed.call(*this, property);
 
-        if(specific != nullptr)
+        if(specific)
         {
+            event_args_t event;
             specific->call(*this, event);
         }
 
-        return event;
+        return true;
     }
 }

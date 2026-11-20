@@ -14,7 +14,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 4,
                                 "name": "menuitem_new_file",
                                 "property_map":
@@ -35,7 +34,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 5,
                                 "name": "menuitem_open_file",
                                 "property_map":
@@ -56,7 +54,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 6,
                                 "name": "menuitem_separator_save",
                                 "property_map":
@@ -77,7 +74,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 7,
                                 "name": "menuitem_save_file",
                                 "property_map":
@@ -98,7 +94,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 8,
                                 "name": "menuitem_save_as",
                                 "property_map":
@@ -119,7 +114,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 9,
                                 "name": "menuitem_move_file",
                                 "property_map":
@@ -135,7 +129,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 10,
                                 "name": "menuitem_close_file",
                                 "property_map":
@@ -156,7 +149,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 11,
                                 "name": "menuitem_separator_exit",
                                 "property_map":
@@ -177,7 +169,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 12,
                                 "name": "menuitem_exit",
                                 "property_map":
@@ -197,7 +188,6 @@
                             }
                         ],
                         "collection_name": "control_list",
-                        "collection_text": "",
                         "key": 3,
                         "name": "menuitem_file",
                         "property_map":
@@ -216,7 +206,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 14,
                                 "name": "menuitem_undo",
                                 "property_map":
@@ -237,7 +226,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 15,
                                 "name": "menuitem_redo",
                                 "property_map":
@@ -258,7 +246,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 16,
                                 "name": "menuitem_separator_clipboard",
                                 "property_map":
@@ -279,7 +266,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 17,
                                 "name": "menuitem_cut",
                                 "property_map":
@@ -300,7 +286,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 18,
                                 "name": "menuitem_copy",
                                 "property_map":
@@ -321,7 +306,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 19,
                                 "name": "menuitem_paste",
                                 "property_map":
@@ -342,7 +326,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 20,
                                 "name": "menuitem_remove",
                                 "property_map":
@@ -363,7 +346,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 21,
                                 "name": "menuitem_select_all",
                                 "property_map":
@@ -384,7 +366,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 22,
                                 "name": "menuitem_separator_rename",
                                 "property_map":
@@ -405,7 +386,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 23,
                                 "name": "menuitem_rename",
                                 "property_map":
@@ -425,7 +405,6 @@
                             }
                         ],
                         "collection_name": "control_list",
-                        "collection_text": "",
                         "key": 13,
                         "name": "menuitem_edit",
                         "property_map":
@@ -444,7 +423,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 25,
                                 "name": "menuitem_separator_zoom",
                                 "property_map":
@@ -465,7 +443,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 26,
                                 "name": "menuitem_zoom_in",
                                 "property_map":
@@ -481,7 +458,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 27,
                                 "name": "menuitem_zoom_out",
                                 "property_map":
@@ -497,7 +473,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 28,
                                 "name": "menuitem_zoom_reset",
                                 "property_map":
@@ -517,7 +492,6 @@
                             }
                         ],
                         "collection_name": "control_list",
-                        "collection_text": "",
                         "key": 24,
                         "name": "menuitem_view",
                         "property_map":
@@ -542,7 +516,6 @@
                                             {
                                                 "child_list": [],
                                                 "collection_name": "control_list",
-                                                "collection_text": "",
                                                 "key": 32,
                                                 "name": "menuitem_align_left",
                                                 "property_map":
@@ -563,7 +536,6 @@
                                             {
                                                 "child_list": [],
                                                 "collection_name": "control_list",
-                                                "collection_text": "",
                                                 "key": 33,
                                                 "name": "menuitem_align_top",
                                                 "property_map":
@@ -584,7 +556,6 @@
                                             {
                                                 "child_list": [],
                                                 "collection_name": "control_list",
-                                                "collection_text": "",
                                                 "key": 34,
                                                 "name": "menuitem_align_right",
                                                 "property_map":
@@ -605,7 +576,6 @@
                                             {
                                                 "child_list": [],
                                                 "collection_name": "control_list",
-                                                "collection_text": "",
                                                 "key": 35,
                                                 "name": "menuitem_align_bottom",
                                                 "property_map":
@@ -625,7 +595,6 @@
                                             }
                                         ],
                                         "collection_name": "control_list",
-                                        "collection_text": "",
                                         "key": 31,
                                         "name": "menuitem_align_edge",
                                         "property_map":
@@ -644,7 +613,6 @@
                                             {
                                                 "child_list": [],
                                                 "collection_name": "control_list",
-                                                "collection_text": "",
                                                 "key": 37,
                                                 "name": "menuitem_align_center",
                                                 "property_map":
@@ -665,7 +633,6 @@
                                             {
                                                 "child_list": [],
                                                 "collection_name": "control_list",
-                                                "collection_text": "",
                                                 "key": 38,
                                                 "name": "menuitem_align_horizontal",
                                                 "property_map":
@@ -686,7 +653,6 @@
                                             {
                                                 "child_list": [],
                                                 "collection_name": "control_list",
-                                                "collection_text": "",
                                                 "key": 39,
                                                 "name": "menuitem_align_vertical",
                                                 "property_map":
@@ -706,7 +672,6 @@
                                             }
                                         ],
                                         "collection_name": "control_list",
-                                        "collection_text": "",
                                         "key": 36,
                                         "name": "menuitem_align_center_menu",
                                         "property_map":
@@ -721,7 +686,6 @@
                                     }
                                 ],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 30,
                                 "name": "menuitem_alignment",
                                 "property_map":
@@ -740,7 +704,6 @@
                                     {
                                         "child_list": [],
                                         "collection_name": "control_list",
-                                        "collection_text": "",
                                         "key": 41,
                                         "name": "menuitem_same_width",
                                         "property_map":
@@ -756,7 +719,6 @@
                                     {
                                         "child_list": [],
                                         "collection_name": "control_list",
-                                        "collection_text": "",
                                         "key": 42,
                                         "name": "menuitem_same_height",
                                         "property_map":
@@ -771,7 +733,6 @@
                                     }
                                 ],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 40,
                                 "name": "menuitem_size",
                                 "property_map":
@@ -790,7 +751,6 @@
                                     {
                                         "child_list": [],
                                         "collection_name": "control_list",
-                                        "collection_text": "",
                                         "key": 44,
                                         "name": "menuitem_distribute_horizontal",
                                         "property_map":
@@ -806,7 +766,6 @@
                                     {
                                         "child_list": [],
                                         "collection_name": "control_list",
-                                        "collection_text": "",
                                         "key": 45,
                                         "name": "menuitem_distribute_vertical",
                                         "property_map":
@@ -821,7 +780,6 @@
                                     }
                                 ],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 43,
                                 "name": "menuitem_spacing",
                                 "property_map":
@@ -840,7 +798,6 @@
                                     {
                                         "child_list": [],
                                         "collection_name": "control_list",
-                                        "collection_text": "",
                                         "key": 47,
                                         "name": "menuitem_bring_front",
                                         "property_map":
@@ -856,7 +813,6 @@
                                     {
                                         "child_list": [],
                                         "collection_name": "control_list",
-                                        "collection_text": "",
                                         "key": 48,
                                         "name": "menuitem_send_back",
                                         "property_map":
@@ -871,7 +827,6 @@
                                     }
                                 ],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 46,
                                 "name": "menuitem_order",
                                 "property_map":
@@ -886,7 +841,6 @@
                             }
                         ],
                         "collection_name": "control_list",
-                        "collection_text": "",
                         "key": 29,
                         "name": "menuitem_layout",
                         "property_map":
@@ -905,7 +859,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 50,
                                 "name": "menuitem_export_python",
                                 "property_map":
@@ -921,7 +874,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 51,
                                 "name": "menuitem_export_cpp",
                                 "property_map":
@@ -936,7 +888,6 @@
                             }
                         ],
                         "collection_name": "control_list",
-                        "collection_text": "",
                         "key": 49,
                         "name": "menuitem_export",
                         "property_map":
@@ -955,7 +906,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 53,
                                 "name": "menuitem_run_preview",
                                 "property_map":
@@ -975,7 +925,6 @@
                             }
                         ],
                         "collection_name": "control_list",
-                        "collection_text": "",
                         "key": 52,
                         "name": "menuitem_execution",
                         "property_map":
@@ -990,7 +939,6 @@
                     }
                 ],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 2,
                 "name": "menubar_main",
                 "property_map":
@@ -1127,7 +1075,6 @@
                 ],
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 54,
                 "name": "toolbar_command",
                 "property_map":
@@ -1168,7 +1115,6 @@
                                     {
                                         "child_list": [],
                                         "collection_name": "control_list",
-                                        "collection_text": "",
                                         "key": 58,
                                         "name": "label_toolbox",
                                         "property_map":
@@ -1211,7 +1157,6 @@
                                     {
                                         "child_list": [],
                                         "collection_name": "control_list",
-                                        "collection_text": "",
                                         "key": 59,
                                         "name": "scrollpanel_toolbox",
                                         "property_map":
@@ -1237,7 +1182,6 @@
                                     }
                                 ],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 57,
                                 "name": "panel_toolbox_group",
                                 "property_map":
@@ -1262,7 +1206,6 @@
                                     {
                                         "child_list": [],
                                         "collection_name": "control_list",
-                                        "collection_text": "",
                                         "key": 61,
                                         "name": "label_object_tree",
                                         "property_map":
@@ -1305,7 +1248,6 @@
                                     {
                                         "child_list": [],
                                         "collection_name": "control_list",
-                                        "collection_text": "",
                                         "key": 62,
                                         "name": "treeview_object",
                                         "node_list": [],
@@ -1348,7 +1290,6 @@
                                     }
                                 ],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 60,
                                 "name": "panel_tree_group",
                                 "property_map":
@@ -1369,7 +1310,6 @@
                             }
                         ],
                         "collection_name": "control_list",
-                        "collection_text": "",
                         "key": 56,
                         "name": "splitter_navigation",
                         "property_map":
@@ -1404,7 +1344,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 64,
                                 "name": "tabcontrol_document",
                                 "property_map":
@@ -1431,7 +1370,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 65,
                                 "name": "blank_grid_property",
                                 "property_map":
@@ -1452,7 +1390,6 @@
                             }
                         ],
                         "collection_name": "control_list",
-                        "collection_text": "",
                         "key": 63,
                         "name": "splitter_editor",
                         "property_map":
@@ -1478,7 +1415,6 @@
                     }
                 ],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 55,
                 "name": "splitter_workspace",
                 "property_map":
@@ -1504,7 +1440,6 @@
             }
         ],
         "collection_name": "",
-        "collection_text": "",
         "key": 1,
         "name": "designer_main_ui",
         "property_map":

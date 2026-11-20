@@ -1,4 +1,5 @@
 #include "process_launcher.h"
+#include "easyvrui/common/require.h"
 #include "common/error.h"
 #include "common/text_encoding.h"
 #include <Windows.h>

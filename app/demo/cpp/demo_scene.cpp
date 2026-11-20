@@ -1,4 +1,5 @@
 #include "demo_scene.h"
+#include "application_support.h"
 #include <easyvrui.h>
 #include <algorithm>
 #include <cstdint>
@@ -19,14 +20,13 @@ u32string demo_scene::get_window_title() const
         title += U'0';
     }
 
-    return title + convert_str_to_u32str(to_string(counter));
+    return title + demo_support::convert_str_to_u32str(to_string(counter));
 }
 
-void demo_scene::window_instance_closed(event_data_t &event)
+void demo_scene::window_instance_closed(control_base &source)
 {
-    uint64_t window_id = event.source.get_id();
+    uint64_t window_id = source.get_id();
     duplicate_count_map.erase(window_id);
-    dialog_map.erase(window_id);
     auto screen_iterator = screen_window_map.find(window_id);
 
     if(screen_iterator != screen_window_map.end())
@@ -65,11 +65,6 @@ void demo_scene::remove_screen_window(uint64_t owner_id, uint64_t viewer_id)
     }
 }
 
-void demo_scene::window_dialog_finished(const weak_ptr<translator_window> &, uint64_t owner_id, event_data_t &)
-{
-    dialog_map.erase(owner_id);
-}
-
 void demo_scene::track_window(const shared_ptr<window> &item)
 {
     erase_if(window_list, [](const weak_ptr<window> &entry)
@@ -79,9 +74,9 @@ void demo_scene::track_window(const shared_ptr<window> &item)
 
     window_list.push_back(item);
 
-    item->on_closed += [this](control_base &, event_data_t &event)
+    item->on_closed += [this](control_base &source, event_args_t &)
     {
-        window_instance_closed(event);
+        window_instance_closed(source);
     };
 }
 
@@ -116,7 +111,6 @@ demo_scene::~demo_scene()
         if(auto item = entry.lock())
         {
             item->on_closed.clear();
-            item->on_dialog_finished.clear();
 
             if(auto translator = dynamic_pointer_cast<translator_window>(item))
             {
@@ -176,34 +170,34 @@ shared_ptr<translator_window> demo_scene::create_window(const reference_object_t
 
     weak_ptr<translator_window> owner = window_instance;
 
-    window_instance->get_control_list()[U"button_dialog"].on_click += [this, owner](control_base &, event_data_t &)
+    window_instance->get_control_list()[U"button_dialog"].on_click += [this, owner](control_base &, event_args_t &)
     {
         button_dialog_click(owner);
     };
 
-    window_instance->get_control_list()[U"button_duplicate"].on_click += [this, owner](control_base &, event_data_t &)
+    window_instance->get_control_list()[U"button_duplicate"].on_click += [this, owner](control_base &, event_args_t &)
     {
         button_duplicate_click(owner);
     };
 
-    window_instance->get_screen_viewer_button().on_click += [this, owner](control_base &, event_data_t &)
+    window_instance->get_screen_viewer_button().on_click += [this, owner](control_base &, event_args_t &)
     {
         button_screen_viewer_click(owner);
     };
 
     auto &file = dynamic_cast<easyvrui::menuitem &>(window_instance->get_menu()->get_control_list()[U"menuitem_file"]).get_control_list();
 
-    file[U"menuitem_new"].on_click += [this, owner](control_base &, event_data_t &)
+    file[U"menuitem_new"].on_click += [this, owner](control_base &, event_args_t &)
     {
         button_duplicate_click(owner);
     };
 
-    file[U"menuitem_settings"].on_click += [this, owner](control_base &, event_data_t &)
+    file[U"menuitem_settings"].on_click += [this, owner](control_base &, event_args_t &)
     {
         button_dialog_click(owner);
     };
 
-    file[U"menuitem_screen"].on_click += [this, owner](control_base &, event_data_t &)
+    file[U"menuitem_screen"].on_click += [this, owner](control_base &, event_args_t &)
     {
         button_screen_viewer_click(owner);
     };
@@ -246,16 +240,6 @@ shared_ptr<translator_window> demo_scene::duplicate_window(translator_window &so
 
 shared_ptr<configuration_window> demo_scene::show_configuration_dialog(const shared_ptr<translator_window> &owner)
 {
-    auto iterator = dialog_map.find(owner->get_id());
-
-    if(iterator != dialog_map.end())
-    {
-        if(auto existing = iterator->second.lock(); existing && !existing->get_closed())
-        {
-            return existing;
-        }
-    }
-
     auto window_dialog = make_shared<configuration_window>(U"configuration");
     pose_t owner_pose{owner->get_position(), quat_t::create_from_euler(owner->get_rotation())};
     auto initial_pose = owner_pose * pose_t{DIALOG_POSITION, quat_t{}};
@@ -264,15 +248,6 @@ shared_ptr<configuration_window> demo_scene::show_configuration_dialog(const sha
     window_dialog->set_position(initial_pose.position);
     window_dialog->set_rotation(initial_pose.rotation.get_euler_angle_vector());
     window_dialog->set_physical_scale(owner->get_physical_scale());
-    dialog_map[owner->get_id()] = window_dialog;
-    weak_ptr<translator_window> weak_owner = owner;
-    uint64_t owner_id = owner->get_id();
-
-    window_dialog->on_dialog_finished += [this, weak_owner, owner_id](control_base &, event_data_t &event)
-    {
-        window_dialog_finished(weak_owner, owner_id, event);
-    };
-
     track_window(window_dialog);
 
     try
@@ -281,7 +256,6 @@ shared_ptr<configuration_window> demo_scene::show_configuration_dialog(const sha
     }
     catch(...)
     {
-        dialog_map.erase(owner->get_id());
         window_dialog->dispose();
         throw;
     }
@@ -292,7 +266,7 @@ shared_ptr<configuration_window> demo_scene::show_configuration_dialog(const sha
 shared_ptr<screen_window> demo_scene::show_screen_window(const shared_ptr<translator_window> &owner)
 {
     screen_window_count++;
-    u32string number = convert_str_to_u32str(to_string(screen_window_count));
+    u32string number = demo_support::convert_str_to_u32str(to_string(screen_window_count));
 
     if(screen_window_count < TWO_DIGIT_BOUNDARY)
     {
@@ -328,7 +302,7 @@ shared_ptr<screen_window> demo_scene::show_screen_window(const shared_ptr<transl
         remove_screen_window(owner_id, viewer_id);
         screen_window_map[owner_id].push_back(viewer);
 
-        viewer->on_closed += [this, owner_id, viewer_id](control_base &, event_data_t &)
+        viewer->on_closed += [this, owner_id, viewer_id](control_base &, event_args_t &)
         {
             remove_screen_window(owner_id, viewer_id);
         };

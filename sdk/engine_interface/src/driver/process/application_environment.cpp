@@ -1,4 +1,5 @@
 #include "application_environment.h"
+#include "easyvrui/common/require.h"
 #include "easyvrui/application.h"
 #include "common/error.h"
 #include <Windows.h>
@@ -9,6 +10,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace std;
@@ -102,16 +104,28 @@ namespace easyvrui
         }
     }
 
-    filesystem::path get_framework_resource_directory()
+    filesystem::path get_installation_directory(const filesystem::path &directory)
     {
-        auto directory = get_framework_directory() / "languages";
+        auto current = directory;
 
-        if(filesystem::is_directory(directory))
+        while(!current.empty())
         {
-            return directory;
+            if(filesystem::is_regular_file(current / "installation.json") && filesystem::is_regular_file(current / "bin/easyvrui_engine.exe"))
+            {
+                return current;
+            }
+
+            auto parent = current.parent_path();
+
+            if(parent.empty() || (parent == current))
+            {
+                break;
+            }
+
+            current = move(parent);
         }
 
-        return std::filesystem::path(ENGINE_INTERFACE_RESOURCE_DIRECTORY);
+        return {};
     }
 }
 

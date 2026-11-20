@@ -1,6 +1,5 @@
 #include "python_public_value_binding.h"
 #include "python_diagnostic_binding.h"
-#include "python_public_utility_binding.h"
 #include "python_error.h"
 #include "python_property_binding.h"
 #include "easyvrui/application_catalog.h"
@@ -125,7 +124,7 @@ void python_public_value_binding::bind_keyboard_value(py::module_ &module)
     .value("f23", easyvrui::keyboard_key_t::f23)
     .value("f24", easyvrui::keyboard_key_t::f24);
     py::class_<easyvrui::keyboard_modifier_t>(module, "keyboard_modifier")
-    .def(py::init<>())
+    .def(py::init<bool, bool, bool, bool>(), py::arg("ctrl") = false, py::arg("shift") = false, py::arg("alt") = false, py::arg("meta") = false)
     .def_readwrite("ctrl", &easyvrui::keyboard_modifier_t::ctrl)
     .def_readwrite("shift", &easyvrui::keyboard_modifier_t::shift)
     .def_readwrite("alt", &easyvrui::keyboard_modifier_t::alt)
@@ -297,8 +296,7 @@ void python_public_value_binding::bind_language_value(py::module_ &module)
     .value("grid_value_rejected", easyvrui::error_key_t::grid_value_rejected)
     .value("grid_value_type_required", easyvrui::error_key_t::grid_value_type_required)
     .value("grid_write_result_invalid", easyvrui::error_key_t::grid_write_result_invalid)
-    .value("process_launch_failed", easyvrui::error_key_t::process_launch_failed)
-    .value("count", easyvrui::error_key_t::count);
+    .value("process_launch_failed", easyvrui::error_key_t::process_launch_failed);
     py::enum_<easyvrui::language_key_t>(module, "language_key")
     .value("unknown", easyvrui::language_key_t::unknown)
     .value("service_disconnected", easyvrui::language_key_t::service_disconnected)
@@ -321,14 +319,49 @@ void python_public_value_binding::bind_language_value(py::module_ &module)
     .value("service_startup_timeout", easyvrui::language_key_t::service_startup_timeout)
     .value("executable_location_failed", easyvrui::language_key_t::executable_location_failed)
     .value("native_service_required", easyvrui::language_key_t::native_service_required)
-    .value("native_service_start_failed", easyvrui::language_key_t::native_service_start_failed)
-    .value("count", easyvrui::language_key_t::count);
+    .value("native_service_start_failed", easyvrui::language_key_t::native_service_start_failed);
     py::class_<easyvrui::language_pack>(module, "language_pack")
-    .def_static("get_current", &easyvrui::language_pack::get_current, py::return_value_policy::reference)
-    .def("select_language", &easyvrui::language_pack::select_language, py::arg("language"))
-    .def("get_code", &easyvrui::language_pack::get_code)
-    .def("get_text", &easyvrui::language_pack::get_text, py::arg("key"))
-    .def("get_message", &easyvrui::language_pack::get_message, py::arg("key"), py::arg("argument_list"));
+    .def_property_readonly_static("current", [](py::object) -> easyvrui::language_pack &
+    {
+        return easyvrui::language_pack::get_current();
+    },
+    py::return_value_policy::reference)
+    .def_static("load_directory", &easyvrui::language_pack::load_directory, py::arg("path"))
+    .def_property("locale", &easyvrui::language_pack::get_code, &easyvrui::language_pack::select_language)
+    .def_property_readonly("available_locale_list", &easyvrui::language_pack::get_available_locale_list)
+    .def_property_readonly("key_list", &easyvrui::language_pack::get_key_list)
+    .def("__len__", &easyvrui::language_pack::get_size)
+
+    .def("__contains__", [](const easyvrui::language_pack &pack, const u32string &key)
+    {
+        return pack.find_text(key).has_value();
+    })
+
+    .def("__getitem__", [](const easyvrui::language_pack &pack, const u32string &key)
+    {
+        auto value = pack.find_text(key);
+
+        if(!value)
+        {
+            throw py::key_error(py::cast(key).cast<string>());
+        }
+
+        return *value;
+    })
+
+    .def("format", [](const easyvrui::language_pack &pack, const string &key, const py::args &argument_list)
+    {
+        vector<string> value_list;
+        value_list.reserve(argument_list.size());
+
+        for(py::handle value : argument_list)
+        {
+            value_list.push_back(py::str(value).cast<string>());
+        }
+
+        return pack.get_message(key, value_list);
+    },
+    py::arg("key"));
 
     module.def("get_language_key", [](easyvrui::error_key_t key)
     {
@@ -352,7 +385,7 @@ void python_public_value_binding::bind_value_operation(py::module_ &module)
     provider.def(py::self == py::self);
     module.attr("font").attr("DEFAULT_SIZE") = easyvrui::font_t::DEFAULT_SIZE;
     module.attr("grid_column").attr("DEFAULT_WIDTH") = easyvrui::grid_column_t::DEFAULT_WIDTH;
-    module.attr("listview_column").attr("DEFAULT_WIDTH") = easyvrui::listview_column_t::DEFAULT_WIDTH;
+    module.attr("listview_column").attr("DEFAULT_WIDTH") = easyvrui::listview_column::DEFAULT_WIDTH;
 }
 
 void python_public_value_binding::bind_type_list(py::module_ &module)
@@ -363,5 +396,4 @@ void python_public_value_binding::bind_type_list(py::module_ &module)
     bind_language_value(module);
     bind_value_operation(module);
     python_diagnostic_binding::bind_type_list(module);
-    python_public_utility_binding::bind_function_list(module);
 }

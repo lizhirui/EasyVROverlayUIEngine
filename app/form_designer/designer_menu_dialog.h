@@ -1,6 +1,7 @@
 #pragma once
 
 #include "designer_menu_dialog_ui.h"
+#include "design_property_map.h"
 #include "designer_control_registry.h"
 #include "designer_language.h"
 #include "document/design_document.h"
@@ -37,7 +38,6 @@ class designer_menu_dialog : public designer_menu_dialog_ui
         static constexpr size_t INDENT_WIDTH = 4u;
         designer_language language;
         std::vector<std::u32string> shortcut_key_list;
-        std::shared_ptr<designer_image_dialog> icon_picker;
         std::vector<menu_entry_t> entry_list;
         std::vector<menu_entry_t> original_list;
         design_node_t original_bar;
@@ -54,7 +54,7 @@ class designer_menu_dialog : public designer_menu_dialog_ui
         static const std::u32string &get_field_name(designer_property_role_t role);
         static bool get_entry_flag(const menu_entry_t &entry, const std::u32string &name, bool fallback);
         static std::u32string get_entry_text(const menu_entry_t &entry);
-        static void set_entry_value(menu_entry_t &entry, const std::u32string &name, easyvrui::property_value value);
+        static void set_entry_value(menu_entry_t &entry, const std::u32string &name, design_property_value_t value);
         virtual void append_source(const design_node_t &node, size_t depth);
         virtual size_t get_subtree_end(size_t index) const;
         virtual void normalize_depth();

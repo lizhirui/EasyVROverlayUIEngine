@@ -17,6 +17,9 @@ namespace easyvrui
     {
         private:
             friend class window;
+            friend class ui_runtime;
+            friend class menu_container;
+            friend class control_access;
 
             struct row_t
             {
@@ -59,6 +62,7 @@ namespace easyvrui
             std::u32string get_label(const std::u32string &text) const;
             std::u32string get_normalized_key(const std::u32string &key) const;
             char32_t get_mnemonic(const std::u32string &text) const;
+            size_t get_mnemonic_index(const std::u32string &text) const;
             bool get_shortcut_matches(const std::u32string &shortcut, const std::u32string &key, bool shift, bool ctrl, bool alt, bool meta) const;
             double get_text_width(const std::u32string &text) const;
             layout_t get_layout() const;
@@ -69,14 +73,22 @@ namespace easyvrui
             void render_row(render_context &context, const row_t &row) const;
 
         protected:
+            ENGINE_INTERFACE_API virtual render_rectangle_t get_item_rectangle(const menuitem &item) const;
+            ENGINE_INTERFACE_API virtual render_rectangle_t get_popup_rectangle(const menuitem &item) const;
+            ENGINE_INTERFACE_API virtual menuitem *get_item_at(double left, double top) const;
+            ENGINE_INTERFACE_API virtual bool contains_point(double left, double top) const;
+            ENGINE_INTERFACE_API virtual void invoke_item(menuitem &item);
+            ENGINE_INTERFACE_API virtual void hover_item(menuitem &item);
+            ENGINE_INTERFACE_API virtual bool handle_key(const std::u32string &key, bool shift = false, bool ctrl = false, bool alt = false, bool meta = false);
+            ENGINE_INTERFACE_API virtual void notify_structure_changed();
             ENGINE_INTERFACE_API void render(render_context &context) const override;
             ENGINE_INTERFACE_API void render_overlay(render_context &context) const override;
 
         public:
-            event_container<event_data_t &> on_font_changed;
-            event_container<event_data_t &> on_row_height_changed;
-            event_container<event_data_t &> on_opening;
-            event_container<event_data_t &> on_closed;
+            event_container<event_args_t> on_font_changed;
+            event_container<event_args_t> on_row_height_changed;
+            event_container<event_args_t> on_opening;
+            event_container<event_args_t> on_closed;
 
             ENGINE_INTERFACE_API explicit menubar(const std::u32string &name);
             ENGINE_INTERFACE_API bool is_focusable() const override;
@@ -86,16 +98,8 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual void set_row_height(uint64_t value);
             ENGINE_INTERFACE_API virtual bool get_is_open() const;
             ENGINE_INTERFACE_API virtual bool get_is_submenu_open(const menuitem &item) const;
-            ENGINE_INTERFACE_API virtual render_rectangle_t get_item_rectangle(const menuitem &item) const;
-            ENGINE_INTERFACE_API virtual render_rectangle_t get_popup_rectangle(const menuitem &item) const;
-            ENGINE_INTERFACE_API virtual menuitem *get_item_at(double left, double top) const;
-            ENGINE_INTERFACE_API virtual bool contains_point(double left, double top) const;
             ENGINE_INTERFACE_API virtual void open();
             ENGINE_INTERFACE_API virtual void close(bool restore_focus = true);
-            ENGINE_INTERFACE_API virtual void invoke_item(menuitem &item);
-            ENGINE_INTERFACE_API virtual void hover_item(menuitem &item);
-            ENGINE_INTERFACE_API virtual bool handle_key(const std::u32string &key, bool shift = false, bool ctrl = false, bool alt = false, bool meta = false);
-            ENGINE_INTERFACE_API virtual void notify_structure_changed();
             ENGINE_INTERFACE_API void set_visible(bool value) override;
             ENGINE_INTERFACE_API void set_enabled(bool value) override;
     };

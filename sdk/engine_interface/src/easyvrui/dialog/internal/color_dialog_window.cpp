@@ -46,9 +46,9 @@ namespace easyvrui
                 return (mode == surface_type_t::new_preview) || (mode == surface_type_t::old_preview);
             }
 
-            void update_from_pointer(event_data_t &event)
+            void update_from_pointer(control_input_event_args_t &event)
             {
-                if((!owner || get_is_preview()) || (!event.data.contains(U"x") || !event.data.contains(U"y")))
+                if((!owner || get_is_preview()) || (!event.has_local_position || !event.has_local_position))
                 {
                     return;
                 }
@@ -61,8 +61,8 @@ namespace easyvrui
                     return;
                 }
 
-                double x = clamp(event.data.get_property<double>(U"x") / (width - 1.0), 0.0, 1.0);
-                double y = clamp(event.data.get_property<double>(U"y") / (height - 1.0), 0.0, 1.0);
+                double x = clamp(event.x / (width - 1.0), 0.0, 1.0);
+                double y = clamp(event.y / (height - 1.0), 0.0, 1.0);
 
                 if(mode == surface_type_t::alpha)
                 {
@@ -134,7 +134,7 @@ namespace easyvrui
                 cached_rgb = rgb;
             }
 
-            void handle_input(event_data_t &event)
+            void handle_input(control_input_event_args_t &event)
             {
                 control::process_input(event);
 
@@ -144,21 +144,21 @@ namespace easyvrui
                     return;
                 }
 
-                if(event.name == U"pointer_down")
+                if(event.type == control_input_type_t::pointer_down)
                 {
                     dragging = true;
                     update_from_pointer(event);
                 }
-                else if((event.name == U"pointer_move") && dragging)
+                else if((event.type == control_input_type_t::pointer_move) && dragging)
                 {
                     update_from_pointer(event);
                 }
-                else if((event.name == U"pointer_up") && dragging)
+                else if((event.type == control_input_type_t::pointer_up) && dragging)
                 {
                     update_from_pointer(event);
                     dragging = false;
                 }
-                else if(event.name == U"focus_out")
+                else if(event.type == control_input_type_t::focus_out)
                 {
                     dragging = false;
                 }
@@ -170,7 +170,7 @@ namespace easyvrui
                     color_surface *surface;
 
                 protected:
-                    void process_input(event_data_t &event) override
+                    void process_input(control_input_event_args_t &event) override
                     {
                         if(surface)
                         {
@@ -216,7 +216,7 @@ namespace easyvrui
             };
 
         protected:
-            void process_input(event_data_t &event) override
+            void process_input(control_input_event_args_t &event) override
             {
                 handle_input(event);
             }
@@ -465,7 +465,7 @@ namespace easyvrui
     {
         accepted = true;
 
-        if(!close("ok"))
+        if(!complete(dialog_result_t::ok))
         {
             accepted = false;
         }
@@ -473,7 +473,7 @@ namespace easyvrui
 
     void color_dialog_window::button_cancel_click()
     {
-        close("cancel");
+        close();
     }
 
     color_dialog_window::color_dialog_window(const u32string &name) : dialog_window(name)
@@ -521,7 +521,7 @@ namespace easyvrui
             get_control_list().add(item);
             rgb_label_list[index] = add_label(U"label_" + u32string(RGB_NAME_LIST[index]), U"dialog_color_" + u32string(RGB_NAME_LIST[index]), {VALUE_LABEL_LEFT, top, VALUE_LABEL_WIDTH, EDITOR_HEIGHT});
 
-            item->on_value_changed += [this](control_base &, event_data_t &)
+            item->on_value_changed += [this](control_base &, event_args_t &)
             {
                 rgb_editor_value_changed();
             };
@@ -539,7 +539,7 @@ namespace easyvrui
             get_control_list().add(item);
             hsv_label_list[index] = add_label(U"label_" + u32string(HSV_NAME_LIST[index]), U"dialog_color_" + u32string(HSV_NAME_LIST[index]), {VALUE_LABEL_LEFT, top, VALUE_LABEL_WIDTH, EDITOR_HEIGHT});
 
-            item->on_value_changed += [this](control_base &, event_data_t &)
+            item->on_value_changed += [this](control_base &, event_args_t &)
             {
                 hsv_editor_value_changed();
             };
@@ -552,11 +552,11 @@ namespace easyvrui
         add_label(U"label_alpha_caption", U"dialog_color_alpha_short", ALPHA_LABEL_RECT);
         mode_input = make_shared<combobox>(U"combobox_color_mode");
         mode_input->set_rect(MODE_RECT);
-        mode_input->set_item_list({language.get_text(U"dialog_color_rgb_mode"), language.get_text(U"dialog_color_hsv_mode")});
+        mode_input->get_item_list().assign({language.get_text(U"dialog_color_rgb_mode"), language.get_text(U"dialog_color_hsv_mode")});
         mode_input->set_selected_index(0);
         get_control_list().add(mode_input);
 
-        mode_input->on_selected_index_changed += [this](control_base &, event_data_t &)
+        mode_input->on_selected_index_changed += [this](control_base &, event_args_t &)
         {
             mode_input_selection_changed();
         };
@@ -574,28 +574,28 @@ namespace easyvrui
         button_cancel = add_button(U"button_cancel", U"dialog_cancel", CANCEL_TOP);
         button_default = add_button(U"button_default", U"dialog_color_default", DEFAULT_TOP);
 
-        button_default->on_click += [this](control_base &, event_data_t &)
+        button_default->on_click += [this](control_base &, event_args_t &)
         {
             button_default_click();
         };
 
-        button_ok->on_click += [this](control_base &, event_data_t &)
+        button_ok->on_click += [this](control_base &, event_args_t &)
         {
             button_ok_click();
         };
 
-        button_cancel->on_click += [this](control_base &, event_data_t &)
+        button_cancel->on_click += [this](control_base &, event_args_t &)
         {
             button_cancel_click();
         };
 
-        on_load += [this](control_base &, event_data_t &)
+        on_load += [this](control_base &, event_args_t &)
         {
             accepted = false;
             original_color = color;
         };
 
-        on_closed += [this](control_base &, event_data_t &)
+        on_closed += [this](control_base &, event_args_t &)
         {
             if(!accepted)
             {
@@ -682,7 +682,7 @@ namespace easyvrui
         dialog_window::show();
     }
 
-    shared_ptr<dialog_future> color_dialog_window::show_dialog(window &owner_window)
+    dialog_result_t color_dialog_window::show_dialog(window &owner_window)
     {
         accepted = false;
         original_color = color;

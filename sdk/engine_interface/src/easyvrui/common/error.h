@@ -113,8 +113,7 @@ namespace easyvrui
         grid_value_rejected,
         grid_value_type_required,
         grid_write_result_invalid,
-        process_launch_failed,
-        count
+        process_launch_failed
     };
 
     class engine_error : public error_diagnostic, public runtime_error
@@ -133,13 +132,4 @@ namespace easyvrui
     };
 
     ENGINE_INTERFACE_API string_view get_language_key(error_key_t key);
-    [[noreturn]] ENGINE_INTERFACE_API void fail(error_key_t key, const source_location &location = source_location::current(), string_view condition = {});
-    ENGINE_INTERFACE_API void require_condition(bool condition, string_view expression, error_key_t key = error_key_t::unknown, const source_location &location = source_location::current());
-    [[noreturn]] ENGINE_INTERFACE_API void fail(error_key_t key, string argument, const source_location &location = source_location::current(), string_view condition = {});
-    ENGINE_INTERFACE_API void require_condition(bool condition, string_view expression, error_key_t key, string argument, const source_location &location = source_location::current());
-    [[noreturn]] ENGINE_INTERFACE_API void fail(error_key_t key, vector<string> argument_list, const source_location &location = source_location::current(), string_view condition = {});
-    ENGINE_INTERFACE_API void require_condition(bool condition, string_view expression, error_key_t key, vector<string> argument_list, const source_location &location = source_location::current());
 }
-
-#undef REQUIRE
-#define REQUIRE(condition, ...) require_condition((condition), #condition __VA_OPT__(, ) __VA_ARGS__)

@@ -1,4 +1,5 @@
 #include "designer_tree_dialog.h"
+#include "application_support.h"
 #include "designer_error.h"
 #include <easyvrui.h>
 #include <algorithm>
@@ -17,42 +18,12 @@
 using namespace std;
 using namespace easyvrui;
 
-void designer_tree_dialog::validate_source(const vector<tree_node_t> &value)
-{
-    set<u32string> name_set;
-
-    function<void(const vector<tree_node_t> &)> validate = [&](const vector<tree_node_t> &node_list)
-    {
-        for(const auto &node : node_list)
-        {
-            validate_name(node.name);
-
-            if(!name_set.insert(node.name).second)
-            {
-                throw designer_error(U"designer_duplicate_name", "tree node name is globally unique");
-            }
-
-            validate(node.child_list);
-        }
-    };
-
-    validate(value);
-}
-
 void designer_tree_dialog::validate_entry_list() const
 {
-    set<u32string> name_set;
     size_t maximum_depth = 0u;
 
     for(const auto &entry : entry_list)
     {
-        validate_name(entry.node.name);
-
-        if(!name_set.insert(entry.node.name).second)
-        {
-            throw designer_error(U"designer_duplicate_name", "tree node name is globally unique");
-        }
-
         if(entry.depth > maximum_depth)
         {
             throw designer_error(U"designer_tree", "node depth follows its preceding parent");
@@ -169,8 +140,10 @@ void designer_tree_dialog::refresh_editor()
     editor_edit_id = valid ? entry_list[static_cast<size_t>(selected)].edit_id : 0u;
     textbox_name->set_enabled(valid);
     textbox_text->set_enabled(valid);
-    textbox_name->set_text(valid ? entry_list[static_cast<size_t>(selected)].node.name : u32string{});
+    checkbox_expanded->set_enabled(valid);
+    textbox_name->set_text(valid ? entry_list[static_cast<size_t>(selected)].node.tag : u32string{});
     textbox_text->set_text(valid ? entry_list[static_cast<size_t>(selected)].node.text : u32string{});
+    checkbox_expanded->set_checked(valid && entry_list[static_cast<size_t>(selected)].node.expanded);
     refreshing = false;
     refresh_action_state();
 }
@@ -192,7 +165,7 @@ void designer_tree_dialog::request_editor_refresh()
     size_t revision = source_revision;
     weak_ptr<uint8_t> weak_lifetime = lifetime;
 
-    hide_input_ui([this, weak_lifetime, revision](const json &)
+    hide_input_ui([this, weak_lifetime, revision](bool)
     {
         if((weak_lifetime.expired() || get_closed()) || (source_revision != revision))
         {
@@ -213,19 +186,12 @@ void designer_tree_dialog::refresh_list(int64_t selection)
     for(const auto &entry : entry_list)
     {
         u32string value(entry.depth * INDENT_WIDTH, U'.');
-        value += entry.node.text.empty() ? entry.node.name : entry.node.text;
+        value += entry.node.text.empty() ? entry.node.tag : entry.node.text;
         text_list.push_back(move(value));
     }
 
-    listbox_node->set_item_list(text_list);
+    listbox_node->get_item_list().assign(text_list);
     listbox_node->set_selected_index(selection);
-
-    if(selection >= 0)
-    {
-        const uint64_t INDEX = static_cast<uint64_t>(selection);
-        listbox_node->scroll_into_view(INDEX);
-    }
-
     refreshing = false;
     refresh_action_state();
 }
@@ -247,8 +213,9 @@ void designer_tree_dialog::textbox_value_changed()
         return;
     }
 
-    entry->node.name = textbox_name->get_text();
+    entry->node.tag = textbox_name->get_text();
     entry->node.text = textbox_text->get_text();
+    entry->node.expanded = checkbox_expanded->get_checked();
     label_error->set_text(U"");
     refresh_list(listbox_node->get_selected_index());
 }
@@ -257,7 +224,7 @@ shared_ptr<textbox> designer_tree_dialog::bind_textbox(const u32string &name)
 {
     auto field = dynamic_pointer_cast<textbox>(get_control_list()[U"textbox_" + name].shared_from_this());
 
-    field->on_text_changed += [this](control_base &, event_data_t &)
+    field->on_text_changed += [this](control_base &, event_args_t &)
     {
         textbox_value_changed();
     };
@@ -279,12 +246,12 @@ void designer_tree_dialog::confirm_edit()
             return;
         }
 
-        close("ok");
+        set_dialog_result(easyvrui::dialog_result_t::ok);
     }
     catch(const exception &failure)
     {
         confirm_pending = false;
-        label_error->set_text(convert_str_to_u32str(get_error_message(failure)));
+        label_error->set_text(form_designer_support::convert_str_to_u32str(get_error_message(failure)));
     }
 }
 
@@ -312,14 +279,14 @@ void designer_tree_dialog::execute_action(const u32string &action)
         size_t revision = source_revision;
         weak_ptr<uint8_t> weak_lifetime = lifetime;
 
-        hide_input_ui([this, weak_lifetime, revision](const json &response)
+        hide_input_ui([this, weak_lifetime, revision](bool succeeded)
         {
             if((weak_lifetime.expired() || get_closed()) || (source_revision != revision))
             {
                 return;
             }
 
-            if(response.value("ok", false))
+            if(succeeded)
             {
                 confirm_edit();
             }
@@ -347,21 +314,7 @@ void designer_tree_dialog::execute_action(const u32string &action)
         node_entry_t entry;
         entry.depth = valid ? entry_list[static_cast<size_t>(selected)].depth : 0u;
         entry.edit_id = next_edit_id++;
-        size_t suffix = entry_list.size();
-        set<u32string> name_set;
-
-        for(const auto &item : entry_list)
-        {
-            name_set.insert(item.node.name);
-        }
-
-        do
-        {
-            suffix++;
-            entry.node.name = U"node_" + convert_str_to_u32str(to_string(suffix));
-        }
-        while(name_set.contains(entry.node.name));
-        entry.node.text = entry.node.name;
+        entry.node.text = U"node_" + form_designer_support::convert_str_to_u32str(to_string(entry.edit_id));
         entry_list.insert(entry_list.begin() + static_cast<ptrdiff_t>(index), move(entry));
         selected = static_cast<int64_t>(index);
     }
@@ -439,7 +392,7 @@ void designer_tree_dialog::bind_action(const u32string &name, const u32string &t
     auto action_button = dynamic_pointer_cast<button>(get_control_list()[U"button_" + name].shared_from_this());
     action_button->set_text(text);
 
-    action_button->on_click += [this, name](control_base &, event_data_t &)
+    action_button->on_click += [this, name](control_base &, event_args_t &)
     {
         execute_action(name);
     };
@@ -449,7 +402,7 @@ designer_tree_dialog::designer_tree_dialog(const u32string &name) : designer_tre
 {
     set_title(language.get_text(U"edit_collection"));
 
-    listbox_node->on_selection_changed += [this](control_base &, event_data_t &)
+    listbox_node->on_selection_changed += [this](control_base &, event_args_t &)
     {
         if(!refreshing)
         {
@@ -459,6 +412,11 @@ designer_tree_dialog::designer_tree_dialog(const u32string &name) : designer_tre
 
     bind_textbox(U"name");
     bind_textbox(U"text");
+
+    checkbox_expanded->on_checked_changed += [this](control_base &, event_args_t &)
+    {
+        textbox_value_changed();
+    };
 
     for(const auto &[action, glyph] : vector<pair<u32string, u32string>>{{U"left", U"←"}, {U"right", U"→"}, {U"up", U"↑"}, {U"down", U"↓"}})
     {
@@ -479,6 +437,7 @@ designer_tree_dialog::~designer_tree_dialog()
     lifetime.reset();
     listbox_node->on_selection_changed.clear();
     textbox_name->on_text_changed.clear();
+    checkbox_expanded->on_checked_changed.clear();
     textbox_text->on_text_changed.clear();
 
     for(const auto &action : {button_left, button_right, button_up, button_down, button_add, button_insert, button_remove, button_confirm, button_cancel})
@@ -487,17 +446,16 @@ designer_tree_dialog::~designer_tree_dialog()
     }
 }
 
-void designer_tree_dialog::set_source(const vector<tree_node_t> &node_list, function<bool(designer_tree_dialog &, u32string &)> callback)
+void designer_tree_dialog::set_source(const vector<design_tree_node_t> &node_list, function<bool(designer_tree_dialog &, u32string &)> callback)
 {
-    validate_source(node_list);
     vector<node_entry_t> next_list;
     size_t next_id = next_edit_id;
 
-    function<void(const vector<tree_node_t> &, size_t)> append = [&](const vector<tree_node_t> &value, size_t depth)
+    function<void(const vector<design_tree_node_t> &, size_t)> append = [&](const vector<design_tree_node_t> &value, size_t depth)
     {
         for(const auto &node : value)
         {
-            node_entry_t entry{tree_node_t{node.name, node.text, {}}, depth, next_id++};
+            node_entry_t entry{design_tree_node_t{node.tag, node.text, {}, node.expanded}, depth, next_id++};
             next_list.push_back(move(entry));
             append(node.child_list, depth + size_t{1u});
         }
@@ -515,11 +473,11 @@ void designer_tree_dialog::set_source(const vector<tree_node_t> &node_list, func
     refresh_editor();
 }
 
-vector<tree_node_t> designer_tree_dialog::get_node_list() const
+vector<design_tree_node_t> designer_tree_dialog::get_node_list() const
 {
     validate_entry_list();
-    vector<tree_node_t> result;
-    vector<tree_node_t *> parent_stack;
+    vector<design_tree_node_t> result;
+    vector<design_tree_node_t *> parent_stack;
 
     for(const auto &entry : entry_list)
     {

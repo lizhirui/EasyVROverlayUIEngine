@@ -2,6 +2,7 @@
 
 #include "common/text_encoding.h"
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <unordered_map>
 
@@ -16,7 +17,7 @@ class language_pack
         unordered_map<u32string, u32string> translation_map;
 
         static u32string normalize(const u32string &language);
-        unordered_map<u32string, u32string> load(const std::filesystem::path &path) const;
+        std::optional<unordered_map<u32string, u32string>> load(const u32string &code, bool required) const;
 
     public:
         explicit language_pack(std::filesystem::path directory, const u32string &language = U"en");

@@ -21,6 +21,7 @@ add_executable(easyvrui_demo_cpp
     meter_control.cpp
     drawing_control.cpp
 )
+target_sources(easyvrui_demo_cpp PRIVATE application_support.cpp)
 target_compile_features(easyvrui_demo_cpp PRIVATE cxx_std_20)
 easyvrui_link_selected_api(easyvrui_demo_cpp)
 target_link_libraries(easyvrui_demo_cpp PRIVATE dxgi)
@@ -37,6 +38,7 @@ set(DEMO_UI_FORM_LIST translator_window_ui.easyvruifrm configuration_window_ui.e
 set_source_files_properties(${DEMO_UI_FORM_LIST} PROPERTIES HEADER_FILE_ONLY TRUE)
 target_sources(easyvrui_demo_cpp PRIVATE ${DEMO_UI_FORM_LIST})
 if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources")
+    set_property(TARGET easyvrui_demo_cpp PROPERTY EASYVRUI_INSTALL_SOURCE_RESOURCE_LIST "resources")
     add_custom_target(easyvrui_demo_cpp_design_resource
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/resources" "$<TARGET_FILE_DIR:easyvrui_demo_cpp>/resources"
         VERBATIM)

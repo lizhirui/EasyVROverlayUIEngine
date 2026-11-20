@@ -1,4 +1,5 @@
 #include "text_control.h"
+#include "easyvrui/common/require.h"
 #include "common/value.h"
 #include <cstdint>
 #include <string>

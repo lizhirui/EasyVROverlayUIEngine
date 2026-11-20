@@ -9,6 +9,7 @@
 #include "core/service_runtime.h"
 #include "driver/ipc/ipc_server.h"
 #include "driver/steamvr/openvr_runtime.h"
+#include "driver/steamvr/check_vr.h"
 #include "driver/steamvr/overlay_manager.h"
 #include "driver/steamvr/steamvr_input.h"
 #include "driver/process/application_environment.h"
@@ -32,6 +33,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 
 using namespace std;
@@ -266,6 +268,179 @@ void engine_host::handle_input_provider()
     runtime->provider.update(now);
 }
 
+bool engine_host::can_connect_steamvr(const process_identity_t &candidate) const
+{
+    return !quitting_steamvr_server || (!quitting_steamvr_server->is_alive() && (candidate != process_identity_t{quitting_steamvr_server->get_pid(), quitting_steamvr_server->get_creation_time()}));
+}
+
+void engine_host::connect_steamvr()
+{
+    auto now = chrono::steady_clock::now();
+
+    if(now < next_steamvr_attempt)
+    {
+        return;
+    }
+
+    next_steamvr_attempt = now + STEAMVR_RETRY_INTERVAL;
+
+    try
+    {
+        auto process = openvr_runtime::find_running_server();
+
+        if((!process || !can_connect_steamvr(process_identity_t{process->get_pid(), process->get_creation_time()})) || !process->is_alive())
+        {
+            return;
+        }
+
+        auto next_vr = make_unique<openvr_runtime>();
+        auto next_input = make_unique<steamvr_input>(*next_vr->get_input(), action_manifest);
+        int32_t adapter = graphics_renderer::AUTOMATIC_ADAPTER;
+        next_vr->get_system()->GetDXGIOutputInfo(&adapter);
+        unique_ptr<graphics_renderer> next_graphics;
+
+        if(!graphics || (graphics_adapter != adapter))
+        {
+            next_graphics = make_unique<graphics_renderer>(adapter);
+        }
+
+        auto &renderer = next_graphics ? (*next_graphics) : (*graphics);
+        auto next_overlay = make_unique<overlay_manager>(*next_vr, *next_input, renderer);
+        auto next_screenshot = make_unique<vr_screenshot>(renderer);
+
+        if(!process->is_alive())
+        {
+            next_overlay->abandon_handles();
+            return;
+        }
+
+        if(next_graphics)
+        {
+            graphics = move(next_graphics);
+            graphics_adapter = adapter;
+        }
+
+        steamvr_server = move(process);
+        vr = move(next_vr);
+        input = move(next_input);
+        overlay_manager_instance = move(next_overlay);
+        screenshot = move(next_screenshot);
+        quitting_steamvr_server.reset();
+        next_steamvr_health_check = chrono::steady_clock::now() + STEAMVR_RETRY_INTERVAL;
+    }
+    catch(const exception &)
+    {
+        report_server_diagnostic(current_exception());
+    }
+}
+
+void engine_host::disconnect_steamvr()
+{
+    screenshot_requested = false;
+    screenshot.reset();
+
+    if(screenshot_clipboard)
+    {
+        screenshot_clipboard->cancel_image();
+    }
+
+    if(overlay_manager_instance)
+    {
+        overlay_manager_instance->abandon_handles();
+        overlay_manager_instance.reset();
+    }
+
+    input.reset();
+    vr.reset();
+    steamvr_server.reset();
+    next_steamvr_attempt = chrono::steady_clock::now() + STEAMVR_RETRY_INTERVAL;
+    lock_guard lock(runtime_mutex);
+    runtime->suspend_tracking();
+}
+
+void engine_host::handle_steamvr_quit()
+{
+    quitting_steamvr_server = move(steamvr_server);
+    disconnect_steamvr();
+}
+
+bool engine_host::handle_steamvr_frame()
+{
+    if(!steamvr_server->is_alive())
+    {
+        disconnect_steamvr();
+        return true;
+    }
+
+    bool waiting = true;
+
+    try
+    {
+        bool frame_ready = vr->wait_frame_sync(FRAME_SYNC_TIMEOUT_MILLISECOND);
+        waiting = false;
+
+        if(stop_signal::get_instance().is_requested())
+        {
+            return false;
+        }
+
+        if(!steamvr_server->is_alive())
+        {
+            disconnect_steamvr();
+            return true;
+        }
+
+        if(frame_ready)
+        {
+            next_steamvr_health_check = chrono::steady_clock::now() + STEAMVR_RETRY_INTERVAL;
+
+            if(!handle_frame())
+            {
+                handle_steamvr_quit();
+                return true;
+            }
+        }
+        else
+        {
+            if(overlay_manager_instance->process_quit_event())
+            {
+                handle_steamvr_quit();
+                return true;
+            }
+
+            auto now = chrono::steady_clock::now();
+
+            if(now >= next_steamvr_health_check)
+            {
+                next_steamvr_health_check = now + STEAMVR_RETRY_INTERVAL;
+                input->update();
+            }
+
+            discard_missing_window_list();
+        }
+
+        handle_screenshot();
+    }
+    catch(const engine_error &error)
+    {
+        if((waiting || is_steamvr_connection_error(error)) || (steamvr_server && !steamvr_server->is_alive()))
+        {
+            report_server_diagnostic(current_exception());
+            disconnect_steamvr();
+        }
+        else if((error.get_key() == error_key_t::openvr_input_call_failed) || (error.get_key() == error_key_t::openvr_overlay_call_failed))
+        {
+            report_server_diagnostic(current_exception());
+        }
+        else
+        {
+            throw;
+        }
+    }
+
+    return true;
+}
+
 bool engine_host::handle_tracking()
 {
     return overlay_manager_instance->update_tracking(*runtime);
@@ -424,7 +599,7 @@ bool engine_host::initialize()
 {
     filesystem::path executable_directory = get_application_directory();
     u32string system_language = get_preferred_language();
-    initialize_error_language(executable_directory / LANGUAGE_RELATIVE_PATH, system_language);
+    initialize_error_language({}, system_language);
     bootstrap = make_unique<bootstrap_server>();
 
     if(!bootstrap->is_owner())
@@ -468,23 +643,11 @@ bool engine_host::initialize()
         report_server_diagnostic(current_exception());
     }
 
-    vr = make_unique<openvr_runtime>();
-    input = make_unique<steamvr_input>(*vr->get_input(), executable_directory / STEAMVR_ACTION_MANIFEST_RELATIVE_PATH);
-    int32_t adapter = static_cast<int32_t>(graphics_renderer::AUTOMATIC_ADAPTER);
-    vr->get_system()->GetDXGIOutputInfo(&adapter);
-    graphics = make_unique<graphics_renderer>(adapter);
-    screenshot = make_unique<vr_screenshot>(*graphics);
+    action_manifest = executable_directory / STEAMVR_ACTION_MANIFEST_RELATIVE_PATH;
     screenshot_clipboard = make_unique<clipboard_image_writer>();
     runtime = make_unique<service_runtime>();
-    overlay_manager_instance = make_unique<overlay_manager>(*vr, *input, *graphics);
     server = make_unique<ipc_server>(configuration.get_ipc_service_port(), configuration.get_access_credential());
     initialize_runtime();
-
-    if(!handle_tracking())
-    {
-        return false;
-    }
-
     initialize_input_provider(configuration.get_input_provider_list());
 
     auto request_handler = [this](uint64_t session, process_identity_t process, const json &request, ipc_server::reply respond)
@@ -546,7 +709,6 @@ int32_t engine_host::run()
 
     while(!stop_signal::get_instance().is_requested())
     {
-        bool frame_ready = vr->wait_frame_sync(FRAME_SYNC_TIMEOUT_MILLISECOND);
         throw_server_failure();
 
         if(stop_signal::get_instance().is_requested())
@@ -562,19 +724,22 @@ int32_t engine_host::run()
             handle_desktop();
         }
 
-        if(!frame_ready)
+        if(!vr)
         {
-            discard_missing_window_list();
-            handle_screenshot();
-            continue;
+            connect_steamvr();
+
+            if(!vr)
+            {
+                screenshot_requested = false;
+                this_thread::sleep_for(IDLE_UPDATE_INTERVAL);
+                continue;
+            }
         }
 
-        if(!handle_frame())
+        if(!handle_steamvr_frame())
         {
             break;
         }
-
-        handle_screenshot();
     }
 
     shutdown();

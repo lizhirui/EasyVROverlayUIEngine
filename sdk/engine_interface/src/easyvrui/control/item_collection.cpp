@@ -1,4 +1,5 @@
 #include "item_collection.h"
+#include "easyvrui/common/require.h"
 #include "internal/control_access.h"
 #include "item_control.h"
 #include "common/value.h"

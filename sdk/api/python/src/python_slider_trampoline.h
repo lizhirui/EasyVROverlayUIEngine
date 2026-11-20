@@ -23,10 +23,9 @@ template <typename base_type = easyvrui::slider>
 class python_slider_trampoline : public python_control_trampoline<base_type>
 {
     private:
-        mutable std::u32string get_orientation_override_value{};
 
     protected:
-        void process_input(easyvrui::event_data_t &event) override
+        void process_input(easyvrui::control_input_event_args_t &event) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "process_input");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -157,7 +156,7 @@ class python_slider_trampoline : public python_control_trampoline<base_type>
             base_type::set_value(next);
         }
 
-        const std::u32string &get_orientation() const override
+        easyvrui::orientation_t get_orientation() const override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_orientation");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -165,14 +164,13 @@ class python_slider_trampoline : public python_control_trampoline<base_type>
             if(python_override_callback)
             {
                 auto python_override_result = python_override_callback();
-                get_orientation_override_value = this->template convert_override_value<std::u32string>(python_override_result);
-                return get_orientation_override_value;
+                return this->template convert_override_value<easyvrui::orientation_t>(python_override_result);
             }
 
             return base_type::get_orientation();
         }
 
-        void set_orientation(const std::u32string &next) override
+        void set_orientation(easyvrui::orientation_t next) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "set_orientation");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -186,7 +184,7 @@ class python_slider_trampoline : public python_control_trampoline<base_type>
             base_type::set_orientation(next);
         }
 
-        void call_base_process_input(easyvrui::event_data_t &event)
+        void call_base_process_input(easyvrui::control_input_event_args_t &event)
         {
             base_type::process_input(event);
         }

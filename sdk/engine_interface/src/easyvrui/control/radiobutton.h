@@ -18,12 +18,12 @@ namespace easyvrui
             bool checked = false;
 
         protected:
-            ENGINE_INTERFACE_API void process_input(event_data_t &event) override;
+            ENGINE_INTERFACE_API void process_input(control_input_event_args_t &event) override;
             ENGINE_INTERFACE_API void render(render_context &context) const override;
 
         public:
-            event_container<event_data_t &> on_text_changed;
-            event_container<event_data_t &> on_checked_changed;
+            event_container<event_args_t> on_text_changed;
+            event_container<event_args_t> on_checked_changed;
 
             ENGINE_INTERFACE_API explicit radiobutton(const std::u32string &name);
             ENGINE_INTERFACE_API bool is_focusable() const override;

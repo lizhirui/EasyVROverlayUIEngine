@@ -1,4 +1,5 @@
 #include "console_control.h"
+#include "easyvrui/common/require.h"
 #include "common/error.h"
 #include <Windows.h>
 #include <cstddef>

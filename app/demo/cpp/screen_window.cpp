@@ -1,4 +1,5 @@
 #include "screen_window.h"
+#include "application_support.h"
 #include <easyvrui.h>
 #include <algorithm>
 #include <cstddef>
@@ -48,24 +49,24 @@ void screen_window::update_screen_selection()
     const auto &selected = screen_option_list[static_cast<size_t>(selected_index)];
     screen_view->set_screen_id(selected.id);
     screen_view->set_visible(true);
-    label_screen_error->set_text((U"Screen " + convert_str_to_u32str(to_string(selected.id + 1u))) + U": unavailable");
+    label_screen_error->set_text((U"Screen " + demo_support::convert_str_to_u32str(to_string(selected.id + 1u))) + U": unavailable");
     label_screen_error->set_visible(!screen_view->get_screen_available());
     update_layout();
 }
 
-void screen_window::combobox_display_selection_changed(event_data_t &)
+void screen_window::combobox_display_selection_changed(event_args_t &)
 {
     update_screen_selection();
 }
 
-void screen_window::screen_view_restored(event_data_t &)
+void screen_window::screen_view_restored(event_args_t &)
 {
     label_screen_error->set_visible(false);
 }
 
-void screen_window::screen_view_unavailable(event_data_t &)
+void screen_window::screen_view_unavailable(event_args_t &)
 {
-    label_screen_error->set_text((U"Screen " + convert_str_to_u32str(to_string(screen_view->get_screen_id() + 1u))) + U": unavailable");
+    label_screen_error->set_text((U"Screen " + demo_support::convert_str_to_u32str(to_string(screen_view->get_screen_id() + 1u))) + U": unavailable");
     label_screen_error->set_visible(true);
 }
 
@@ -86,20 +87,20 @@ screen_window::screen_window(const u32string &name) : screen_window_ui(name)
         display_name_list.push_back(option.name);
     }
 
-    combobox_display->set_item_list(move(display_name_list));
+    combobox_display->get_item_list().assign(move(display_name_list));
     combobox_display->set_enabled(!screen_option_list.empty());
 
-    combobox_display->on_selection_changed += [this](control_base &, event_data_t &event)
+    combobox_display->on_selection_changed += [this](control_base &, event_args_t &event)
     {
         combobox_display_selection_changed(event);
     };
 
-    screen_view->on_screen_restored += [this](control_base &, event_data_t &event)
+    screen_view->on_screen_restored += [this](control_base &, event_args_t &event)
     {
         screen_view_restored(event);
     };
 
-    screen_view->on_screen_unavailable += [this](control_base &, event_data_t &event)
+    screen_view->on_screen_unavailable += [this](control_base &, event_args_t &event)
     {
         screen_view_unavailable(event);
     };

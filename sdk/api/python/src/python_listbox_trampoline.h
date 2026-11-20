@@ -37,19 +37,6 @@ class python_listbox_trampoline : public python_item_control_trampoline<base_typ
             base_type::refresh_layout();
         }
 
-        uint64_t get_maximum_scroll_offset() const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_maximum_scroll_offset");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<uint64_t>(python_override_callback());
-            }
-
-            return base_type::get_maximum_scroll_offset();
-        }
-
         void render(easyvrui::render_context &context) const override
         {
             if(!this->invoke_render("render", context))
@@ -74,20 +61,6 @@ class python_listbox_trampoline : public python_item_control_trampoline<base_typ
             return base_type::is_blank_at(local_left, local_top);
         }
 
-        void end_scrollbar_drag() override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "end_scrollbar_drag");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                python_override_callback();
-                return;
-            }
-
-            base_type::end_scrollbar_drag();
-        }
-
         bool get_vertical_scrollbar_visible() const override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_vertical_scrollbar_visible");
@@ -99,46 +72,6 @@ class python_listbox_trampoline : public python_item_control_trampoline<base_typ
             }
 
             return base_type::get_vertical_scrollbar_visible();
-        }
-
-        bool is_scrollbar_at(double local_x, double local_y) const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "is_scrollbar_at");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<bool>(python_override_callback(this->convert_override_argument(local_x), this->convert_override_argument(local_y)));
-            }
-
-            return base_type::is_scrollbar_at(local_x, local_y);
-        }
-
-        bool begin_scrollbar_drag(double local_x, double local_y) override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "begin_scrollbar_drag");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<bool>(python_override_callback(this->convert_override_argument(local_x), this->convert_override_argument(local_y)));
-            }
-
-            return base_type::begin_scrollbar_drag(local_x, local_y);
-        }
-
-        void update_scrollbar_drag(double local_x, double local_y) override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "update_scrollbar_drag");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                python_override_callback(this->convert_override_argument(local_x), this->convert_override_argument(local_y));
-                return;
-            }
-
-            base_type::update_scrollbar_drag(local_x, local_y);
         }
 
         void set_visible(bool value) override
@@ -172,11 +105,6 @@ class python_listbox_trampoline : public python_item_control_trampoline<base_typ
         void call_base_refresh_layout()
         {
             base_type::refresh_layout();
-        }
-
-        uint64_t call_base_get_maximum_scroll_offset() const
-        {
-            return base_type::get_maximum_scroll_offset();
         }
 
         void call_base_render(easyvrui::render_context &context) const

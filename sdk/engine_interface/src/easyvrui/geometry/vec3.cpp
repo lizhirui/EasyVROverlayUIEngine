@@ -1,4 +1,5 @@
 #include "vec3.h"
+#include "easyvrui/common/require.h"
 #include "common/error.h"
 #include <algorithm>
 #include <cmath>

@@ -53,7 +53,6 @@ class translator_window_ui(easyvrui.window):
         self.toolbar_button_separator_line = easyvrui.toolbar_button("toolbar_button_separator_line")
         self.toolbar_button_color = easyvrui.toolbar_button("toolbar_button_color")
         self.label_toolbar_status = easyvrui.label("label_toolbar_status")
-        self.tooltip_status = easyvrui.tooltip("tooltip_status")
         self.label_toolbar_instruction = easyvrui.label("label_toolbar_instruction")
         self.menubar_main = easyvrui.menubar("menubar_main")
         self.menuitem_file = easyvrui.menuitem("menuitem_file")
@@ -69,142 +68,136 @@ class translator_window_ui(easyvrui.window):
         self.menuitem_row = easyvrui.menuitem("menuitem_row")
         self.menuitem_tools = easyvrui.menuitem("menuitem_tools")
         self.menuitem_font = easyvrui.menuitem("menuitem_font")
-        self.get_control_list().add(self.label_caption)
-        self.get_control_list().add(self.textbox_text)
-        self.get_control_list().add(self.label_frame)
-        self.get_control_list().add(self.combobox_frame)
-        self.get_control_list().add(self.listbox_entry)
-        self.get_control_list().add(self.button_dialog)
-        self.get_control_list().add(self.button_duplicate)
-        self.get_control_list().add(self.label_error)
-        self.get_control_list().add(self.tabcontrol_local)
-        self.tabcontrol_local.page_list.add(self.tabpage_text, "Text")
-        self.tabpage_text.get_control_list().add(self.textbox_unicode)
-        self.tabpage_text.get_control_list().add(self.combobox_editable)
-        self.tabcontrol_local.page_list.add(self.tabpage_custom, "Drawing")
-        self.tabpage_custom.get_control_list().add(self.blank_meter_local)
-        self.tabpage_custom.get_control_list().add(self.blank_drawing_local)
-        self.tabcontrol_local.page_list.add(self.tabpage_scrolling, "Multiline")
-        self.tabpage_scrolling.get_control_list().add(self.label_scrolling)
-        self.tabpage_scrolling.get_control_list().add(self.textbox_multiline)
-        self.tabcontrol_local.page_list.add(self.tabpage_input, "Inputs")
-        self.tabpage_input.get_control_list().add(self.checkbox_option)
-        self.tabpage_input.get_control_list().add(self.radiobutton_first)
-        self.tabpage_input.get_control_list().add(self.radiobutton_second)
-        self.tabpage_input.get_control_list().add(self.numericupdown_value)
-        self.tabpage_input.get_control_list().add(self.slider_value)
-        self.tabpage_input.get_control_list().add(self.progressbar_value)
-        self.tabcontrol_local.page_list.add(self.tabpage_gallery, "Containers")
-        self.tabpage_gallery.get_control_list().add(self.splitter_view)
-        self.splitter_view.get_control_list().add(self.treeview_view)
-        self.splitter_view.get_control_list().add(self.image_view)
-        self.tabpage_gallery.get_control_list().add(self.panel_gallery)
-        self.panel_gallery.get_control_list().add(self.scrollpanel_scrolling)
-        self.scrollpanel_scrolling.get_control_list().add(self.label_scroll_first)
-        self.scrollpanel_scrolling.get_control_list().add(self.label_scroll_second)
-        self.tabcontrol_local.page_list.add(self.tabpage_listview, "ListView")
-        self.tabpage_listview.get_control_list().add(self.listview_sample)
-        self.tabcontrol_local.page_list.add(self.tabpage_screen, "Screen")
-        self.tabpage_screen.get_control_list().add(self.label_screen)
-        self.tabpage_screen.get_control_list().add(self.button_screen_viewer)
-        self.tabcontrol_local.page_list.add(self.tabpage_grid, "Grid")
-        self.tabpage_grid.get_control_list().add(self.label_grid_status)
-        self.tabpage_grid.get_control_list().add(self.grid_sample)
-        self.tabcontrol_local.page_list.add(self.tabpage_toolbar, "Tools")
-        self.tabpage_toolbar.get_control_list().add(self.toolbar_sample)
-        self.tabpage_toolbar.get_control_list().add(self.label_toolbar_status)
-        self.tabpage_toolbar.get_control_list().add(self.tooltip_status)
-        self.tabpage_toolbar.get_control_list().add(self.label_toolbar_instruction)
-        self.get_control_list().add(self.menubar_main)
-        self.menubar_main.get_control_list().add(self.menuitem_file)
-        self.menuitem_file.get_control_list().add(self.menuitem_new)
-        self.menuitem_file.get_control_list().add(self.menuitem_settings)
-        self.menuitem_file.get_control_list().add(self.menuitem_screen)
-        self.menuitem_file.get_control_list().add(self.menuitem_file_separator)
-        self.menuitem_file.get_control_list().add(self.menuitem_close)
-        self.menubar_main.get_control_list().add(self.menuitem_view)
-        self.menuitem_view.get_control_list().add(self.menuitem_grid)
-        self.menuitem_view.get_control_list().add(self.menuitem_selection)
-        self.menuitem_selection.get_control_list().add(self.menuitem_multi)
-        self.menuitem_selection.get_control_list().add(self.menuitem_row)
-        self.menubar_main.get_control_list().add(self.menuitem_tools)
-        self.menuitem_tools.get_control_list().add(self.menuitem_font)
-        self.set_rect(easyvrui.rect(0, 0, 640, 692))
-        self.set_title("Translator / independent instance")
-        self.label_caption.set_rect(easyvrui.rect(22, 104, 590, 28))
-        self.label_caption.set_text("Live tools / multi-window experiment")
-        self.textbox_text.set_rect(easyvrui.rect(22, 140, 596, 42))
-        self.textbox_text.set_text("Hello VR")
-        self.label_frame.set_rect(easyvrui.rect(22, 198, 150, 25))
-        self.label_frame.set_text("Reference frame")
-        self.combobox_frame.set_item_list(["World", "Left controller", "Right controller", "Head", "Body",])
-        self.combobox_frame.set_rect(easyvrui.rect(200, 192, 418, 40))
-        self.listbox_entry.set_item_list(["Original text", "Translation", "Diagnostics", "History", "Session overview", "Controller tracking", "Window position", "Window rotation", "Reference object", "Body calibration", "Input routing", "Keyboard layout", "Input method", "Font preview", "Color preview", "Drawing command", "Frame timing", "Connection state", "Resource usage", "Scroll boundary",])
-        self.listbox_entry.set_rect(easyvrui.rect(22, 252, 282, 120))
-        self.button_dialog.set_rect(easyvrui.rect(328, 252, 290, 42))
-        self.button_dialog.set_text("Open modal settings")
-        self.button_duplicate.set_rect(easyvrui.rect(328, 308, 290, 42))
-        self.button_duplicate.set_text("New instance")
-        self.label_error.set_rect(easyvrui.rect(22, 397, 590, 28))
-        self.label_error.set_visible(False)
-        self.tabcontrol_local.set_rect(easyvrui.rect(22, 444, 596, 220))
-        self.textbox_unicode.set_max_length(64)
-        self.textbox_unicode.set_rect(easyvrui.rect(12, 12, 560, 40))
-        self.textbox_unicode.set_text("Graphemes: e\U00000301 / \U0001f469\U0000200d\U0001f4bb")
-        self.combobox_editable.set_editable(True)
-        self.combobox_editable.set_item_list(["English", "\U00004e2d\U00006587", "\U000065e5\U0000672c\U00008a9e",])
-        self.combobox_editable.set_rect(easyvrui.rect(12, 70, 560, 40))
-        self.combobox_editable.set_text("Type a native value")
-        self.blank_meter_local.set_rect(easyvrui.rect(12, 20, 560, 70))
-        self.blank_drawing_local.set_rect(easyvrui.rect(12, 102, 560, 78))
-        self.label_scrolling.set_rect(easyvrui.rect(12, 8, 560, 24))
-        self.label_scrolling.set_text("Hover text or list, then move that hand's stick up / down.")
-        self.textbox_multiline.set_horizontal_scrollbar_visible(True)
-        self.textbox_multiline.set_multiline(True)
-        self.textbox_multiline.set_rect(easyvrui.rect(12, 40, 560, 140))
-        self.textbox_multiline.set_text("Line 01 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 02 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 03 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 04 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 05 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 06 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 07 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 08 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 09 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 10 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 11 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 12 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 13 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 14 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 15 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 16 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 17 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 18 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 19 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 20 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 21 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 22 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 23 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 24 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 25 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 26 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 27 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 28 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 29 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 30 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 31 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 32 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 33 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 34 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 35 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 36 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 37 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 38 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 39 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 40 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.")
-        self.textbox_multiline.set_vertical_scrollbar_visible(True)
-        self.checkbox_option.set_rect(easyvrui.rect(12, 12, 180, 36))
-        self.checkbox_option.set_text("Enable option")
-        self.radiobutton_first.set_checked(True)
-        self.radiobutton_first.set_rect(easyvrui.rect(205, 12, 160, 36))
-        self.radiobutton_first.set_text("First choice")
-        self.radiobutton_second.set_rect(easyvrui.rect(375, 12, 180, 36))
-        self.radiobutton_second.set_text("Second choice")
-        self.numericupdown_value.set_rect(easyvrui.rect(12, 65, 180, 42))
-        self.numericupdown_value.set_value(42.0)
-        self.slider_value.set_rect(easyvrui.rect(205, 65, 350, 42))
-        self.slider_value.set_value(65)
-        self.progressbar_value.set_rect(easyvrui.rect(12, 130, 543, 30))
-        self.progressbar_value.set_value(65)
-        self.splitter_view.set_rect(easyvrui.rect(12, 8, 560, 105))
-        treeview_view_node_0_child_0 = easyvrui.tree_node()
-        treeview_view_node_0_child_0.name = "engine"
-        treeview_view_node_0_child_0.text = "Engine"
-        treeview_view_node_0_child_0.child_list = []
-        treeview_view_node_0_child_1 = easyvrui.tree_node()
-        treeview_view_node_0_child_1.name = "sdk"
-        treeview_view_node_0_child_1.text = "SDK"
-        treeview_view_node_0_child_1.child_list = []
-        treeview_view_node_0 = easyvrui.tree_node()
-        treeview_view_node_0.name = "project"
-        treeview_view_node_0.text = "Project"
-        treeview_view_node_0.child_list = [treeview_view_node_0_child_0, treeview_view_node_0_child_1]
-        treeview_view_node_1 = easyvrui.tree_node()
-        treeview_view_node_1.name = "app"
-        treeview_view_node_1.text = "Applications"
-        treeview_view_node_1.child_list = []
-        self.treeview_view.node_list = [treeview_view_node_0, treeview_view_node_1]
-        self.treeview_view.set_rect(easyvrui.rect(0, 60, 276, 105))
-        self.image_view.set_source(easyvrui.drawing_image.load_file(str(Path(__file__).resolve().parent / "resources/translator_window_ui_30.image")))
-        self.image_view.set_rect(easyvrui.rect(0, 60, 276, 105))
-        self.panel_gallery.set_background_color(658793215)
-        self.panel_gallery.set_rect(easyvrui.rect(12, 124, 560, 65))
-        self.scrollpanel_scrolling.set_rect(easyvrui.rect(4, 4, 552, 57))
-        self.label_scroll_first.set_rect(easyvrui.rect(0, 60, 900, 35))
-        self.label_scroll_first.set_text("Scroll this panel horizontally and vertically to inspect its clipped children.")
-        self.label_scroll_second.set_rect(easyvrui.rect(0, 100, 900, 35))
-        self.label_scroll_second.set_text("Second row reached by vertical scrolling.")
+        self.control_list.add(self.label_caption)
+        self.control_list.add(self.textbox_text)
+        self.control_list.add(self.label_frame)
+        self.control_list.add(self.combobox_frame)
+        self.control_list.add(self.listbox_entry)
+        self.control_list.add(self.button_dialog)
+        self.control_list.add(self.button_duplicate)
+        self.control_list.add(self.label_error)
+        self.control_list.add(self.tabcontrol_local)
+        self.tabpage_text.text = "Text"
+        self.tabcontrol_local.page_list.add(self.tabpage_text)
+        self.tabpage_text.control_list.add(self.textbox_unicode)
+        self.tabpage_text.control_list.add(self.combobox_editable)
+        self.tabpage_custom.text = "Drawing"
+        self.tabcontrol_local.page_list.add(self.tabpage_custom)
+        self.tabpage_custom.control_list.add(self.blank_meter_local)
+        self.tabpage_custom.control_list.add(self.blank_drawing_local)
+        self.tabpage_scrolling.text = "Multiline"
+        self.tabcontrol_local.page_list.add(self.tabpage_scrolling)
+        self.tabpage_scrolling.control_list.add(self.label_scrolling)
+        self.tabpage_scrolling.control_list.add(self.textbox_multiline)
+        self.tabpage_input.text = "Inputs"
+        self.tabcontrol_local.page_list.add(self.tabpage_input)
+        self.tabpage_input.control_list.add(self.checkbox_option)
+        self.tabpage_input.control_list.add(self.radiobutton_first)
+        self.tabpage_input.control_list.add(self.radiobutton_second)
+        self.tabpage_input.control_list.add(self.numericupdown_value)
+        self.tabpage_input.control_list.add(self.slider_value)
+        self.tabpage_input.control_list.add(self.progressbar_value)
+        self.tabpage_gallery.text = "Containers"
+        self.tabcontrol_local.page_list.add(self.tabpage_gallery)
+        self.tabpage_gallery.control_list.add(self.splitter_view)
+        self.splitter_view.control_list.add(self.treeview_view)
+        self.splitter_view.control_list.add(self.image_view)
+        self.tabpage_gallery.control_list.add(self.panel_gallery)
+        self.panel_gallery.control_list.add(self.scrollpanel_scrolling)
+        self.scrollpanel_scrolling.control_list.add(self.label_scroll_first)
+        self.scrollpanel_scrolling.control_list.add(self.label_scroll_second)
+        self.tabpage_listview.text = "ListView"
+        self.tabcontrol_local.page_list.add(self.tabpage_listview)
+        self.tabpage_listview.control_list.add(self.listview_sample)
+        self.tabpage_screen.text = "Screen"
+        self.tabcontrol_local.page_list.add(self.tabpage_screen)
+        self.tabpage_screen.control_list.add(self.label_screen)
+        self.tabpage_screen.control_list.add(self.button_screen_viewer)
+        self.tabpage_grid.text = "Grid"
+        self.tabcontrol_local.page_list.add(self.tabpage_grid)
+        self.tabpage_grid.control_list.add(self.label_grid_status)
+        self.tabpage_grid.control_list.add(self.grid_sample)
+        self.tabpage_toolbar.text = "Tools"
+        self.tabcontrol_local.page_list.add(self.tabpage_toolbar)
+        self.tabpage_toolbar.control_list.add(self.toolbar_sample)
+        self.tabpage_toolbar.control_list.add(self.label_toolbar_status)
+        self.tabpage_toolbar.control_list.add(self.label_toolbar_instruction)
+        self.control_list.add(self.menubar_main)
+        self.menubar_main.control_list.add(self.menuitem_file)
+        self.menuitem_file.control_list.add(self.menuitem_new)
+        self.menuitem_file.control_list.add(self.menuitem_settings)
+        self.menuitem_file.control_list.add(self.menuitem_screen)
+        self.menuitem_file.control_list.add(self.menuitem_file_separator)
+        self.menuitem_file.control_list.add(self.menuitem_close)
+        self.menubar_main.control_list.add(self.menuitem_view)
+        self.menuitem_view.control_list.add(self.menuitem_grid)
+        self.menuitem_view.control_list.add(self.menuitem_selection)
+        self.menuitem_selection.control_list.add(self.menuitem_multi)
+        self.menuitem_selection.control_list.add(self.menuitem_row)
+        self.menubar_main.control_list.add(self.menuitem_tools)
+        self.menuitem_tools.control_list.add(self.menuitem_font)
+        self.rect = easyvrui.rect(0, 0, 640, 692)
+        self.title = "Translator / independent instance"
+        self.label_caption.rect = easyvrui.rect(22, 104, 590, 28)
+        self.label_caption.text = "Live tools / multi-window experiment"
+        self.textbox_text.rect = easyvrui.rect(22, 140, 596, 42)
+        self.textbox_text.text = "Hello VR"
+        self.label_frame.rect = easyvrui.rect(22, 198, 150, 25)
+        self.label_frame.text = "Reference frame"
+        self.combobox_frame.item_list = ["World", "Left controller", "Right controller", "Head", "Body",]
+        self.combobox_frame.rect = easyvrui.rect(200, 192, 418, 40)
+        self.listbox_entry.item_list = ["Original text", "Translation", "Diagnostics", "History", "Session overview", "Controller tracking", "Window position", "Window rotation", "Reference object", "Body calibration", "Input routing", "Keyboard layout", "Input method", "Font preview", "Color preview", "Drawing command", "Frame timing", "Connection state", "Resource usage", "Scroll boundary",]
+        self.listbox_entry.rect = easyvrui.rect(22, 252, 282, 120)
+        self.button_dialog.rect = easyvrui.rect(328, 252, 290, 42)
+        self.button_dialog.text = "Open modal settings"
+        self.button_duplicate.rect = easyvrui.rect(328, 308, 290, 42)
+        self.button_duplicate.text = "New instance"
+        self.label_error.rect = easyvrui.rect(22, 397, 590, 28)
+        self.label_error.visible = False
+        self.tabcontrol_local.rect = easyvrui.rect(22, 444, 596, 220)
+        self.textbox_unicode.max_length = 64
+        self.textbox_unicode.rect = easyvrui.rect(12, 12, 560, 40)
+        self.textbox_unicode.text = "Graphemes: e\U00000301 / \U0001f469\U0000200d\U0001f4bb"
+        self.combobox_editable.dropdown_style = easyvrui.combobox_dropdown_style.dropdown
+        self.combobox_editable.item_list = ["English", "\U00004e2d\U00006587", "\U000065e5\U0000672c\U00008a9e",]
+        self.combobox_editable.rect = easyvrui.rect(12, 70, 560, 40)
+        self.combobox_editable.text = "Type a native value"
+        self.blank_meter_local.rect = easyvrui.rect(12, 20, 560, 70)
+        self.blank_drawing_local.rect = easyvrui.rect(12, 102, 560, 78)
+        self.label_scrolling.rect = easyvrui.rect(12, 8, 560, 24)
+        self.label_scrolling.text = "Hover text or list, then move that hand's stick up / down."
+        self.textbox_multiline.horizontal_scrollbar_visible = True
+        self.textbox_multiline.multiline = True
+        self.textbox_multiline.rect = easyvrui.rect(12, 40, 560, 140)
+        self.textbox_multiline.text = "Line 01 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 02 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 03 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 04 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 05 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 06 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 07 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 08 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 09 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 10 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 11 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 12 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 13 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 14 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 15 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 16 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 17 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 18 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 19 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 20 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 21 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 22 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 23 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 24 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 25 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 26 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 27 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 28 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 29 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 30 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 31 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 32 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 33 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 34 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 35 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 36 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 37 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 38 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 39 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling.\x0aLine 40 | Edit this multiline sample, drag either scrollbar, or use the pointing hand's stick to scroll vertically. The end of this long line tests horizontal scrolling."
+        self.textbox_multiline.vertical_scrollbar_visible = True
+        self.checkbox_option.rect = easyvrui.rect(12, 12, 180, 36)
+        self.checkbox_option.text = "Enable option"
+        self.radiobutton_first.checked = True
+        self.radiobutton_first.rect = easyvrui.rect(205, 12, 160, 36)
+        self.radiobutton_first.text = "First choice"
+        self.radiobutton_second.rect = easyvrui.rect(375, 12, 180, 36)
+        self.radiobutton_second.text = "Second choice"
+        self.numericupdown_value.rect = easyvrui.rect(12, 65, 180, 42)
+        self.numericupdown_value.value = 42.0
+        self.slider_value.rect = easyvrui.rect(205, 65, 350, 42)
+        self.slider_value.value = 65
+        self.progressbar_value.rect = easyvrui.rect(12, 130, 543, 30)
+        self.progressbar_value.value = 65
+        self.splitter_view.rect = easyvrui.rect(12, 8, 560, 105)
+        project = easyvrui.tree_node("Project", tag = "project")
+        project.node_list = [easyvrui.tree_node("Engine", tag = "engine"), easyvrui.tree_node("SDK", tag = "sdk")]
+        self.treeview_view.node_list = [project, easyvrui.tree_node("Applications", tag = "app")]
+        self.treeview_view.rect = easyvrui.rect(0, 60, 276, 105)
+        self.image_view.source = easyvrui.drawing_image.load_file(str(Path(__file__).resolve().parent / "resources/translator_window_ui_30.image"))
+        self.image_view.rect = easyvrui.rect(0, 60, 276, 105)
+        self.panel_gallery.background_color = 658793215
+        self.panel_gallery.rect = easyvrui.rect(12, 124, 560, 65)
+        self.scrollpanel_scrolling.rect = easyvrui.rect(4, 4, 552, 57)
+        self.label_scroll_first.rect = easyvrui.rect(0, 60, 900, 35)
+        self.label_scroll_first.text = ("Scroll this panel horizontally and vertically to inspect its clipped children.")
+        self.label_scroll_second.rect = easyvrui.rect(0, 100, 900, 35)
+        self.label_scroll_second.text = "Second row reached by vertical scrolling."
         listview_sample_column_0 = easyvrui.listview_column()
         listview_sample_column_0.text = "Name"
         listview_sample_column_0.width = 210
@@ -214,51 +207,15 @@ class translator_window_ui(easyvrui.window):
         listview_sample_column_2 = easyvrui.listview_column()
         listview_sample_column_2.text = "Status"
         listview_sample_column_2.width = 180
-        self.listview_sample.set_column_list([listview_sample_column_0, listview_sample_column_1, listview_sample_column_2,])
-        listview_sample_row_0 = easyvrui.listview_row()
-        listview_sample_row_0.id = 1
-        listview_sample_row_0.cell_list = ["Engine", "Core", "Ready"]
-        listview_sample_row_1 = easyvrui.listview_row()
-        listview_sample_row_1.id = 2
-        listview_sample_row_1.cell_list = ["SDK", "Library", "Ready"]
-        listview_sample_row_2 = easyvrui.listview_row()
-        listview_sample_row_2.id = 3
-        listview_sample_row_2.cell_list = ["Desktop", "App", "Running"]
-        listview_sample_row_3 = easyvrui.listview_row()
-        listview_sample_row_3.id = 4
-        listview_sample_row_3.cell_list = ["Task Manager", "App", "Ready"]
-        listview_sample_row_4 = easyvrui.listview_row()
-        listview_sample_row_4.id = 5
-        listview_sample_row_4.cell_list = ["File Manager", "App", "Ready"]
-        listview_sample_row_5 = easyvrui.listview_row()
-        listview_sample_row_5.id = 6
-        listview_sample_row_5.cell_list = ["Pinyin IME", "IME", "Ready"]
-        listview_sample_row_6 = easyvrui.listview_row()
-        listview_sample_row_6.id = 7
-        listview_sample_row_6.cell_list = ["English IME", "IME", "Ready"]
-        listview_sample_row_7 = easyvrui.listview_row()
-        listview_sample_row_7.id = 8
-        listview_sample_row_7.cell_list = ["Japanese IME", "IME", "Ready"]
-        listview_sample_row_8 = easyvrui.listview_row()
-        listview_sample_row_8.id = 9
-        listview_sample_row_8.cell_list = ["US Keyboard", "Layout", "Ready"]
-        listview_sample_row_9 = easyvrui.listview_row()
-        listview_sample_row_9.id = 10
-        listview_sample_row_9.cell_list = ["SteamVR", "Driver", "Active"]
-        listview_sample_row_10 = easyvrui.listview_row()
-        listview_sample_row_10.id = 11
-        listview_sample_row_10.cell_list = ["Screen Capture", "Driver", "Active"]
-        listview_sample_row_11 = easyvrui.listview_row()
-        listview_sample_row_11.id = 12
-        listview_sample_row_11.cell_list = ["UI Designer", "Tool", "Planned"]
-        self.listview_sample.set_row_list([listview_sample_row_0, listview_sample_row_1, listview_sample_row_2, listview_sample_row_3, listview_sample_row_4, listview_sample_row_5, listview_sample_row_6, listview_sample_row_7, listview_sample_row_8, listview_sample_row_9, listview_sample_row_10, listview_sample_row_11,])
-        self.listview_sample.set_rect(easyvrui.rect(12, 40, 560, 142))
-        self.label_screen.set_rect(easyvrui.rect(12, 12, 560, 28))
-        self.label_screen.set_text("View an available display in a separate window.")
-        self.button_screen_viewer.set_rect(easyvrui.rect(12, 52, 260, 46))
-        self.button_screen_viewer.set_text("Open screen viewer")
-        self.label_grid_status.set_rect(easyvrui.rect(12, 8, 560, 24))
-        self.label_grid_status.set_visible(False)
+        self.listview_sample.column_list = [listview_sample_column_0, listview_sample_column_1, listview_sample_column_2,]
+        self.listview_sample.item_list = [easyvrui.listview_item(["Engine", "Core", "Ready"]), easyvrui.listview_item(["SDK", "Library", "Ready"]), easyvrui.listview_item(["Desktop", "App", "Running"]), easyvrui.listview_item(["Task Manager", "App", "Ready"]), easyvrui.listview_item(["File Manager", "App", "Ready"]), easyvrui.listview_item(["Pinyin IME", "IME", "Ready"]), easyvrui.listview_item(["English IME", "IME", "Ready"]), easyvrui.listview_item(["Japanese IME", "IME", "Ready"]), easyvrui.listview_item(["US Keyboard", "Layout", "Ready"]), easyvrui.listview_item(["SteamVR", "Driver", "Active"]), easyvrui.listview_item(["Screen Capture", "Driver", "Active"]), easyvrui.listview_item(["UI Designer", "Tool", "Planned"]),]
+        self.listview_sample.rect = easyvrui.rect(12, 40, 560, 142)
+        self.label_screen.rect = easyvrui.rect(12, 12, 560, 28)
+        self.label_screen.text = "View an available display in a separate window."
+        self.button_screen_viewer.rect = easyvrui.rect(12, 52, 260, 46)
+        self.button_screen_viewer.text = "Open screen viewer"
+        self.label_grid_status.rect = easyvrui.rect(12, 8, 560, 24)
+        self.label_grid_status.visible = False
         grid_sample_column_0 = easyvrui.grid_column()
         grid_sample_column_0.text = "Text"
         grid_sample_column_0.width = 160
@@ -279,98 +236,98 @@ class translator_window_ui(easyvrui.window):
         grid_sample_column_4.text = "ID (read only)"
         grid_sample_column_4.width = 150
         grid_sample_column_4.editable = False
-        self.grid_sample.set_column_list([grid_sample_column_0, grid_sample_column_1, grid_sample_column_2, grid_sample_column_3, grid_sample_column_4,])
-        self.grid_sample.set_row_count(8)
-        self.grid_sample.set_cell_value(0, 0, "Locked name")
-        self.grid_sample.set_cell_value(0, 1, 42)
-        self.grid_sample.set_cell_value(0, 2, 1.5)
-        self.grid_sample.set_cell_value(0, 3, True)
-        self.grid_sample.set_cell_value(0, 4, "row-01")
-        self.grid_sample.set_cell_value(1, 0, "SDK")
-        self.grid_sample.set_cell_value(1, 1, -8)
-        self.grid_sample.set_cell_value(1, 2, 2.75)
-        self.grid_sample.set_cell_value(1, 3, False)
-        self.grid_sample.set_cell_value(1, 4, "row-02")
-        self.grid_sample.set_cell_value(2, 0, "Desktop")
-        self.grid_sample.set_cell_value(2, 1, 0)
-        self.grid_sample.set_cell_value(2, 2, 0.0)
-        self.grid_sample.set_cell_value(2, 3, True)
-        self.grid_sample.set_cell_value(2, 4, "row-03")
-        self.grid_sample.set_cell_value(3, 0, "Task Manager")
-        self.grid_sample.set_cell_value(3, 1, 128)
-        self.grid_sample.set_cell_value(3, 2, 0.25)
-        self.grid_sample.set_cell_value(3, 3, False)
-        self.grid_sample.set_cell_value(3, 4, "row-04")
-        self.grid_sample.set_cell_value(4, 0, "File Manager")
-        self.grid_sample.set_cell_value(4, 1, 256)
-        self.grid_sample.set_cell_value(4, 2, 0.5)
-        self.grid_sample.set_cell_value(4, 3, True)
-        self.grid_sample.set_cell_value(4, 4, "row-05")
-        self.grid_sample.set_cell_value(5, 0, "Pinyin IME")
-        self.grid_sample.set_cell_value(5, 1, 512)
-        self.grid_sample.set_cell_value(5, 2, 1.0)
-        self.grid_sample.set_cell_value(5, 3, False)
-        self.grid_sample.set_cell_value(5, 4, "row-06")
-        self.grid_sample.set_cell_value(6, 0, "English IME")
-        self.grid_sample.set_cell_value(6, 1, 1024)
-        self.grid_sample.set_cell_value(6, 2, 4.0)
-        self.grid_sample.set_cell_value(6, 3, True)
-        self.grid_sample.set_cell_value(6, 4, "row-07")
-        self.grid_sample.set_cell_value(7, 0, "Japanese IME")
-        self.grid_sample.set_cell_value(7, 1, 2048)
-        self.grid_sample.set_cell_value(7, 2, 8.0)
-        self.grid_sample.set_cell_value(7, 3, False)
-        self.grid_sample.set_cell_value(7, 4, "row-08")
-        self.grid_sample.set_multi_select(True)
-        self.grid_sample.set_rect(easyvrui.rect(12, 40, 560, 142))
-        self.toolbar_button_add.set_separator(False)
-        self.toolbar_button_add.set_enabled(True)
-        self.toolbar_button_add.set_tooltip_text("Add an item. The entire icon button responds to clicks or Enter.")
-        self.toolbar_button_add.set_icon(easyvrui.drawing_image.load_file(str(Path(__file__).resolve().parent / "resources/translator_window_ui_44_button_0.ico")))
+        self.grid_sample.column_list = [grid_sample_column_0, grid_sample_column_1, grid_sample_column_2, grid_sample_column_3, grid_sample_column_4,]
+        self.grid_sample.row_count = 8
+        self.grid_sample[0, 0] = "Locked name"
+        self.grid_sample[0, 1] = 42
+        self.grid_sample[0, 2] = 1.5
+        self.grid_sample[0, 3] = True
+        self.grid_sample[0, 4] = "row-01"
+        self.grid_sample[1, 0] = "SDK"
+        self.grid_sample[1, 1] = -8
+        self.grid_sample[1, 2] = 2.75
+        self.grid_sample[1, 3] = False
+        self.grid_sample[1, 4] = "row-02"
+        self.grid_sample[2, 0] = "Desktop"
+        self.grid_sample[2, 1] = 0
+        self.grid_sample[2, 2] = 0.0
+        self.grid_sample[2, 3] = True
+        self.grid_sample[2, 4] = "row-03"
+        self.grid_sample[3, 0] = "Task Manager"
+        self.grid_sample[3, 1] = 128
+        self.grid_sample[3, 2] = 0.25
+        self.grid_sample[3, 3] = False
+        self.grid_sample[3, 4] = "row-04"
+        self.grid_sample[4, 0] = "File Manager"
+        self.grid_sample[4, 1] = 256
+        self.grid_sample[4, 2] = 0.5
+        self.grid_sample[4, 3] = True
+        self.grid_sample[4, 4] = "row-05"
+        self.grid_sample[5, 0] = "Pinyin IME"
+        self.grid_sample[5, 1] = 512
+        self.grid_sample[5, 2] = 1.0
+        self.grid_sample[5, 3] = False
+        self.grid_sample[5, 4] = "row-06"
+        self.grid_sample[6, 0] = "English IME"
+        self.grid_sample[6, 1] = 1024
+        self.grid_sample[6, 2] = 4.0
+        self.grid_sample[6, 3] = True
+        self.grid_sample[6, 4] = "row-07"
+        self.grid_sample[7, 0] = "Japanese IME"
+        self.grid_sample[7, 1] = 2048
+        self.grid_sample[7, 2] = 8.0
+        self.grid_sample[7, 3] = False
+        self.grid_sample[7, 4] = "row-08"
+        self.grid_sample.multi_select = True
+        self.grid_sample.rect = easyvrui.rect(12, 40, 560, 142)
+        self.toolbar_button_add.separator = False
+        self.toolbar_button_add.enabled = True
+        self.toolbar_button_add.tooltip_text = ("Add an item. The entire icon button responds to clicks or Enter.")
+        self.toolbar_button_add.icon = easyvrui.drawing_image.load_file(str(Path(__file__).resolve().parent / "resources/translator_window_ui_44_button_0.ico"))
         self.toolbar_sample.button_list.add(self.toolbar_button_add)
-        self.toolbar_button_reset.set_separator(False)
-        self.toolbar_button_reset.set_enabled(True)
-        self.toolbar_button_reset.set_tooltip_text("Reset the item count to zero.")
-        self.toolbar_button_reset.set_icon(easyvrui.drawing_image.load_file(str(Path(__file__).resolve().parent / "resources/translator_window_ui_44_button_1.ico")))
+        self.toolbar_button_reset.separator = False
+        self.toolbar_button_reset.enabled = True
+        self.toolbar_button_reset.tooltip_text = "Reset the item count to zero."
+        self.toolbar_button_reset.icon = easyvrui.drawing_image.load_file(str(Path(__file__).resolve().parent / "resources/translator_window_ui_44_button_1.ico"))
         self.toolbar_sample.button_list.add(self.toolbar_button_reset)
-        self.toolbar_button_unavailable.set_separator(False)
-        self.toolbar_button_unavailable.set_enabled(False)
-        self.toolbar_button_unavailable.set_tooltip_text("This action is unavailable.")
-        self.toolbar_button_unavailable.set_icon(easyvrui.drawing_image.load_file(str(Path(__file__).resolve().parent / "resources/translator_window_ui_44_button_2.ico")))
+        self.toolbar_button_unavailable.separator = False
+        self.toolbar_button_unavailable.enabled = False
+        self.toolbar_button_unavailable.tooltip_text = "This action is unavailable."
+        self.toolbar_button_unavailable.icon = easyvrui.drawing_image.load_file(str(Path(__file__).resolve().parent / "resources/translator_window_ui_44_button_2.ico"))
         self.toolbar_sample.button_list.add(self.toolbar_button_unavailable)
-        self.toolbar_button_separator_line.set_separator(True)
-        self.toolbar_button_separator_line.set_enabled(True)
-        self.toolbar_button_separator_line.set_tooltip_text("")
+        self.toolbar_button_separator_line.separator = True
+        self.toolbar_button_separator_line.enabled = True
+        self.toolbar_button_separator_line.tooltip_text = ""
         self.toolbar_sample.button_list.add(self.toolbar_button_separator_line)
-        self.toolbar_button_color.set_separator(False)
-        self.toolbar_button_color.set_enabled(True)
-        self.toolbar_button_color.set_tooltip_text("Choose an RGBA color with the standard color dialog.")
-        self.toolbar_button_color.set_icon(easyvrui.drawing_image.load_file(str(Path(__file__).resolve().parent / "resources/translator_window_ui_44_button_4.ico")))
+        self.toolbar_button_color.separator = False
+        self.toolbar_button_color.enabled = True
+        self.toolbar_button_color.tooltip_text = "Choose an RGBA color with the standard color dialog."
+        self.toolbar_button_color.icon = easyvrui.drawing_image.load_file(str(Path(__file__).resolve().parent / "resources/translator_window_ui_44_button_4.ico"))
         self.toolbar_sample.button_list.add(self.toolbar_button_color)
-        self.toolbar_sample.set_rect(easyvrui.rect(12, 12, 560, 40))
-        self.label_toolbar_status.set_rect(easyvrui.rect(12, 70, 540, 30))
-        self.label_toolbar_status.set_text("Hover an icon for help; use Tab and Enter.")
-        self.tooltip_status.set_text("This ordinary label uses the standalone tooltip component. Tooltips wrap at the window edge without reducing the font size.")
-        self.label_toolbar_instruction.set_rect(easyvrui.rect(12, 118, 540, 30))
-        self.label_toolbar_instruction.set_text("Hover the status label for a standalone tooltip.")
-        self.menuitem_file.set_text("&File")
-        self.menuitem_new.set_shortcut("Ctrl+N")
-        self.menuitem_new.set_text("&New instance")
-        self.menuitem_settings.set_shortcut("Ctrl+O")
-        self.menuitem_settings.set_text("&Open settings...")
-        self.menuitem_screen.set_shortcut("Ctrl+Shift+S")
-        self.menuitem_screen.set_text("Open &screen viewer")
-        self.menuitem_file_separator.set_separator(True)
-        self.menuitem_close.set_shortcut("Ctrl+W")
-        self.menuitem_close.set_text("&Close")
-        self.menuitem_view.set_text("&View")
-        self.menuitem_grid.set_shortcut("Ctrl+G")
-        self.menuitem_grid.set_text("&Grid")
-        self.menuitem_selection.set_text("&Selection")
-        self.menuitem_multi.set_checkable(True)
-        self.menuitem_multi.set_checked(True)
-        self.menuitem_multi.set_text("&Multiple cells")
-        self.menuitem_row.set_checkable(True)
-        self.menuitem_row.set_text("&Whole rows")
-        self.menuitem_tools.set_text("&Tools")
-        self.menuitem_font.set_text("&Font...")
+        self.toolbar_sample.rect = easyvrui.rect(12, 12, 560, 40)
+        self.label_toolbar_status.rect = easyvrui.rect(12, 70, 540, 30)
+        self.label_toolbar_status.text = "Hover an icon for help; use Tab and Enter."
+        self.label_toolbar_status.tooltip_text = ("This label has a hover tip. The tip wraps to fit the window.")
+        self.label_toolbar_instruction.rect = easyvrui.rect(12, 118, 540, 30)
+        self.label_toolbar_instruction.text = "Hover the status label for a tip."
+        self.menuitem_file.text = "&File"
+        self.menuitem_new.shortcut = "Ctrl+N"
+        self.menuitem_new.text = "&New instance"
+        self.menuitem_settings.shortcut = "Ctrl+O"
+        self.menuitem_settings.text = "&Open settings..."
+        self.menuitem_screen.shortcut = "Ctrl+Shift+S"
+        self.menuitem_screen.text = "Open &screen viewer"
+        self.menuitem_file_separator.separator = True
+        self.menuitem_close.shortcut = "Ctrl+W"
+        self.menuitem_close.text = "&Close"
+        self.menuitem_view.text = "&View"
+        self.menuitem_grid.shortcut = "Ctrl+G"
+        self.menuitem_grid.text = "&Grid"
+        self.menuitem_selection.text = "&Selection"
+        self.menuitem_multi.checkable = True
+        self.menuitem_multi.checked = True
+        self.menuitem_multi.text = "&Multiple cells"
+        self.menuitem_row.checkable = True
+        self.menuitem_row.text = "&Whole rows"
+        self.menuitem_tools.text = "&Tools"
+        self.menuitem_font.text = "&Font..."

@@ -1,4 +1,5 @@
 #include "font_dialog_window.h"
+#include "easyvrui/common/require.h"
 #include "internal/control_access.h"
 #include "common/error.h"
 #include "common/text_encoding.h"
@@ -126,9 +127,9 @@ namespace easyvrui
         family_textbox->set_text(family_listbox->get_selected_item());
     }
 
-    void font_dialog_window::editor_key_down(event_data_t &event)
+    void font_dialog_window::editor_key_down(key_event_args_t &event)
     {
-        auto key = event.data.get_property<u32string>(U"key");
+        auto key = event.key;
 
         if(key == U"Enter")
         {
@@ -149,7 +150,7 @@ namespace easyvrui
 
         accepted = true;
 
-        if(!close("ok"))
+        if(!complete(dialog_result_t::ok))
         {
             accepted = false;
         }
@@ -157,7 +158,7 @@ namespace easyvrui
 
     void font_dialog_window::button_cancel_click()
     {
-        close("cancel");
+        close();
     }
 
     void font_dialog_window::button_default_click()
@@ -176,7 +177,7 @@ namespace easyvrui
         get_control_list().add(family_textbox);
         family_listbox = make_shared<listbox>(U"listbox_family");
         family_listbox->set_rect(FAMILY_LIST_RECTANGLE);
-        family_listbox->set_item_list(family_list);
+        family_listbox->get_item_list().assign(family_list);
         get_control_list().add(family_listbox);
         size_textbox = make_shared<textbox>(U"textbox_size");
         size_textbox->set_rect(SIZE_RECTANGLE);
@@ -225,12 +226,12 @@ namespace easyvrui
 
         for(auto *item : {family_textbox.get(), size_textbox.get()})
         {
-            item->on_text_changed += [this](control_base &, event_data_t &)
+            item->on_text_changed += [this](control_base &, event_args_t &)
             {
                 update_font_from_editor();
             };
 
-            item->on_key_down += [this](control_base &, event_data_t &event)
+            item->on_key_down += [this](control_base &, key_event_args_t &event)
             {
                 editor_key_down(event);
             };
@@ -238,35 +239,35 @@ namespace easyvrui
 
         for(auto *item : {bold_checkbox.get(), italic_checkbox.get()})
         {
-            item->on_checked_changed += [this](control_base &, event_data_t &)
+            item->on_checked_changed += [this](control_base &, event_args_t &)
             {
                 update_font_from_editor();
             };
         }
 
-        family_listbox->on_selection_changed += [this](control_base &, event_data_t &)
+        family_listbox->on_selection_changed += [this](control_base &, event_args_t &)
         {
             family_listbox_selection_changed();
         };
 
-        button_default->on_click += [this](control_base &, event_data_t &)
+        button_default->on_click += [this](control_base &, event_args_t &)
         {
             button_default_click();
         };
 
-        button_ok->on_click += [this](control_base &, event_data_t &)
+        button_ok->on_click += [this](control_base &, event_args_t &)
         {
             button_ok_click();
         };
 
-        button_cancel->on_click += [this](control_base &, event_data_t &)
+        button_cancel->on_click += [this](control_base &, event_args_t &)
         {
             button_cancel_click();
         };
 
-        on_dialog_finished += [this](control_base &, event_data_t &)
+        on_hidden += [this](control_base &, event_args_t &)
         {
-            if(get_dialog_result() != "ok")
+            if(get_dialog_result() != dialog_result_t::ok)
             {
                 accepted = false;
                 font = original_font;
@@ -274,13 +275,13 @@ namespace easyvrui
             }
         };
 
-        on_shown += [this](control_base &, event_data_t &)
+        on_shown += [this](control_base &, event_args_t &)
         {
             accepted = false;
             original_font = font;
         };
 
-        on_closed += [this](control_base &, event_data_t &)
+        on_closed += [this](control_base &, event_args_t &)
         {
             if(!accepted)
             {
@@ -295,7 +296,7 @@ namespace easyvrui
 
     font_dialog_window::~font_dialog_window()
     {
-        on_dialog_finished.clear();
+        on_hidden.clear();
         on_shown.clear();
         on_closed.clear();
 
@@ -351,7 +352,7 @@ namespace easyvrui
         dialog_window::show();
     }
 
-    shared_ptr<dialog_future> font_dialog_window::show_dialog(window &owner_window)
+    dialog_result_t font_dialog_window::show_dialog(window &owner_window)
     {
         accepted = false;
         original_font = font;

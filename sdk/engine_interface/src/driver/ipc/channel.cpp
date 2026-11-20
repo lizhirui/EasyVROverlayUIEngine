@@ -1,4 +1,5 @@
 #include "channel.h"
+#include "easyvrui/localization/require.h"
 #include "json_encode.h"
 #include "wire.h"
 #include "easyvrui/localization/error.h"

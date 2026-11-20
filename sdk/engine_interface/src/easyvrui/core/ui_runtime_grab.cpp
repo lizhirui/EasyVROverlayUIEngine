@@ -101,7 +101,7 @@ namespace easyvrui
             auto phase = calculate_window_rotation_phase(span, axis);
             state->window_rotation_map.emplace(id, implementation::window_rotation_state_t{orientation, axis, item.get_position() + orientation.rotate(offset), 0.0, phase});
             notify_changed(item);
-            emit_event(item, U"move_start", item.on_move_start, {{"pointer", convert_u32str_to_str(hand)}});
+            emit_event(item, control_input_type_t::none, item.on_move_start, {{"pointer", convert_u32str_to_str(hand)}});
             return;
         }
 
@@ -137,6 +137,6 @@ namespace easyvrui
         }
 
         notify_changed(item);
-        emit_event(item, U"move_end", item.on_move_end, {{"pointer", convert_u32str_to_str(hand)}, {"cancelled", cancelled}, {"captured", true}});
+        emit_event(item, control_input_type_t::none, item.on_move_end, {{"pointer", convert_u32str_to_str(hand)}, {"cancelled", cancelled}, {"captured", true}});
     }
 }

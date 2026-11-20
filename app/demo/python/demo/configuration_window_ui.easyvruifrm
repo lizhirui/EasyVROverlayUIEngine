@@ -8,7 +8,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 2,
                 "name": "label_info",
                 "property_map":
@@ -35,7 +34,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 3,
                 "name": "textbox_value",
                 "property_map":
@@ -62,7 +60,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 4,
                 "name": "button_ok",
                 "property_map":
@@ -89,7 +86,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 5,
                 "name": "button_cancel",
                 "property_map":
@@ -115,7 +111,6 @@
             }
         ],
         "collection_name": "",
-        "collection_text": "",
         "key": 1,
         "name": "configuration_window_ui",
         "property_map":

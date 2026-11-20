@@ -9,11 +9,11 @@ namespace easyvrui
 {
     using namespace std;
 
-    optional<font_t> font_dialog(const font_t &font, const u32string &title, window *owner, optional<font_t> default_font)
+    optional<font_t> font_dialog(const font_t &font, const u32string &title, const font_t &default_font, window *owner)
     {
         auto dialog = make_shared<font_dialog_window>(U"font_dialog");
         dialog->set_font(font);
-        dialog->set_default_font(default_font.value_or(font));
+        dialog->set_default_font(default_font);
 
         if(!title.empty())
         {
@@ -21,6 +21,6 @@ namespace easyvrui
         }
 
         auto result = dialog_context::wait(dialog, owner);
-        return (!dialog_context::is_cancelled(result) && dialog->get_accepted()) ? optional<font_t>{dialog->get_font()} : nullopt;
+        return ((result == dialog_result_t::ok) && dialog->get_accepted()) ? optional<font_t>{dialog->get_font()} : nullopt;
     }
 }

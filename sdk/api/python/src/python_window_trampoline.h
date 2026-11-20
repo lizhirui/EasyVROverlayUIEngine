@@ -32,7 +32,6 @@ class python_window_trampoline : public python_container_trampoline<base_type>
         mutable easyvrui::vec3_t get_rotation_override_value{};
         mutable easyvrui::reference_object_t get_reference_object_override_value{};
         mutable std::set<easyvrui::reference_object_type_t> get_tracking_mode_set_override_value{};
-        mutable easyvrui::json get_dialog_result_override_value{};
 
     protected:
         void refresh_layout() override
@@ -733,17 +732,17 @@ class python_window_trampoline : public python_container_trampoline<base_type>
             base_type::hide();
         }
 
-        bool close(const easyvrui::json &result, bool force) override
+        bool close(bool force) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "close");
             const auto &python_override_callback = python_override_guard.get_callback();
 
             if(python_override_callback)
             {
-                return this->template convert_override_value<bool>(python_override_callback(this->convert_override_argument(result), this->convert_override_argument(force)));
+                return this->template convert_override_value<bool>(python_override_callback(this->convert_override_argument(force)));
             }
 
-            return base_type::close(result, force);
+            return base_type::close(force);
         }
 
         void activate() override
@@ -760,14 +759,16 @@ class python_window_trampoline : public python_container_trampoline<base_type>
             base_type::activate();
         }
 
-        std::shared_ptr<easyvrui::dialog_future> show_dialog(easyvrui::window &owner_window) override
+        easyvrui::dialog_result_t show_dialog(easyvrui::window &owner_window) override
         {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "show_dialog");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
             {
-                return this->template convert_override_value<std::shared_ptr<easyvrui::dialog_future>>(python_override_callback(this->convert_override_argument(owner_window)));
+                auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "show_dialog");
+                const auto &python_override_callback = python_override_guard.get_callback();
+
+                if(python_override_callback)
+                {
+                    return this->template convert_override_value<easyvrui::dialog_result_t>(python_override_callback(this->convert_override_argument(owner_window)));
+                }
             }
 
             return base_type::show_dialog(owner_window);
@@ -799,32 +800,14 @@ class python_window_trampoline : public python_container_trampoline<base_type>
             return base_type::get_closed();
         }
 
-        bool get_dialog_active() const override
+        easyvrui::dialog_result_t get_dialog_result() const override
         {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_dialog_active");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<bool>(python_override_callback());
-            }
-
-            return base_type::get_dialog_active();
+            PYBIND11_OVERRIDE(easyvrui::dialog_result_t, base_type, get_dialog_result);
         }
 
-        const easyvrui::json &get_dialog_result() const override
+        void set_dialog_result(easyvrui::dialog_result_t value) override
         {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_dialog_result");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                auto python_override_result = python_override_callback();
-                get_dialog_result_override_value = this->template convert_override_value<easyvrui::json>(python_override_result);
-                return get_dialog_result_override_value;
-            }
-
-            return base_type::get_dialog_result();
+            PYBIND11_OVERRIDE(void, base_type, set_dialog_result, value);
         }
 
         void set_rect(const easyvrui::rectangle_t &value) override

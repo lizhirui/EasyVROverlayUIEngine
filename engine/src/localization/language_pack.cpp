@@ -1,10 +1,11 @@
 #include "language_pack.h"
 #include "common/value.h"
+#include "engine_language_data.h"
 #include <json.hpp>
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -38,12 +39,42 @@ u32string language_pack::normalize(const u32string &language)
     return result.empty() ? U"en" : result;
 }
 
-unordered_map<u32string, u32string> language_pack::load(const filesystem::path &path) const
+optional<unordered_map<u32string, u32string>> language_pack::load(const u32string &code, bool required) const
 {
-    string path_text = convert_u32str_to_str(path.u32string());
-    ifstream stream(path, ios::binary);
-    REQUIRE(stream.good(), error_key_t::language_pack_unavailable, path_text);
-    auto document = json::parse(stream, nullptr, false);
+    string locale = convert_u32str_to_str(code);
+    string path_text = locale + ".json";
+    json document;
+
+    if(directory.empty())
+    {
+        auto entry = ranges::find_if(ENGINE_LANGUAGE_DATA, [&locale](const auto &item)
+        {
+            return item.first == locale;
+        });
+
+        if(entry == ranges::end(ENGINE_LANGUAGE_DATA))
+        {
+            REQUIRE(!required, error_key_t::language_pack_unavailable, path_text);
+            return nullopt;
+        }
+
+        document = json::parse(entry->second, nullptr, false);
+    }
+    else
+    {
+        auto path = directory / path_text;
+
+        if(!required && !filesystem::is_regular_file(path))
+        {
+            return nullopt;
+        }
+
+        path_text = convert_u32str_to_str(path.u32string());
+        ifstream stream(path, ios::binary);
+        REQUIRE(stream.good(), error_key_t::language_pack_unavailable, path_text);
+        document = json::parse(stream, nullptr, false);
+    }
+
     REQUIRE(document.is_object(), error_key_t::language_pack_object_required, path_text);
     unordered_map<u32string, u32string> result;
 
@@ -58,21 +89,19 @@ unordered_map<u32string, u32string> language_pack::load(const filesystem::path &
 
 void language_pack::select(const u32string &language)
 {
-    auto next = load(directory / "en.json");
+    auto next = move(*load(U"en", true));
     u32string next_code = U"en";
     u32string candidate = normalize(language);
-    auto path = directory / (convert_u32str_to_str(candidate) + ".json");
+    auto translated = (candidate == U"en") ? nullopt : load(candidate, false);
 
-    if((candidate != U"en") && filesystem::is_regular_file(path))
+    if(translated)
     {
-        auto translated = load(path);
-
-        for(auto &[key, value] : translated)
+        for(auto &[key, value] : *translated)
         {
             next.insert_or_assign(key, move(value));
         }
 
-        next_code = candidate;
+        next_code = move(candidate);
     }
 
     selected = move(next_code);

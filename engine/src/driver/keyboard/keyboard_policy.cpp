@@ -1,4 +1,5 @@
 #include "keyboard_policy.h"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -70,6 +71,7 @@ void keyboard_policy::set_physical_mode(bool enabled)
     }
 
     physical = enabled;
+    alt_tap_candidate = false;
     physical_epoch++;
     focus.epoch++;
     ime_shortcut_language.reset();
@@ -359,6 +361,21 @@ bool keyboard_policy::filter(keyboard_packet_t packet, uint64_t now, bool (*offe
     }
 
     bool was_held = held[packet.key];
+    bool alt_key = get_modifier_group(packet.key) == modifier_group_t::alt;
+
+    if((packet.down && alt_key) && !ime_alt_down)
+    {
+        alt_tap_candidate = ((!packet.repeat && !packet.shift) && (!packet.ctrl && !packet.win)) && ranges::none_of(held, [](bool down)
+        {
+            return down;
+        });
+    }
+    else if((packet.down && ime_alt_down) && (!alt_key || !was_held))
+    {
+        alt_tap_candidate = false;
+    }
+
+    packet.alt_tap = ((!packet.down && alt_key) && alt_tap_candidate) && ((!packet.alt && !packet.shift) && (!packet.ctrl && !packet.win));
 
     if(process_ime_shortcut(packet, now))
     {

@@ -8,8 +8,8 @@
 class configuration_window : public configuration_window_ui
 {
     private:
-        void button_ok_click(easyvrui::event_data_t &event);
-        void button_cancel_click(easyvrui::event_data_t &event);
+        void button_ok_click(easyvrui::event_args_t &event);
+        void button_cancel_click(easyvrui::event_args_t &event);
 
     public:
         explicit configuration_window(const std::u32string &name);

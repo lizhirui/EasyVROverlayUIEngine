@@ -18,6 +18,15 @@ namespace easyvrui
         private:
             friend class ui_runtime;
             friend class control_access;
+            friend class command_renderer;
+            friend class combobox;
+            friend class grid;
+            friend class listbox;
+            friend class listview;
+            friend class numericupdown;
+            friend class tabcontrol;
+            friend class text_editor;
+            friend class treeview;
             static constexpr uint64_t SCROLL_STEP = 32u;
             struct geometry_t;
 
@@ -46,6 +55,9 @@ namespace easyvrui
             void update_scrollbar_drag(double coordinate);
 
         protected:
+            ENGINE_INTERFACE_API virtual render_rectangle_t get_viewport_rectangle(const render_rectangle_t &rectangle) const;
+            ENGINE_INTERFACE_API static render_rectangle_t get_unclipped_rectangle(const control &item);
+            ENGINE_INTERFACE_API static rectangle_t get_clipped_rectangle(const control &item);
             ENGINE_INTERFACE_API void refresh_layout() override;
             ENGINE_INTERFACE_API void notify_control_added(control &child, size_t index) override;
             ENGINE_INTERFACE_API void notify_control_removed(control &child, size_t index) override;
@@ -55,27 +67,20 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual void set_vertical_scroll_offset(uint64_t value);
             ENGINE_INTERFACE_API virtual uint64_t get_maximum_vertical_scroll_offset() const;
             ENGINE_INTERFACE_API std::optional<rectangle_t> get_managed_control_rectangle(const control &child, const rectangle_t &rectangle) const override;
-            ENGINE_INTERFACE_API void process_input(event_data_t &event) override;
+            ENGINE_INTERFACE_API void process_input(control_input_event_args_t &event) override;
             ENGINE_INTERFACE_API void render(render_context &context) const override;
             ENGINE_INTERFACE_API void render_overlay(render_context &context) const override;
 
         public:
-            event_container<event_data_t &> on_horizontal_scrollbar_visible_changed;
-            event_container<event_data_t &> on_vertical_scrollbar_visible_changed;
-            event_container<event_data_t &> on_horizontal_scroll_offset_changed;
-            event_container<event_data_t &> on_vertical_scroll_offset_changed;
+            event_container<event_args_t> on_horizontal_scrollbar_visible_changed;
+            event_container<event_args_t> on_vertical_scrollbar_visible_changed;
 
             ENGINE_INTERFACE_API explicit scrollpanel(const std::u32string &name);
             ENGINE_INTERFACE_API virtual bool get_horizontal_scrollbar_visible() const;
             ENGINE_INTERFACE_API virtual void set_horizontal_scrollbar_visible(bool value);
             ENGINE_INTERFACE_API virtual bool get_vertical_scrollbar_visible() const;
             ENGINE_INTERFACE_API virtual void set_vertical_scrollbar_visible(bool value);
-            ENGINE_INTERFACE_API virtual render_rectangle_t get_viewport_rectangle(const render_rectangle_t &rectangle) const;
-            ENGINE_INTERFACE_API static render_rectangle_t get_unclipped_rectangle(const control &item);
-            ENGINE_INTERFACE_API static rectangle_t get_clipped_rectangle(const control &item);
             ENGINE_INTERFACE_API void set_visible(bool value) override;
             ENGINE_INTERFACE_API void set_enabled(bool value) override;
-            ENGINE_INTERFACE_API view_state capture_view_state() const override;
-            ENGINE_INTERFACE_API void restore_view_state(const view_state &value) override;
     };
 }

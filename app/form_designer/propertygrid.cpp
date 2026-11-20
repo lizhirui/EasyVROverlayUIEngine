@@ -1,4 +1,7 @@
 #include "propertygrid.h"
+#include "design_property_map.h"
+#include <json.hpp>
+#include "application_support.h"
 #include "designer_propertygrid_ui.h"
 #include "designer_error.h"
 #include "document/design_serialization.h"
@@ -44,14 +47,27 @@ class propertygrid::property_textbox : public textbox
 
 class propertygrid::property_table : public grid
 {
+    private:
+        function<void(control_input_event_args_t &)> click_handler;
+
     public:
         using grid::get_scroll_offset;
-        using grid::process_input;
         using grid::set_horizontal_scroll_offset;
 
-        explicit property_table(const u32string &name) : grid(name)
+        explicit property_table(const u32string &name, function<void(control_input_event_args_t &)> handler) : grid(name), click_handler(move(handler))
         {
             set_horizontal_scrollbar_enabled(false);
+        }
+
+        void process_input(control_input_event_args_t &event) override
+        {
+            auto retained = get_retained_owner();
+            grid::process_input(event);
+
+            if(event.type == control_input_type_t::click)
+            {
+                click_handler(event);
+            }
         }
 };
 
@@ -72,7 +88,7 @@ class propertygrid::checked_dropdown : public combobox
 
         void toggle_item(int64_t index)
         {
-            if((index < 0) || (static_cast<size_t>(index) >= get_item_list().size()))
+            if((index < 0) || (static_cast<size_t>(index) >= get_item_list().get_size()))
             {
                 return;
             }
@@ -121,29 +137,29 @@ class propertygrid::checked_dropdown : public combobox
             }
         }
 
-        void process_input(event_data_t &event) override
+        void process_input(control_input_event_args_t &event) override
         {
             combobox::process_input(event);
 
-            if((event.name == U"click") && reopen_requested)
+            if((event.type == control_input_type_t::click) && reopen_requested)
             {
                 reopen_requested = false;
-                open_dropdown();
+                set_dropped_down(true);
             }
 
-            if(event.name == U"focus_out")
+            if(event.type == control_input_type_t::focus_out)
             {
                 reopen_requested = false;
-                close_dropdown();
+                set_dropped_down(false);
             }
 
-            if(event.name == U"key_down")
+            if(event.type == control_input_type_t::key_down)
             {
-                const auto &key = event.data.get_property<u32string>(U"key");
+                const auto &key = event.key;
 
                 if(((key == U"Up") || (key == U"Down")) || ((key == U"Home") || (key == U"End")))
                 {
-                    int64_t count = static_cast<int64_t>(get_item_list().size());
+                    int64_t count = static_cast<int64_t>(get_item_list().get_size());
 
                     if(count > 0)
                     {
@@ -155,15 +171,15 @@ class propertygrid::checked_dropdown : public combobox
                         }
                     }
 
-                    open_dropdown();
+                    set_dropped_down(true);
                     invalidate();
-                    event.data.insert(U"handled", true);
+                    event.handled = true;
                 }
                 else if((key == U"Space") || (key == U" "))
                 {
                     toggle_item(keyboard_index);
-                    open_dropdown();
-                    event.data.insert(U"handled", true);
+                    set_dropped_down(true);
+                    event.handled = true;
                 }
             }
         }
@@ -174,7 +190,7 @@ class propertygrid::checked_dropdown : public combobox
             auto rectangle = context.get_inset_rectangle(*this, render_style::TEXT_HORIZONTAL_PADDING, render_style::COMBOBOX_BUTTON_WIDTH);
             u32string summary;
 
-            for(const auto &value : get_item_list())
+            for(const auto &value : get_item_list().get_item_list())
             {
                 if(ranges::find(checked_list, value) != checked_list.end())
                 {
@@ -194,7 +210,7 @@ class propertygrid::checked_dropdown : public combobox
 
         void render_overlay(render_context &context) const override
         {
-            if(!get_is_dropdown_open())
+            if(!get_dropped_down())
             {
                 return;
             }
@@ -203,7 +219,7 @@ class propertygrid::checked_dropdown : public combobox
             context.fill(rectangle, get_background_color());
             context.push_clip(rectangle);
             int64_t hover = context.get_hovered_item(*this);
-            const auto &value_list = get_item_list();
+            const auto &value_list = get_item_list().get_item_list();
             size_t offset = static_cast<size_t>(min(get_scroll_offset(), static_cast<uint64_t>(value_list.size())));
 
             for(size_t index = offset;index < value_list.size();index++)
@@ -241,7 +257,7 @@ class propertygrid::checked_dropdown : public combobox
         }
 };
 
-json propertygrid::get_raw_value(const row_t &row) const
+nlohmann::json propertygrid::get_raw_value(const row_t &row) const
 {
     auto encoded = design_serialization::encode_property(row.value);
     return row.field.empty() ? encoded.at("value") : encoded.at("value").at(row.field);
@@ -300,7 +316,7 @@ grid_value_t propertygrid::read_cell_value(uint64_t row, uint64_t column) const
 
     if(column == PROPERTY_COLUMN)
     {
-        auto text = item.field.empty() ? item.name : convert_str_to_u32str(item.field);
+        auto text = item.field.empty() ? item.name : form_designer_support::convert_str_to_u32str(item.field);
         return item.field.empty() ? text : (U"    " + text);
     }
 
@@ -330,10 +346,10 @@ grid_value_t propertygrid::read_cell_value(uint64_t row, uint64_t column) const
     {
         ostringstream output;
         (((((output << "0x") << uppercase) << hex) << setw(static_cast<int32_t>(COLOR_DIGIT_COUNT))) << setfill('0')) << get<uint32_t>(item.value);
-        return convert_str_to_u32str(output.str());
+        return form_designer_support::convert_str_to_u32str(output.str());
     }
 
-    return convert_str_to_u32str(value.is_string() ? value.get<string>() : value.dump());
+    return form_designer_support::convert_str_to_u32str(value.is_string() ? value.get<string>() : value.dump());
 }
 
 bool propertygrid::write_cell_value(size_t row, const grid_value_t &value, u32string &error)
@@ -354,8 +370,8 @@ bool propertygrid::write_cell_value(size_t row, const grid_value_t &value, u32st
     try
     {
         auto raw = get_raw_value(item);
-        auto text = convert_u32str_to_str(grid::get_value_text(value));
-        json parsed;
+        auto text = form_designer_support::convert_u32str_to_str(grid::get_value_text(value));
+        nlohmann::json parsed;
 
         if(raw.is_string())
         {
@@ -363,7 +379,7 @@ bool propertygrid::write_cell_value(size_t row, const grid_value_t &value, u32st
         }
         else
         {
-            parsed = json::parse(text);
+            parsed = nlohmann::json::parse(text);
         }
 
         if((raw.is_number_unsigned() && !parsed.is_number_unsigned()) || ((raw.is_number_integer() && !raw.is_number_unsigned()) && (!parsed.is_number_integer() || (parsed.is_number_unsigned() && (parsed.get<uint64_t>() > static_cast<uint64_t>(numeric_limits<int64_t>::max()))))))
@@ -409,7 +425,7 @@ bool propertygrid::write_cell_value(size_t row, const grid_value_t &value, u32st
     }
     catch(const exception &failure)
     {
-        error = convert_str_to_u32str(get_error_message(failure));
+        error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
         return false;
     }
 }
@@ -419,11 +435,19 @@ propertygrid::propertygrid(const u32string &name) : container_control(name, U"pr
     design_layout = make_shared<designer_propertygrid_ui>(U"__propertygrid_layout");
     auto &slot = *design_layout->blank_table;
     size_t index = design_layout->get_control_list().get_index(slot);
-    table = make_shared<property_table>(U"grid_property_table");
+
+    table = make_shared<property_table>(U"grid_property_table", [this, token = weak_ptr<uint8_t>(callback_lifetime)](control_input_event_args_t &event)
+    {
+        if(!token.expired())
+        {
+            table_click(event);
+        }
+    });
+
     table->set_rect(slot.get_rect());
     static constexpr uint64_t PROPERTY_WIDTH = 264u;
     static constexpr uint64_t VALUE_WIDTH = 220u;
-    table->set_column_list({grid_column_t{language.get_text(U"property_name"), PROPERTY_WIDTH, false}, grid_column_t{language.get_text(U"property_value"), VALUE_WIDTH, false}});
+    table->set_column_list({grid_column_t{language.get_text(U"property_name"), PROPERTY_WIDTH, false}, grid_column_t{language.get_text(U"design_property_value_t"), VALUE_WIDTH, false}});
     table->set_read_only(true);
     value_column_width = VALUE_WIDTH;
     auto placeholder = design_layout->get_control_list().remove(slot);
@@ -447,29 +471,24 @@ propertygrid::propertygrid(const u32string &name) : container_control(name, U"pr
         return read_cell_value(row, column);
     });
 
-    table->on_click.add([this](control_base &, event_data_t &event)
-    {
-        table_click(event);
-    });
-
-    table->on_pointer_down.add([this](control_base &, event_data_t &event)
+    table->on_pointer_down.add([this](control_base &, pointer_event_args_t &event)
     {
         table_pointer_down(event);
     });
 
-    for(auto handler : {&table->on_scroll_offset_changed, &table->on_horizontal_scroll_offset_changed, &table->on_row_height_changed, &table->on_header_height_changed})
+    for(auto handler : {&table->on_viewport_changed, &table->on_row_height_changed, &table->on_header_height_changed})
     {
-        handler->add([this](control_base &, event_data_t &)
+        handler->add([this](control_base &, event_args_t &)
         {
             update_editor_rectangle();
         });
     }
 
-    table->on_column_width_changed.add([this](control_base &, event_data_t &event)
+    table->on_column_width_changed.add([this](control_base &, grid_column_event_args_t &event)
     {
         if(!updating_column_width)
         {
-            uint64_t column = event.data.get_property<uint64_t>(U"column_index");
+            uint64_t column = event.index;
             update_column_width(column);
             update_editor_rectangle();
         }
@@ -483,8 +502,7 @@ propertygrid::~propertygrid()
     callback_lifetime.reset();
     table->on_click.clear();
     table->on_pointer_down.clear();
-    table->on_scroll_offset_changed.clear();
-    table->on_horizontal_scroll_offset_changed.clear();
+    table->on_viewport_changed.clear();
     table->on_column_width_changed.clear();
     table->on_row_height_changed.clear();
     table->on_header_height_changed.clear();
@@ -597,9 +615,20 @@ void propertygrid::update_error_ui()
 {
     bool active = (get_editing() && (error_row == edit_row)) && !edit_error.empty();
     auto input = (active && error_row) ? get_row_editor(*error_row) : nullptr;
-    design_layout->tooltip_property_error->set_target(input);
-    design_layout->tooltip_property_error->set_text(input ? edit_error : u32string{});
-    design_layout->tooltip_property_error->set_visible(input != nullptr);
+
+    if(auto previous = dynamic_pointer_cast<control>(error_tip_owner.lock()); (previous && (previous.get() != input)) && !previous->get_disposed())
+    {
+        previous->set_tooltip_text({});
+    }
+
+    error_tip_owner.reset();
+
+    if(input)
+    {
+        input->set_tooltip_text(edit_error);
+        error_tip_owner = input->weak_from_this();
+    }
+
     invalidate();
 }
 
@@ -631,8 +660,7 @@ bool propertygrid::validate_editor_text(textbox &input, const u32string &text)
     edit_error = language.get_text(U"designer_number");
     error_row = row;
     update_error_ui();
-    event_data_t event{*this, {}, U"edit_failed"};
-    event.data.insert(U"error", edit_error);
+    grid_cell_event_args_t event{{}, 0u, 0u, edit_error};
     on_edit_failed.call(*this, event);
     return false;
 }
@@ -664,12 +692,12 @@ void propertygrid::editor_click(control &input)
 
     if(auto text = dynamic_cast<textbox *>(&input); text && (select_on_click == row))
     {
-        text->set_selection(0u, static_cast<uint64_t>(text->get_text().size()));
+        text->select(0u, static_cast<uint64_t>(text->get_text().size()));
     }
 
     select_on_click.reset();
 
-    if(auto checked = dynamic_cast<checked_dropdown *>(&input); checked && !checked->get_is_dropdown_open())
+    if(auto checked = dynamic_cast<checked_dropdown *>(&input); checked && !checked->get_dropped_down())
     {
         request_editor({});
         return;
@@ -690,7 +718,7 @@ void propertygrid::configure_row_editor(size_t row, control &input)
     if(auto text = dynamic_cast<textbox *>(&input))
     {
         text->set_text(item.mixed ? u32string{} : grid::get_value_text(read_cell_value(static_cast<uint64_t>(row), VALUE_COLUMN)));
-        text->set_selection(0u, 0u);
+        text->select(0u, 0u);
         text->set_font(table->get_font());
     }
     else if(auto choice = dynamic_cast<combobox *>(&input))
@@ -702,7 +730,7 @@ void propertygrid::configure_row_editor(size_t row, control &input)
             text_list.push_back(grid::get_value_text(value));
         }
 
-        choice->set_item_list(text_list);
+        choice->get_item_list().assign(text_list);
         choice->set_font(table->get_font());
 
         if(auto checked = dynamic_cast<checked_dropdown *>(choice))
@@ -711,7 +739,7 @@ void propertygrid::configure_row_editor(size_t row, control &input)
 
             for(const auto &value : get_raw_value(item))
             {
-                checked_list.push_back(convert_str_to_u32str(value.get<string>()));
+                checked_list.push_back(form_designer_support::convert_str_to_u32str(value.get<string>()));
             }
 
             checked->set_checked_list(checked_list);
@@ -774,7 +802,7 @@ void propertygrid::rebuild_editor_list()
             else
             {
                 const u32string PROPERTY_TYPE = action ? U"button" : ((item.multi_choice || choice) ? U"combobox" : U"textbox");
-                auto name = (PROPERTY_TYPE + U"_property_value_") + convert_str_to_u32str((to_string(source_revision) + "_") + to_string(row));
+                auto name = (PROPERTY_TYPE + U"_property_value_") + form_designer_support::convert_str_to_u32str((to_string(source_revision) + "_") + to_string(row));
 
                 if(action)
                 {
@@ -796,12 +824,12 @@ void propertygrid::rebuild_editor_list()
                     });
                 }
 
-                input->on_focus_in.add([this](control_base &source, event_data_t &)
+                input->on_focus_in.add([this](control_base &source, event_args_t &)
                 {
                     editor_focus_in(static_cast<control &>(source));
                 });
 
-                input->on_focus_out.add([this](control_base &source, event_data_t &)
+                input->on_focus_out.add([this](control_base &source, event_args_t &)
                 {
                     if(get_edit_control() == &source)
                     {
@@ -809,24 +837,29 @@ void propertygrid::rebuild_editor_list()
                     }
                 });
 
-                input->on_click.add([this](control_base &source, event_data_t &)
+                input->on_click.add([this](control_base &source, event_args_t &)
                 {
                     editor_click(static_cast<control &>(source));
                 });
 
-                input->on_key_down.add([this](control_base &, event_data_t &event)
+                input->on_key_down.add([this](control_base &, key_event_args_t &event)
                 {
                     editor_key_down(event);
                 });
 
-                input->on_scroll.add([this](control_base &, event_data_t &event)
+                input->on_scroll.add([this](control_base &, scroll_event_args_t &event)
                 {
-                    table->process_input(event);
+                    control_input_event_args_t input;
+                    input.type = control_input_type_t::scroll;
+                    input.hand = event.hand;
+                    input.horizontal = event.delta_x != 0.0;
+                    input.steps = static_cast<int64_t>(input.horizontal ? event.delta_x : event.delta_y);
+                    table->process_input(input);
                 });
 
                 if(auto combo = dynamic_cast<combobox *>(input.get()); combo && (dynamic_cast<checked_dropdown *>(input.get()) == nullptr))
                 {
-                    combo->on_selected_index_changed.add([this](control_base &source, event_data_t &)
+                    combo->on_selected_index_changed.add([this](control_base &source, event_args_t &)
                     {
                         if((!configuring && get_editing()) && (get_edit_control() == &source))
                         {
@@ -888,7 +921,7 @@ uint64_t propertygrid::get_scrollbar_width(uint64_t height) const
 {
     uint64_t body_height = height - min(height, table->get_header_height());
     uint64_t visible_count = max(uint64_t{1u}, body_height / table->get_row_height());
-    return (table->get_row_count() > visible_count) ? convert_to_coordinate(render_style::SCROLLBAR_WIDTH) : uint64_t{0u};
+    return (table->get_row_count() > visible_count) ? convert_to_design_coordinate(render_style::SCROLLBAR_WIDTH) : uint64_t{0u};
 }
 
 uint64_t propertygrid::get_minimum_width(uint64_t height) const
@@ -1066,7 +1099,7 @@ void propertygrid::update_editor_rectangle()
 
         if(row_visible)
         {
-            input->set_rect({convert_to_coordinate(left), convert_to_coordinate(top), convert_to_coordinate(right - left), convert_to_coordinate(bottom - top)});
+            input->set_rect({convert_to_design_coordinate(left), convert_to_design_coordinate(top), convert_to_design_coordinate(right - left), convert_to_design_coordinate(bottom - top)});
             input->show();
         }
         else if(get_edit_control() == input.get())
@@ -1088,14 +1121,14 @@ void propertygrid::update_editor_rectangle()
     }
 }
 
-void propertygrid::table_click(event_data_t &event)
+void propertygrid::table_click(control_input_event_args_t &event)
 {
-    if(!event.data.contains(U"x") || !event.data.contains(U"y"))
+    if(!event.has_local_position || !event.has_local_position)
     {
         return;
     }
 
-    auto cell = table->get_cell_at(event.data.get_property<double>(U"x"), event.data.get_property<double>(U"y"));
+    auto cell = table->get_cell_at(event.x, event.y);
 
     if(cell && (cell->column == VALUE_COLUMN))
     {
@@ -1107,11 +1140,11 @@ void propertygrid::table_click(event_data_t &event)
     }
 }
 
-void propertygrid::table_pointer_down(event_data_t &event)
+void propertygrid::table_pointer_down(pointer_event_args_t &event)
 {
     auto rectangle = table->get_absolute_rectangle();
-    double left = event.data.get_property<double>(U"left") - static_cast<double>(rectangle.left);
-    double top = event.data.get_property<double>(U"top") - static_cast<double>(rectangle.top);
+    double left = event.left - static_cast<double>(rectangle.left);
+    double top = event.top - static_cast<double>(rectangle.top);
     auto cell = table->get_cell_at(left, top);
 
     if(!cell || (cell->column == PROPERTY_COLUMN))
@@ -1150,7 +1183,7 @@ window *propertygrid::get_owner_window() const
     return nullptr;
 }
 
-void propertygrid::apply_action_value(const u32string &name, property_value value, const string &field, uint64_t revision, const writer_t &callback)
+void propertygrid::apply_action_value(const u32string &name, design_property_value_t value, const string &field, uint64_t revision, const writer_t &callback)
 {
     if((source_revision != revision) || !callback)
     {
@@ -1166,7 +1199,7 @@ void propertygrid::apply_action_value(const u32string &name, property_value valu
     }
     catch(const exception &failure)
     {
-        error = convert_str_to_u32str(get_error_message(failure));
+        error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
     }
 
     if(accepted)
@@ -1190,15 +1223,14 @@ void propertygrid::apply_action_value(const u32string &name, property_value valu
     else
     {
         edit_error = move(error);
-        event_data_t failure{*this, {}, U"edit_failed"};
-        failure.data.insert(U"error", edit_error);
+        grid_cell_event_args_t failure{{}, 0u, 0u, edit_error};
         on_edit_failed.call(*this, failure);
     }
 }
 
 void propertygrid::open_image_picker(size_t row)
 {
-    if((image_picker || !writer) || (row >= row_list.size()))
+    if(!writer || (row >= row_list.size()))
     {
         return;
     }
@@ -1216,34 +1248,13 @@ void propertygrid::open_image_picker(size_t row)
     dialog->set_mode(icon ? designer_image_dialog_mode_t::icon : designer_image_dialog_mode_t::image);
     dialog->set_encoded_data(get<u32string>(item.value));
     dialog->set_physical_scale(owner->get_physical_scale());
-    weak_ptr<control_base> weak_owner = weak_from_this();
-    weak_ptr<designer_image_dialog> weak_dialog = dialog;
     uint64_t revision = source_revision;
     auto callback = writer;
 
-    dialog->on_closed.add([weak_owner, weak_dialog, revision, callback, item](control_base &, event_data_t &)
+    if((dialog->show_dialog(*owner) == easyvrui::dialog_result_t::ok) && (source_revision == revision))
     {
-        auto owner = dynamic_pointer_cast<propertygrid>(weak_owner.lock());
-        auto dialog = weak_dialog.lock();
-
-        if(!owner || !dialog)
-        {
-            return;
-        }
-
-        if(owner->image_picker == dialog)
-        {
-            owner->image_picker.reset();
-        }
-
-        if(dialog->get_accepted() && (owner->source_revision == revision))
-        {
-            owner->apply_action_value(item.name, dialog->get_encoded_data(), item.field, revision, callback);
-        }
-    });
-
-    image_picker = dialog;
-    dialog->show_dialog(*owner);
+        apply_action_value(item.name, dialog->get_encoded_data(), item.field, revision, callback);
+    }
 }
 
 void propertygrid::open_font_picker(size_t row)
@@ -1279,7 +1290,7 @@ void propertygrid::open_font_picker(size_t row)
         {
             try
             {
-                selected = font_dialog(font_value, {}, window_owner.get(), default_font);
+                selected = font_dialog(font_value, {}, default_font, window_owner.get());
                 failure = {};
                 break;
             }
@@ -1343,7 +1354,8 @@ void propertygrid::open_color_picker(size_t row)
 
     try
     {
-        auto selected = color_dialog(get<uint32_t>(item.value), {}, window_owner.get(), default_color);
+        uint32_t color = get<uint32_t>(item.value);
+        auto selected = color_dialog(color, {}, default_color.value_or(color), window_owner.get());
         retained->color_picker_open = false;
 
         if((selected && !retained->get_disposed()) && (!window_owner->get_closed() && !window_owner->get_disposed()))
@@ -1382,8 +1394,7 @@ void propertygrid::activate_editor(size_t row)
     if(item.editor == designer_editor_type_t::collection)
     {
         auto command = item.action;
-        event_data_t requested{*this, {}, U"action_requested"};
-        requested.data.insert(U"command", move(command));
+        property_action_event_args_t requested{move(command)};
         on_action_requested.call(*this, requested);
         return;
     }
@@ -1438,7 +1449,7 @@ void propertygrid::request_editor(optional<size_t> row)
             }
             else
             {
-                text_input->set_selection(0u, static_cast<uint64_t>(text_input->get_text().size()));
+                text_input->select(0u, static_cast<uint64_t>(text_input->get_text().size()));
                 text_input->focus();
             }
 
@@ -1486,14 +1497,14 @@ bool propertygrid::commit_editor()
     {
         if(auto checked = dynamic_cast<checked_dropdown *>(choice_input.get()))
         {
-            json selection = json::array();
+            nlohmann::json selection = nlohmann::json::array();
 
             for(const auto &item : checked->get_checked_list())
             {
-                selection.push_back(convert_u32str_to_str(item));
+                selection.push_back(form_designer_support::convert_u32str_to_str(item));
             }
 
-            value = convert_str_to_u32str(selection.dump());
+            value = form_designer_support::convert_str_to_u32str(selection.dump());
         }
         else
         {
@@ -1519,8 +1530,7 @@ bool propertygrid::commit_editor()
     {
         error_row = edit_row;
         update_error_ui();
-        event_data_t event{*this, {}, U"edit_failed"};
-        event.data.insert(U"error", edit_error);
+        grid_cell_event_args_t event{{}, 0u, 0u, edit_error};
         on_edit_failed.call(*this, event);
         return false;
     }
@@ -1583,12 +1593,12 @@ void propertygrid::close_editor()
 
     if(choice_input)
     {
-        choice_input->close_dropdown();
+        choice_input->set_dropped_down(false);
     }
 
     if(text_input)
     {
-        text_input->set_selection(0u, 0u);
+        text_input->select(0u, 0u);
     }
 
     text_input.reset();
@@ -1612,20 +1622,20 @@ void propertygrid::close_editor()
     }
 }
 
-void propertygrid::editor_key_down(event_data_t &event)
+void propertygrid::editor_key_down(key_event_args_t &event)
 {
-    auto key = event.data.get_property<u32string>(U"key");
+    auto key = event.key;
     bool checked = choice_input && (dynamic_cast<checked_dropdown *>(choice_input.get()) != nullptr);
 
     if((key == U"Escape") || ((!choice_active || checked) && (key == U"Enter")))
     {
-        event.data.insert(U"handled", true);
+        event.handled = true;
         cancel_requested = key == U"Escape";
         request_editor({});
     }
 }
 
-void propertygrid::set_source(const vector<designer_property_t> &property_list, function<bool(const u32string &, property_value, const string &, u32string &)> callback, const vector<uint64_t> &source_list)
+void propertygrid::set_source(const vector<designer_property_t> &property_list, function<bool(const u32string &, design_property_value_t, const string &, u32string &)> callback, const vector<uint64_t> &source_list)
 {
     auto previous = move(row_list);
     row_list = {};

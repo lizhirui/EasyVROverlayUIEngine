@@ -127,9 +127,19 @@ class python_textbox_trampoline : public python_text_control_trampoline<base_typ
             PYBIND11_OVERRIDE(std::u32string, base_type, get_selected_text);
         }
 
-        void replace_selected_text(const std::u32string &value) override
+        void set_selected_text(const std::u32string &value) override
         {
-            PYBIND11_OVERRIDE(void, base_type, replace_selected_text, value);
+            PYBIND11_OVERRIDE(void, base_type, set_selected_text, value);
+        }
+
+        bool undo() override
+        {
+            PYBIND11_OVERRIDE(bool, base_type, undo);
+        }
+
+        bool redo() override
+        {
+            PYBIND11_OVERRIDE(bool, base_type, redo);
         }
 
         uint64_t get_max_length() const override
@@ -147,9 +157,9 @@ class python_textbox_trampoline : public python_text_control_trampoline<base_typ
             PYBIND11_OVERRIDE(void, base_type, select, start, length);
         }
 
-        void replace_selection(const std::u32string &text) override
+        void call_base_set_selection(uint64_t anchor, uint64_t active)
         {
-            PYBIND11_OVERRIDE(void, base_type, replace_selection, text);
+            base_type::set_selection(anchor, active);
         }
 
         uint64_t call_base_get_selection_anchor() const

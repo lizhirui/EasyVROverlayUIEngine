@@ -49,6 +49,7 @@ namespace easyvrui
         active,
         available,
         alt,
+        alt_tap,
         argument_list,
         auxiliary,
         ctrl,

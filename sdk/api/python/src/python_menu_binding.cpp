@@ -22,7 +22,7 @@ void python_menu_binding::bind_type_list(py::module_ &module)
     py::class_<container_type, easyvrui::container_control, python_menu_container_trampoline<container_type>, py::smart_holder> container(module, "menu_container", py::dynamic_attr());
     container.def(py::init_alias<const u32string &, const u32string &>(), py::arg("name"), py::arg("type"));
     python_control_binding::bind_menu_container_protected<container_type, python_menu_container_trampoline<container_type>>(container);
-    container.def("get_menubar", &container_type::get_menubar, py::return_value_policy::reference_internal);
+    container.def_property_readonly("owning_menubar", &container_type::get_menubar, py::return_value_policy::reference_internal);
     python_control_binding::bind_event<container_type>(container, "on_item_added", &container_type::on_item_added);
     python_control_binding::bind_event<container_type>(container, "on_item_removed", &container_type::on_item_removed);
     using item_type = easyvrui::menuitem;
@@ -42,8 +42,13 @@ void python_menu_binding::bind_type_list(py::module_ &module)
     };
 
     item.def_property("icon", get_icon, &item_type::set_icon);
-    item.def("get_icon", get_icon);
-    item.def("set_icon", &item_type::set_icon);
+
+    item.def_property_readonly("open", [](const item_type &self)
+    {
+        auto *owner = self.get_menubar();
+        return owner && owner->get_is_submenu_open(self);
+    });
+
     python_control_binding::bind_event<item_type>(item, "on_text_changed", &item_type::on_text_changed);
     python_control_binding::bind_event<item_type>(item, "on_icon_changed", &item_type::on_icon_changed);
     python_control_binding::bind_event<item_type>(item, "on_shortcut_changed", &item_type::on_shortcut_changed);
@@ -59,20 +64,15 @@ void python_menu_binding::bind_type_list(py::module_ &module)
     python_control_binding::bind_menubar_protected<bar_type, python_menubar_trampoline<bar_type>>(bar);
     python_control_binding::bind_attribute<bar_type>(bar, "font", &bar_type::get_font, &bar_type::set_font);
     python_control_binding::bind_attribute<bar_type>(bar, "row_height", &bar_type::get_row_height, &bar_type::set_row_height);
-    bar.def("open", &bar_type::open);
+    bar.def("open_menu", &bar_type::open);
     bar.def("close", &bar_type::close, py::arg("restore_focus") = true);
-    bar.def("get_is_open", &bar_type::get_is_open);
-    bar.def("get_is_submenu_open", &bar_type::get_is_submenu_open);
-    bar.def("invoke_item", &bar_type::invoke_item);
-    bar.def("hover_item", &bar_type::hover_item);
-    bar.def("handle_key", &bar_type::handle_key, py::arg("key"), py::arg("shift") = false, py::arg("ctrl") = false, py::arg("alt") = false, py::arg("meta") = false);
+    bar.def_property_readonly("open", &bar_type::get_is_open);
+    bar.def("is_submenu_open", &bar_type::get_is_submenu_open);
     python_control_binding::bind_event<bar_type>(bar, "on_font_changed", &bar_type::on_font_changed);
     python_control_binding::bind_event<bar_type>(bar, "on_row_height_changed", &bar_type::on_row_height_changed);
     python_control_binding::bind_event<bar_type>(bar, "on_opening", &bar_type::on_opening);
     python_control_binding::bind_event<bar_type>(bar, "on_closed", &bar_type::on_closed);
     auto window = py::reinterpret_borrow<py::class_<easyvrui::window>>(module.attr("window"));
     window.def_property("menu", &easyvrui::window::get_menu, &easyvrui::window::set_menu);
-    window.def("get_menu", &easyvrui::window::get_menu);
-    window.def("set_menu", &easyvrui::window::set_menu);
     python_control_binding::bind_event<easyvrui::window>(window, "on_menu_changed", &easyvrui::window::on_menu_changed);
 }

@@ -76,7 +76,7 @@ py::object python_diagnostic_binding::get_exception_class(exception_type_t type)
         }
     }
 
-    easyvrui::fail(easyvrui::error_key_t::operation_failed);
+    throw easyvrui::engine_error(easyvrui::error_key_t::operation_failed);
 }
 
 bool python_diagnostic_binding::is_error_type(py::handle type)
@@ -127,42 +127,6 @@ void python_diagnostic_binding::bind_exception_interface(py::handle python_type,
 {
     python_type.attr(KEY_TYPE) = py::int_(static_cast<uint32_t>(type));
 
-    python_type.attr("get_file") = py::cpp_function([](py::object self)
-    {
-        return get_diagnostic_value(self).get_file();
-    },
-    py::name("get_file"), py::is_method(python_type));
-
-    python_type.attr("get_line") = py::cpp_function([](py::object self)
-    {
-        return get_diagnostic_value(self).get_line();
-    },
-    py::name("get_line"), py::is_method(python_type));
-
-    python_type.attr("get_column") = py::cpp_function([](py::object self)
-    {
-        return get_diagnostic_value(self).get_column();
-    },
-    py::name("get_column"), py::is_method(python_type));
-
-    python_type.attr("get_function") = py::cpp_function([](py::object self)
-    {
-        return get_diagnostic_value(self).get_function();
-    },
-    py::name("get_function"), py::is_method(python_type));
-
-    python_type.attr("get_condition") = py::cpp_function([](py::object self)
-    {
-        return get_diagnostic_value(self).get_condition();
-    },
-    py::name("get_condition"), py::is_method(python_type));
-
-    python_type.attr("get_argument_list") = py::cpp_function([](py::object self)
-    {
-        return self.attr(KEY_ARGUMENT_LIST).cast<vector<string>>();
-    },
-    py::name("get_argument_list"), py::is_method(python_type));
-
     python_type.attr("get_message") = py::cpp_function([](py::object self, const string &key, const string &detail)
     {
         return get_diagnostic_value(self).get_message(key, detail);
@@ -204,6 +168,14 @@ void python_diagnostic_binding::bind_exception_interface(py::handle python_type,
     {
         return self.attr(KEY_ARGUMENT_LIST).cast<vector<string>>();
     }));
+
+    if(type != exception_type_t::request)
+    {
+        python_type.attr("key") = property(py::cpp_function([](py::object self)
+        {
+            return py::object(self.attr(KEY_NATIVE_KEY));
+        }));
+    }
 }
 
 void python_diagnostic_binding::bind_diagnostic_type(py::module_ &module)
@@ -216,11 +188,11 @@ void python_diagnostic_binding::bind_diagnostic_type(py::module_ &module)
     }),
     py::arg("location") = py::none(), py::arg("condition") = "")
     .def(py::init<string, uint64_t, uint64_t, string, string>(), py::arg("file"), py::arg("line"), py::arg("column"), py::arg("function"), py::arg("condition"))
-    .def("get_file", &easyvrui::error_diagnostic::get_file)
-    .def("get_line", &easyvrui::error_diagnostic::get_line)
-    .def("get_column", &easyvrui::error_diagnostic::get_column)
-    .def("get_function", &easyvrui::error_diagnostic::get_function)
-    .def("get_condition", &easyvrui::error_diagnostic::get_condition)
+    .def_property_readonly("file", &easyvrui::error_diagnostic::get_file)
+    .def_property_readonly("line", &easyvrui::error_diagnostic::get_line)
+    .def_property_readonly("column", &easyvrui::error_diagnostic::get_column)
+    .def_property_readonly("function", &easyvrui::error_diagnostic::get_function)
+    .def_property_readonly("condition", &easyvrui::error_diagnostic::get_condition)
     .def("get_message", &easyvrui::error_diagnostic::get_message, py::arg("key") = "", py::arg("detail") = "");
 
     module.def("get_error_diagnostic", [](py::object error)
@@ -271,24 +243,12 @@ void python_diagnostic_binding::bind_exception_type(py::module_ &module)
     },
     py::name("initialize_engine_error"), py::is_method(engine), py::arg("key"), py::arg("argument_list") = vector<string>{}, py::arg("location") = py::none(), py::arg("condition") = "");
 
-    engine.attr("get_key") = py::cpp_function([](py::object self)
-    {
-        return self.attr(KEY_NATIVE_KEY).cast<easyvrui::error_key_t>();
-    },
-    py::name("get_key"), py::is_method(engine));
-
     request.attr("__init__") = py::cpp_function([](py::object self, const string &language_key, const string &message, const vector<string> &argument_list, py::object diagnostic)
     {
         auto origin = get_diagnostic_value(diagnostic);
         initialize_error(self, origin.get_message(language_key, message), origin, language_key, argument_list, py::str(language_key));
     },
     py::name("initialize_request_error"), py::is_method(request), py::arg("language_key"), py::arg("message"), py::arg("argument_list"), py::arg("diagnostic"));
-
-    request.attr("get_language_key") = py::cpp_function([](py::object self)
-    {
-        return self.attr(KEY_LANGUAGE).cast<string>();
-    },
-    py::name("get_language_key"), py::is_method(request));
 
     invalid.attr("__init__") = py::cpp_function([](py::object self, easyvrui::language_key_t key, const vector<string> &argument_list, py::object location, const string &expression)
     {
@@ -299,12 +259,6 @@ void python_diagnostic_binding::bind_exception_type(py::module_ &module)
     },
     py::name("initialize_localized_invalid_argument"), py::is_method(invalid), py::arg("key"), py::arg("argument_list") = vector<string>{}, py::arg("location") = py::none(), py::arg("expression") = "");
 
-    invalid.attr("get_language_key") = py::cpp_function([](py::object self)
-    {
-        return self.attr(KEY_NATIVE_KEY).cast<easyvrui::language_key_t>();
-    },
-    py::name("get_language_key"), py::is_method(invalid));
-
     runtime.attr("__init__") = py::cpp_function([](py::object self, easyvrui::language_key_t key, const vector<string> &argument_list, py::object location, const string &expression)
     {
         auto diagnostic = get_location(location, expression);
@@ -313,12 +267,6 @@ void python_diagnostic_binding::bind_exception_type(py::module_ &module)
         initialize_error(self, message, diagnostic, language_key, argument_list, py::cast(key));
     },
     py::name("initialize_localized_runtime_error"), py::is_method(runtime), py::arg("key"), py::arg("argument_list") = vector<string>{}, py::arg("location") = py::none(), py::arg("expression") = "");
-
-    runtime.attr("get_language_key") = py::cpp_function([](py::object self)
-    {
-        return self.attr(KEY_NATIVE_KEY).cast<easyvrui::language_key_t>();
-    },
-    py::name("get_language_key"), py::is_method(runtime));
 }
 
 void python_diagnostic_binding::bind_style_type(py::module_ &module)

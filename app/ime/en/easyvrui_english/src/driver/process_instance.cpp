@@ -1,4 +1,5 @@
 #include "process_instance.h"
+#include "../application_support.h"
 #include <easyvrui.h>
 #include <Windows.h>
 #include <cstdint>
@@ -22,7 +23,7 @@ class process_instance::implementation
     public:
         explicit implementation(const u32string &name)
         {
-            REQUIRE(!name.empty(), easyvrui::error_key_t::name_invalid);
+            ENGLISH_IME_REQUIRE(!name.empty(), easyvrui::error_key_t::name_invalid);
             wstring mutex_name = MUTEX_NAME_PREFIX;
 
             for(char32_t character : name)
@@ -36,7 +37,7 @@ class process_instance::implementation
 
             handle = CreateMutexW(nullptr, FALSE, mutex_name.c_str());
             const uint32_t STATUS = static_cast<uint32_t>(GetLastError());
-            REQUIRE(handle != nullptr, easyvrui::error_key_t::operation_failed);
+            ENGLISH_IME_REQUIRE(handle != nullptr, easyvrui::error_key_t::operation_failed);
             acquired = STATUS != static_cast<uint32_t>(ERROR_ALREADY_EXISTS);
 
             if(!acquired)

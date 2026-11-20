@@ -42,8 +42,7 @@ namespace easyvrui
         service_startup_timeout,
         executable_location_failed,
         native_service_required,
-        native_service_start_failed,
-        count
+        native_service_start_failed
     };
 
     ENGINE_INTERFACE_API string_view get_language_key(language_key_t key);
@@ -76,8 +75,4 @@ namespace easyvrui
 
     using localized_invalid_argument = localized_exception<invalid_argument>;
     using localized_runtime_error = localized_exception<runtime_error>;
-    ENGINE_INTERFACE_API void require_transport_condition(bool condition, string_view expression, language_key_t key, vector<string> argument_list = {}, const source_location &location = source_location::current());
 }
-
-#undef REQUIRE_TRANSPORT
-#define REQUIRE_TRANSPORT(condition, ...) require_transport_condition((condition), #condition __VA_OPT__(, ) __VA_ARGS__)

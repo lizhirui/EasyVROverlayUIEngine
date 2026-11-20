@@ -20,19 +20,19 @@ class screen_window(screen_window_ui):
         self.combobox_display.enabled = bool(self._screen_option_list)
         owner = ref(self)
 
-        def combobox_display_selection_changed(event):
+        def combobox_display_selection_changed(source, event):
             target = owner()
 
             if target is not None:
                 target.update_screen_selection()
 
-        def screen_view_restored(event):
+        def screen_view_restored(source, event):
             target = owner()
 
             if target is not None:
                 target.label_screen_error.visible = False
 
-        def screen_view_unavailable(event):
+        def screen_view_unavailable(source, event):
             target = owner()
 
             if target is not None:

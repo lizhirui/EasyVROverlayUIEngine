@@ -8,6 +8,11 @@
 
 namespace easyvrui
 {
+    bool control_access::is_modal(const window &source)
+    {
+        return source.dialog;
+    }
+
     std::shared_ptr<control_base> control_access::get_retained_owner(control_base &source)
     {
         return source.get_retained_owner();
@@ -23,12 +28,12 @@ namespace easyvrui
         source.render_overlay(context);
     }
 
-    void control_access::process_input(control_base &destination, event_data_t &event)
+    void control_access::process_input(control_base &destination, control_input_event_args_t &event)
     {
         destination.process_input(event);
     }
 
-    event_container<event_data_t &> &control_access::get_controller_input_event(control_base &source)
+    event_container<controller_event_args_t> &control_access::get_controller_input_event(control_base &source)
     {
         return source.on_controller_input;
     }

@@ -1,4 +1,5 @@
 #include "ui_runtime.h"
+#include "easyvrui/serialization/wire_value.h"
 #include "ui_runtime_state.h"
 #include "control/button.h"
 #include "control/checkbox.h"
@@ -126,7 +127,7 @@ namespace easyvrui
             auto list = (role == input_role_t::layout) ? selector.layout : selector.ime;
             weak_ptr<listbox> weak_list = list;
 
-            list->on_selected_index_changed += [this, token, role, weak_list](control_base &, event_data_t &)
+            list->on_selected_index_changed += [this, token, role, weak_list](control_base &, event_args_t &)
             {
                 auto list = weak_list.lock();
 
@@ -168,7 +169,7 @@ namespace easyvrui
             };
         }
 
-        selector.language->on_selected_index_changed += [this, token, target](control_base &, event_data_t &)
+        selector.language->on_selected_index_changed += [this, token, target](control_base &, event_args_t &)
         {
             auto surface = target.lock();
 
@@ -191,7 +192,7 @@ namespace easyvrui
             refresh_input_selector_list();
         };
 
-        selector.refresh->on_click += [this, token, target](control_base &, event_data_t &)
+        selector.refresh->on_click += [this, token, target](control_base &, event_args_t &)
         {
             auto surface = target.lock();
 
@@ -201,7 +202,7 @@ namespace easyvrui
             }
         };
 
-        selector.confirm->on_click += [this, token, target](control_base &, event_data_t &)
+        selector.confirm->on_click += [this, token, target](control_base &, event_args_t &)
         {
             auto surface = target.lock();
 
@@ -211,17 +212,17 @@ namespace easyvrui
             }
         };
 
-        selector.cancel->on_click += [this, token, target](control_base &, event_data_t &)
+        selector.cancel->on_click += [this, token, target](control_base &, event_args_t &)
         {
             auto surface = target.lock();
 
             if(((!token.expired() && surface) && (state->input_selector.surface == surface)) && !state->input_selector.pending)
             {
-                close(surface, "cancel", U"input_selector_cancel", false);
+                close(surface, dialog_result_t::cancel, U"input_selector_cancel", false);
             }
         };
 
-        surface->on_dialog_finished += [this, token, target](control_base &, event_data_t &)
+        surface->on_closed += [this, token, target](control_base &, event_args_t &)
         {
             if(!token.expired() && (state->input_selector.surface == target.lock()))
             {
@@ -229,13 +230,13 @@ namespace easyvrui
             }
         };
 
-        surface->on_closing += [this, token, target](control_base &, event_data_t &event)
+        surface->on_closing += [this, token, target](control_base &, cancel_event_args_t &event)
         {
             auto surface = target.lock();
 
             if(((!token.expired() && surface) && (state->input_selector.surface == surface)) && state->input_selector.pending)
             {
-                event.data.insert(U"cancel", true);
+                event.cancel = true;
             }
         };
 
@@ -272,7 +273,7 @@ namespace easyvrui
                 return;
             }
 
-            show_dialog(*surface, *owner);
+            begin_dialog(*surface, owner.get());
             clear_reference_pose(*surface);
             surface->reparent(reference_object_t{reference_object_type_t::world}, get_world_pose(*surface).has_value());
             set_focus(get_id(*selector.layout));
@@ -350,10 +351,10 @@ namespace easyvrui
                 language_text_list.push_back(get_input_language_name(code));
             }
 
-            if(selector.language->get_item_list() != language_text_list)
+            if(selector.language->get_item_list().get_item_list() != language_text_list)
             {
                 uint64_t scroll_offset = selector.language->get_scroll_offset();
-                selector.language->set_item_list(language_text_list);
+                selector.language->get_item_list().assign(language_text_list);
                 selector.language->set_scroll_offset(scroll_offset);
             }
 
@@ -436,10 +437,10 @@ namespace easyvrui
                     text_list.push_back(move(text));
                 }
 
-                if(list->get_item_list() != text_list)
+                if(list->get_item_list().get_item_list() != text_list)
                 {
                     uint64_t scroll_offset = list->get_scroll_offset();
-                    list->set_item_list(text_list);
+                    list->get_item_list().assign(text_list);
                     list->set_scroll_offset(scroll_offset);
                 }
 
@@ -628,9 +629,9 @@ namespace easyvrui
     {
         auto &selector = state->input_selector;
         selector.pending = value;
-        selector.layout->set_enabled(!value && !selector.layout->get_item_list().empty());
-        selector.language->set_enabled(!value && !selector.language->get_item_list().empty());
-        selector.ime->set_enabled(!value && !selector.ime->get_item_list().empty());
+        selector.layout->set_enabled(!value && !selector.layout->get_item_list().is_empty());
+        selector.language->set_enabled(!value && !selector.language->get_item_list().is_empty());
+        selector.ime->set_enabled(!value && !selector.ime->get_item_list().is_empty());
         selector.default_ime->set_enabled(!value && (selector.ime_id != 0u));
         selector.confirm->set_enabled(!value);
         selector.cancel->set_enabled(!value);
@@ -673,7 +674,7 @@ namespace easyvrui
 
             if(found == selector.provider_list.end())
             {
-                if(!list->get_item_list().empty())
+                if(!list->get_item_list().is_empty())
                 {
                     return;
                 }
@@ -725,7 +726,7 @@ namespace easyvrui
         if(selector.selection_index == selector.selection_list.size())
         {
             selector.pending = false;
-            close(selector.surface, "ok", U"input_selector_confirm", true);
+            close(selector.surface, dialog_result_t::ok, U"input_selector_confirm", true);
             return;
         }
 
@@ -812,7 +813,7 @@ namespace easyvrui
         {
             if(!surface->get_closed())
             {
-                close(surface, "cancel", U"input_selector_invalid", true);
+                close(surface, dialog_result_t::cancel, U"input_selector_invalid", true);
             }
 
             if(state->input_selector.surface == surface)

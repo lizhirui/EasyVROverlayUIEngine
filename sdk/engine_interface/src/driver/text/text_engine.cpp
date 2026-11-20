@@ -1,4 +1,5 @@
 #include "text_engine.h"
+#include "easyvrui/common/require.h"
 #include "easyvrui/common/error.h"
 #include "easyvrui/common/text_encoding.h"
 #include "easyvrui/localization/error.h"

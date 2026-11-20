@@ -1,4 +1,6 @@
 #include "command_renderer.h"
+#include "hover_tip.h"
+#include "easyvrui/common/require.h"
 #include "drawing_image.h"
 #include "drawing_path.h"
 #include "common/text_encoding.h"
@@ -352,6 +354,16 @@ namespace easyvrui
         }
 
         begin_node(get_node_id(runtime.get_id(item), TRAILING_SEGMENT));
+
+        for(const auto &child : child_list)
+        {
+            if(child && (runtime.get_owning_window(*child).get() == &item))
+            {
+                hover_tip::render_tip(*this, *child, child->get_tooltip_text());
+            }
+        }
+
+        hover_tip::render_tip(*this, item, item.get_tooltip_text());
     }
 
     void command_renderer::fill_ellipse(double center_x, double center_y, double radius_x, double radius_y, uint32_t color)

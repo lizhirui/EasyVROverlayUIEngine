@@ -1,4 +1,5 @@
 #include "error.h"
+#include "easyvrui/common/require.h"
 #include "localization/language_pack.h"
 #include <magic_enum/magic_enum.hpp>
 #include <cstddef>
@@ -14,10 +15,10 @@ template <>
 struct magic_enum::customize::enum_range<easyvrui::error_key_t>
 {
     static constexpr int32_t min = 0;
-    static constexpr int32_t max = static_cast<int32_t>(easyvrui::error_key_t::count) - int32_t{1};
+    static constexpr int32_t max = static_cast<int32_t>(easyvrui::error_key_t::process_launch_failed);
 };
 
-static_assert(magic_enum::enum_count<easyvrui::error_key_t>() == static_cast<size_t>(easyvrui::error_key_t::count));
+static_assert(magic_enum::enum_count<easyvrui::error_key_t>() == (static_cast<size_t>(easyvrui::error_key_t::process_launch_failed) + size_t{1u}));
 
 namespace easyvrui
 {

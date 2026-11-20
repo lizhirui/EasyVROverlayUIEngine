@@ -1,4 +1,5 @@
 #include "designer_toolbar_dialog.h"
+#include "application_support.h"
 #include "designer_error.h"
 #include "designer_image_dialog.h"
 #include <easyvrui.h>
@@ -23,7 +24,7 @@ void designer_toolbar_dialog::validate_button_list(const vector<design_toolbar_b
 
     for(const auto &entry : value)
     {
-        validate_name(entry.name);
+        validate_design_name(entry.name);
 
         if(!name_set.insert(entry.name).second)
         {
@@ -32,7 +33,7 @@ void designer_toolbar_dialog::validate_button_list(const vector<design_toolbar_b
 
         if(!entry.icon.empty())
         {
-            drawing_image::load_ico(decode_base64(convert_u32str_to_str(entry.icon)));
+            drawing_image::load_ico(form_designer_support::decode_base64(form_designer_support::convert_u32str_to_str(entry.icon)));
         }
     }
 }
@@ -61,14 +62,8 @@ void designer_toolbar_dialog::refresh_list(int64_t selection)
         text_list.push_back(entry.value.name + (entry.value.separator ? ((U"  [" + language.get_text(U"property_separator")) + U"]") : u32string{}));
     }
 
-    listbox_button->set_item_list(text_list);
+    listbox_button->get_item_list().assign(text_list);
     listbox_button->set_selected_index(selection);
-
-    if(selection >= 0)
-    {
-        const uint64_t INDEX = static_cast<uint64_t>(selection);
-        listbox_button->scroll_into_view(INDEX);
-    }
 
     for(const auto &action : {button_toolbar_add_button, button_toolbar_add_separator, button_remove, button_up, button_down, button_confirm, button_cancel})
     {
@@ -111,7 +106,7 @@ void designer_toolbar_dialog::refresh_editor()
     textbox_tooltip->set_enabled(valid && !value.separator);
     button_choose_icon->set_enabled(valid && !value.separator);
     image_icon->set_enabled(valid && !value.separator);
-    image_icon->set_source(value.icon.empty() ? shared_ptr<const drawing_image>{} : drawing_image::load_ico(decode_base64(convert_u32str_to_str(value.icon))));
+    image_icon->set_source(value.icon.empty() ? shared_ptr<const drawing_image>{} : drawing_image::load_ico(form_designer_support::decode_base64(form_designer_support::convert_u32str_to_str(value.icon))));
     refreshing = false;
 }
 
@@ -131,7 +126,7 @@ void designer_toolbar_dialog::request_editor_refresh()
     refresh_pending = true;
     weak_ptr<uint8_t> weak_lifetime = lifetime;
 
-    hide_input_ui([this, weak_lifetime](const json &)
+    hide_input_ui([this, weak_lifetime](bool)
     {
         if(weak_lifetime.expired() || get_closed())
         {
@@ -180,7 +175,7 @@ void designer_toolbar_dialog::choose_icon()
         return entry.edit_id == editor_edit_id;
     });
 
-    if((icon_picker || (target == entry_list.end())) || target->value.separator)
+    if((target == entry_list.end()) || target->value.separator)
     {
         return;
     }
@@ -189,46 +184,26 @@ void designer_toolbar_dialog::choose_icon()
     picker->set_mode(designer_image_dialog_mode_t::icon);
     picker->set_encoded_data(target->value.icon);
     size_t edit_id = target->edit_id;
-    weak_ptr<control_base> weak_owner = weak_from_this();
-    weak_ptr<designer_image_dialog> weak_picker = picker;
+    auto retained = shared_from_this();
 
-    picker->on_closed += [weak_owner, weak_picker, edit_id](control_base &, event_data_t &)
+    if((picker->show_dialog(*this) != easyvrui::dialog_result_t::ok) || get_closed())
     {
-        auto owner = dynamic_pointer_cast<designer_toolbar_dialog>(weak_owner.lock());
-        auto selected = weak_picker.lock();
+        return;
+    }
 
-        if(!owner || !selected)
-        {
-            return;
-        }
+    auto entry = ranges::find_if(entry_list, [edit_id](const button_entry_t &value)
+    {
+        return value.edit_id == edit_id;
+    });
 
-        if(owner->icon_picker == selected)
-        {
-            owner->icon_picker.reset();
-        }
+    if(entry == entry_list.end())
+    {
+        return;
+    }
 
-        if(owner->get_closed() || !selected->get_accepted())
-        {
-            return;
-        }
-
-        auto entry = ranges::find_if(owner->entry_list, [edit_id](const button_entry_t &value)
-        {
-            return value.edit_id == edit_id;
-        });
-
-        if(entry == owner->entry_list.end())
-        {
-            return;
-        }
-
-        entry->value.icon = selected->get_encoded_data();
-        owner->label_error->set_text(U"");
-        owner->refresh_editor();
-    };
-
-    icon_picker = picker;
-    picker->show_dialog(*this);
+    entry->value.icon = picker->get_encoded_data();
+    label_error->set_text(U"");
+    refresh_editor();
 }
 
 void designer_toolbar_dialog::confirm_edit()
@@ -244,11 +219,11 @@ void designer_toolbar_dialog::confirm_edit()
             return;
         }
 
-        close("ok");
+        set_dialog_result(easyvrui::dialog_result_t::ok);
     }
     catch(const exception &failure)
     {
-        label_error->set_text(convert_str_to_u32str(get_error_message(failure)));
+        label_error->set_text(form_designer_support::convert_str_to_u32str(get_error_message(failure)));
     }
 }
 
@@ -275,7 +250,7 @@ void designer_toolbar_dialog::execute_action(const u32string &action)
         confirm_pending = true;
         weak_ptr<uint8_t> weak_lifetime = lifetime;
 
-        hide_input_ui([this, weak_lifetime](const json &response)
+        hide_input_ui([this, weak_lifetime](bool succeeded)
         {
             if(weak_lifetime.expired() || get_closed())
             {
@@ -284,7 +259,7 @@ void designer_toolbar_dialog::execute_action(const u32string &action)
 
             confirm_pending = false;
 
-            if(response.value("ok", false))
+            if(succeeded)
             {
                 confirm_edit();
             }
@@ -311,7 +286,7 @@ void designer_toolbar_dialog::execute_action(const u32string &action)
         do
         {
             suffix++;
-            entry.value.name = (entry.value.separator ? U"separator_" : U"button_") + convert_str_to_u32str(to_string(suffix));
+            entry.value.name = (entry.value.separator ? U"separator_" : U"button_") + form_designer_support::convert_str_to_u32str(to_string(suffix));
         }
         while(name_set.contains(entry.value.name));
         entry_list.push_back(move(entry));
@@ -354,7 +329,7 @@ void designer_toolbar_dialog::bind_action(const u32string &action)
     auto item = dynamic_pointer_cast<button>(get_control_list()[U"button_" + action].shared_from_this());
     item->set_text(language.get_text(action));
 
-    item->on_click += [this, action](control_base &, event_data_t &)
+    item->on_click += [this, action](control_base &, event_args_t &)
     {
         execute_action(action);
     };
@@ -364,7 +339,7 @@ designer_toolbar_dialog::designer_toolbar_dialog(const u32string &name) : design
 {
     set_title(language.get_text(U"edit_toolbar"));
 
-    listbox_button->on_selection_changed += [this](control_base &, event_data_t &)
+    listbox_button->on_selection_changed += [this](control_base &, event_args_t &)
     {
         if(!refreshing)
         {
@@ -376,7 +351,7 @@ designer_toolbar_dialog::designer_toolbar_dialog(const u32string &name) : design
     localize_label(U"icon", language.get_text(U"toolbar_icon"));
     button_choose_icon->set_text(language.get_text(U"image_replace"));
 
-    button_choose_icon->on_click += [this](control_base &, event_data_t &)
+    button_choose_icon->on_click += [this](control_base &, event_args_t &)
     {
         choose_icon();
     };
@@ -387,7 +362,7 @@ designer_toolbar_dialog::designer_toolbar_dialog(const u32string &name) : design
 
     for(const auto &field : {textbox_name, textbox_tooltip})
     {
-        field->on_text_changed += [this](control_base &, event_data_t &)
+        field->on_text_changed += [this](control_base &, event_args_t &)
         {
             update_entry();
         };
@@ -395,7 +370,7 @@ designer_toolbar_dialog::designer_toolbar_dialog(const u32string &name) : design
 
     for(const auto &field : {checkbox_separator, checkbox_enabled})
     {
-        field->on_checked_changed += [this](control_base &, event_data_t &)
+        field->on_checked_changed += [this](control_base &, event_args_t &)
         {
             update_entry();
         };
@@ -423,11 +398,6 @@ designer_toolbar_dialog::~designer_toolbar_dialog()
     for(const auto &action : {button_toolbar_add_button, button_toolbar_add_separator, button_remove, button_up, button_down, button_confirm, button_cancel})
     {
         action->on_click.clear();
-    }
-
-    if(icon_picker && !icon_picker->get_closed())
-    {
-        icon_picker->close();
     }
 }
 

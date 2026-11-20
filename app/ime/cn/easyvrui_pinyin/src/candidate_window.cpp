@@ -1,4 +1,5 @@
 #include "candidate_window.h"
+#include "application_support.h"
 #include <easyvrui.h>
 #include <algorithm>
 #include <cstddef>
@@ -105,17 +106,17 @@ void candidate_window::initialize_header()
     button_previous->set_text(translation_table.get_text(LANGUAGE_KEY_IME_PREVIOUS_PAGE));
     button_next->set_text(translation_table.get_text(LANGUAGE_KEY_IME_NEXT_PAGE));
 
-    button_mode->on_click += [this](easyvrui::control_base &, easyvrui::event_data_t &)
+    button_mode->on_click += [this](easyvrui::control_base &, easyvrui::event_args_t &)
     {
         button_mode_click();
     };
 
-    button_previous->on_click += [this](easyvrui::control_base &, easyvrui::event_data_t &)
+    button_previous->on_click += [this](easyvrui::control_base &, easyvrui::event_args_t &)
     {
         page_button_click(true);
     };
 
-    button_next->on_click += [this](easyvrui::control_base &, easyvrui::event_data_t &)
+    button_next->on_click += [this](easyvrui::control_base &, easyvrui::event_args_t &)
     {
         page_button_click(false);
     };
@@ -131,11 +132,11 @@ void candidate_window::refresh_candidate_list(size_t count)
     while(candidate_button_list.size() < count)
     {
         size_t index = candidate_button_list.size();
-        auto button_candidate = make_shared<candidate_button>(U"button_candidate_" + easyvrui::convert_str_to_u32str(to_string(index)), button_mode->get_background_color());
+        auto button_candidate = make_shared<candidate_button>(U"button_candidate_" + pinyin_ime_support::convert_str_to_u32str(to_string(index)), button_mode->get_background_color());
         button_candidate->set_font(get_candidate_font());
         button_candidate->set_foreground_color(button_mode->get_foreground_color());
 
-        button_candidate->on_click += [this, index](easyvrui::control_base &, easyvrui::event_data_t &)
+        button_candidate->on_click += [this, index](easyvrui::control_base &, easyvrui::event_args_t &)
         {
             candidate_button_click(index);
         };
@@ -221,7 +222,7 @@ void candidate_window::set_context(const input_context_t &context, bool use_asci
         consumed_weight += max(static_cast<long double>(MINIMUM_CANDIDATE_WEIGHT), candidate_weight);
         long double proportional_width = (static_cast<long double>(available_width) * consumed_weight) / total_weight;
         uint64_t right = candidate_rectangle.left + static_cast<uint64_t>(min(static_cast<long double>(available_width), proportional_width));
-        u32string text = (easyvrui::convert_str_to_u32str(to_string(index + size_t{1u})) + U". ") + candidate.text;
+        u32string text = (pinyin_ime_support::convert_str_to_u32str(to_string(index + size_t{1u})) + U". ") + candidate.text;
 
         if(!candidate.comment.empty())
         {

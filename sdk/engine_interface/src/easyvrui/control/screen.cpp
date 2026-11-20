@@ -26,7 +26,7 @@ namespace easyvrui
             return;
         }
 
-        property_value previous = screen_id;
+        auto previous = screen_id;
         screen_id = value;
         update_capture_state(false);
         notify_property_changed(U"screen_id", previous, screen_id, &on_screen_id_changed);
@@ -45,7 +45,7 @@ namespace easyvrui
         }
 
         screen_available = available;
-        event_data_t event{*this, {}, available ? U"screen_restored" : U"screen_unavailable"};
+        event_args_t event;
 
         if(available)
         {

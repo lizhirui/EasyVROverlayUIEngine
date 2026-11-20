@@ -1,4 +1,5 @@
 #include "slider.h"
+#include "easyvrui/common/require.h"
 #include "common/error.h"
 #include "common/keyboard_key.h"
 #include "render/render_context.h"
@@ -32,11 +33,11 @@ namespace easyvrui
     {
         REQUIRE(next < maximum, error_key_t::property_type_mismatch, "minimum");
         auto retained_owner = get_retained_owner();
-        property_value previous_bound = minimum;
-        property_value previous_value = value;
+        auto previous_bound = minimum;
+        auto previous_value = value;
         minimum = next;
         value = clamp(value, minimum, maximum);
-        property_value committed_value = value;
+        auto committed_value = value;
         notify_property_changed(U"minimum", previous_bound, next, &on_minimum_changed);
         notify_property_changed(U"value", previous_value, committed_value, &on_value_changed);
     }
@@ -50,11 +51,11 @@ namespace easyvrui
     {
         REQUIRE(next > minimum, error_key_t::property_type_mismatch, "maximum");
         auto retained_owner = get_retained_owner();
-        property_value previous_bound = maximum;
-        property_value previous_value = value;
+        auto previous_bound = maximum;
+        auto previous_value = value;
         maximum = next;
         value = clamp(value, minimum, maximum);
-        property_value committed_value = value;
+        auto committed_value = value;
         notify_property_changed(U"maximum", previous_bound, next, &on_maximum_changed);
         notify_property_changed(U"value", previous_value, committed_value, &on_value_changed);
     }
@@ -67,33 +68,33 @@ namespace easyvrui
     void slider::set_value(int64_t next)
     {
         auto retained_owner = get_retained_owner();
-        property_value previous = value;
+        auto previous = value;
         value = clamp(next, minimum, maximum);
         notify_property_changed(U"value", previous, value, &on_value_changed);
     }
 
-    const u32string &slider::get_orientation() const
+    orientation_t slider::get_orientation() const
     {
         return orientation;
     }
 
-    void slider::set_orientation(const u32string &next)
+    void slider::set_orientation(orientation_t next)
     {
-        REQUIRE((next == U"horizontal") || (next == U"vertical"), error_key_t::property_type_mismatch, "orientation");
+        REQUIRE((next == orientation_t::horizontal) || (next == orientation_t::vertical), error_key_t::property_type_mismatch, "orientation");
         auto retained_owner = get_retained_owner();
-        property_value previous = orientation;
+        auto previous = orientation;
         orientation = next;
-        notify_property_changed(U"orientation", previous, orientation, &on_orientation_changed);
+        notify_property_changed(U"orientation", static_cast<int32_t>(previous), static_cast<int32_t>(orientation), &on_orientation_changed);
     }
 
-    void slider::update_from_pointer(event_data_t &event)
+    void slider::update_from_pointer(control_input_event_args_t &event)
     {
-        if(!event.data.contains(U"x") || !event.data.contains(U"y"))
+        if(!event.has_local_position || !event.has_local_position)
         {
             return;
         }
 
-        bool vertical = orientation == U"vertical";
+        bool vertical = orientation == orientation_t::vertical;
         double extent = vertical ? static_cast<double>(get_rect().height) : static_cast<double>(get_rect().width);
 
         if(extent <= (THUMB_RADIUS * 2.0))
@@ -101,7 +102,7 @@ namespace easyvrui
             return;
         }
 
-        double point = event.data.get_property<double>(vertical ? U"y" : U"x");
+        double point = vertical ? event.y : event.x;
 
         if(!isfinite(point))
         {
@@ -136,7 +137,7 @@ namespace easyvrui
         set_value(bit_cast<int64_t>(static_cast<uint64_t>(minimum) + offset));
     }
 
-    void slider::process_input(event_data_t &event)
+    void slider::process_input(control_input_event_args_t &event)
     {
         control::process_input(event);
 
@@ -145,37 +146,37 @@ namespace easyvrui
             if(dragging)
             {
                 dragging = false;
-                event_data_t ended{*this, {}, U"drag_end"};
+                interaction_end_event_args_t ended{{}, event.cancelled};
                 on_drag_end.call(*this, ended);
             }
 
             return;
         }
 
-        if(event.name == U"pointer_down")
+        if(event.type == control_input_type_t::pointer_down)
         {
             dragging = true;
-            event_data_t started{*this, {}, U"drag_start"};
+            event_args_t started;
             on_drag_start.call(*this, started);
             update_from_pointer(event);
         }
-        else if((event.name == U"pointer_move") && dragging)
+        else if((event.type == control_input_type_t::pointer_move) && dragging)
         {
             update_from_pointer(event);
         }
-        else if((event.name == U"pointer_up") && dragging)
+        else if((event.type == control_input_type_t::pointer_up) && dragging)
         {
             dragging = false;
-            event_data_t ended{*this, {}, U"drag_end"};
+            interaction_end_event_args_t ended{{}, event.cancelled};
             on_drag_end.call(*this, ended);
         }
-        else if((event.name == U"click") && !dragging)
+        else if((event.type == control_input_type_t::click) && !dragging)
         {
             update_from_pointer(event);
         }
-        else if((event.name == U"key_down") && event.data.contains(U"key"))
+        else if((event.type == control_input_type_t::key_down) && !event.key.empty())
         {
-            auto key = parse_keyboard_key(event.data.get_property<u32string>(U"key"));
+            auto key = parse_keyboard_key(event.key);
             bool decrease = (key == keyboard_key_t::left) || (key == keyboard_key_t::down);
             bool increase = (key == keyboard_key_t::right) || (key == keyboard_key_t::up);
 
@@ -197,7 +198,7 @@ namespace easyvrui
     {
         auto rectangle = context.get_rectangle(*this);
         context.fill(rectangle, get_background_color());
-        bool vertical = orientation == U"vertical";
+        bool vertical = orientation == orientation_t::vertical;
         double extent = vertical ? rectangle.height : rectangle.width;
         double travel = max(0.0, extent - (THUMB_RADIUS * 2.0));
         uint64_t span = static_cast<uint64_t>(maximum) - static_cast<uint64_t>(minimum);

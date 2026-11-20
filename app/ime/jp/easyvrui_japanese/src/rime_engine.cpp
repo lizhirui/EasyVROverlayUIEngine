@@ -1,4 +1,5 @@
 #include "rime_engine.h"
+#include "application_support.h"
 #include <easyvrui.h>
 #include <rime_api.h>
 #include <rime/key_table.h>
@@ -19,7 +20,6 @@
 #include <utility>
 
 using namespace std;
-using easyvrui::require_condition;
 
 class rime_engine::implementation
 {
@@ -92,7 +92,7 @@ class rime_engine::implementation
 
         static u32string get_text(const char *text)
         {
-            return (text == nullptr) ? u32string{} : easyvrui::convert_str_to_u32str(text);
+            return (text == nullptr) ? u32string{} : japanese_ime_support::convert_str_to_u32str(text);
         }
 
         static optional<int32_t> get_character_keycode(char32_t character)
@@ -125,7 +125,7 @@ class rime_engine::implementation
             }
 
             auto alias = KEY_ALIAS_MAP.find(event.key);
-            string name = (alias == KEY_ALIAS_MAP.end()) ? easyvrui::convert_u32str_to_str(event.key) : string(alias->second);
+            string name = (alias == KEY_ALIAS_MAP.end()) ? japanese_ime_support::convert_u32str_to_str(event.key) : string(alias->second);
 
             if(name.empty())
             {
@@ -178,12 +178,12 @@ class rime_engine::implementation
             };
 
             unique_ptr<RimeConfig, decltype(close_config)> config_guard(&config, close_config);
-            REQUIRE(api->schema_open(schema_id.c_str(), &config) != False, easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
+            JAPANESE_IME_REQUIRE(api->schema_open(schema_id.c_str(), &config) != False, easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
             const char *configured_schema_id = api->config_get_cstring(&config, RIME_CONFIG_KEY_SCHEMA_ID);
-            REQUIRE((configured_schema_id != nullptr) && (string_view(configured_schema_id) == schema_id), easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
-            REQUIRE(api->config_list_size(&config, RIME_CONFIG_KEY_PROCESSOR_LIST) > 0u, easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
-            REQUIRE(api->config_list_size(&config, RIME_CONFIG_KEY_SEGMENTOR_LIST) > 0u, easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
-            REQUIRE(api->config_list_size(&config, RIME_CONFIG_KEY_TRANSLATOR_LIST) > 0u, easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
+            JAPANESE_IME_REQUIRE((configured_schema_id != nullptr) && (string_view(configured_schema_id) == schema_id), easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
+            JAPANESE_IME_REQUIRE(api->config_list_size(&config, RIME_CONFIG_KEY_PROCESSOR_LIST) > 0u, easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
+            JAPANESE_IME_REQUIRE(api->config_list_size(&config, RIME_CONFIG_KEY_SEGMENTOR_LIST) > 0u, easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
+            JAPANESE_IME_REQUIRE(api->config_list_size(&config, RIME_CONFIG_KEY_TRANSLATOR_LIST) > 0u, easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
             auto status = create_record<RimeStatus>();
 
             auto release_status = [this](RimeStatus *value)
@@ -192,29 +192,29 @@ class rime_engine::implementation
             };
 
             unique_ptr<RimeStatus, decltype(release_status)> status_guard(&status, release_status);
-            REQUIRE(api->get_status(session, &status) != False, easyvrui::error_key_t::operation_failed, GET_STATUS_OPERATION);
-            REQUIRE((status.schema_id != nullptr) && (string_view(status.schema_id) == schema_id), easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
-            REQUIRE(status.is_disabled == False, easyvrui::error_key_t::operation_failed, INITIALIZE_OPERATION);
+            JAPANESE_IME_REQUIRE(api->get_status(session, &status) != False, easyvrui::error_key_t::operation_failed, GET_STATUS_OPERATION);
+            JAPANESE_IME_REQUIRE((status.schema_id != nullptr) && (string_view(status.schema_id) == schema_id), easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
+            JAPANESE_IME_REQUIRE(status.is_disabled == False, easyvrui::error_key_t::operation_failed, INITIALIZE_OPERATION);
         }
 
         void initialize_runtime(const filesystem::path &resource_directory, const filesystem::path &user_directory)
         {
-            REQUIRE(!schema_id.empty() && (schema_id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == string::npos), easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
-            REQUIRE(!resource_directory.empty() && filesystem::is_directory(resource_directory), easyvrui::error_key_t::operation_failed, RESOURCE_DIRECTORY_OPERATION);
-            REQUIRE(filesystem::is_regular_file(resource_directory / (schema_id + ".schema.yaml")), easyvrui::error_key_t::operation_failed, SCHEMA_FILE_OPERATION);
-            REQUIRE(!user_directory.empty(), easyvrui::error_key_t::operation_failed, USER_DIRECTORY_OPERATION);
+            JAPANESE_IME_REQUIRE(!schema_id.empty() && (schema_id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == string::npos), easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
+            JAPANESE_IME_REQUIRE(!resource_directory.empty() && filesystem::is_directory(resource_directory), easyvrui::error_key_t::operation_failed, RESOURCE_DIRECTORY_OPERATION);
+            JAPANESE_IME_REQUIRE(filesystem::is_regular_file(resource_directory / (schema_id + ".schema.yaml")), easyvrui::error_key_t::operation_failed, SCHEMA_FILE_OPERATION);
+            JAPANESE_IME_REQUIRE(!user_directory.empty(), easyvrui::error_key_t::operation_failed, USER_DIRECTORY_OPERATION);
             filesystem::create_directories(user_directory);
-            REQUIRE(filesystem::is_directory(user_directory), easyvrui::error_key_t::operation_failed, USER_DIRECTORY_OPERATION);
+            JAPANESE_IME_REQUIRE(filesystem::is_directory(user_directory), easyvrui::error_key_t::operation_failed, USER_DIRECTORY_OPERATION);
             resource_path = get_utf8_path(resource_directory);
             user_path = get_utf8_path(user_directory);
             bool expected = false;
-            REQUIRE(instance_active.compare_exchange_strong(expected, true), easyvrui::error_key_t::operation_failed, SINGLE_INSTANCE_OPERATION);
+            JAPANESE_IME_REQUIRE(instance_active.compare_exchange_strong(expected, true), easyvrui::error_key_t::operation_failed, SINGLE_INSTANCE_OPERATION);
             runtime_claimed = true;
             api = rime_get_api();
-            REQUIRE(api != nullptr, easyvrui::error_key_t::operation_failed, INITIALIZE_OPERATION);
-            REQUIRE(RIME_API_AVAILABLE(api, change_page), easyvrui::error_key_t::operation_failed, INITIALIZE_OPERATION);
-            REQUIRE(RIME_API_AVAILABLE(api, set_input), easyvrui::error_key_t::operation_failed, SET_INPUT_OPERATION);
-            REQUIRE(RIME_API_AVAILABLE(api, commit_composition), easyvrui::error_key_t::operation_failed, COMMIT_COMPOSITION_OPERATION);
+            JAPANESE_IME_REQUIRE(api != nullptr, easyvrui::error_key_t::operation_failed, INITIALIZE_OPERATION);
+            JAPANESE_IME_REQUIRE(RIME_API_AVAILABLE(api, change_page), easyvrui::error_key_t::operation_failed, INITIALIZE_OPERATION);
+            JAPANESE_IME_REQUIRE(RIME_API_AVAILABLE(api, set_input), easyvrui::error_key_t::operation_failed, SET_INPUT_OPERATION);
+            JAPANESE_IME_REQUIRE(RIME_API_AVAILABLE(api, commit_composition), easyvrui::error_key_t::operation_failed, COMMIT_COMPOSITION_OPERATION);
             auto traits = create_record<RimeTraits>();
             traits.shared_data_dir = resource_path.c_str();
             traits.user_data_dir = user_path.c_str();
@@ -230,22 +230,22 @@ class rime_engine::implementation
             api->deployer_initialize(&traits);
             bool deployed = api->deploy() != False;
             api->join_maintenance_thread();
-            REQUIRE(deployed, easyvrui::error_key_t::operation_failed, DEPLOY_OPERATION);
+            JAPANESE_IME_REQUIRE(deployed, easyvrui::error_key_t::operation_failed, DEPLOY_OPERATION);
             string schema_path = get_utf8_path(resource_directory / (schema_id + ".schema.yaml"));
             bool schema_deployed = api->deploy_schema(schema_path.c_str()) != False;
             api->join_maintenance_thread();
-            REQUIRE(schema_deployed, easyvrui::error_key_t::operation_failed, DEPLOY_SCHEMA_OPERATION);
+            JAPANESE_IME_REQUIRE(schema_deployed, easyvrui::error_key_t::operation_failed, DEPLOY_SCHEMA_OPERATION);
             create_session(false);
         }
 
         void create_session(bool use_ascii)
         {
             session = api->create_session();
-            REQUIRE(session != 0u, easyvrui::error_key_t::operation_failed, CREATE_SESSION_OPERATION);
-            REQUIRE(api->select_schema(session, schema_id.c_str()) != False, easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
+            JAPANESE_IME_REQUIRE(session != 0u, easyvrui::error_key_t::operation_failed, CREATE_SESSION_OPERATION);
+            JAPANESE_IME_REQUIRE(api->select_schema(session, schema_id.c_str()) != False, easyvrui::error_key_t::operation_failed, SELECT_SCHEMA_OPERATION);
             verify_schema();
             api->set_option(session, ASCII_MODE_OPTION, use_ascii ? True : False);
-            REQUIRE((api->get_option(session, ASCII_MODE_OPTION) != False) == use_ascii, easyvrui::error_key_t::operation_failed, SET_ASCII_MODE_OPERATION);
+            JAPANESE_IME_REQUIRE((api->get_option(session, ASCII_MODE_OPTION) != False) == use_ascii, easyvrui::error_key_t::operation_failed, SET_ASCII_MODE_OPERATION);
         }
 
         void release_runtime() noexcept
@@ -293,9 +293,9 @@ class rime_engine::implementation
 
         static size_t get_input_position(const string &input, size_t offset)
         {
-            REQUIRE(offset <= input.size(), easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
-            REQUIRE((offset == input.size()) || (static_cast<uint8_t>(static_cast<uint8_t>(input[offset]) & UTF8_CONTINUATION_MASK) != UTF8_CONTINUATION_PREFIX), easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
-            return easyvrui::convert_str_to_u32str(input.substr(0u, offset)).size();
+            JAPANESE_IME_REQUIRE(offset <= input.size(), easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
+            JAPANESE_IME_REQUIRE((offset == input.size()) || (static_cast<uint8_t>(static_cast<uint8_t>(input[offset]) & UTF8_CONTINUATION_MASK) != UTF8_CONTINUATION_PREFIX), easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
+            return japanese_ime_support::convert_str_to_u32str(input.substr(0u, offset)).size();
         }
 
         void read_candidate_span(input_context_t &result, const RimeContext &context) const
@@ -306,9 +306,9 @@ class rime_engine::implementation
             }
 
             auto native_session = rime::Service::instance().GetSession(session);
-            REQUIRE(native_session != nullptr, easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
+            JAPANESE_IME_REQUIRE(native_session != nullptr, easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
             auto *native_context = native_session->context();
-            REQUIRE(native_context != nullptr, easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
+            JAPANESE_IME_REQUIRE(native_context != nullptr, easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
             const auto &composition = native_context->composition();
 
             if(composition.empty() || (composition.back().menu == nullptr))
@@ -316,19 +316,19 @@ class rime_engine::implementation
                 return;
             }
 
-            REQUIRE(context.menu.page_size > 0, easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
+            JAPANESE_IME_REQUIRE(context.menu.page_size > 0, easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
             size_t page_size = static_cast<size_t>(context.menu.page_size);
             size_t candidate_count = result.candidate_list.size();
-            REQUIRE(candidate_count <= page_size, easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
-            REQUIRE(result.page <= ((numeric_limits<size_t>::max() - (candidate_count - 1u)) / page_size), easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
+            JAPANESE_IME_REQUIRE(candidate_count <= page_size, easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
+            JAPANESE_IME_REQUIRE(result.page <= ((numeric_limits<size_t>::max() - (candidate_count - 1u)) / page_size), easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
             size_t page_start = result.page * page_size;
             const string &input = native_context->input();
 
             for(size_t index = 0u;index < candidate_count;index++)
             {
                 auto candidate = composition.back().GetCandidateAt(page_start + index);
-                REQUIRE(candidate != nullptr, easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
-                REQUIRE((candidate->start() <= candidate->end()) && (candidate->end() <= input.size()), easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
+                JAPANESE_IME_REQUIRE(candidate != nullptr, easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
+                JAPANESE_IME_REQUIRE((candidate->start() <= candidate->end()) && (candidate->end() <= input.size()), easyvrui::error_key_t::operation_failed, CANDIDATE_SPAN_OPERATION);
                 result.candidate_list[index].input_start = get_input_position(input, candidate->start());
                 result.candidate_list[index].input_end = get_input_position(input, candidate->end());
             }
@@ -344,17 +344,17 @@ class rime_engine::implementation
             };
 
             unique_ptr<RimeContext, decltype(release_context)> context_guard(&context, release_context);
-            REQUIRE(api->get_context(session, &context) != False, easyvrui::error_key_t::operation_failed, GET_CONTEXT_OPERATION);
+            JAPANESE_IME_REQUIRE(api->get_context(session, &context) != False, easyvrui::error_key_t::operation_failed, GET_CONTEXT_OPERATION);
             input_context_t result;
             string preedit = (context.composition.preedit == nullptr) ? string{} : string(context.composition.preedit);
-            REQUIRE(context.composition.cursor_pos >= 0, easyvrui::error_key_t::operation_failed, CURSOR_OPERATION);
+            JAPANESE_IME_REQUIRE(context.composition.cursor_pos >= 0, easyvrui::error_key_t::operation_failed, CURSOR_OPERATION);
             size_t cursor = static_cast<size_t>(context.composition.cursor_pos);
-            REQUIRE(cursor <= preedit.size(), easyvrui::error_key_t::operation_failed, CURSOR_OPERATION);
-            result.preedit = easyvrui::convert_str_to_u32str(preedit);
-            result.cursor = easyvrui::convert_str_to_u32str(preedit.substr(0u, cursor)).size();
-            REQUIRE((context.menu.page_no >= 0) && (context.menu.num_candidates >= 0), easyvrui::error_key_t::operation_failed, CANDIDATE_OPERATION);
+            JAPANESE_IME_REQUIRE(cursor <= preedit.size(), easyvrui::error_key_t::operation_failed, CURSOR_OPERATION);
+            result.preedit = japanese_ime_support::convert_str_to_u32str(preedit);
+            result.cursor = japanese_ime_support::convert_str_to_u32str(preedit.substr(0u, cursor)).size();
+            JAPANESE_IME_REQUIRE((context.menu.page_no >= 0) && (context.menu.num_candidates >= 0), easyvrui::error_key_t::operation_failed, CANDIDATE_OPERATION);
             size_t candidate_count = static_cast<size_t>(context.menu.num_candidates);
-            REQUIRE((candidate_count == 0u) || (context.menu.candidates != nullptr), easyvrui::error_key_t::operation_failed, CANDIDATE_OPERATION);
+            JAPANESE_IME_REQUIRE((candidate_count == 0u) || (context.menu.candidates != nullptr), easyvrui::error_key_t::operation_failed, CANDIDATE_OPERATION);
             result.page = static_cast<size_t>(context.menu.page_no);
             result.is_last_page = context.menu.is_last_page != False;
             result.candidate_list.reserve(candidate_count);
@@ -416,15 +416,15 @@ class rime_engine::implementation
         void set_input(const u32string &input)
         {
             lock_guard lock(api_mutex);
-            REQUIRE(input.find(U'\0') == u32string::npos, easyvrui::error_key_t::operation_failed, SET_INPUT_OPERATION);
-            string text = easyvrui::convert_u32str_to_str(input);
-            REQUIRE(api->set_input(session, text.c_str()) != False, easyvrui::error_key_t::operation_failed, SET_INPUT_OPERATION);
+            JAPANESE_IME_REQUIRE(input.find(U'\0') == u32string::npos, easyvrui::error_key_t::operation_failed, SET_INPUT_OPERATION);
+            string text = japanese_ime_support::convert_u32str_to_str(input);
+            JAPANESE_IME_REQUIRE(api->set_input(session, text.c_str()) != False, easyvrui::error_key_t::operation_failed, SET_INPUT_OPERATION);
         }
 
         bool commit_composition()
         {
             lock_guard lock(api_mutex);
-            REQUIRE(api->find_session(session) != False, easyvrui::error_key_t::operation_failed, COMMIT_COMPOSITION_OPERATION);
+            JAPANESE_IME_REQUIRE(api->find_session(session) != False, easyvrui::error_key_t::operation_failed, COMMIT_COMPOSITION_OPERATION);
             return api->commit_composition(session) != False;
         }
 
@@ -520,7 +520,7 @@ class rime_engine::implementation
             bool use_ascii = api->get_option(session, ASCII_MODE_OPTION) != False;
             commit_buffer += read_commit();
             bool destroyed = api->destroy_session(session) != False;
-            REQUIRE(destroyed, easyvrui::error_key_t::operation_failed, DESTROY_SESSION_OPERATION);
+            JAPANESE_IME_REQUIRE(destroyed, easyvrui::error_key_t::operation_failed, DESTROY_SESSION_OPERATION);
             session = 0u;
             bool result = api->sync_user_data() != False;
 
@@ -545,7 +545,7 @@ class rime_engine::implementation
         {
             lock_guard lock(api_mutex);
             api->set_option(session, ASCII_MODE_OPTION, value ? True : False);
-            REQUIRE((api->get_option(session, ASCII_MODE_OPTION) != False) == value, easyvrui::error_key_t::operation_failed, SET_ASCII_MODE_OPERATION);
+            JAPANESE_IME_REQUIRE((api->get_option(session, ASCII_MODE_OPTION) != False) == value, easyvrui::error_key_t::operation_failed, SET_ASCII_MODE_OPERATION);
         }
 
         bool get_ascii_mode() const

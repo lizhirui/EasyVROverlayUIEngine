@@ -26,7 +26,7 @@ namespace easyvrui
             return;
         }
 
-        property_value previous = text;
+        auto previous = text;
         text = value;
         notify_property_changed(U"text", previous, text, &on_text_changed);
     }

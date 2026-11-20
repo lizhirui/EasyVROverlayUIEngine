@@ -56,7 +56,6 @@ class translator_window_ui : public easyvrui::window
         std::shared_ptr<easyvrui::toolbar_button> toolbar_button_separator_line;
         std::shared_ptr<easyvrui::toolbar_button> toolbar_button_color;
         std::shared_ptr<easyvrui::label> label_toolbar_status;
-        std::shared_ptr<easyvrui::tooltip> tooltip_status;
         std::shared_ptr<easyvrui::label> label_toolbar_instruction;
         std::shared_ptr<easyvrui::menubar> menubar_main;
         std::shared_ptr<easyvrui::menuitem> menuitem_file;

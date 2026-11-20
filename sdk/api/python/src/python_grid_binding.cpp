@@ -156,17 +156,7 @@ void python_grid_binding::bind_type_list(py::module_ &module)
     }),
     py::arg("text") = U"", py::arg("width") = easyvrui::grid_column_t::DEFAULT_WIDTH, py::arg("editable") = true)
     .def_readwrite("text", &easyvrui::grid_column_t::text)
-
-    .def_property("width", [](const easyvrui::grid_column_t &column)
-    {
-        return column.width;
-    },
-
-    [](easyvrui::grid_column_t &column, py::handle width)
-    {
-        column.width = get_column_width(width);
-    })
-
+    .def_readwrite("width", &easyvrui::grid_column_t::width)
     .def_readwrite("editable", &easyvrui::grid_column_t::editable);
     py::class_<easyvrui::grid_cell_t>(module, "grid_cell")
 
@@ -199,32 +189,13 @@ void python_grid_binding::bind_type_list(py::module_ &module)
         return py::make_tuple(rectangle.left, rectangle.top, rectangle.width, rectangle.height).attr("__iter__")();
     });
 
-    py::class_<easyvrui::grid_cell_render_t>(module, "grid_cell_render")
-    .def_readonly("cell", &easyvrui::grid_cell_render_t::cell)
-
-    .def_property_readonly("rectangle", [](const easyvrui::grid_cell_render_t &cell)
-    {
-        return cell.rectangle;
-    })
-
-    .def_readonly("value", &easyvrui::grid_cell_render_t::value)
-    .def_readonly("selected", &easyvrui::grid_cell_render_t::selected)
-    .def_readonly("hovered", &easyvrui::grid_cell_render_t::hovered)
-    .def_readonly("editing", &easyvrui::grid_cell_render_t::editing);
+    py::class_<easyvrui::grid_cell_render_t>(module, "grid_cell_render").def(py::init<easyvrui::grid_cell_t, easyvrui::render_rectangle_t, easyvrui::grid_value_t, bool, bool, bool>(), py::arg("cell") = easyvrui::grid_cell_t{}, py::arg("rectangle") = easyvrui::render_rectangle_t{}, py::arg("value") = easyvrui::grid_value_t{u32string{}}, py::arg("selected") = false, py::arg("hovered") = false, py::arg("editing") = false).def_readwrite("cell", &easyvrui::grid_cell_render_t::cell).def_readwrite("rectangle", &easyvrui::grid_cell_render_t::rectangle).def_readwrite("value", &easyvrui::grid_cell_render_t::value).def_readwrite("selected", &easyvrui::grid_cell_render_t::selected).def_readwrite("hovered", &easyvrui::grid_cell_render_t::hovered).def_readwrite("editing", &easyvrui::grid_cell_render_t::editing);
     using native_type = easyvrui::grid;
     py::class_<native_type, easyvrui::selection_control, python_grid_trampoline<native_type>, py::smart_holder> type(module, "grid", py::dynamic_attr());
-    type.def("scroll_into_view", &native_type::scroll_into_view);
-    type.def("get_first_visible_index", &native_type::get_first_visible_index);
     type.def(py::init_alias<const u32string &>(), py::arg("name"));
     python_control_binding::bind_render<native_type>(type);
     python_control_binding::bind_selection_control_protected<native_type, python_grid_trampoline<native_type>>(type);
     python_control_binding::bind_base_method<native_type, python_grid_trampoline<native_type>>(type, "notify_selection_changed", &python_grid_trampoline<native_type>::call_base_notify_selection_changed, py::arg("previous"), py::arg("previous_index"));
-    python_control_binding::bind_base_method<native_type, python_grid_trampoline<native_type>>(type, "get_scroll_offset", &python_grid_trampoline<native_type>::call_base_get_scroll_offset);
-    python_control_binding::bind_base_method<native_type, python_grid_trampoline<native_type>>(type, "set_scroll_offset", &python_grid_trampoline<native_type>::call_base_set_scroll_offset, py::arg("value"));
-    python_control_binding::bind_base_method<native_type, python_grid_trampoline<native_type>>(type, "get_horizontal_scroll_offset", &python_grid_trampoline<native_type>::call_base_get_horizontal_scroll_offset);
-    python_control_binding::bind_base_method<native_type, python_grid_trampoline<native_type>>(type, "set_horizontal_scroll_offset", &python_grid_trampoline<native_type>::call_base_set_horizontal_scroll_offset, py::arg("value"));
-    python_control_binding::bind_base_method<native_type, python_grid_trampoline<native_type>>(type, "get_maximum_scroll_offset", &python_grid_trampoline<native_type>::call_base_get_maximum_scroll_offset);
-    python_control_binding::bind_base_method<native_type, python_grid_trampoline<native_type>>(type, "get_maximum_horizontal_scroll_offset", &python_grid_trampoline<native_type>::call_base_get_maximum_horizontal_scroll_offset);
     python_control_binding::bind_base_method<native_type, python_grid_trampoline<native_type>>(type, "set_horizontal_scrollbar_enabled", &python_grid_trampoline<native_type>::call_base_set_horizontal_scrollbar_enabled, py::arg("value"));
     python_control_binding::bind_base_method<native_type, python_grid_trampoline<native_type>>(type, "remap_row_selection", &python_grid_trampoline<native_type>::call_base_remap_row_selection, py::arg("row_count"), py::arg("mapper"));
     python_control_binding::bind_selection<native_type>(type);
@@ -240,28 +211,33 @@ void python_grid_binding::bind_type_list(py::module_ &module)
     python_control_binding::bind_event<native_type>(type, "on_selection_changed", &native_type::on_selection_changed);
     python_control_binding::bind_event<native_type>(type, "on_cell_double_click", &native_type::on_cell_double_click);
     python_control_binding::bind_event<native_type>(type, "on_cell_value_changed", &native_type::on_cell_value_changed);
-    python_control_binding::bind_event<native_type>(type, "on_scroll_offset_changed", &native_type::on_scroll_offset_changed);
-    python_control_binding::bind_event<native_type>(type, "on_horizontal_scroll_offset_changed", &native_type::on_horizontal_scroll_offset_changed);
     python_control_binding::bind_event<native_type>(type, "on_row_height_changed", &native_type::on_row_height_changed);
     python_control_binding::bind_event<native_type>(type, "on_header_height_changed", &native_type::on_header_height_changed);
     python_control_binding::bind_event<native_type>(type, "on_edit_started", &native_type::on_edit_started);
     python_control_binding::bind_event<native_type>(type, "on_edit_committed", &native_type::on_edit_committed);
     python_control_binding::bind_event<native_type>(type, "on_edit_cancelled", &native_type::on_edit_cancelled);
     python_control_binding::bind_event<native_type>(type, "on_edit_failed", &native_type::on_edit_failed);
-    type.def_property("column_list", &native_type::get_column_list, &native_type::set_column_list);
+
+    type.def_property("column_list", [](const native_type &self)
+    {
+        return self.get_column_list();
+    },
+    &native_type::set_column_list);
     python_control_binding::bind_attribute<native_type>(type, "row_count", &native_type::get_row_count, &native_type::set_row_count);
     python_control_binding::bind_attribute<native_type>(type, "edit_text", &native_type::get_edit_text, &native_type::set_edit_text);
     python_control_binding::bind_attribute<native_type>(type, "editing", &native_type::get_editing, nullptr);
     python_control_binding::bind_attribute<native_type>(type, "edit_cell", &native_type::get_edit_cell, nullptr);
     python_control_binding::bind_attribute<native_type>(type, "edit_error", &native_type::get_edit_error, nullptr);
     python_control_binding::bind_attribute<native_type>(type, "selected_cell_list", &native_type::get_selected_cell_list, nullptr);
-    type.def("get_column_list", &native_type::get_column_list);
-    type.def("set_column_list", &native_type::set_column_list);
-    type.def("get_cell_value", &native_type::get_cell_value);
 
-    type.def("set_cell_value", [](native_type &self, uint64_t row, uint64_t column, py::handle value)
+    type.def("__getitem__", [](const native_type &self, pair<uint64_t, uint64_t> cell)
     {
-        self.set_cell_value(row, column, get_value(value));
+        return self.get_cell_value(cell.first, cell.second);
+    });
+
+    type.def("__setitem__", [](native_type &self, pair<uint64_t, uint64_t> cell, py::handle value)
+    {
+        self.set_cell_value(cell.first, cell.second, get_value(value));
     });
 
     type.def_static("get_value_text", [](py::handle value)
@@ -270,7 +246,7 @@ void python_grid_binding::bind_type_list(py::module_ &module)
     });
 
     type.def("select_cell", &native_type::select_cell, py::arg("row"), py::arg("column"), py::arg("extend") = false, py::arg("toggle") = false);
-    type.def("get_cell_selected", &native_type::get_cell_selected);
+    type.def("is_cell_selected", &native_type::get_cell_selected, py::arg("row"), py::arg("column"));
     type.def("get_cell_at", &native_type::get_cell_at);
 
     type.def("get_cell_rectangle", [](native_type &self, uint64_t row, uint64_t column)
@@ -278,18 +254,15 @@ void python_grid_binding::bind_type_list(py::module_ &module)
         return self.get_cell_rectangle(row, column);
     });
 
-    type.def("get_vertical_scrollbar_visible", &native_type::get_vertical_scrollbar_visible);
-    type.def("get_horizontal_scrollbar_visible", &native_type::get_horizontal_scrollbar_visible);
-    type.def("get_visible_row_count", &native_type::get_visible_row_count);
+    type.def_property_readonly("vertical_scrollbar_visible", &native_type::get_vertical_scrollbar_visible);
+    type.def_property_readonly("horizontal_scrollbar_visible", &native_type::get_horizontal_scrollbar_visible);
+    type.def_property_readonly("visible_row_count", &native_type::get_visible_row_count);
 
     type.def("set_column_width", [](native_type &self, uint64_t column, py::handle width)
     {
         self.set_column_width(column, get_column_width(width));
     });
 
-    type.def("begin_scrollbar_drag", &native_type::begin_scrollbar_drag);
-    type.def("update_scrollbar_drag", &native_type::update_scrollbar_drag);
-    type.def("end_scrollbar_drag", &native_type::end_scrollbar_drag);
     type.def("begin_edit", &native_type::begin_edit);
     type.def("commit_edit", py::overload_cast<>(&native_type::commit_edit));
 

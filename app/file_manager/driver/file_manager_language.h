@@ -1,7 +1,7 @@
 #pragma once
 
-#include <filesystem>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -10,9 +10,9 @@ class file_manager_language
     private:
         std::unordered_map<std::string, std::u32string> text_map;
 
-        void load_language(const std::filesystem::path &path);
+        void load_language(std::string_view code);
 
     public:
-        explicit file_manager_language(const std::filesystem::path &executable_directory);
+        file_manager_language();
         std::u32string get_text(const std::string &key, const std::vector<std::u32string> &argument_list = {}) const;
 };

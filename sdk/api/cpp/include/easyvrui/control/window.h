@@ -7,9 +7,9 @@
 #include "geometry/vec3.h"
 #include "geometry/quat.h"
 #include "geometry/pose.h"
-#include "client/dialog_future.h"
 #include "render/render_style.h"
 #include "event/event_container.h"
+#include "dialog/dialog_result.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -37,13 +37,12 @@ namespace easyvrui
     {
         private:
             friend class control_access;
-            friend class tooltip;
+            friend class hover_tip;
             friend class command_renderer;
             quat_t orientation;
             uint64_t owner = 0u;
             uint64_t startup_owner = 0u;
-            json dialog_result;
-            std::shared_ptr<dialog_future> pending_dialog;
+            dialog_result_t dialog_result = dialog_result_t::none;
             bool closed = false;
             bool loaded = false;
             bool dialog = false;
@@ -85,7 +84,6 @@ namespace easyvrui
             render_rectangle_t get_tracking_popup_rectangle() const;
             std::optional<reference_object_type_t> get_tracking_mode_at(double left, double top) const;
             std::set<reference_object_type_t> get_available_tracking_mode_set() const;
-            bool get_is_tracking_available(reference_object_type_t mode) const;
             void close_tracking_popup();
             void render_tracking_popup(render_context &context) const;
             void render_corner_handle(render_context &context, bool right) const;
@@ -109,6 +107,7 @@ namespace easyvrui
             bool resizable = true;
             bool curvature_adjustable = true;
 
+            ENGINE_INTERFACE_API virtual render_rectangle_t get_menu_area_rectangle() const;
             ENGINE_INTERFACE_API void refresh_layout() override;
             ENGINE_INTERFACE_API void validate_control(const control &item) const override;
             ENGINE_INTERFACE_API void notify_control_added(control &item, size_t index) override;
@@ -121,39 +120,38 @@ namespace easyvrui
             ENGINE_INTERFACE_API void render(render_context &context) const override;
 
         public:
-            event_container<event_data_t &> on_menu_changed;
-            event_container<event_data_t &> on_title_changed;
-            event_container<event_data_t &> on_title_foreground_color_changed;
-            event_container<event_data_t &> on_title_background_color_changed;
-            event_container<event_data_t &> on_title_font_changed;
-            event_container<event_data_t &> on_icon_changed;
-            event_container<event_data_t &> on_rotation_changed;
-            event_container<event_data_t &> on_curvature_changed;
-            event_container<event_data_t &> on_startup_position_changed;
-            event_container<event_data_t &> on_curvature_adjustable_changed;
-            event_container<event_data_t &> on_reference_object_changed;
-            event_container<event_data_t &> on_show_title_bar_changed;
-            event_container<event_data_t &> on_tracking_mode_set_changed;
-            event_container<event_data_t &> on_show_close_button_changed;
-            event_container<event_data_t &> on_movable_changed;
-            event_container<event_data_t &> on_resizable_changed;
-            event_container<event_data_t &> on_load;
-            event_container<event_data_t &> on_shown;
-            event_container<event_data_t &> on_hidden;
-            event_container<event_data_t &> on_closing;
-            event_container<event_data_t &> on_closed;
-            event_container<event_data_t &> on_dialog_finished;
-            event_container<event_data_t &> on_render_failed;
-            event_container<event_data_t &> on_tracking_lost;
-            event_container<event_data_t &> on_tracking_restored;
-            event_container<event_data_t &> on_activated;
-            event_container<event_data_t &> on_deactivated;
-            event_container<event_data_t &> on_move_start;
-            event_container<event_data_t &> on_move_end;
-            event_container<event_data_t &> on_resize_start;
-            event_container<event_data_t &> on_resize_end;
-            event_container<event_data_t &> on_curvature_adjust_start;
-            event_container<event_data_t &> on_curvature_adjust_end;
+            event_container<event_args_t> on_menu_changed;
+            event_container<event_args_t> on_title_changed;
+            event_container<event_args_t> on_title_foreground_color_changed;
+            event_container<event_args_t> on_title_background_color_changed;
+            event_container<event_args_t> on_title_font_changed;
+            event_container<event_args_t> on_icon_changed;
+            event_container<event_args_t> on_rotation_changed;
+            event_container<event_args_t> on_curvature_changed;
+            event_container<event_args_t> on_startup_position_changed;
+            event_container<event_args_t> on_curvature_adjustable_changed;
+            event_container<event_args_t> on_reference_object_changed;
+            event_container<event_args_t> on_show_title_bar_changed;
+            event_container<event_args_t> on_tracking_mode_set_changed;
+            event_container<event_args_t> on_show_close_button_changed;
+            event_container<event_args_t> on_movable_changed;
+            event_container<event_args_t> on_resizable_changed;
+            event_container<event_args_t> on_load;
+            event_container<event_args_t> on_shown;
+            event_container<event_args_t> on_hidden;
+            event_container<cancel_event_args_t> on_closing;
+            event_container<event_args_t> on_closed;
+            event_container<render_error_event_args_t> on_render_failed;
+            event_container<event_args_t> on_tracking_lost;
+            event_container<event_args_t> on_tracking_restored;
+            event_container<event_args_t> on_activated;
+            event_container<event_args_t> on_deactivated;
+            event_container<event_args_t> on_move_start;
+            event_container<interaction_end_event_args_t> on_move_end;
+            event_container<event_args_t> on_resize_start;
+            event_container<interaction_end_event_args_t> on_resize_end;
+            event_container<event_args_t> on_curvature_adjust_start;
+            event_container<interaction_end_event_args_t> on_curvature_adjust_end;
 
             ENGINE_INTERFACE_API explicit window(const u32string &name);
             ENGINE_INTERFACE_API virtual const std::shared_ptr<menubar> &get_menu() const;
@@ -199,20 +197,20 @@ namespace easyvrui
             ENGINE_INTERFACE_API ~window() override;
             ENGINE_INTERFACE_API virtual void show();
             ENGINE_INTERFACE_API virtual void hide();
-            ENGINE_INTERFACE_API virtual bool close(const json &result = "cancel", bool force = false);
+            ENGINE_INTERFACE_API virtual bool close(bool force = false);
             ENGINE_INTERFACE_API virtual void activate();
-            ENGINE_INTERFACE_API virtual std::shared_ptr<dialog_future> show_dialog(window &owner_window);
+            ENGINE_INTERFACE_API virtual dialog_result_t show_dialog(window &owner_window);
             ENGINE_INTERFACE_API virtual bool get_loaded() const;
             ENGINE_INTERFACE_API virtual bool get_closed() const;
-            ENGINE_INTERFACE_API virtual bool get_dialog_active() const;
-            ENGINE_INTERFACE_API virtual const json &get_dialog_result() const;
+            ENGINE_INTERFACE_API virtual dialog_result_t get_dialog_result() const;
+            ENGINE_INTERFACE_API virtual void set_dialog_result(dialog_result_t value);
             ENGINE_INTERFACE_API void set_rect(const rectangle_t &value) override;
             ENGINE_INTERFACE_API virtual void set_size(uint64_t width, uint64_t height);
-            ENGINE_INTERFACE_API virtual void reparent(const reference_object_t &reference, bool keep_world = true);
+            ENGINE_INTERFACE_API bool get_is_tracking_available(reference_object_type_t mode) const;
+            ENGINE_INTERFACE_API virtual void reparent(const reference_object_t &reference, bool keep_world = false);
             ENGINE_INTERFACE_API virtual std::optional<pose_t> get_world_transform() const;
             ENGINE_INTERFACE_API virtual bool get_auxiliary() const;
             ENGINE_INTERFACE_API virtual void set_auxiliary(bool value);
             ENGINE_INTERFACE_API virtual bool center_at_view(double distance);
-            ENGINE_INTERFACE_API virtual render_rectangle_t get_menu_area_rectangle() const;
     };
 }

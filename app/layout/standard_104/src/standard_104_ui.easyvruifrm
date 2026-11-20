@@ -8,7 +8,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 2,
                 "name": "blank_key_escape",
                 "property_map":
@@ -30,7 +29,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 3,
                 "name": "blank_key_f1",
                 "property_map":
@@ -52,7 +50,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 4,
                 "name": "blank_key_f2",
                 "property_map":
@@ -74,7 +71,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 5,
                 "name": "blank_key_f3",
                 "property_map":
@@ -96,7 +92,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 6,
                 "name": "blank_key_f4",
                 "property_map":
@@ -118,7 +113,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 7,
                 "name": "blank_key_f5",
                 "property_map":
@@ -140,7 +134,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 8,
                 "name": "blank_key_f6",
                 "property_map":
@@ -162,7 +155,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 9,
                 "name": "blank_key_f7",
                 "property_map":
@@ -184,7 +176,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 10,
                 "name": "blank_key_f8",
                 "property_map":
@@ -206,7 +197,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 11,
                 "name": "blank_key_f9",
                 "property_map":
@@ -228,7 +218,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 12,
                 "name": "blank_key_f10",
                 "property_map":
@@ -250,7 +239,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 13,
                 "name": "blank_key_f11",
                 "property_map":
@@ -272,7 +260,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 14,
                 "name": "blank_key_f12",
                 "property_map":
@@ -294,7 +281,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 15,
                 "name": "blank_key_print_screen",
                 "property_map":
@@ -316,7 +302,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 16,
                 "name": "blank_key_scroll_lock",
                 "property_map":
@@ -338,7 +323,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 17,
                 "name": "blank_key_pause",
                 "property_map":
@@ -360,7 +344,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 18,
                 "name": "blank_key_cut",
                 "property_map":
@@ -382,7 +365,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 19,
                 "name": "blank_key_copy",
                 "property_map":
@@ -404,7 +386,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 20,
                 "name": "blank_key_paste",
                 "property_map":
@@ -426,7 +407,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 21,
                 "name": "blank_key_grave",
                 "property_map":
@@ -448,7 +428,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 22,
                 "name": "blank_key_1",
                 "property_map":
@@ -470,7 +449,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 23,
                 "name": "blank_key_2",
                 "property_map":
@@ -492,7 +470,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 24,
                 "name": "blank_key_3",
                 "property_map":
@@ -514,7 +491,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 25,
                 "name": "blank_key_4",
                 "property_map":
@@ -536,7 +512,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 26,
                 "name": "blank_key_5",
                 "property_map":
@@ -558,7 +533,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 27,
                 "name": "blank_key_6",
                 "property_map":
@@ -580,7 +554,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 28,
                 "name": "blank_key_7",
                 "property_map":
@@ -602,7 +575,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 29,
                 "name": "blank_key_8",
                 "property_map":
@@ -624,7 +596,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 30,
                 "name": "blank_key_9",
                 "property_map":
@@ -646,7 +617,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 31,
                 "name": "blank_key_0",
                 "property_map":
@@ -668,7 +638,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 32,
                 "name": "blank_key_minus",
                 "property_map":
@@ -690,7 +659,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 33,
                 "name": "blank_key_equals",
                 "property_map":
@@ -712,7 +680,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 34,
                 "name": "blank_key_backspace",
                 "property_map":
@@ -734,7 +701,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 35,
                 "name": "blank_key_tab",
                 "property_map":
@@ -756,7 +722,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 36,
                 "name": "blank_key_q",
                 "property_map":
@@ -778,7 +743,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 37,
                 "name": "blank_key_w",
                 "property_map":
@@ -800,7 +764,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 38,
                 "name": "blank_key_e",
                 "property_map":
@@ -822,7 +785,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 39,
                 "name": "blank_key_r",
                 "property_map":
@@ -844,7 +806,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 40,
                 "name": "blank_key_t",
                 "property_map":
@@ -866,7 +827,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 41,
                 "name": "blank_key_y",
                 "property_map":
@@ -888,7 +848,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 42,
                 "name": "blank_key_u",
                 "property_map":
@@ -910,7 +869,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 43,
                 "name": "blank_key_i",
                 "property_map":
@@ -932,7 +890,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 44,
                 "name": "blank_key_o",
                 "property_map":
@@ -954,7 +911,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 45,
                 "name": "blank_key_p",
                 "property_map":
@@ -976,7 +932,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 46,
                 "name": "blank_key_left_bracket",
                 "property_map":
@@ -998,7 +953,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 47,
                 "name": "blank_key_right_bracket",
                 "property_map":
@@ -1020,7 +974,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 48,
                 "name": "blank_key_backslash",
                 "property_map":
@@ -1042,7 +995,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 49,
                 "name": "blank_key_caps",
                 "property_map":
@@ -1064,7 +1016,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 50,
                 "name": "blank_key_a",
                 "property_map":
@@ -1086,7 +1037,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 51,
                 "name": "blank_key_s",
                 "property_map":
@@ -1108,7 +1058,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 52,
                 "name": "blank_key_d",
                 "property_map":
@@ -1130,7 +1079,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 53,
                 "name": "blank_key_f",
                 "property_map":
@@ -1152,7 +1100,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 54,
                 "name": "blank_key_g",
                 "property_map":
@@ -1174,7 +1121,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 55,
                 "name": "blank_key_h",
                 "property_map":
@@ -1196,7 +1142,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 56,
                 "name": "blank_key_j",
                 "property_map":
@@ -1218,7 +1163,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 57,
                 "name": "blank_key_k",
                 "property_map":
@@ -1240,7 +1184,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 58,
                 "name": "blank_key_l",
                 "property_map":
@@ -1262,7 +1205,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 59,
                 "name": "blank_key_semicolon",
                 "property_map":
@@ -1284,7 +1226,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 60,
                 "name": "blank_key_quote",
                 "property_map":
@@ -1306,7 +1247,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 61,
                 "name": "blank_key_enter",
                 "property_map":
@@ -1328,7 +1268,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 62,
                 "name": "blank_key_left_shift",
                 "property_map":
@@ -1350,7 +1289,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 63,
                 "name": "blank_key_z",
                 "property_map":
@@ -1372,7 +1310,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 64,
                 "name": "blank_key_x",
                 "property_map":
@@ -1394,7 +1331,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 65,
                 "name": "blank_key_c",
                 "property_map":
@@ -1416,7 +1352,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 66,
                 "name": "blank_key_v",
                 "property_map":
@@ -1438,7 +1373,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 67,
                 "name": "blank_key_b",
                 "property_map":
@@ -1460,7 +1394,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 68,
                 "name": "blank_key_n",
                 "property_map":
@@ -1482,7 +1415,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 69,
                 "name": "blank_key_m",
                 "property_map":
@@ -1504,7 +1436,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 70,
                 "name": "blank_key_comma",
                 "property_map":
@@ -1526,7 +1457,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 71,
                 "name": "blank_key_period",
                 "property_map":
@@ -1548,7 +1478,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 72,
                 "name": "blank_key_slash",
                 "property_map":
@@ -1570,7 +1499,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 73,
                 "name": "blank_key_right_shift",
                 "property_map":
@@ -1592,7 +1520,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 74,
                 "name": "blank_key_left_ctrl",
                 "property_map":
@@ -1614,7 +1541,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 75,
                 "name": "blank_key_left_win",
                 "property_map":
@@ -1636,7 +1562,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 76,
                 "name": "blank_key_left_alt",
                 "property_map":
@@ -1658,7 +1583,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 77,
                 "name": "blank_key_space",
                 "property_map":
@@ -1680,7 +1604,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 78,
                 "name": "blank_key_right_alt",
                 "property_map":
@@ -1702,7 +1625,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 79,
                 "name": "blank_key_right_win",
                 "property_map":
@@ -1724,7 +1646,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 80,
                 "name": "blank_key_menu",
                 "property_map":
@@ -1746,7 +1667,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 81,
                 "name": "blank_key_right_ctrl",
                 "property_map":
@@ -1768,7 +1688,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 82,
                 "name": "blank_key_insert",
                 "property_map":
@@ -1790,7 +1709,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 83,
                 "name": "blank_key_home",
                 "property_map":
@@ -1812,7 +1730,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 84,
                 "name": "blank_key_page_up",
                 "property_map":
@@ -1834,7 +1751,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 85,
                 "name": "blank_key_delete",
                 "property_map":
@@ -1856,7 +1772,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 86,
                 "name": "blank_key_end",
                 "property_map":
@@ -1878,7 +1793,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 87,
                 "name": "blank_key_page_down",
                 "property_map":
@@ -1900,7 +1814,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 88,
                 "name": "blank_key_up",
                 "property_map":
@@ -1922,7 +1835,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 89,
                 "name": "blank_key_left",
                 "property_map":
@@ -1944,7 +1856,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 90,
                 "name": "blank_key_down",
                 "property_map":
@@ -1966,7 +1877,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 91,
                 "name": "blank_key_right",
                 "property_map":
@@ -1988,7 +1898,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 92,
                 "name": "blank_key_num_lock",
                 "property_map":
@@ -2010,7 +1919,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 93,
                 "name": "blank_key_numpad_divide",
                 "property_map":
@@ -2032,7 +1940,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 94,
                 "name": "blank_key_numpad_multiply",
                 "property_map":
@@ -2054,7 +1961,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 95,
                 "name": "blank_key_numpad_subtract",
                 "property_map":
@@ -2076,7 +1982,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 96,
                 "name": "blank_key_numpad_7",
                 "property_map":
@@ -2098,7 +2003,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 97,
                 "name": "blank_key_numpad_8",
                 "property_map":
@@ -2120,7 +2024,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 98,
                 "name": "blank_key_numpad_9",
                 "property_map":
@@ -2142,7 +2045,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 99,
                 "name": "blank_key_numpad_add",
                 "property_map":
@@ -2164,7 +2066,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 100,
                 "name": "blank_key_numpad_4",
                 "property_map":
@@ -2186,7 +2087,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 101,
                 "name": "blank_key_numpad_5",
                 "property_map":
@@ -2208,7 +2108,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 102,
                 "name": "blank_key_numpad_6",
                 "property_map":
@@ -2230,7 +2129,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 103,
                 "name": "blank_key_numpad_1",
                 "property_map":
@@ -2252,7 +2150,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 104,
                 "name": "blank_key_numpad_2",
                 "property_map":
@@ -2274,7 +2171,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 105,
                 "name": "blank_key_numpad_3",
                 "property_map":
@@ -2296,7 +2192,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 106,
                 "name": "blank_key_numpad_enter",
                 "property_map":
@@ -2318,7 +2213,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 107,
                 "name": "blank_key_numpad_0",
                 "property_map":
@@ -2340,7 +2234,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 108,
                 "name": "blank_key_numpad_decimal",
                 "property_map":
@@ -2361,7 +2254,6 @@
             }
         ],
         "collection_name": "",
-        "collection_text": "",
         "key": 1,
         "name": "standard_104_ui",
         "property_map":

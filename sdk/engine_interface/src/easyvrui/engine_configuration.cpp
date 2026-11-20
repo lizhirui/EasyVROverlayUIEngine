@@ -1,4 +1,5 @@
 #include "engine_configuration.h"
+#include "easyvrui/serialization/wire_value.h"
 #include "easyvrui/serialization/protocol_key.h"
 #include "client/connection.h"
 #include "core/ui_runtime.h"

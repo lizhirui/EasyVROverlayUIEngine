@@ -1,4 +1,5 @@
 #include "design_schema.h"
+#include "../design_property_map.h"
 #include "../designer_error.h"
 #include <map>
 #include <mutex>
@@ -28,7 +29,7 @@ const designer_control_registration_t &design_schema::get_control_registration(c
     return get_registry().get_registration(type);
 }
 
-const easyvrui::property_container &design_schema::get_default_property_map(const u32string &type)
+const design_property_map &design_schema::get_default_property_map(const u32string &type)
 {
     return get_registry().get_default_property_map(type);
 }
@@ -51,7 +52,7 @@ const map<u32string, design_property_t> &design_schema::get_property_definition_
 
         for(const auto &definition : get_registry().get_property_definition_list(type))
         {
-            value.emplace(definition.name, design_property_t{definition.value_index, false, definition.read_only, definition.type, definition.editor, definition.setter_name, definition.phase, definition.range_role, definition.persisted, definition.role});
+            value.emplace(definition.name, design_property_t{definition.value_index, false, definition.read_only, definition.type, definition.editor, definition.setter_name, definition.phase, definition.range_role, definition.persisted, definition.role, definition.enum_type});
         }
 
         found = property_cache.emplace(type, move(value)).first;

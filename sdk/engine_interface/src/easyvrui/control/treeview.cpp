@@ -1,4 +1,5 @@
 #include "treeview.h"
+#include "easyvrui/common/require.h"
 #include "core/ui_runtime.h"
 #include "common/value.h"
 #include "render/render_context.h"
@@ -10,9 +11,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <set>
+#include <memory>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -20,65 +20,69 @@ namespace easyvrui
 {
     using namespace std;
 
-    treeview::treeview(const u32string &name) : selection_control(name, U"treeview")
+    treeview::treeview(const u32string &name) : selection_control(name, U"treeview"), node_list(*this)
     {
     }
 
-    void treeview::validate_node_list(const vector<tree_node_t> &value, set<u32string> &name_set) const
+    void treeview::append_visible_node_list(const tree_node_collection &value, size_t depth)
     {
-        for(const auto &node : value)
+        for(size_t index = 0u;index < value.get_size();index++)
         {
-            validate_name(node.name);
-            REQUIRE(name_set.insert(node.name).second, error_key_t::duplicate_control_name);
-            validate_node_list(node.child_list, name_set);
-        }
-    }
+            const auto &item = value[index];
+            visible_node_list.emplace_back(item, depth);
 
-    void treeview::append_visible_node_list(const vector<tree_node_t> &value, size_t depth)
-    {
-        for(const auto &node : value)
-        {
-            visible_node_list.emplace_back(&node, depth);
-
-            if(expanded_name_set.contains(node.name))
+            if(item->get_expanded())
             {
-                append_visible_node_list(node.child_list, depth + size_t{1u});
+                append_visible_node_list(item->get_node_list(), depth + size_t{1u});
             }
         }
     }
 
     void treeview::rebuild_visible_node_list()
     {
-        visible_node_list.clear();
-        append_visible_node_list(node_list, size_t{0u});
+        auto previous = move(visible_node_list);
+        append_visible_node_list(node_list, 0u);
         set_scroll_offset(scroll_offset);
         hovered_index = -1;
         pressed_index = -1;
-        last_click_node.clear();
+        last_click_node = nullptr;
         invalidate();
     }
 
-    const tree_node_t *treeview::find_node(const u32string &name) const
+    void treeview::refresh_layout()
     {
-        vector<const vector<tree_node_t> *> pending{&node_list};
+        selection_control::refresh_layout();
+        set_scroll_offset(scroll_offset);
+    }
 
-        while(!pending.empty())
+    void treeview::notify_node_list_changed()
+    {
+        auto retained = get_retained_owner();
+        bool cleared = selected_node && (selected_node->get_tree() != this);
+
+        if(cleared)
         {
-            const auto *current = pending.back();
-            pending.pop_back();
-
-            for(const auto &node : *current)
-            {
-                if(node.name == name)
-                {
-                    return &node;
-                }
-
-                pending.push_back(&node.child_list);
-            }
+            selected_node = nullptr;
         }
 
-        return nullptr;
+        rebuild_visible_node_list();
+
+        if(cleared)
+        {
+            emit_node_event(on_selection_changed, nullptr);
+        }
+
+        event_args_t changed;
+        on_node_list_changed.call(*this, changed);
+    }
+
+    void treeview::notify_node_expanded(tree_node &item)
+    {
+        auto retained = get_retained_owner();
+        auto retained_node = item.weak_from_this().lock();
+        bool expanded = item.get_expanded();
+        rebuild_visible_node_list();
+        emit_node_event(expanded ? on_node_expanded : on_node_collapsed, &item);
     }
 
     uint64_t treeview::get_maximum_scroll_offset() const
@@ -117,10 +121,10 @@ namespace easyvrui
         return (index < visible_node_list.size()) ? static_cast<int64_t>(index) : -1;
     }
 
-    void treeview::emit_node_event(event_container<event_data_t &> &handler, const u32string &event_name, const u32string &node_name)
+    void treeview::emit_node_event(event_container<tree_node_event_args_t> &handler, tree_node *node)
     {
-        event_data_t event{*this, {}, event_name};
-        event.data.insert(U"node", node_name);
+        auto retained_node = node ? node->weak_from_this().lock() : shared_ptr<tree_node>{};
+        tree_node_event_args_t event{{}, node};
         handler.call(*this, event);
     }
 
@@ -144,58 +148,38 @@ namespace easyvrui
 
     void treeview::clear_selection()
     {
-        last_click_node.clear();
-        set_selected_node(U"");
+        last_click_node = nullptr;
+        set_selected_node(nullptr);
     }
 
-    const vector<tree_node_t> &treeview::get_node_list() const
+    tree_node_collection &treeview::get_node_list()
     {
         return node_list;
     }
 
-    void treeview::set_node_list(vector<tree_node_t> value)
+    const tree_node_collection &treeview::get_node_list() const
     {
-        set<u32string> name_set;
-        validate_node_list(value, name_set);
-        auto retained_owner = get_retained_owner();
-        property_value previous_selection = selected_node;
-        node_list = std::move(value);
-
-        for(auto iterator = expanded_name_set.begin();iterator != expanded_name_set.end();)
-        {
-            if(name_set.contains(*iterator))
-            {
-                iterator++;
-            }
-            else
-            {
-                iterator = expanded_name_set.erase(iterator);
-            }
-        }
-
-        if(!selected_node.empty() && !name_set.contains(selected_node))
-        {
-            selected_node.clear();
-        }
-
-        rebuild_visible_node_list();
-        notify_property_changed(U"selected_node", previous_selection, selected_node, &on_selection_changed);
-        event_data_t event{*this, {}, U"node_list_changed"};
-        on_node_list_changed.call(*this, event);
+        return node_list;
     }
 
-    const u32string &treeview::get_selected_node() const
+    tree_node *treeview::get_selected_node() const
     {
         return selected_node;
     }
 
-    void treeview::set_selected_node(const u32string &value)
+    void treeview::set_selected_node(tree_node *value)
     {
-        REQUIRE(value.empty() || (find_node(value) != nullptr), error_key_t::item_not_in_collection);
-        auto retained_owner = get_retained_owner();
-        property_value previous = selected_node;
+        REQUIRE((value == nullptr) || (value->get_tree() == this), error_key_t::item_not_in_collection);
+
+        if(selected_node == value)
+        {
+            return;
+        }
+
+        auto retained = get_retained_owner();
         selected_node = value;
-        notify_property_changed(U"selected_node", previous, selected_node, &on_selection_changed);
+        invalidate();
+        emit_node_event(on_selection_changed, value);
     }
 
     uint64_t treeview::get_scroll_offset() const
@@ -206,9 +190,13 @@ namespace easyvrui
     void treeview::set_scroll_offset(uint64_t value)
     {
         auto retained_owner = get_retained_owner();
-        property_value previous = scroll_offset;
+        uint64_t previous = scroll_offset;
         scroll_offset = min(value, get_maximum_scroll_offset());
-        notify_property_changed(U"scroll_offset", previous, scroll_offset, &on_scroll_offset_changed);
+
+        if(previous != scroll_offset)
+        {
+            notify_viewport_changed();
+        }
     }
 
     uint64_t treeview::get_row_height() const
@@ -287,42 +275,14 @@ namespace easyvrui
         }
     }
 
-    bool treeview::get_node_expanded(const u32string &name) const
-    {
-        REQUIRE(find_node(name) != nullptr, error_key_t::item_not_in_collection);
-        return expanded_name_set.contains(name);
-    }
-
-    void treeview::set_node_expanded(const u32string &name, bool value)
-    {
-        auto retained_owner = get_retained_owner();
-        const auto *node = find_node(name);
-        REQUIRE(node != nullptr, error_key_t::item_not_in_collection);
-
-        if(node->child_list.empty())
-        {
-            return;
-        }
-
-        bool changed = value ? expanded_name_set.insert(name).second : (expanded_name_set.erase(name) != size_t{0u});
-
-        if(!changed)
-        {
-            return;
-        }
-
-        rebuild_visible_node_list();
-        emit_node_event(value ? on_node_expanded : on_node_collapsed, value ? U"node_expanded" : U"node_collapsed", name);
-    }
-
-    void treeview::process_input(event_data_t &event)
+    void treeview::process_input(control_input_event_args_t &event)
     {
         auto retained_owner = get_retained_owner();
         selection_control::process_input(event);
 
-        if((event.name == U"scroll") && get_enabled())
+        if((event.type == control_input_type_t::scroll) && get_enabled())
         {
-            int64_t steps = event.data.get_property<int64_t>(U"steps");
+            int64_t steps = event.steps;
             uint64_t maximum = get_maximum_scroll_offset();
             uint64_t current = min(scroll_offset, maximum);
 
@@ -333,25 +293,25 @@ namespace easyvrui
             }
             else
             {
-                uint64_t delta = static_cast<uint64_t>(-(steps + int64_t{1}) + int64_t{1});
+                uint64_t delta = static_cast<uint64_t>(-(steps + int64_t{1})) + uint64_t{1u};
                 set_scroll_offset(current - min(delta, current));
             }
 
             return;
         }
 
-        if(event.name == U"pointer_leave")
+        if(event.type == control_input_type_t::pointer_leave)
         {
             hovered_index = -1;
             invalidate();
             return;
         }
 
-        if((event.name == U"pointer_move") || (event.name == U"pointer_down"))
+        if((event.type == control_input_type_t::pointer_move) || (event.type == control_input_type_t::pointer_down))
         {
             auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
-            double left = event.data.get_property<double>(U"left") - rectangle.left;
-            double top = event.data.get_property<double>(U"top") - rectangle.top;
+            double left = event.left - rectangle.left;
+            double top = event.top - rectangle.top;
             int64_t row = get_row_at(left, top);
 
             if(hovered_index != row)
@@ -360,7 +320,7 @@ namespace easyvrui
                 invalidate();
             }
 
-            if(event.name == U"pointer_down")
+            if(event.type == control_input_type_t::pointer_down)
             {
                 pressed_index = row;
                 pressed_left = left;
@@ -369,7 +329,7 @@ namespace easyvrui
             return;
         }
 
-        if((event.name == U"click") && (pressed_index >= 0))
+        if((event.type == control_input_type_t::click) && (pressed_index >= 0))
         {
             size_t index = static_cast<size_t>(pressed_index);
             pressed_index = -1;
@@ -379,28 +339,33 @@ namespace easyvrui
                 return;
             }
 
-            const auto &[node, depth] = visible_node_list[index];
-            u32string name = node->name;
-            bool glyph = !node->child_list.empty() && (pressed_left < ((static_cast<double>(depth) * INDENT_WIDTH) + GLYPH_WIDTH));
+            auto [node, depth] = visible_node_list[index];
+            bool glyph = (node->get_node_list().get_size() != 0u) && (pressed_left < ((static_cast<double>(depth) * INDENT_WIDTH) + GLYPH_WIDTH));
 
             if(glyph)
             {
-                last_click_node.clear();
-                set_node_expanded(name, !get_node_expanded(name));
+                last_click_node = nullptr;
+                node->set_expanded(!node->get_expanded());
             }
             else
             {
-                set_selected_node(name);
+                set_selected_node(node.get());
+
+                if(node->get_tree() != this)
+                {
+                    return;
+                }
+
                 auto now = chrono::steady_clock::now();
 
-                if((name == last_click_node) && ((now - last_click_time) <= DOUBLE_CLICK_INTERVAL))
+                if((node.get() == last_click_node) && ((now - last_click_time) <= DOUBLE_CLICK_INTERVAL))
                 {
-                    emit_node_event(on_node_activated, U"node_activated", name);
-                    last_click_node.clear();
+                    emit_node_event(on_node_activated, node.get());
+                    last_click_node = nullptr;
                 }
                 else
                 {
-                    last_click_node = name;
+                    last_click_node = node.get();
                     last_click_time = now;
                 }
             }
@@ -408,9 +373,9 @@ namespace easyvrui
             return;
         }
 
-        if(((event.name == U"key_down") && (event.data.get_property<u32string>(U"key") == U"Enter")) && !selected_node.empty())
+        if(((event.type == control_input_type_t::key_down) && (event.key == U"Enter")) && selected_node)
         {
-            emit_node_event(on_node_activated, U"node_activated", selected_node);
+            emit_node_event(on_node_activated, selected_node);
         }
     }
 
@@ -436,7 +401,7 @@ namespace easyvrui
             const auto &[node, depth] = visible_node_list[index];
             render_rectangle_t row{rectangle.left, top, content_width, row_height};
 
-            if(node->name == selected_node)
+            if(node.get() == selected_node)
             {
                 context.fill(row, render_style::SELECTED_ITEM_BACKGROUND_COLOR);
             }
@@ -447,14 +412,14 @@ namespace easyvrui
 
             double indent = static_cast<double>(depth) * INDENT_WIDTH;
 
-            if(!node->child_list.empty())
+            if(node->get_node_list().get_size() != 0u)
             {
-                u32string glyph = expanded_name_set.contains(node->name) ? U"−" : U"+";
+                u32string glyph = node->get_expanded() ? U"−" : U"+";
                 context.draw_text(glyph, get_font(), render_rectangle_t{rectangle.left + indent, top, GLYPH_WIDTH, row_height}, get_foreground_color(), true);
             }
 
             double text_left = (rectangle.left + indent) + GLYPH_WIDTH;
-            context.draw_text(node->text, get_font(), render_rectangle_t{text_left, top, max(0.0, (rectangle.left + content_width) - text_left), row_height}, get_foreground_color());
+            context.draw_text(node->get_text(), get_font(), render_rectangle_t{text_left, top, max(0.0, (rectangle.left + content_width) - text_left), row_height}, get_foreground_color());
         }
 
         if(has_scrollbar)

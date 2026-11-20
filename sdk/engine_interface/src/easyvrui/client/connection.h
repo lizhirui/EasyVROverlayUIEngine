@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine_interface_api.h"
+#include "easyvrui/serialization/wire_value.h"
 #include "common/value.h"
 #include <chrono>
 #include <cstdint>
@@ -37,6 +38,8 @@ namespace easyvrui
             ENGINE_INTERFACE_API const std::u32string &get_session_name() const;
             ENGINE_INTERFACE_API void close();
             ENGINE_INTERFACE_API bool get_connected() const;
+            bool get_has_disconnected_session() const;
+            uint64_t get_session_id() const;
             ENGINE_INTERFACE_API json request(json message, std::chrono::milliseconds timeout = std::chrono::seconds(15));
             ENGINE_INTERFACE_API uint64_t send(json message, std::function<void(const json &)> completion = {});
             ENGINE_INTERFACE_API void post(std::function<void()> callback);

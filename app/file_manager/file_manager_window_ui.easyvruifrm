@@ -8,7 +8,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 2,
                 "name": "button_computer",
                 "property_map":
@@ -35,7 +34,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 3,
                 "name": "button_up",
                 "property_map":
@@ -62,7 +60,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 4,
                 "name": "textbox_path",
                 "property_map":
@@ -84,7 +81,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 5,
                 "name": "button_go",
                 "property_map":
@@ -111,7 +107,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 6,
                 "name": "combobox_view",
                 "property_map":
@@ -148,7 +143,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "column_list":
                 [
                     {
@@ -183,13 +177,12 @@
                         "value": 40
                     }
                 },
-                "row_list": [],
+                "item_list": [],
                 "type": "listview"
             },
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "column_list": [],
                 "key": 8,
                 "name": "listview_entry",
@@ -217,13 +210,12 @@
                         "value": 32
                     }
                 },
-                "row_list": [],
+                "item_list": [],
                 "type": "listview"
             },
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 9,
                 "name": "blank_iconview_entry",
                 "property_map":
@@ -245,7 +237,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 10,
                 "name": "label_error",
                 "property_map":
@@ -272,7 +263,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 11,
                 "name": "button_open",
                 "property_map":
@@ -299,7 +289,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 12,
                 "name": "button_refresh",
                 "property_map":
@@ -325,7 +314,6 @@
             }
         ],
         "collection_name": "",
-        "collection_text": "",
         "key": 1,
         "name": "file_manager_window_ui",
         "property_map":

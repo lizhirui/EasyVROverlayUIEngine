@@ -1,4 +1,5 @@
 #include "progressbar.h"
+#include "easyvrui/common/require.h"
 #include "common/error.h"
 #include "render/render_context.h"
 #include "render/render_style.h"
@@ -25,11 +26,11 @@ namespace easyvrui
     {
         REQUIRE(next < maximum, error_key_t::property_type_mismatch, "minimum");
         auto retained_owner = get_retained_owner();
-        property_value previous_bound = minimum;
-        property_value previous_value = value;
+        auto previous_bound = minimum;
+        auto previous_value = value;
         minimum = next;
         value = clamp(value, minimum, maximum);
-        property_value committed_value = value;
+        auto committed_value = value;
         notify_property_changed(U"minimum", previous_bound, next, &on_minimum_changed);
         notify_property_changed(U"value", previous_value, committed_value, &on_value_changed);
     }
@@ -43,11 +44,11 @@ namespace easyvrui
     {
         REQUIRE(next > minimum, error_key_t::property_type_mismatch, "maximum");
         auto retained_owner = get_retained_owner();
-        property_value previous_bound = maximum;
-        property_value previous_value = value;
+        auto previous_bound = maximum;
+        auto previous_value = value;
         maximum = next;
         value = clamp(value, minimum, maximum);
-        property_value committed_value = value;
+        auto committed_value = value;
         notify_property_changed(U"maximum", previous_bound, next, &on_maximum_changed);
         notify_property_changed(U"value", previous_value, committed_value, &on_value_changed);
     }
@@ -60,7 +61,7 @@ namespace easyvrui
     void progressbar::set_value(int64_t next)
     {
         auto retained_owner = get_retained_owner();
-        property_value previous = value;
+        auto previous = value;
         value = clamp(next, minimum, maximum);
         notify_property_changed(U"value", previous, value, &on_value_changed);
     }

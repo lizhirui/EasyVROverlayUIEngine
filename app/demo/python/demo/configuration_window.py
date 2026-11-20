@@ -1,3 +1,4 @@
+from easyvrui import dialog_result
 from weakref import ref
 from demo.configuration_window_ui import configuration_window_ui
 
@@ -6,17 +7,17 @@ class configuration_window(configuration_window_ui):
         super().__init__(name)
         owner = ref(self)
 
-        def button_ok_click(event):
+        def button_ok_click(source, event):
             target = owner()
 
             if target is not None:
-                target.close(result = "ok")
+                target.dialog_result = dialog_result.ok
 
-        def button_cancel_click(event):
+        def button_cancel_click(source, event):
             target = owner()
 
             if target is not None:
                 target.close()
 
-        self.get_control_list()["button_ok"].on_click += button_ok_click
-        self.get_control_list()["button_cancel"].on_click += button_cancel_click
+        self.control_list["button_ok"].on_click += button_ok_click
+        self.control_list["button_cancel"].on_click += button_cancel_click

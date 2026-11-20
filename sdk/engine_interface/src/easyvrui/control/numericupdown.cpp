@@ -1,4 +1,5 @@
 #include "numericupdown.h"
+#include "easyvrui/common/require.h"
 #include "text_editor.h"
 #include "drawing_path.h"
 #include "common/error.h"
@@ -104,7 +105,7 @@ namespace easyvrui
         if(((error == errc{}) && (end == (narrow.data() + narrow.size()))) && isfinite(parsed))
         {
             auto retained_owner = get_retained_owner();
-            property_value previous = value;
+            auto previous = value;
             value = clamp(parsed, minimum, maximum);
             notify_property_changed(U"value", previous, value, &on_value_changed);
         }
@@ -163,7 +164,7 @@ namespace easyvrui
     {
         REQUIRE(isfinite(next), error_key_t::finite_number_required);
         auto retained_owner = get_retained_owner();
-        property_value previous = value;
+        auto previous = value;
         value = clamp(next, minimum, maximum);
         edit_text = format_value();
         editor->clamp_selection();
@@ -181,11 +182,11 @@ namespace easyvrui
         REQUIRE(isfinite(next), error_key_t::finite_number_required);
         REQUIRE(next < maximum, error_key_t::property_type_mismatch, "minimum");
         auto retained_owner = get_retained_owner();
-        property_value previous_bound = minimum;
-        property_value previous_value = value;
+        auto previous_bound = minimum;
+        auto previous_value = value;
         minimum = next;
         value = clamp(value, minimum, maximum);
-        property_value committed_value = value;
+        auto committed_value = value;
         edit_text = format_value();
         editor->clamp_selection();
         invalidate();
@@ -203,11 +204,11 @@ namespace easyvrui
         REQUIRE(isfinite(next), error_key_t::finite_number_required);
         REQUIRE(next > minimum, error_key_t::property_type_mismatch, "maximum");
         auto retained_owner = get_retained_owner();
-        property_value previous_bound = maximum;
-        property_value previous_value = value;
+        auto previous_bound = maximum;
+        auto previous_value = value;
         maximum = next;
         value = clamp(value, minimum, maximum);
-        property_value committed_value = value;
+        auto committed_value = value;
         edit_text = format_value();
         editor->clamp_selection();
         invalidate();
@@ -224,7 +225,7 @@ namespace easyvrui
     {
         REQUIRE(isfinite(next) && (next > 0.0), error_key_t::finite_number_required);
         auto retained_owner = get_retained_owner();
-        property_value previous = step;
+        auto previous = step;
         step = next;
         notify_property_changed(U"step", previous, step, &on_step_changed);
     }
@@ -238,7 +239,7 @@ namespace easyvrui
     {
         REQUIRE(next <= MAX_DECIMAL_PLACES, error_key_t::property_type_mismatch, "decimal_places");
         auto retained_owner = get_retained_owner();
-        property_value previous = decimal_places;
+        auto previous = decimal_places;
         decimal_places = next;
         edit_text = format_value();
         editor->clamp_selection();
@@ -246,7 +247,7 @@ namespace easyvrui
         notify_property_changed(U"decimal_places", previous, decimal_places, &on_decimal_places_changed);
     }
 
-    void numericupdown::process_input(event_data_t &event)
+    void numericupdown::process_input(control_input_event_args_t &event)
     {
         text_control::process_input(event);
 
@@ -255,14 +256,14 @@ namespace easyvrui
             return;
         }
 
-        if(event.name == U"focus_out")
+        if(event.type == control_input_type_t::focus_out)
         {
             commit_edit();
         }
-        else if(((event.name == U"click") && event.data.contains(U"x")) && event.data.contains(U"y"))
+        else if(((event.type == control_input_type_t::click) && event.has_local_position) && event.has_local_position)
         {
-            double x = event.data.get_property<double>(U"x");
-            double y = event.data.get_property<double>(U"y");
+            double x = event.x;
+            double y = event.y;
             auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
 
             if((((x >= max(0.0, rectangle.width - ARROW_WIDTH)) && (x < rectangle.width)) && (y >= 0.0)) && (y < rectangle.height))
@@ -271,9 +272,9 @@ namespace easyvrui
                 set_value(get_stepped_range_value(value, step, minimum, maximum, y < (rectangle.height * 0.5)));
             }
         }
-        else if((event.name == U"key_down") && event.data.contains(U"key"))
+        else if((event.type == control_input_type_t::key_down) && !event.key.empty())
         {
-            auto key = parse_keyboard_key(event.data.get_property<u32string>(U"key"));
+            auto key = parse_keyboard_key(event.key);
 
             if(((get_focus_target_index() != FOCUS_TARGET_EDITOR) && ((key == keyboard_key_t::enter) || (key == keyboard_key_t::space))) || ((get_focus_target_index() == FOCUS_TARGET_EDITOR) && ((key == keyboard_key_t::up) || (key == keyboard_key_t::down))))
             {

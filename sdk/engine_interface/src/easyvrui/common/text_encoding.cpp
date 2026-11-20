@@ -1,4 +1,5 @@
 #include "text_encoding.h"
+#include "easyvrui/common/require.h"
 #include "error.h"
 #include <algorithm>
 #include <array>

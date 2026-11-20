@@ -1,28 +1,33 @@
 #include "keyboard_language.h"
+#include "application_support.h"
 #include <easyvrui.h>
+#include "standard_104_language_data.h"
 #include <json.hpp>
-#include <filesystem>
-#include <fstream>
+#include <algorithm>
 #include <string>
 #include <unordered_map>
 #include <utility>
 
 using namespace std;
 
-unordered_map<u32string, u32string> keyboard_language::load_language(const filesystem::path &path)
+unordered_map<u32string, u32string> keyboard_language::load_language(string_view code)
 {
-    ifstream stream(path, ios::binary);
-    easyvrui::REQUIRE(stream.good(), easyvrui::error_key_t::language_pack_unavailable, path.string());
-    auto document = nlohmann::json::parse(stream, nullptr, false);
-    easyvrui::REQUIRE(document.is_object(), easyvrui::error_key_t::language_pack_object_required, path.string());
+    auto entry = ranges::find_if(STANDARD_104_LANGUAGE_DATA, [code](const auto &item)
+    {
+        return item.first == code;
+    });
+
+    KEYBOARD_LAYOUT_REQUIRE(entry != ranges::end(STANDARD_104_LANGUAGE_DATA), easyvrui::error_key_t::language_pack_unavailable, string(code));
+    auto document = nlohmann::json::parse(entry->second);
+    KEYBOARD_LAYOUT_REQUIRE(document.is_object(), easyvrui::error_key_t::language_pack_object_required, string(code));
     unordered_map<u32string, u32string> result;
 
     for(const auto &[key, value] : document.items())
     {
-        easyvrui::REQUIRE(value.is_string(), easyvrui::error_key_t::language_value_text_required, key);
+        KEYBOARD_LAYOUT_REQUIRE(value.is_string(), easyvrui::error_key_t::language_value_text_required, key);
         auto text = value.get<string>();
-        easyvrui::REQUIRE(!text.empty(), easyvrui::error_key_t::language_key_unavailable, key);
-        result.emplace(easyvrui::convert_str_to_u32str(key), easyvrui::convert_str_to_u32str(text));
+        KEYBOARD_LAYOUT_REQUIRE(!text.empty(), easyvrui::error_key_t::language_key_unavailable, key);
+        result.emplace(keyboard_layout_support::convert_str_to_u32str(key), keyboard_layout_support::convert_str_to_u32str(text));
     }
 
     return result;
@@ -30,7 +35,7 @@ unordered_map<u32string, u32string> keyboard_language::load_language(const files
 
 keyboard_language::keyboard_language()
 {
-    select_language(easyvrui::convert_str_to_u32str(easyvrui::get_preferred_ui_language()));
+    select_language(keyboard_layout_support::convert_str_to_u32str(easyvrui::get_preferred_ui_language()));
 }
 
 void keyboard_language::select_language(const u32string &language)
@@ -63,20 +68,17 @@ void keyboard_language::select_language(const u32string &language)
         code = "en";
     }
 
-    const auto DIRECTORY = easyvrui::get_application_directory() / RESOURCE_DIRECTORY;
-    auto next = load_language(DIRECTORY / "en.json");
+    auto next = load_language("en");
 
     for(string_view key : KEY_LIST)
     {
-        auto found = next.find(easyvrui::convert_str_to_u32str(string(key)));
-        easyvrui::REQUIRE(found != next.end(), easyvrui::error_key_t::language_key_unavailable, string(key));
+        auto found = next.find(keyboard_layout_support::convert_str_to_u32str(string(key)));
+        KEYBOARD_LAYOUT_REQUIRE(found != next.end(), easyvrui::error_key_t::language_key_unavailable, string(key));
     }
 
-    auto localized = DIRECTORY / (code + ".json");
-
-    if((code != "en") && filesystem::is_regular_file(localized))
+    if(code != "en")
     {
-        for(auto &[key, value] : load_language(localized))
+        for(auto &[key, value] : load_language(code))
         {
             next.insert_or_assign(key, move(value));
         }
@@ -88,6 +90,6 @@ void keyboard_language::select_language(const u32string &language)
 u32string keyboard_language::get_text(const u32string &key) const
 {
     auto found = text_map.find(key);
-    easyvrui::REQUIRE(found != text_map.end(), easyvrui::error_key_t::language_key_unavailable, easyvrui::convert_u32str_to_str(key));
+    KEYBOARD_LAYOUT_REQUIRE(found != text_map.end(), easyvrui::error_key_t::language_key_unavailable, keyboard_layout_support::convert_u32str_to_str(key));
     return found->second;
 }

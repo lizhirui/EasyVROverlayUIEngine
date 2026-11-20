@@ -18,11 +18,11 @@ class meter_control : public easyvrui::control
         easyvrui::font_t font;
         std::unordered_set<std::u32string> active_pointer_set;
 
-        void update_pointer_value(const easyvrui::event_data_t &event);
+        void update_pointer_value(const easyvrui::control_input_event_args_t &event);
 
     protected:
         void render(easyvrui::render_context &context) const override;
-        void process_input(easyvrui::event_data_t &event) override;
+        void process_input(easyvrui::control_input_event_args_t &event) override;
 
     public:
         explicit meter_control(const std::u32string &name);

@@ -43,6 +43,7 @@ namespace easyvrui
             static constexpr size_t FOCUS_TARGET_PREVIOUS = 1u;
             static constexpr size_t FOCUS_TARGET_NEXT = 2u;
             static constexpr size_t FOCUS_TARGET_COUNT = 3u;
+            tabpage_collection page_list;
             int64_t selected_index = NO_SELECTION_INDEX;
             mutable size_t first_visible_index = 0u;
             mutable vector<double> tab_extent_cache;
@@ -56,7 +57,9 @@ namespace easyvrui
             uint32_t selected_tab_foreground_color = render_style::SELECTED_TEXT_FOREGROUND_COLOR;
             uint32_t selected_tab_background_color = render_style::SELECTED_ITEM_BACKGROUND_COLOR;
             friend class tabpage_collection;
+            friend class tabpage;
 
+            void notify_page_text_changed(tabpage &page);
             void handle_page_inserted(size_t index);
             void handle_page_removed(size_t index, size_t page_count);
             void handle_page_list_cleared();
@@ -82,27 +85,28 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual size_t get_focus_target_at(double left, double top) const;
             ENGINE_INTERFACE_API optional<rectangle_t> get_managed_control_rectangle(const control &item, const rectangle_t &rectangle) const override;
             ENGINE_INTERFACE_API optional<int64_t> get_selection_index_at(double left, double top, const rectangle_t &rectangle) const override;
-            ENGINE_INTERFACE_API void process_input(event_data_t &event) override;
+            ENGINE_INTERFACE_API void process_input(control_input_event_args_t &event) override;
             ENGINE_INTERFACE_API void render(render_context &context) const override;
 
         public:
-            tabpage_collection page_list;
-            event_container<event_data_t &> on_selected_index_changed;
-            event_container<event_data_t &> on_tab_position_changed;
-            event_container<event_data_t &> on_tab_size_changed;
-            event_container<event_data_t &> on_tab_font_changed;
-            event_container<event_data_t &> on_tab_foreground_color_changed;
-            event_container<event_data_t &> on_tab_background_color_changed;
-            event_container<event_data_t &> on_selected_tab_foreground_color_changed;
-            event_container<event_data_t &> on_selected_tab_background_color_changed;
-            event_container<event_data_t &> on_page_added;
-            event_container<event_data_t &> on_page_removed;
-            event_container<event_data_t &> on_page_text_changed;
-            event_container<event_data_t &> on_page_close;
-            event_container<event_data_t &> on_page_close_button_visible_changed;
-            event_container<event_data_t &> on_selection_changed;
+            event_container<event_args_t> on_selected_index_changed;
+            event_container<event_args_t> on_tab_position_changed;
+            event_container<event_args_t> on_tab_size_changed;
+            event_container<event_args_t> on_tab_font_changed;
+            event_container<event_args_t> on_tab_foreground_color_changed;
+            event_container<event_args_t> on_tab_background_color_changed;
+            event_container<event_args_t> on_selected_tab_foreground_color_changed;
+            event_container<event_args_t> on_selected_tab_background_color_changed;
+            event_container<tabpage_event_args_t> on_page_added;
+            event_container<tabpage_event_args_t> on_page_removed;
+            event_container<tabpage_event_args_t> on_page_text_changed;
+            event_container<tabpage_event_args_t> on_page_close;
+            event_container<event_args_t> on_page_close_button_visible_changed;
+            event_container<event_args_t> on_selection_changed;
 
             ENGINE_INTERFACE_API explicit tabcontrol(const u32string &name);
+            ENGINE_INTERFACE_API tabpage_collection &get_page_list();
+            ENGINE_INTERFACE_API const tabpage_collection &get_page_list() const;
             ENGINE_INTERFACE_API bool is_focusable() const override;
             ENGINE_INTERFACE_API virtual int64_t get_selected_index() const;
             ENGINE_INTERFACE_API virtual void set_selected_index(int64_t value);

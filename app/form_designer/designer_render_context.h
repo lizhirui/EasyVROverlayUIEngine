@@ -8,6 +8,10 @@
 class designer_render_context : public easyvrui::render_context
 {
     private:
+        class scroll_access;
+        class menu_access;
+        class window_access;
+        class pointer_access;
         static constexpr uint32_t SCREEN_BACKGROUND = 0x243348ffu;
         static constexpr uint32_t SCREEN_FOREGROUND = 0xdce7f5ffu;
         easyvrui::render_context &target;
@@ -24,6 +28,12 @@ class designer_render_context : public easyvrui::render_context
     public:
         designer_render_context(easyvrui::render_context &target, double left, double top, double zoom, std::u32string screen_text);
         ~designer_render_context() override;
+        static easyvrui::render_rectangle_t get_unclipped_rectangle(const easyvrui::control &item);
+        static easyvrui::rectangle_t get_clipped_rectangle(const easyvrui::control &item);
+        static easyvrui::render_rectangle_t get_viewport_rectangle(const easyvrui::scrollpanel &item, const easyvrui::render_rectangle_t &rectangle);
+        static easyvrui::render_rectangle_t get_menu_item_rectangle(const easyvrui::menubar &menu, const easyvrui::menuitem &item);
+        static easyvrui::render_rectangle_t get_menu_area_rectangle(const easyvrui::window &item);
+        static void cancel_pointer_capture(easyvrui::control &item, const std::u32string &hand);
         easyvrui::render_rectangle_t get_rectangle(const easyvrui::control &item) const override;
         easyvrui::render_rectangle_t get_popup_rectangle(const easyvrui::item_control &item) const override;
         bool is_hovered(const easyvrui::control &item) const override;

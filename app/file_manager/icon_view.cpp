@@ -140,23 +140,23 @@ void icon_view::synchronize_scroll_model()
     uint64_t row_count = (static_cast<uint64_t>(item_list.size()) / column_count) + (((item_list.size() % column_count) == 0u) ? 0u : 1u);
     uint64_t cell_height = static_cast<uint64_t>(get_cell_height());
 
-    if(listview::get_row_height() != cell_height)
+    if(grid::get_row_height() != cell_height)
     {
-        listview::set_row_height(cell_height);
+        grid::set_row_height(cell_height);
     }
 
-    if(listview::get_row_list().size() != static_cast<size_t>(row_count))
+    if(grid::get_row_count() != row_count)
     {
-        listview::set_row_list(vector<listview_row_t>(static_cast<size_t>(row_count)));
+        grid::set_row_count(row_count);
     }
 
-    scroll_offset = listview::get_scroll_offset();
+    scroll_offset = grid::get_scroll_offset();
 }
 
 void icon_view::refresh_layout()
 {
     synchronize_scroll_model();
-    listview::refresh_layout();
+    grid::refresh_layout();
 }
 
 uint64_t icon_view::get_maximum_scroll_offset(double content_width) const
@@ -428,7 +428,7 @@ icon_view::scrollbar_geometry_t icon_view::get_scrollbar_geometry() const
     double visible_ratio = min(1.0, height / (static_cast<double>(row_count) * get_cell_height()));
     double thumb_height = min(height, max(SCROLLBAR_MINIMUM_THUMB_HEIGHT, height * visible_ratio));
     geometry.travel = max(0.0, height - thumb_height);
-    double progress = static_cast<double>(listview::get_scroll_offset()) / static_cast<double>(maximum);
+    double progress = static_cast<double>(grid::get_scroll_offset()) / static_cast<double>(maximum);
     geometry.thumb = render_rectangle_t{content_width, geometry.travel * progress, geometry.track.width, thumb_height};
     return geometry;
 }
@@ -462,13 +462,13 @@ void icon_view::update_scrollbar_drag(double, double local_top)
 
     if((geometry.maximum == 0u) || (geometry.travel <= 0.0))
     {
-        listview::set_scroll_offset(0u);
+        grid::set_scroll_offset(0u);
         return;
     }
 
     double position = clamp(local_top - scrollbar_drag_offset, 0.0, geometry.travel);
     auto offset = static_cast<uint64_t>(round((position / geometry.travel) * static_cast<double>(geometry.maximum)));
-    listview::set_scroll_offset(min(offset, geometry.maximum));
+    grid::set_scroll_offset(min(offset, geometry.maximum));
 }
 
 void icon_view::end_scrollbar_drag()
@@ -476,16 +476,15 @@ void icon_view::end_scrollbar_drag()
     scrollbar_dragging = false;
 }
 
-icon_view::icon_view(const u32string &name) : listview(name)
+icon_view::icon_view(const u32string &name) : grid(name)
 {
-    listview::set_header_height(0u);
-    listview::set_column_list({});
+    grid::set_header_height(0u);
+    grid::set_selection_mode(grid_selection_mode_t::row);
+    grid::set_read_only(true);
 
-    listview::on_scroll_offset_changed += [this](control_base &, event_data_t &event)
+    grid::on_viewport_changed += [this](control_base &, event_args_t &)
     {
-        scroll_offset = listview::get_scroll_offset();
-        invalidate();
-        on_scroll_offset_changed.call(*this, event);
+        scroll_offset = grid::get_scroll_offset();
     };
 }
 
@@ -549,9 +548,15 @@ void icon_view::set_item_list(vector<icon_view_item_t> value)
 
 void icon_view::set_mode(file_view_mode_t value)
 {
+    if(mode == value)
+    {
+        synchronize_scroll_model();
+        return;
+    }
+
     end_scrollbar_drag();
     mode = value;
-    listview::set_scroll_offset(0u);
+    grid::set_scroll_offset(0u);
     synchronize_scroll_model();
     hovered_index = -1;
     pressed_index = -1;
@@ -569,7 +574,7 @@ uint64_t icon_view::get_scroll_offset() const
     return scroll_offset;
 }
 
-uint64_t icon_view::get_first_visible_index() const
+uint64_t icon_view::find_visible_item_index() const
 {
     double width = static_cast<double>(get_rect().width);
     double content_width = get_vertical_scrollbar_visible() ? max(1.0, width - SCROLLBAR_WIDTH) : width;
@@ -594,13 +599,18 @@ void icon_view::set_selected_index(int64_t value)
     }
 
     selected_index = value;
+
+    if(value >= 0)
+    {
+        reveal_item(static_cast<uint64_t>(value));
+    }
+
     invalidate();
-    event_data_t event{*this, {}, U"selection_changed"};
-    event.data.insert(U"index", value);
+    event_args_t event;
     on_selection_changed.call(*this, event);
 }
 
-void icon_view::scroll_into_view(uint64_t index)
+void icon_view::reveal_item(uint64_t index)
 {
     if(index >= static_cast<uint64_t>(item_list.size()))
     {
@@ -611,45 +621,45 @@ void icon_view::scroll_into_view(uint64_t index)
     double content_width = get_vertical_scrollbar_visible() ? max(1.0, width - SCROLLBAR_WIDTH) : width;
     uint64_t row = index / get_column_count(content_width);
     uint64_t visible_count = max(uint64_t{1u}, get_rect().height / get_row_height());
-    uint64_t first = listview::get_scroll_offset();
+    uint64_t first = grid::get_scroll_offset();
 
     if(row < first)
     {
-        listview::set_scroll_offset(row);
+        grid::set_scroll_offset(row);
     }
     else if((row - first) >= visible_count)
     {
-        listview::set_scroll_offset((row - visible_count) + uint64_t{1u});
+        grid::set_scroll_offset((row - visible_count) + uint64_t{1u});
     }
 }
 
-void icon_view::process_input(event_data_t &event)
+void icon_view::process_input(control_input_event_args_t &event)
 {
-    if(scrollbar_dragging && ((event.name == U"pointer_move") || ((event.name == U"pointer_down") || (event.name == U"click"))))
+    if(scrollbar_dragging && ((event.type == control_input_type_t::pointer_move) || ((event.type == control_input_type_t::pointer_down) || (event.type == control_input_type_t::click))))
     {
         return;
     }
 
-    if(event.name == U"scroll")
+    if(event.type == control_input_type_t::scroll)
     {
-        listview::process_input(event);
+        grid::process_input(event);
         return;
     }
 
     text_control::process_input(event);
 
-    if(event.name == U"pointer_leave")
+    if(event.type == control_input_type_t::pointer_leave)
     {
         hovered_index = -1;
         invalidate();
         return;
     }
 
-    if((event.name == U"pointer_move") || (event.name == U"pointer_down"))
+    if((event.type == control_input_type_t::pointer_move) || (event.type == control_input_type_t::pointer_down))
     {
         auto rectangle = get_absolute_rectangle();
-        double left = event.data.get_property<double>(U"left") - static_cast<double>(rectangle.left);
-        double top = event.data.get_property<double>(U"top") - static_cast<double>(rectangle.top);
+        double left = event.left - static_cast<double>(rectangle.left);
+        double top = event.top - static_cast<double>(rectangle.top);
         int64_t hovered = get_item_at(left, top);
 
         if(hovered_index != hovered)
@@ -658,7 +668,7 @@ void icon_view::process_input(event_data_t &event)
             invalidate();
         }
 
-        if(event.name == U"pointer_down")
+        if(event.type == control_input_type_t::pointer_down)
         {
             pressed_index = hovered;
         }
@@ -666,7 +676,7 @@ void icon_view::process_input(event_data_t &event)
         return;
     }
 
-    if(event.name == U"click")
+    if(event.type == control_input_type_t::click)
     {
         int64_t index = pressed_index;
         pressed_index = -1;
@@ -681,8 +691,7 @@ void icon_view::process_input(event_data_t &event)
 
         if((index == last_click_index) && ((now - last_click_time) <= DOUBLE_CLICK_INTERVAL))
         {
-            event_data_t activated{*this, {}, U"item_double_click"};
-            activated.data.insert(U"index", static_cast<uint64_t>(index));
+            icon_view_item_event_args_t activated{static_cast<size_t>(index)};
             on_item_double_click.call(*this, activated);
             last_click_index = -1;
         }
@@ -695,19 +704,18 @@ void icon_view::process_input(event_data_t &event)
         return;
     }
 
-    if((event.name == U"key_down") && event.data.contains(U"key"))
+    if((event.type == control_input_type_t::key_down) && !event.key.empty())
     {
         if(!get_enabled() || !get_visible())
         {
             return;
         }
 
-        auto key = parse_keyboard_key(event.data.get_property<u32string>(U"key"));
+        auto key = parse_keyboard_key(event.key);
 
         if((key == keyboard_key_t::enter) && (selected_index >= 0))
         {
-            event_data_t activated{*this, {}, U"item_double_click"};
-            activated.data.insert(U"index", static_cast<uint64_t>(selected_index));
+            icon_view_item_event_args_t activated{static_cast<size_t>(selected_index)};
             on_item_double_click.call(*this, activated);
             return;
         }
@@ -748,11 +756,11 @@ void icon_view::process_input(event_data_t &event)
 
         if(row < scroll_offset)
         {
-            listview::set_scroll_offset(row);
+            grid::set_scroll_offset(row);
         }
         else if((row - scroll_offset) >= visible_row_count)
         {
-            listview::set_scroll_offset((row - visible_row_count) + 1u);
+            grid::set_scroll_offset((row - visible_row_count) + 1u);
         }
 
         last_click_index = -1;

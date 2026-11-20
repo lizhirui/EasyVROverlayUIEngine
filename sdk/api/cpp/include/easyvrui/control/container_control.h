@@ -34,8 +34,8 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual std::optional<int64_t> get_selection_index_at(double left, double top, const rectangle_t &rectangle) const;
 
         public:
-            event_container<event_data_t &> on_control_added;
-            event_container<event_data_t &> on_control_removed;
+            event_container<control_collection_event_args_t> on_control_added;
+            event_container<control_collection_event_args_t> on_control_removed;
 
             ENGINE_INTERFACE_API virtual control_collection &get_control_list();
             ENGINE_INTERFACE_API virtual const control_collection &get_control_list() const;

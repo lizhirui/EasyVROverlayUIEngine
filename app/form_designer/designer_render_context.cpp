@@ -10,6 +10,62 @@
 using namespace std;
 using namespace easyvrui;
 
+class designer_render_context::scroll_access : public scrollpanel
+{
+    public:
+        using scrollpanel::get_clipped_rectangle;
+        using scrollpanel::get_unclipped_rectangle;
+        using scrollpanel::get_viewport_rectangle;
+};
+
+class designer_render_context::menu_access : public menubar
+{
+    public:
+        using menubar::get_item_rectangle;
+};
+
+class designer_render_context::window_access : public window
+{
+    public:
+        using window::get_menu_area_rectangle;
+};
+
+class designer_render_context::pointer_access : public control
+{
+    public:
+        using control::cancel_pointer_capture;
+};
+
+render_rectangle_t designer_render_context::get_unclipped_rectangle(const control &item)
+{
+    return scroll_access::get_unclipped_rectangle(item);
+}
+
+rectangle_t designer_render_context::get_clipped_rectangle(const control &item)
+{
+    return scroll_access::get_clipped_rectangle(item);
+}
+
+render_rectangle_t designer_render_context::get_viewport_rectangle(const scrollpanel &item, const render_rectangle_t &rectangle)
+{
+    return (item.*(&scroll_access::get_viewport_rectangle))(rectangle);
+}
+
+render_rectangle_t designer_render_context::get_menu_item_rectangle(const menubar &menu, const menuitem &item)
+{
+    return (menu.*(&menu_access::get_item_rectangle))(item);
+}
+
+render_rectangle_t designer_render_context::get_menu_area_rectangle(const window &item)
+{
+    return (item.*(&window_access::get_menu_area_rectangle))();
+}
+
+void designer_render_context::cancel_pointer_capture(control &item, const u32string &hand)
+{
+    (item.*(&pointer_access::cancel_pointer_capture))(hand);
+}
+
 render_rectangle_t designer_render_context::transform_rectangle(render_rectangle_t rectangle) const
 {
     return render_rectangle_t{left + (rectangle.left * zoom), top + (rectangle.top * zoom), rectangle.width * zoom, rectangle.height * zoom};
@@ -82,7 +138,7 @@ void designer_render_context::render_container(const control &item)
 
         if(auto panel = dynamic_cast<const scrollpanel *>(&item))
         {
-            rectangle = panel->get_viewport_rectangle(rectangle);
+            rectangle = get_viewport_rectangle(*panel, rectangle);
         }
 
         push_clip(rectangle);
@@ -113,7 +169,7 @@ designer_render_context::~designer_render_context()
 
 render_rectangle_t designer_render_context::get_rectangle(const control &item) const
 {
-    return scrollpanel::get_unclipped_rectangle(item);
+    return get_unclipped_rectangle(item);
 }
 
 render_rectangle_t designer_render_context::get_popup_rectangle(const item_control &item) const

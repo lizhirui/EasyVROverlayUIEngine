@@ -1,4 +1,7 @@
 #include "design_serialization.h"
+#include "../design_property_map.h"
+#include <json.hpp>
+#include "../application_support.h"
 #include "../export/design_schema.h"
 #include "../designer_error.h"
 #include <easyvrui.h>
@@ -16,11 +19,11 @@
 using namespace std;
 using namespace easyvrui;
 
-json design_serialization::encode_property(const property_value &value)
+nlohmann::json design_serialization::encode_property(const design_property_value_t &value)
 {
     static constexpr array<const char *, 24u> TYPE_LIST{"null", "string", "uint32", "uint64", "int32", "int64", "double", "bool", "vector_uint32", "vector_uint64", "vector_int32", "vector_int64", "vector_double", "vector_string", "list_uint32", "list_string", "font", "rect", "vec3", "reference", "tab_position", "reference_set", "grid_selection_mode", "startup_position"};
-    static_assert(variant_size_v<property_value> == TYPE_LIST.size());
-    auto raw = visit([](const auto &item) -> json
+    static_assert(variant_size_v<design_property_value_t> == TYPE_LIST.size());
+    auto raw = visit([](const auto &item) -> nlohmann::json
     {
         using value_type = decay_t<decltype(item)>;
 
@@ -30,7 +33,7 @@ json design_serialization::encode_property(const property_value &value)
         }
         else if constexpr(is_same_v<value_type, u32string>)
         {
-            return convert_u32str_to_str(item);
+            return form_designer_support::convert_u32str_to_str(item);
         }
         else if constexpr(is_same_v<value_type, double>)
         {
@@ -47,11 +50,11 @@ json design_serialization::encode_property(const property_value &value)
         }
         else if constexpr(is_same_v<value_type, font_t>)
         {
-            return json{{"family", convert_u32str_to_str(item.family)}, {"size", item.size}, {"bold", item.bold}, {"italic", item.italic}};
+            return nlohmann::json{{"family", form_designer_support::convert_u32str_to_str(item.family)}, {"size", item.size}, {"bold", item.bold}, {"italic", item.italic}};
         }
         else if constexpr(is_same_v<value_type, rectangle_t>)
         {
-            return json{{"left", item.left}, {"top", item.top}, {"width", item.width}, {"height", item.height}};
+            return nlohmann::json{{"left", item.left}, {"top", item.top}, {"width", item.width}, {"height", item.height}};
         }
         else if constexpr(is_same_v<value_type, vec3_t>)
         {
@@ -60,11 +63,11 @@ json design_serialization::encode_property(const property_value &value)
                 throw designer_error(U"designer_number", "isfinite(value)");
             }
 
-            return json{{"x", item.x}, {"y", item.y}, {"z", item.z}};
+            return nlohmann::json{{"x", item.x}, {"y", item.y}, {"z", item.z}};
         }
         else if constexpr(is_same_v<value_type, reference_object_t>)
         {
-            return json{{"type", convert_u32str_to_str(get_reference_object_type_name(item.type))}};
+            return nlohmann::json{{"type", form_designer_support::convert_u32str_to_str(get_reference_object_type_name(item.type))}};
         }
         else if constexpr(is_same_v<value_type, tab_position_t>)
         {
@@ -98,7 +101,7 @@ json design_serialization::encode_property(const property_value &value)
         }
         else
         {
-            json result = json::array();
+            nlohmann::json result = nlohmann::json::array();
 
             for(const auto &entry : item)
             {
@@ -106,11 +109,11 @@ json design_serialization::encode_property(const property_value &value)
 
                 if constexpr(is_same_v<entry_type, u32string>)
                 {
-                    result.push_back(convert_u32str_to_str(entry));
+                    result.push_back(form_designer_support::convert_u32str_to_str(entry));
                 }
                 else if constexpr(is_same_v<entry_type, reference_object_type_t>)
                 {
-                    result.push_back(convert_u32str_to_str(get_reference_object_type_name(entry)));
+                    result.push_back(form_designer_support::convert_u32str_to_str(get_reference_object_type_name(entry)));
                 }
                 else
                 {
@@ -130,14 +133,14 @@ json design_serialization::encode_property(const property_value &value)
         }
     },
     value);
-    return json{{"type", TYPE_LIST.at(value.index())}, {"value", move(raw)}};
+    return nlohmann::json{{"type", TYPE_LIST.at(value.index())}, {"value", move(raw)}};
 }
 
-property_value design_serialization::decode_property(const json &value)
+design_property_value_t design_serialization::decode_property(const nlohmann::json &value)
 {
     string type = value.at("type").get<string>();
     const auto &raw = value.at("value");
-    auto read_unsigned = [](const json &input) -> uint64_t
+    auto read_unsigned = [](const nlohmann::json &input) -> uint64_t
     {
         if(input.is_number_unsigned())
         {
@@ -152,7 +155,7 @@ property_value design_serialization::decode_property(const json &value)
         throw designer_error(U"designer_integer", "integer_value_is_in_range");
     };
 
-    auto read_signed = [](const json &input) -> int64_t
+    auto read_signed = [](const nlohmann::json &input) -> int64_t
     {
         if(input.is_number_unsigned())
         {
@@ -174,7 +177,7 @@ property_value design_serialization::decode_property(const json &value)
         throw designer_error(U"designer_integer", "integer_value_is_in_range");
     };
 
-    auto read_vector = [&]<typename item_type>(const json &input)
+    auto read_vector = [&]<typename item_type>(const nlohmann::json &input)
     {
         if(!input.is_array())
         {
@@ -187,7 +190,7 @@ property_value design_serialization::decode_property(const json &value)
         {
             if constexpr(is_same_v<item_type, u32string>)
             {
-                result.push_back(convert_str_to_u32str(entry.get<string>()));
+                result.push_back(form_designer_support::convert_str_to_u32str(entry.get<string>()));
             }
             else if constexpr(is_unsigned_v<item_type>)
             {
@@ -220,7 +223,7 @@ property_value design_serialization::decode_property(const json &value)
         return result;
     };
 
-    property_value result;
+    design_property_value_t result;
 
     if(type == "null")
     {
@@ -228,7 +231,7 @@ property_value design_serialization::decode_property(const json &value)
     }
     else if(type == "string")
     {
-        result = convert_str_to_u32str(raw.get<string>());
+        result = form_designer_support::convert_str_to_u32str(raw.get<string>());
     }
     else if((type == "uint32") || (type == "uint64"))
     {
@@ -310,7 +313,7 @@ property_value design_serialization::decode_property(const json &value)
     }
     else if(type == "font")
     {
-        result = font_t{convert_str_to_u32str(raw.at("family").get<string>()), read_unsigned(raw.at("size")), raw.at("bold").get<bool>(), raw.at("italic").get<bool>()};
+        result = font_t{form_designer_support::convert_str_to_u32str(raw.at("family").get<string>()), read_unsigned(raw.at("size")), raw.at("bold").get<bool>(), raw.at("italic").get<bool>()};
     }
     else if(type == "rect")
     {
@@ -322,7 +325,7 @@ property_value design_serialization::decode_property(const json &value)
     }
     else if(type == "reference")
     {
-        result = reference_object_t{parse_reference_object_type(convert_str_to_u32str(raw.at("type").get<string>()))};
+        result = reference_object_t{parse_reference_object_type(form_designer_support::convert_str_to_u32str(raw.at("type").get<string>()))};
     }
     else if(type == "tab_position")
     {
@@ -395,53 +398,53 @@ property_value design_serialization::decode_property(const json &value)
     return result;
 }
 
-json design_serialization::encode_tree_node_list(const vector<tree_node_t> &value)
+nlohmann::json design_serialization::encode_tree_node_list(const vector<design_tree_node_t> &value)
 {
-    json result = json::array();
+    nlohmann::json result = nlohmann::json::array();
 
     for(const auto &node : value)
     {
-        result.push_back(json{{"name", convert_u32str_to_str(node.name)}, {"text", convert_u32str_to_str(node.text)}, {"child_list", encode_tree_node_list(node.child_list)}});
+        result.push_back(nlohmann::json{{"tag", form_designer_support::convert_u32str_to_str(node.tag)}, {"text", form_designer_support::convert_u32str_to_str(node.text)}, {"expanded", node.expanded}, {"node_list", encode_tree_node_list(node.child_list)}});
     }
 
     return result;
 }
 
-vector<tree_node_t> design_serialization::decode_tree_node_list(const json &value)
+vector<design_tree_node_t> design_serialization::decode_tree_node_list(const nlohmann::json &value)
 {
     if(!value.is_array())
     {
         throw designer_error(U"designer_collection", "node_list.is_array()");
     }
 
-    vector<tree_node_t> result;
+    vector<design_tree_node_t> result;
 
     for(const auto &entry : value)
     {
-        if((!entry.is_object() || !entry.contains("name")) || ((!entry.contains("text") || !entry.contains("child_list")) || ((!entry.at("name").is_string() || !entry.at("text").is_string()) || !entry.at("child_list").is_array())))
+        if(!entry.is_object() || ((entry.size() != 4u) || (!entry.contains("tag") || (!entry.contains("text") || (!entry.contains("expanded") || !entry.contains("node_list"))))))
         {
-            throw designer_error(U"designer_collection", "tree node has name, text and child_list");
+            throw designer_error(U"designer_collection", "tree node defines tag, text, expanded and node_list");
         }
 
-        result.push_back(tree_node_t{convert_str_to_u32str(entry.at("name").get<string>()), convert_str_to_u32str(entry.at("text").get<string>()), decode_tree_node_list(entry.at("child_list"))});
+        result.push_back({form_designer_support::convert_str_to_u32str(entry.at("tag").get<string>()), form_designer_support::convert_str_to_u32str(entry.at("text").get<string>()), decode_tree_node_list(entry.at("node_list")), entry.at("expanded").get<bool>()});
     }
 
     return result;
 }
 
-json design_serialization::encode_button_list(const vector<design_toolbar_button_t> &value)
+nlohmann::json design_serialization::encode_button_list(const vector<design_toolbar_button_t> &value)
 {
-    json result = json::array();
+    nlohmann::json result = nlohmann::json::array();
 
     for(const auto &button : value)
     {
-        result.push_back(json{{"name", convert_u32str_to_str(button.name)}, {"icon", convert_u32str_to_str(button.icon)}, {"separator", button.separator}, {"enabled", button.enabled}, {"tooltip_text", convert_u32str_to_str(button.tooltip_text)}});
+        result.push_back(nlohmann::json{{"name", form_designer_support::convert_u32str_to_str(button.name)}, {"icon", form_designer_support::convert_u32str_to_str(button.icon)}, {"separator", button.separator}, {"enabled", button.enabled}, {"tooltip_text", form_designer_support::convert_u32str_to_str(button.tooltip_text)}});
     }
 
     return result;
 }
 
-vector<design_toolbar_button_t> design_serialization::decode_button_list(const json &value)
+vector<design_toolbar_button_t> design_serialization::decode_button_list(const nlohmann::json &value)
 {
     if(!value.is_array())
     {
@@ -462,25 +465,25 @@ vector<design_toolbar_button_t> design_serialization::decode_button_list(const j
             throw designer_error(U"designer_collection", "toolbar button fields have native types");
         }
 
-        result.push_back(design_toolbar_button_t{convert_str_to_u32str(entry.at("name").get<string>()), convert_str_to_u32str(entry.at("icon").get<string>()), entry.at("separator").get<bool>(), entry.at("enabled").get<bool>(), convert_str_to_u32str(entry.at("tooltip_text").get<string>())});
+        result.push_back(design_toolbar_button_t{form_designer_support::convert_str_to_u32str(entry.at("name").get<string>()), form_designer_support::convert_str_to_u32str(entry.at("icon").get<string>()), entry.at("separator").get<bool>(), entry.at("enabled").get<bool>(), form_designer_support::convert_str_to_u32str(entry.at("tooltip_text").get<string>())});
     }
 
     return result;
 }
 
-json design_serialization::encode_column_list(const vector<grid_column_t> &value)
+nlohmann::json design_serialization::encode_column_list(const vector<grid_column_t> &value)
 {
-    json result = json::array();
+    nlohmann::json result = nlohmann::json::array();
 
     for(const auto &column : value)
     {
-        result.push_back(json{{"text", convert_u32str_to_str(column.text)}, {"width", column.width}, {"editable", column.editable}});
+        result.push_back(nlohmann::json{{"text", form_designer_support::convert_u32str_to_str(column.text)}, {"width", column.width}, {"editable", column.editable}});
     }
 
     return result;
 }
 
-vector<grid_column_t> design_serialization::decode_column_list(const json &value)
+vector<grid_column_t> design_serialization::decode_column_list(const nlohmann::json &value)
 {
     if(!value.is_array())
     {
@@ -515,19 +518,19 @@ vector<grid_column_t> design_serialization::decode_column_list(const json &value
             throw designer_error(U"designer_column_width", "width is positive and representable");
         }
 
-        result.push_back(grid_column_t{convert_str_to_u32str(column.at("text").get<string>()), width, column.at("editable").get<bool>()});
+        result.push_back(grid_column_t{form_designer_support::convert_str_to_u32str(column.at("text").get<string>()), width, column.at("editable").get<bool>()});
     }
 
     return result;
 }
 
-json design_serialization::encode_row_list(const vector<vector<grid_value_t>> &value)
+nlohmann::json design_serialization::encode_row_list(const vector<vector<grid_value_t>> &value)
 {
-    json result = json::array();
+    nlohmann::json result = nlohmann::json::array();
 
     for(const auto &row : value)
     {
-        json encoded = json::array();
+        nlohmann::json encoded = nlohmann::json::array();
 
         for(const auto &cell : row)
         {
@@ -535,7 +538,7 @@ json design_serialization::encode_row_list(const vector<vector<grid_value_t>> &v
             {
                 if constexpr(is_same_v<decay_t<decltype(item)>, u32string>)
                 {
-                    encoded.push_back(convert_u32str_to_str(item));
+                    encoded.push_back(form_designer_support::convert_u32str_to_str(item));
                 }
                 else
                 {
@@ -551,7 +554,7 @@ json design_serialization::encode_row_list(const vector<vector<grid_value_t>> &v
     return result;
 }
 
-vector<vector<grid_value_t>> design_serialization::decode_row_list(const json &value)
+vector<vector<grid_value_t>> design_serialization::decode_row_list(const nlohmann::json &value)
 {
     if(!value.is_array())
     {
@@ -573,7 +576,7 @@ vector<vector<grid_value_t>> design_serialization::decode_row_list(const json &v
         {
             if(cell.is_string())
             {
-                cell_list.emplace_back(convert_str_to_u32str(cell.get<string>()));
+                cell_list.emplace_back(form_designer_support::convert_str_to_u32str(cell.get<string>()));
             }
             else if(cell.is_boolean())
             {
@@ -632,24 +635,24 @@ void design_serialization::validate_property_map(const design_node_t &node)
     }
 }
 
-json design_serialization::encode_node(const design_node_t &node)
+nlohmann::json design_serialization::encode_node(const design_node_t &node)
 {
     validate_property_map(node);
-    json property_map = json::object();
+    nlohmann::json property_map = nlohmann::json::object();
 
     for(const auto &[name, value] : node.property_map.get_item_list())
     {
-        property_map[convert_u32str_to_str(name)] = encode_property(value);
+        property_map[form_designer_support::convert_u32str_to_str(name)] = encode_property(value);
     }
 
-    json child_list = json::array();
+    nlohmann::json child_list = nlohmann::json::array();
 
     for(const auto &child : node.child_list)
     {
         child_list.push_back(encode_node(child));
     }
 
-    json result{{"key", node.key}, {"type", convert_u32str_to_str(node.type)}, {"name", convert_u32str_to_str(node.name)}, {"property_map", move(property_map)}, {"collection_name", convert_u32str_to_str(node.collection_name)}, {"collection_text", convert_u32str_to_str(node.collection_text)}, {"child_list", move(child_list)}};
+    nlohmann::json result{{"key", node.key}, {"type", form_designer_support::convert_u32str_to_str(node.type)}, {"name", form_designer_support::convert_u32str_to_str(node.name)}, {"property_map", move(property_map)}, {"collection_name", form_designer_support::convert_u32str_to_str(node.collection_name)}, {"child_list", move(child_list)}};
 
     if(design_schema::get_control_registration(node.type).content_type == designer_content_type_t::tree)
     {
@@ -664,15 +667,15 @@ json design_serialization::encode_node(const design_node_t &node)
     if(design_schema::get_control_registration(node.type).content_type == designer_content_type_t::table)
     {
         result["column_list"] = encode_column_list(node.column_list);
-        result["row_list"] = encode_row_list(node.row_list);
+        result[design_schema::get_control_registration(node.type).text_cell_only ? "item_list" : "row_list"] = encode_row_list(node.row_list);
     }
 
     return result;
 }
 
-design_node_t design_serialization::decode_node(const json &value, size_t depth)
+design_node_t design_serialization::decode_node(const nlohmann::json &value, size_t depth)
 {
-    static const std::set<std::string> FIELD_NAME_SET{"key", "type", "name", "property_map", "collection_name", "collection_text", "child_list", "node_list", "button_list", "column_list", "row_list"};
+    static const std::set<std::string> FIELD_NAME_SET{"key", "type", "name", "property_map", "collection_name", "child_list", "node_list", "button_list", "column_list", "row_list", "item_list"};
 
     if(!value.is_object())
     {
@@ -688,11 +691,10 @@ design_node_t design_serialization::decode_node(const json &value, size_t depth)
     }
 
     design_node_t result;
-    result.key = get<uint64_t>(decode_property(json{{"type", "uint64"}, {"value", value.at("key")}}));
-    result.type = convert_str_to_u32str(value.at("type").get<string>());
-    result.name = convert_str_to_u32str(value.at("name").get<string>());
-    result.collection_name = convert_str_to_u32str(value.at("collection_name").get<string>());
-    result.collection_text = convert_str_to_u32str(value.at("collection_text").get<string>());
+    result.key = get<uint64_t>(decode_property(nlohmann::json{{"type", "uint64"}, {"value", value.at("key")}}));
+    result.type = form_designer_support::convert_str_to_u32str(value.at("type").get<string>());
+    result.name = form_designer_support::convert_str_to_u32str(value.at("name").get<string>());
+    result.collection_name = form_designer_support::convert_str_to_u32str(value.at("collection_name").get<string>());
 
     if(value.contains("node_list"))
     {
@@ -714,7 +716,7 @@ design_node_t design_serialization::decode_node(const json &value, size_t depth)
         result.button_list = decode_button_list(value.at("button_list"));
     }
 
-    if(value.contains("column_list") || value.contains("row_list"))
+    if(value.contains("column_list") || (value.contains("row_list") || value.contains("item_list")))
     {
         if(design_schema::get_control_registration(result.type).content_type != designer_content_type_t::table)
         {
@@ -722,7 +724,14 @@ design_node_t design_serialization::decode_node(const json &value, size_t depth)
         }
 
         result.column_list = decode_column_list(value.at("column_list"));
-        result.row_list = decode_row_list(value.at("row_list"));
+        bool text_only = design_schema::get_control_registration(result.type).text_cell_only;
+
+        if(value.contains(text_only ? "row_list" : "item_list"))
+        {
+            throw designer_error(U"designer_collection", "table content uses its declared collection");
+        }
+
+        result.row_list = decode_row_list(value.at(text_only ? "item_list" : "row_list"));
     }
 
     const auto &property_map = value.at("property_map");
@@ -735,7 +744,7 @@ design_node_t design_serialization::decode_node(const json &value, size_t depth)
 
     for(auto entry = property_map.begin();entry != property_map.end();entry++)
     {
-        result.property_map.insert(convert_str_to_u32str(entry.key()), decode_property(entry.value()));
+        result.property_map.insert(form_designer_support::convert_str_to_u32str(entry.key()), decode_property(entry.value()));
     }
 
     validate_property_map(result);
@@ -748,13 +757,13 @@ design_node_t design_serialization::decode_node(const json &value, size_t depth)
     return result;
 }
 
-void design_serialization::append_json(string &result, const json &value, size_t depth)
+void design_serialization::append_json(string &result, const nlohmann::json &value, size_t depth)
 {
     static constexpr size_t INDENT_WIDTH = 4u;
 
     if((!value.is_object() && !value.is_array()) || value.empty())
     {
-        result += value.dump(-1, ' ', false, json::error_handler_t::strict);
+        result += value.dump(-1, ' ', false, nlohmann::json::error_handler_t::strict);
         return;
     }
 
@@ -768,7 +777,7 @@ void design_serialization::append_json(string &result, const json &value, size_t
 
         if(object)
         {
-            result += json(entry.key()).dump(-1, ' ', false, json::error_handler_t::strict);
+            result += nlohmann::json(entry.key()).dump(-1, ' ', false, nlohmann::json::error_handler_t::strict);
             result += ':';
 
             if((entry.value().is_object() || entry.value().is_array()) && !entry.value().empty())
@@ -797,7 +806,7 @@ void design_serialization::append_json(string &result, const json &value, size_t
     result += object ? '}' : ']';
 }
 
-string design_serialization::format_json(const json &value)
+string design_serialization::format_json(const nlohmann::json &value)
 {
     string result;
     append_json(result, value, 0u);

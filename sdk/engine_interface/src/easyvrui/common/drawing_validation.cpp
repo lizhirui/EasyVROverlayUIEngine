@@ -1,4 +1,5 @@
 #include "drawing_validation.h"
+#include "easyvrui/common/require.h"
 #include "error.h"
 #include <array>
 #include <cmath>

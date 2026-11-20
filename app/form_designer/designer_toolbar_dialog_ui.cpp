@@ -71,7 +71,7 @@ designer_toolbar_dialog_ui::designer_toolbar_dialog_ui(const std::u32string &nam
     this->label_icon->set_rect(easyvrui::rectangle_t{420ull, 164ull, 140ull, 36ull});
     this->label_icon->set_text(std::u32string{U"icon", std::size_t{4u}});
     this->image_icon->set_rect(easyvrui::rectangle_t{560ull, 164ull, 120ull, 120ull});
-    this->image_icon->set_stretch_mode(std::u32string{U"contain", std::size_t{7u}});
+    this->image_icon->set_stretch_mode(easyvrui::image_stretch_mode_t::contain);
     this->button_choose_icon->set_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 18ull, false, false});
     this->button_choose_icon->set_foreground_color(uint32_t{3521048831u});
     this->button_choose_icon->set_rect(easyvrui::rectangle_t{692ull, 164ull, 128ull, 42ull});

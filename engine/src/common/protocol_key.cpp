@@ -19,7 +19,7 @@ string_view get_response_key(response_key_t value)
     return magic_enum::enum_name(value);
 }
 
-static_assert(magic_enum::enum_count<common_key_t>() == 82u);
+static_assert(magic_enum::enum_count<common_key_t>() == 83u);
 
 string_view get_common_key(common_key_t value)
 {

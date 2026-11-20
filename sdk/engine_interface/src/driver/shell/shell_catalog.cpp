@@ -1,4 +1,5 @@
 #include "shell_catalog.h"
+#include "easyvrui/common/require.h"
 #include "drawing_image.h"
 #include "easyvrui/common/error.h"
 #include "easyvrui/common/text_encoding.h"

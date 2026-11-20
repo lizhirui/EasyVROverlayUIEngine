@@ -8,9 +8,14 @@
 #include <Python.h>
 #include <pybind11/operators.h>
 #include <pybind11/stl.h>
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <string_view>
 
 namespace py = pybind11;
 using namespace std;
@@ -59,9 +64,9 @@ void python_value_binding::bind_type_list(py::module_ &module)
         return easyvrui::vec3_t{x, y, z};
     }),
     py::arg("x") = 0.0, py::arg("y") = 0.0, py::arg("z") = 0.0)
-    .def_readonly("x", &easyvrui::vec3_t::x)
-    .def_readonly("y", &easyvrui::vec3_t::y)
-    .def_readonly("z", &easyvrui::vec3_t::z)
+    .def_readwrite("x", &easyvrui::vec3_t::x)
+    .def_readwrite("y", &easyvrui::vec3_t::y)
+    .def_readwrite("z", &easyvrui::vec3_t::z)
     .def(py::self == py::self)
     .def(py::self + py::self)
     .def(py::self - py::self)
@@ -74,14 +79,9 @@ void python_value_binding::bind_type_list(py::module_ &module)
     py::is_operator())
     .def("calculate_dot_product", &easyvrui::vec3_t::calculate_dot_product)
     .def("calculate_cross_product", &easyvrui::vec3_t::calculate_cross_product)
-    .def("get_length", &easyvrui::vec3_t::get_length)
-    .def("get_normalized", &easyvrui::vec3_t::get_normalized)
-
-    .def("convert_to_tuple", [](const easyvrui::vec3_t &value)
-    {
-        return py::make_tuple(value.x, value.y, value.z);
-    });
-
+    .def_static("is_equal", &easyvrui::vec3_t::is_equal, py::arg("left"), py::arg("right"))
+    .def_property_readonly("length", &easyvrui::vec3_t::get_length)
+    .def_property_readonly("normalized", &easyvrui::vec3_t::get_normalized);
     py::class_<easyvrui::quat_t>(module, "quat")
 
     .def(py::init([](double x, double y, double z, double w)
@@ -89,32 +89,55 @@ void python_value_binding::bind_type_list(py::module_ &module)
         return easyvrui::quat_t{x, y, z, w};
     }),
     py::arg("x") = 0.0, py::arg("y") = 0.0, py::arg("z") = 0.0, py::arg("w") = 1.0)
-    .def_readonly("x", &easyvrui::quat_t::x)
-    .def_readonly("y", &easyvrui::quat_t::y)
-    .def_readonly("z", &easyvrui::quat_t::z)
-    .def_readonly("w", &easyvrui::quat_t::w)
+    .def_readwrite("x", &easyvrui::quat_t::x)
+    .def_readwrite("y", &easyvrui::quat_t::y)
+    .def_readwrite("z", &easyvrui::quat_t::z)
+    .def_readwrite("w", &easyvrui::quat_t::w)
     .def(py::self * py::self)
-    .def("get_normalized", &easyvrui::quat_t::get_normalized)
-    .def("get_inverse", &easyvrui::quat_t::get_inverse)
+
+    .def_property_readonly("length", [](const easyvrui::quat_t &value)
+    {
+        return hypot(hypot(value.x, value.y), hypot(value.z, value.w));
+    })
+
+    .def_property_readonly("normalized", &easyvrui::quat_t::get_normalized)
+    .def_property_readonly("inverse", &easyvrui::quat_t::get_inverse)
+    .def_property_readonly("euler", &easyvrui::quat_t::get_euler_angle_vector)
     .def("rotate", &easyvrui::quat_t::rotate)
-    .def("get_euler_angle_vector", &easyvrui::quat_t::get_euler_angle_vector)
-    .def("convert_to_euler", &easyvrui::quat_t::get_euler_angle_vector)
-    .def_static("get_axis", &easyvrui::quat_t::get_axis)
+    .def_static("create_from_axis_angle", &easyvrui::quat_t::get_axis, py::arg("axis"), py::arg("angle"))
     .def_static("create_from_axis_basis", &easyvrui::quat_t::create_from_axis_basis)
-    .def_static("create_from_euler", &easyvrui::quat_t::create_from_euler, py::arg("angle_list"))
+    .def_static("create_from_euler", &easyvrui::quat_t::create_from_euler, py::arg("angles"))
 
-    .def_static("create_from_euler", [](double x, double y, double z)
+    .def("slerp", [](const easyvrui::quat_t &value, const easyvrui::quat_t &target, double amount)
     {
-        return easyvrui::quat_t::create_from_euler(easyvrui::vec3_t{x, y, z});
+        if(!isfinite(amount))
+        {
+            python_error::raise_error(py::handle(PyExc_ValueError), "finite_number_required", {"amount"});
+        }
+
+        auto first = value.get_normalized();
+        auto second = target.get_normalized();
+        double cosine = ((first.x * second.x) + (first.y * second.y)) + ((first.z * second.z) + (first.w * second.w));
+
+        if(cosine < 0.0)
+        {
+            second = {-second.x, -second.y, -second.z, -second.w};
+            cosine = -cosine;
+        }
+
+        double angle = acos(clamp(cosine, 0.0, 1.0));
+        double denominator = sin(angle);
+
+        if(denominator <= numeric_limits<double>::epsilon())
+        {
+            return first;
+        }
+
+        double a = sin((1.0 - amount) * angle) / denominator;
+        double b = sin(amount * angle) / denominator;
+        return easyvrui::quat_t{(a * first.x) + (b * second.x), (a * first.y) + (b * second.y), (a * first.z) + (b * second.z), (a * first.w) + (b * second.w)}.get_normalized();
     },
-    py::arg("x") = 0.0, py::arg("y") = 0.0, py::arg("z") = 0.0)
-    .def_static("blend", &easyvrui::quat_t::blend)
-
-    .def("interpolate_spherical", [](const easyvrui::quat_t &value, const easyvrui::quat_t &other, double amount)
-    {
-        return easyvrui::quat_t::blend(value, other, amount);
-    });
-
+    py::arg("target"), py::arg("amount"));
     py::class_<easyvrui::pose_t>(module, "pose")
 
     .def(py::init([](const easyvrui::vec3_t &position, const easyvrui::quat_t &rotation)
@@ -122,24 +145,63 @@ void python_value_binding::bind_type_list(py::module_ &module)
         return easyvrui::pose_t{position, rotation};
     }),
     py::arg("position") = easyvrui::vec3_t{}, py::arg("rotation") = easyvrui::quat_t{})
-    .def_readonly("position", &easyvrui::pose_t::position)
-    .def_readonly("rotation", &easyvrui::pose_t::rotation)
+    .def_readwrite("position", &easyvrui::pose_t::position)
+    .def_readwrite("rotation", &easyvrui::pose_t::rotation)
     .def(py::self * py::self)
     .def("__matmul__", &easyvrui::pose_t::operator*, py::is_operator())
-    .def("get_inverse", &easyvrui::pose_t::get_inverse)
+    .def_property_readonly("inverse", &easyvrui::pose_t::get_inverse)
+
+    .def_property_readonly("matrix", [](const easyvrui::pose_t &value)
+    {
+        auto x = value.rotation.rotate({1.0, 0.0, 0.0});
+        auto y = value.rotation.rotate({0.0, 1.0, 0.0});
+        auto z = value.rotation.rotate({0.0, 0.0, 1.0});
+        return py::make_tuple(py::make_tuple(x.x, y.x, z.x, value.position.x), py::make_tuple(x.y, y.y, z.y, value.position.y), py::make_tuple(x.z, y.z, z.z, value.position.z), py::make_tuple(0.0, 0.0, 0.0, 1.0));
+    })
+
     .def("transform_point", &easyvrui::pose_t::transform_point);
-    py::class_<easyvrui::font_t>(module, "font")
+    auto font_type = py::class_<easyvrui::font_t>(module, "font");
+    font_type
 
     .def(py::init([](const u32string &family, py::handle size, py::handle bold, py::handle italic)
     {
         return easyvrui::font_t{family, get_unsigned_integer(size, "size"), get_boolean(bold), get_boolean(italic)};
     }),
     py::arg("family") = U"Segoe UI", py::arg("size") = py::int_(easyvrui::font_t::DEFAULT_SIZE), py::arg("bold") = py::bool_(false), py::arg("italic") = py::bool_(false))
-    .def_readonly("family", &easyvrui::font_t::family)
-    .def_readonly("size", &easyvrui::font_t::size)
-    .def_readonly("bold", &easyvrui::font_t::bold)
-    .def_readonly("italic", &easyvrui::font_t::italic)
+    .def_readwrite("family", &easyvrui::font_t::family)
+
+    .def_property("size", [](const easyvrui::font_t &value)
+    {
+        return value.size;
+    },
+
+    [](easyvrui::font_t &value, py::handle size)
+    {
+        value.size = get_unsigned_integer(size, "size");
+    })
+
+    .def_property("bold", [](const easyvrui::font_t &value)
+    {
+        return value.bold;
+    },
+
+    [](easyvrui::font_t &value, py::handle bold)
+    {
+        value.bold = get_boolean(bold);
+    })
+
+    .def_property("italic", [](const easyvrui::font_t &value)
+    {
+        return value.italic;
+    },
+
+    [](easyvrui::font_t &value, py::handle italic)
+    {
+        value.italic = get_boolean(italic);
+    })
+
     .def(py::self == py::self);
+    font_type.attr("DEFAULT_SIZE") = py::int_(easyvrui::font_t::DEFAULT_SIZE);
     py::class_<python_rect>(module, "rect")
 
     .def(py::init([](py::handle left, py::handle top, py::handle width, py::handle height)
@@ -202,33 +264,115 @@ void python_value_binding::bind_type_list(py::module_ &module)
         value.value = static_cast<uint32_t>(number);
     })
 
-    .def_property_readonly("r", [](const easyvrui::color_t &value)
+    .def_property("r", [](const easyvrui::color_t &value)
     {
         return value.get_rgba()[RED_INDEX];
+    },
+
+    [](easyvrui::color_t &value, py::handle channel)
+    {
+        uint64_t part = get_unsigned_integer(channel, "color.r");
+
+        if(part > static_cast<uint64_t>(numeric_limits<uint8_t>::max()))
+        {
+            python_error::raise_error(py::handle(PyExc_OverflowError), "unsigned_integer_required", {"color.r"});
+        }
+
+        static constexpr uint32_t SHIFT = 24u;
+        static constexpr uint32_t MASK = uint32_t{0xffu} << SHIFT;
+        value.value = (value.value & ~MASK) | (static_cast<uint32_t>(part) << SHIFT);
     })
 
-    .def_property_readonly("g", [](const easyvrui::color_t &value)
+    .def_property("g", [](const easyvrui::color_t &value)
     {
         return value.get_rgba()[GREEN_INDEX];
+    },
+
+    [](easyvrui::color_t &value, py::handle channel)
+    {
+        uint64_t part = get_unsigned_integer(channel, "color.g");
+
+        if(part > static_cast<uint64_t>(numeric_limits<uint8_t>::max()))
+        {
+            python_error::raise_error(py::handle(PyExc_OverflowError), "unsigned_integer_required", {"color.g"});
+        }
+
+        static constexpr uint32_t SHIFT = 16u;
+        static constexpr uint32_t MASK = uint32_t{0xffu} << SHIFT;
+        value.value = (value.value & ~MASK) | (static_cast<uint32_t>(part) << SHIFT);
     })
 
-    .def_property_readonly("b", [](const easyvrui::color_t &value)
+    .def_property("b", [](const easyvrui::color_t &value)
     {
         return value.get_rgba()[BLUE_INDEX];
+    },
+
+    [](easyvrui::color_t &value, py::handle channel)
+    {
+        uint64_t part = get_unsigned_integer(channel, "color.b");
+
+        if(part > static_cast<uint64_t>(numeric_limits<uint8_t>::max()))
+        {
+            python_error::raise_error(py::handle(PyExc_OverflowError), "unsigned_integer_required", {"color.b"});
+        }
+
+        static constexpr uint32_t SHIFT = 8u;
+        static constexpr uint32_t MASK = uint32_t{0xffu} << SHIFT;
+        value.value = (value.value & ~MASK) | (static_cast<uint32_t>(part) << SHIFT);
     })
 
-    .def_property_readonly("a", [](const easyvrui::color_t &value)
+    .def_property("a", [](const easyvrui::color_t &value)
     {
         return value.get_rgba()[ALPHA_INDEX];
-    })
+    },
 
-    .def_property_readonly("alpha", [](const easyvrui::color_t &value)
+    [](easyvrui::color_t &value, py::handle channel)
     {
-        return value.get_rgba()[ALPHA_INDEX];
+        uint64_t part = get_unsigned_integer(channel, "color.a");
+
+        if(part > static_cast<uint64_t>(numeric_limits<uint8_t>::max()))
+        {
+            python_error::raise_error(py::handle(PyExc_OverflowError), "unsigned_integer_required", {"color.a"});
+        }
+
+        static constexpr uint32_t SHIFT = 0u;
+        static constexpr uint32_t MASK = uint32_t{0xffu} << SHIFT;
+        value.value = (value.value & ~MASK) | (static_cast<uint32_t>(part) << SHIFT);
     })
 
-    .def("get_rgba", &easyvrui::color_t::get_rgba)
-    .def("get_hex", &easyvrui::color_t::get_hex)
+    .def_property_readonly("rgba", &easyvrui::color_t::get_rgba)
+    .def_property_readonly("hex_string", &easyvrui::color_t::get_hex)
+
+    .def_static("create_from_rgba", [](uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha)
+    {
+        static constexpr uint32_t RED_SHIFT = 24u;
+        static constexpr uint32_t GREEN_SHIFT = 16u;
+        static constexpr uint32_t BLUE_SHIFT = 8u;
+        return easyvrui::color_t(((static_cast<uint32_t>(red) << RED_SHIFT) | (static_cast<uint32_t>(green) << GREEN_SHIFT)) | ((static_cast<uint32_t>(blue) << BLUE_SHIFT) | static_cast<uint32_t>(alpha)));
+    },
+    py::arg("r"), py::arg("g"), py::arg("b"), py::arg("a") = uint8_t{0xffu})
+
+    .def_static("create_from_hex", [](string_view text)
+    {
+        static constexpr size_t CHANNEL_HEX_LENGTH = 8u;
+        static constexpr int32_t HEX_BASE = 16;
+
+        if(text.starts_with("0x") || text.starts_with("0X"))
+        {
+            text.remove_prefix(2u);
+        }
+
+        uint32_t result = 0u;
+        auto parsed = from_chars(text.data(), text.data() + text.size(), result, HEX_BASE);
+
+        if((text.size() != CHANNEL_HEX_LENGTH) || ((parsed.ec != errc{}) || (parsed.ptr != (text.data() + text.size()))))
+        {
+            python_error::raise_error(py::handle(PyExc_ValueError), "property_type_mismatch", {"color.hex_string"});
+        }
+
+        return easyvrui::color_t(result);
+    },
+    py::arg("text"))
 
     .def("create_with_alpha", [](const easyvrui::color_t &value, py::handle alpha)
     {
@@ -239,8 +383,6 @@ void python_value_binding::bind_type_list(py::module_ &module)
 
         return value.create_with_alpha(alpha.cast<uint8_t>());
     })
-
-    .def_static("parse", &python_value_binding::parse_color)
 
     .def("__int__", [](const easyvrui::color_t &value)
     {

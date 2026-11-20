@@ -1,4 +1,5 @@
 #include "process_instance.h"
+#include "easyvrui/common/require.h"
 #include "easyvrui/common/error.h"
 #include <Windows.h>
 #include <cstdint>

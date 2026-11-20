@@ -33,7 +33,7 @@ designer_image_dialog_ui::designer_image_dialog_ui(const std::u32string &name) :
     this->set_show_close_button(true);
     this->set_title_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 20ull, false, false});
     this->image_preview->set_rect(easyvrui::rectangle_t{36ull, 96ull, 256ull, 256ull});
-    this->image_preview->set_stretch_mode(std::u32string{U"contain", std::size_t{7u}});
+    this->image_preview->set_stretch_mode(easyvrui::image_stretch_mode_t::contain);
     this->label_dimension->set_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 18ull, false, false});
     this->label_dimension->set_foreground_color(uint32_t{3521048831u});
     this->label_dimension->set_rect(easyvrui::rectangle_t{328ull, 96ull, 396ull, 256ull});

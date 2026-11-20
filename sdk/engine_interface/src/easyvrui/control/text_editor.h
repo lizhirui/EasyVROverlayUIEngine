@@ -83,6 +83,7 @@ namespace easyvrui
             double scrollbar_drag_offset = 0.0;
 
             double measure_text(const u32string &value) const;
+            void replace_text(const u32string &value);
             bool restore_edit(bool forward);
             const std::vector<uint64_t> &get_boundary_list() const;
             void update_edited_boundary_list(size_t start, const u32string &value);
@@ -105,8 +106,8 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual double get_maximum_scroll_y() const;
 
         public:
-            event_container<event_data_t &> on_text_input;
-            event_container<event_data_t &> on_selection_changed;
+            event_container<text_input_event_args_t> on_text_input;
+            event_container<event_args_t> on_selection_changed;
 
             ENGINE_INTERFACE_API text_editor(text_control &owner, std::function<const u32string &()> text_getter, std::function<void(const u32string &)> text_setter, double trailing_width = 0.0);
             ENGINE_INTERFACE_API virtual ~text_editor();
@@ -129,9 +130,12 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual void set_selection_start(uint64_t value);
             ENGINE_INTERFACE_API virtual void set_selection_length(uint64_t value);
             ENGINE_INTERFACE_API virtual u32string get_selected_text() const;
+            void set_selected_text(const u32string &value);
             ENGINE_INTERFACE_API virtual void select(uint64_t start, uint64_t length = 0u);
             ENGINE_INTERFACE_API virtual void replace_selected_text(const u32string &value);
             ENGINE_INTERFACE_API virtual void replace_selection(const u32string &value);
+            bool get_can_undo() const;
+            bool get_can_redo() const;
             ENGINE_INTERFACE_API virtual bool undo();
             ENGINE_INTERFACE_API virtual bool redo();
             ENGINE_INTERFACE_API virtual double get_trailing_width() const;

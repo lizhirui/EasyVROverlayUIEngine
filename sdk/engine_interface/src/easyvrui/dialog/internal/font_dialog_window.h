@@ -60,7 +60,7 @@ namespace easyvrui
             bool update_font_from_editor();
             void refresh_editor();
             void family_listbox_selection_changed();
-            void editor_key_down(event_data_t &event);
+            void editor_key_down(key_event_args_t &event);
             void button_ok_click();
             void button_cancel_click();
             void button_default_click();
@@ -75,6 +75,6 @@ namespace easyvrui
             bool get_accepted() const;
             const std::vector<std::u32string> &get_font_family_list() const;
             void show() override;
-            std::shared_ptr<dialog_future> show_dialog(window &owner_window);
+            dialog_result_t show_dialog(window &owner_window) override;
     };
 }

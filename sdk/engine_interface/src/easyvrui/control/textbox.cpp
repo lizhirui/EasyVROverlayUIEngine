@@ -30,7 +30,7 @@ namespace easyvrui
     {
         initialize_text_editor(*editor);
 
-        editor->on_selection_changed += [this](control_base &, event_data_t &event)
+        editor->on_selection_changed += [this](control_base &, event_args_t &event)
         {
             on_selection_changed.call(*this, event);
         };
@@ -68,7 +68,7 @@ namespace easyvrui
             return;
         }
 
-        property_value previous = text;
+        auto previous = text;
         text = normalized;
         editor->clamp_selection();
         notify_property_changed(U"text", previous, text, &on_text_changed);
@@ -88,7 +88,7 @@ namespace easyvrui
             return;
         }
 
-        property_value previous = editor->get_read_only();
+        auto previous = editor->get_read_only();
         editor->set_read_only(value);
         notify_property_changed(U"read_only", previous, editor->get_read_only(), &on_read_only_changed);
     }
@@ -107,7 +107,7 @@ namespace easyvrui
             return;
         }
 
-        property_value previous = editor->get_selectable();
+        auto previous = editor->get_selectable();
         editor->set_selectable(value);
         notify_property_changed(U"selectable", previous, editor->get_selectable(), &on_selectable_changed);
     }
@@ -126,7 +126,7 @@ namespace easyvrui
             return;
         }
 
-        property_value previous = editor->get_multiline();
+        auto previous = editor->get_multiline();
         editor->set_multiline(value);
         notify_property_changed(U"multiline", previous, editor->get_multiline(), &on_multiline_changed);
     }
@@ -145,7 +145,7 @@ namespace easyvrui
             return;
         }
 
-        property_value previous = editor->get_horizontal_scrollbar_visible();
+        auto previous = editor->get_horizontal_scrollbar_visible();
         editor->set_horizontal_scrollbar_visible(value);
         notify_property_changed(U"horizontal_scrollbar_visible", previous, editor->get_horizontal_scrollbar_visible(), &on_horizontal_scrollbar_visible_changed);
     }
@@ -164,7 +164,7 @@ namespace easyvrui
             return;
         }
 
-        property_value previous = editor->get_vertical_scrollbar_visible();
+        auto previous = editor->get_vertical_scrollbar_visible();
         editor->set_vertical_scrollbar_visible(value);
         notify_property_changed(U"vertical_scrollbar_visible", previous, editor->get_vertical_scrollbar_visible(), &on_vertical_scrollbar_visible_changed);
     }
@@ -209,9 +209,29 @@ namespace easyvrui
         return editor->get_selected_text();
     }
 
-    void textbox::replace_selected_text(const u32string &value)
+    void textbox::set_selected_text(const u32string &value)
     {
-        editor->replace_selected_text(value);
+        editor->set_selected_text(value);
+    }
+
+    bool textbox::get_can_undo() const
+    {
+        return (editor != nullptr) && editor->get_can_undo();
+    }
+
+    bool textbox::get_can_redo() const
+    {
+        return (editor != nullptr) && editor->get_can_redo();
+    }
+
+    bool textbox::undo()
+    {
+        return editor->undo();
+    }
+
+    bool textbox::redo()
+    {
+        return editor->redo();
     }
 
     uint64_t textbox::get_max_length() const
@@ -228,7 +248,7 @@ namespace easyvrui
             return;
         }
 
-        property_value previous = editor->get_max_length();
+        auto previous = editor->get_max_length();
         editor->set_max_length(value);
         notify_property_changed(U"max_length", previous, editor->get_max_length(), &on_max_length_changed);
     }
@@ -262,10 +282,5 @@ namespace easyvrui
     void textbox::select(uint64_t start, uint64_t length)
     {
         editor->select(start, length);
-    }
-
-    void textbox::replace_selection(const u32string &value)
-    {
-        editor->replace_selection(value);
     }
 }

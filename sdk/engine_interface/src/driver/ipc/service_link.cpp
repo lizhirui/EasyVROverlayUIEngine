@@ -1,4 +1,5 @@
 #include "service_link.h"
+#include "easyvrui/localization/require.h"
 #include "authentication.h"
 #include "discovery.h"
 #include "json_encode.h"

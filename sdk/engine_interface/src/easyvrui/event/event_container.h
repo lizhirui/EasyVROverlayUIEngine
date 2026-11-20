@@ -1,5 +1,6 @@
 #pragma once
 
+#include "event_args.h"
 #include "event_signal.h"
 
 namespace easyvrui

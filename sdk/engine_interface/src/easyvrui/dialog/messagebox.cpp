@@ -10,7 +10,7 @@ namespace easyvrui
 {
     using namespace std;
 
-    messagebox_result_t messagebox(const u32string &message, const u32string &title, messagebox_button_set_t button_set, messagebox_result_t default_button, window *owner, messagebox_icon_t icon)
+    dialog_result_t messagebox(const u32string &message, const u32string &title, messagebox_button_set_t button_set, messagebox_icon_t icon, dialog_result_t default_button, window *owner)
     {
         auto dialog = make_shared<messagebox_window>(U"messagebox");
         dialog->set_message(message);
@@ -25,7 +25,7 @@ namespace easyvrui
 
         weak_ptr<messagebox_window> weak_dialog = dialog;
 
-        dialog->on_shown += [weak_dialog, default_button](control_base &, event_data_t &)
+        dialog->on_shown += [weak_dialog, default_button](control_base &, event_args_t &)
         {
             if(auto current = weak_dialog.lock())
             {
@@ -33,17 +33,10 @@ namespace easyvrui
             }
         };
 
-        auto result = dialog_context::wait(dialog, owner);
-
-        if(!result.is_string())
-        {
-            return messagebox_result_t::none;
-        }
-
-        return magic_enum::enum_cast<messagebox_result_t>(result.get_ref<const string &>()).value_or(messagebox_result_t::none);
+        return dialog_context::wait(dialog, owner);
     }
 
-    u32string messagebox(const u32string &message, const u32string &title, const vector<messagebox_button_t> &button_list, const u32string &default_button_name, window *owner, messagebox_icon_t icon)
+    u32string messagebox(const u32string &message, const u32string &title, const vector<messagebox_button_t> &button_list, messagebox_icon_t icon, const u32string &default_button_name, window *owner)
     {
         auto dialog = make_shared<messagebox_window>(U"messagebox");
         dialog->set_message(message);
@@ -58,7 +51,7 @@ namespace easyvrui
 
         weak_ptr<messagebox_window> weak_dialog = dialog;
 
-        dialog->on_shown += [weak_dialog, default_button_name](control_base &, event_data_t &)
+        dialog->on_shown += [weak_dialog, default_button_name](control_base &, event_args_t &)
         {
             if(auto current = weak_dialog.lock())
             {

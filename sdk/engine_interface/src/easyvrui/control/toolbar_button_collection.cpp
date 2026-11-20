@@ -1,4 +1,5 @@
 #include "toolbar_button_collection.h"
+#include "easyvrui/common/require.h"
 #include "toolbar.h"
 #include "common/error.h"
 #include <cstddef>

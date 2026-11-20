@@ -20,17 +20,13 @@ namespace easyvrui
 
     void container_control::notify_control_added(control &item, size_t index)
     {
-        event_data_t event{*this, {}};
-        event.data.insert(U"control", item.get_id());
-        event.data.insert(U"index", static_cast<uint64_t>(index));
+        control_collection_event_args_t event{{}, &item, index};
         on_control_added.call(*this, event);
     }
 
     void container_control::notify_control_removed(control &item, size_t index)
     {
-        event_data_t event{*this, {}};
-        event.data.insert(U"control", item.get_id());
-        event.data.insert(U"index", static_cast<uint64_t>(index));
+        control_collection_event_args_t event{{}, &item, index};
         on_control_removed.call(*this, event);
     }
 

@@ -20,7 +20,7 @@ class python_control_base_trampoline : public base_type, public pybind11::trampo
         mutable std::u32string get_type_override_value{};
 
     protected:
-        void process_input(easyvrui::event_data_t &event) override
+        void process_input(easyvrui::control_input_event_args_t &event) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "process_input");
             const auto &python_override_callback = python_override_guard.get_callback();

@@ -1,4 +1,5 @@
 #include "combobox.h"
+#include "easyvrui/common/require.h"
 #include "text_editor.h"
 #include "core/ui_runtime.h"
 #include "scrollpanel.h"
@@ -37,12 +38,12 @@ namespace easyvrui
 
     text_editor *combobox::get_editor()
     {
-        return editable ? editor.get() : nullptr;
+        return is_editable() ? editor.get() : nullptr;
     }
 
     const text_editor *combobox::get_editor() const
     {
-        return editable ? editor.get() : nullptr;
+        return is_editable() ? editor.get() : nullptr;
     }
 
     const u32string &combobox::get_text() const
@@ -53,11 +54,11 @@ namespace easyvrui
     void combobox::set_text(const u32string &value)
     {
         auto retained_owner = get_retained_owner();
-        u32string normalized = editable ? editor->normalize_text(value) : value;
-        const auto &value_list = item_list.get_item_list();
+        u32string normalized = is_editable() ? editor->normalize_text(value) : value;
+        const auto &value_list = get_item_list().get_item_list();
         auto found = ranges::find(value_list, normalized);
 
-        if(!editable && !normalized.empty())
+        if(!is_editable() && !normalized.empty())
         {
             REQUIRE(found != value_list.end(), error_key_t::combobox_item_required);
         }
@@ -72,37 +73,61 @@ namespace easyvrui
         notify_property_changed(U"text", previous_text, normalized, &on_text_changed);
     }
 
-    bool combobox::get_editable() const
+    bool combobox::is_editable() const
     {
-        return editable;
+        return dropdown_style == combobox_dropdown_style_t::dropdown;
     }
 
-    void combobox::set_editable(bool value)
+    combobox_dropdown_style_t combobox::get_dropdown_style() const
     {
-        auto retained_owner = get_retained_owner();
-        bool previous = editable;
-        auto previous_text = text;
-        editable = value;
+        return dropdown_style;
+    }
 
-        if(!editable && (selected_index < 0))
+    void combobox::set_dropdown_style(combobox_dropdown_style_t value)
+    {
+        REQUIRE((value == combobox_dropdown_style_t::dropdown) || (value == combobox_dropdown_style_t::dropdown_list), error_key_t::property_type_mismatch, "dropdown_style");
+        auto retained_owner = get_retained_owner();
+        auto previous = dropdown_style;
+        auto previous_text = text;
+        dropdown_style = value;
+
+        if(!is_editable() && (selected_index < 0))
         {
             text.clear();
         }
 
         auto next_text = text;
         editor->clamp_selection();
-        notify_property_changed(U"editable", previous, value, &on_editable_changed);
+        notify_property_changed(U"dropdown_style", static_cast<int32_t>(previous), static_cast<int32_t>(value), &on_dropdown_style_changed);
         notify_property_changed(U"text", previous_text, next_text, &on_text_changed);
+    }
+
+    uint64_t combobox::get_visible_item_count() const
+    {
+        if(get_owning_window())
+        {
+            uint64_t height = get_runtime().get_popup_rectangle(*this).height;
+            return max(uint64_t{1u}, height / get_row_height());
+        }
+
+        return render_style::POPUP_MAXIMUM_VISIBLE_ITEM_COUNT;
     }
 
     void combobox::open_dropdown()
     {
-        if((expanded || item_list.get_item_list().empty()) || !get_runtime().is_interactable(*this))
+        if((expanded || get_item_list().get_item_list().empty()) || !get_runtime().is_interactable(*this))
         {
             return;
         }
 
         expanded = true;
+        refresh_layout();
+
+        if(selected_index >= 0)
+        {
+            reveal_item(static_cast<uint64_t>(selected_index));
+        }
+
         get_runtime().notify_changed(*this);
     }
 
@@ -117,9 +142,23 @@ namespace easyvrui
         get_runtime().notify_changed(*this);
     }
 
-    bool combobox::get_is_dropdown_open() const
+    bool combobox::get_dropped_down() const
     {
         return get_runtime().is_expanded(*this);
+    }
+
+    void combobox::set_dropped_down(bool value)
+    {
+        auto retained_owner = get_retained_owner();
+
+        if(value)
+        {
+            open_dropdown();
+        }
+        else
+        {
+            close_dropdown();
+        }
     }
 
     void combobox::handle_item_list_changed(const vector<u32string> &previous)
@@ -138,33 +177,39 @@ namespace easyvrui
     void combobox::set_selected_index(int64_t value)
     {
         auto retained_owner = get_retained_owner();
-        REQUIRE((value >= -1) && (value < static_cast<int64_t>(item_list.get_size())), error_key_t::selected_item_index_out_of_range);
+        REQUIRE((value >= -1) && (value < static_cast<int64_t>(get_item_list().get_size())), error_key_t::selected_item_index_out_of_range);
         int64_t previous_index = selected_index;
         auto previous_item = get_selected_item();
         auto previous_text = text;
         selected_index = value;
-        text = (value < 0) ? u32string{} : item_list.get_item(static_cast<size_t>(value));
+        text = (value < 0) ? u32string{} : get_item_list().get_item(static_cast<size_t>(value));
         auto next_text = text;
         editor->clamp_selection();
         uint64_t position = static_cast<uint64_t>(text.size());
         editor->set_selection(position, position);
+
+        if(value >= 0)
+        {
+            reveal_item(static_cast<uint64_t>(value));
+        }
+
         notify_selection_changed(previous_index, previous_item, selected_index, get_selected_item());
         notify_property_changed(U"text", previous_text, next_text, &on_text_changed);
     }
 
-    void combobox::process_input(event_data_t &event)
+    void combobox::process_input(control_input_event_args_t &event)
     {
         item_control::process_input(event);
         bool pressed = dropdown_button_pressed;
 
-        if((event.name == U"pointer_down") && (event.data.contains(U"x") && event.data.contains(U"y")))
+        if((event.type == control_input_type_t::pointer_down) && (event.has_local_position && event.has_local_position))
         {
             auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
-            double left = event.data.get_property<double>(U"x");
-            double top = event.data.get_property<double>(U"y");
+            double left = event.x;
+            double top = event.y;
             pressed = ((get_enabled() && get_visible()) && ((left >= max(0.0, rectangle.width - render_style::COMBOBOX_BUTTON_WIDTH)) && (left < rectangle.width))) && ((top >= 0.0) && (top < rectangle.height));
         }
-        else if((event.name == U"pointer_up") || (event.name == U"focus_out"))
+        else if((event.type == control_input_type_t::pointer_up) || (event.type == control_input_type_t::focus_out))
         {
             pressed = false;
         }
@@ -207,11 +252,11 @@ namespace easyvrui
         }
 
         int64_t selected = get_selected_index();
-        const auto &value_list = item_list.get_item_list();
+        const auto &value_list = get_item_list().get_item_list();
         const u32string &value = ((selected >= 0) && (selected < static_cast<int64_t>(value_list.size()))) ? value_list[static_cast<size_t>(selected)] : get_text();
-        auto inside = context.get_inset_rectangle(*this, render_style::TEXT_HORIZONTAL_PADDING, editable ? (editor->get_trailing_width() + render_style::TEXT_HORIZONTAL_PADDING) : render_style::COMBOBOX_BUTTON_WIDTH);
+        auto inside = context.get_inset_rectangle(*this, render_style::TEXT_HORIZONTAL_PADDING, is_editable() ? (editor->get_trailing_width() + render_style::TEXT_HORIZONTAL_PADDING) : render_style::COMBOBOX_BUTTON_WIDTH);
 
-        if(editable)
+        if(is_editable())
         {
             editor->render_text(context, inside, foreground);
         }
@@ -248,7 +293,7 @@ namespace easyvrui
             context.fill(rectangle, get_background_color());
             context.push_clip(rectangle);
             double row = static_cast<double>(get_row_height());
-            const auto &value_list = item_list.get_item_list();
+            const auto &value_list = get_item_list().get_item_list();
             size_t offset = static_cast<size_t>(min(get_scroll_offset(), static_cast<uint64_t>(value_list.size())));
             int64_t hover = context.get_hovered_item(*this);
 
@@ -283,9 +328,9 @@ namespace easyvrui
 
         if(selected_index >= 0)
         {
-            text = item_list.get_item(static_cast<size_t>(selected_index));
+            text = get_item_list().get_item(static_cast<size_t>(selected_index));
         }
-        else if(!editable)
+        else if(!is_editable())
         {
             text.clear();
         }

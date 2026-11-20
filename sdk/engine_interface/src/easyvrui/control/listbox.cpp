@@ -30,12 +30,12 @@ namespace easyvrui
             return false;
         }
 
-        return (local_top / static_cast<double>(get_row_height())) >= static_cast<double>(static_cast<uint64_t>(get_item_list().size()) - min(static_cast<uint64_t>(get_item_list().size()), get_scroll_offset()));
+        return (local_top / static_cast<double>(get_row_height())) >= static_cast<double>(static_cast<uint64_t>(get_item_list().get_size()) - min(static_cast<uint64_t>(get_item_list().get_size()), get_scroll_offset()));
     }
 
     uint64_t listbox::get_maximum_scroll_offset() const
     {
-        uint64_t count = static_cast<uint64_t>(get_item_list().size());
+        uint64_t count = static_cast<uint64_t>(get_item_list().get_size());
         uint64_t visible_count = get_visible_row_count();
         return count - min(count, visible_count);
     }
@@ -55,7 +55,7 @@ namespace easyvrui
             return result;
         }
 
-        double visible_ratio = (height / static_cast<double>(get_row_height())) / static_cast<double>(get_item_list().size());
+        double visible_ratio = (height / static_cast<double>(get_row_height())) / static_cast<double>(get_item_list().get_size());
         double thumb_height = clamp(height * visible_ratio, min(height * 0.5, MINIMUM_SCROLLBAR_THUMB_HEIGHT), height);
         result.travel = height - thumb_height;
         double thumb_top = result.travel * (static_cast<double>(get_scroll_offset()) / static_cast<double>(result.maximum_offset));

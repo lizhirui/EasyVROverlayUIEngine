@@ -1,6 +1,6 @@
 {
     "format": "easyvruifrm",
-    "next_key": 17,
+    "next_key": 18,
     "root":
     {
         "child_list":
@@ -8,7 +8,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 2,
                 "name": "listbox_node",
                 "property_map":
@@ -51,7 +50,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 3,
                 "name": "label_name",
                 "property_map":
@@ -86,7 +84,7 @@
                     "text":
                     {
                         "type": "string",
-                        "value": "name"
+                        "value": "tag"
                     }
                 },
                 "type": "label"
@@ -94,7 +92,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 4,
                 "name": "textbox_name",
                 "property_map":
@@ -132,7 +129,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 5,
                 "name": "label_text",
                 "property_map":
@@ -175,7 +171,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 6,
                 "name": "textbox_text",
                 "property_map":
@@ -213,7 +208,32 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
+                "key": 17,
+                "name": "checkbox_expanded",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 36,
+                            "left": 650,
+                            "top": 336,
+                            "width": 330
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "expanded"
+                    }
+                },
+                "type": "checkbox"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
                 "key": 7,
                 "name": "label_error",
                 "property_map":
@@ -251,7 +271,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 8,
                 "name": "button_left",
                 "property_map":
@@ -294,7 +313,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 9,
                 "name": "button_right",
                 "property_map":
@@ -337,7 +355,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 10,
                 "name": "button_up",
                 "property_map":
@@ -380,7 +397,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 11,
                 "name": "button_down",
                 "property_map":
@@ -423,7 +439,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 12,
                 "name": "button_add",
                 "property_map":
@@ -466,7 +481,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 13,
                 "name": "button_insert",
                 "property_map":
@@ -509,7 +523,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 14,
                 "name": "button_remove",
                 "property_map":
@@ -552,7 +565,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 15,
                 "name": "button_confirm",
                 "property_map":
@@ -595,7 +607,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 16,
                 "name": "button_cancel",
                 "property_map":
@@ -637,7 +648,6 @@
             }
         ],
         "collection_name": "",
-        "collection_text": "",
         "key": 1,
         "name": "designer_tree_dialog_ui",
         "property_map":

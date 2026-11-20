@@ -1,4 +1,5 @@
 #include "menubar.h"
+#include "easyvrui/common/require.h"
 #include "menuitem.h"
 #include "window.h"
 #include "core/ui_runtime.h"
@@ -175,6 +176,19 @@ namespace easyvrui
 
     char32_t menubar::get_mnemonic(const u32string &text) const
     {
+        auto index = get_mnemonic_index(text);
+
+        if(index == u32string::npos)
+        {
+            return U'\0';
+        }
+
+        auto key = get_normalized_key(text.substr(index, 1u));
+        return key.empty() ? U'\0' : key.front();
+    }
+
+    size_t menubar::get_mnemonic_index(const u32string &text) const
+    {
         for(size_t index = 0u;(index + 1u) < text.size();index++)
         {
             if(text[index] == U'&')
@@ -185,12 +199,11 @@ namespace easyvrui
                     continue;
                 }
 
-                auto key = get_normalized_key(text.substr(index + 1u, 1u));
-                return key.empty() ? U'\0' : key.front();
+                return index + 1u;
             }
         }
 
-        return U'\0';
+        return u32string::npos;
     }
 
     bool menubar::get_shortcut_matches(const u32string &shortcut, const u32string &key, bool shift, bool ctrl, bool alt, bool meta) const
@@ -468,7 +481,7 @@ namespace easyvrui
 
         try
         {
-            get_runtime().emit_event(*this, U"opening", on_opening);
+            get_runtime().emit_event(*this, control_input_type_t::none, on_opening);
         }
         catch(...)
         {
@@ -530,7 +543,7 @@ namespace easyvrui
         {
             try
             {
-                get_runtime().emit_event(*item, U"closed", item->on_closed);
+                get_runtime().emit_event(*item, control_input_type_t::none, item->on_closed);
             }
             catch(...)
             {
@@ -600,7 +613,7 @@ namespace easyvrui
 
             try
             {
-                get_runtime().emit_event(item, U"opening", item.on_opening);
+                get_runtime().emit_event(item, control_input_type_t::none, item.on_opening);
             }
             catch(...)
             {
@@ -698,7 +711,7 @@ namespace easyvrui
         {
             try
             {
-                get_runtime().emit_event(*(*iterator), U"closed", (*iterator)->on_closed);
+                get_runtime().emit_event(*(*iterator), control_input_type_t::none, (*iterator)->on_closed);
             }
             catch(...)
             {
@@ -711,7 +724,7 @@ namespace easyvrui
 
         try
         {
-            get_runtime().emit_event(*this, U"closed", on_closed);
+            get_runtime().emit_event(*this, control_input_type_t::none, on_closed);
         }
         catch(...)
         {
@@ -767,7 +780,7 @@ namespace easyvrui
 
         if(get_is_available(item))
         {
-            get_runtime().emit_event(item, U"click", item.on_click);
+            get_runtime().emit_event(item, control_input_type_t::click, item.on_click);
         }
     }
 
@@ -861,7 +874,7 @@ namespace easyvrui
             }
         }
 
-        if(((((key_type == keyboard_key_t::f10) && !ctrl) && !alt) && !meta) || (((((key_type == keyboard_key_t::alt) || (key_type == keyboard_key_t::left_alt)) || (key_type == keyboard_key_t::right_alt)) && !ctrl) && !meta))
+        if(((key_type == keyboard_key_t::f10) && !ctrl) && (!alt && !meta))
         {
             if(menu_mode)
             {
@@ -1118,7 +1131,28 @@ namespace easyvrui
             }
         }
 
-        context.draw_text(get_label(item.get_text()), font, {left, rectangle.top, max(0.0, right - left), rectangle.height}, color);
+        const auto &TEXT = item.get_text();
+        context.draw_text(get_label(TEXT), font, {left, rectangle.top, max(0.0, right - left), rectangle.height}, color);
+        uint64_t alt_window = get_runtime().get_menu_alt_window();
+        auto owner = (alt_window != 0u) ? get_runtime().get_owning_window(*this) : nullptr;
+
+        if((menu_mode && keyboard_navigation) || (owner && (owner->get_id() == alt_window)))
+        {
+            auto index = get_mnemonic_index(TEXT);
+
+            if(index != u32string::npos)
+            {
+                double start = left + get_text_width(get_label(TEXT.substr(0u, index - 1u)));
+                double end = min(right, start + get_text_width(TEXT.substr(index, 1u)));
+                double top = min((rectangle.top + rectangle.height) - 1.0, rectangle.top + ((rectangle.height + static_cast<double>(font.size)) * 0.5));
+
+                if(start < end)
+                {
+                    context.draw_line(start, top, end, top, color, 1.0);
+                }
+            }
+        }
+
         context.pop_clip();
     }
 

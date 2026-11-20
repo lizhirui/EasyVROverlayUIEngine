@@ -26,7 +26,7 @@ class python_radiobutton_trampoline : public python_text_control_trampoline<base
         mutable std::u32string get_text_override_value{};
 
     protected:
-        void process_input(easyvrui::event_data_t &event) override
+        void process_input(easyvrui::control_input_event_args_t &event) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "process_input");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -132,7 +132,7 @@ class python_radiobutton_trampoline : public python_text_control_trampoline<base
             base_type::set_checked(value);
         }
 
-        void call_base_process_input(easyvrui::event_data_t &event)
+        void call_base_process_input(easyvrui::control_input_event_args_t &event)
         {
             base_type::process_input(event);
         }

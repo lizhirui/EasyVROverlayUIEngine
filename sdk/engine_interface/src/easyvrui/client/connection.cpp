@@ -1,4 +1,6 @@
 #include "connection.h"
+#include "easyvrui/serialization/wire_value.h"
+#include "easyvrui/common/require.h"
 #include "easyvrui/internal/value_support.h"
 #include "easyvrui/serialization/protocol_key.h"
 #include "engine_interface.h"
@@ -33,6 +35,19 @@ namespace easyvrui
     {
         private:
             friend class connection;
+
+            struct queued_message_t
+            {
+                uint64_t sequence;
+                json message;
+            };
+
+            struct queued_callback_t
+            {
+                uint64_t sequence;
+                function<void()> callback;
+            };
+
 #if !defined(ENGINE_INTERFACE_STATIC)
             module_lifetime module_guard;
 
@@ -43,11 +58,15 @@ namespace easyvrui
             u32string session_name;
             uint64_t next_id = 1u;
             uint64_t session_generation = 0u;
+            uint64_t next_sequence = 0u;
             jthread reader;
             mutex gate;
             condition_variable ready;
-            deque<json> message_list;
-            deque<function<void()>> callback_list;
+            deque<queued_message_t> response_list;
+            deque<queued_message_t> event_list;
+            deque<queued_callback_t> callback_list;
+            optional<uint64_t> synchronous_id;
+            optional<json> synchronous_response;
             unordered_map<uint64_t, function<void(const json &)>> pending;
             exception_ptr failure;
             bool disconnected = false;
@@ -58,19 +77,45 @@ namespace easyvrui
 
             void enqueue_message(json message)
             {
-                message_list.push_back(move(message));
+                auto type = parse_message_type_key(message.value(get_common_key(common_key_t::message_type), string()));
+
+                if(type == message_type_key_t::response)
+                {
+                    if(synchronous_id == message.value(get_common_key(common_key_t::id), uint64_t{0u}))
+                    {
+                        if(!synchronous_response)
+                        {
+                            synchronous_response.emplace(move(message));
+                        }
+                    }
+                    else
+                    {
+                        response_list.push_back({next_sequence++, move(message)});
+                    }
+                }
+                else if(type == message_type_key_t::event)
+                {
+                    event_list.push_back({next_sequence++, move(message)});
+                }
             }
 
-            json take_front_message()
+            void enqueue_callback(function<void()> callback)
             {
-                json result = move(message_list.front());
-                message_list.pop_front();
-                return result;
+                callback_list.push_back({next_sequence++, move(callback)});
+                ready.notify_all();
             }
 
-            void clear_message_queue()
+            bool has_queued_work() const
             {
-                message_list.clear();
+                return (!response_list.empty() || !event_list.empty()) || !callback_list.empty();
+            }
+
+            void clear_receive_queue()
+            {
+                response_list.clear();
+                event_list.clear();
+                synchronous_id.reset();
+                synchronous_response.reset();
             }
 
             uint64_t get_session_generation()
@@ -124,6 +169,20 @@ namespace easyvrui
             {
                 const char *error_detail = engine_interface_get_last_error();
                 throw_request_error(json::parse((error_detail == nullptr) ? "{}" : error_detail, nullptr, false));
+            }
+
+            void send_request(json message, uint64_t id)
+            {
+                message[get_common_key(common_key_t::message_type)] = get_message_type_key(message_type_key_t::request);
+                message[get_common_key(common_key_t::id)] = id;
+                message[get_common_key(common_key_t::session_id)] = identity.at(get_common_key(common_key_t::session_id));
+                message[get_common_key(common_key_t::session_token)] = identity.at(get_common_key(common_key_t::session_token));
+                auto byte_buffer = encode_json(message);
+
+                if(engine_interface_send(client, reinterpret_cast<const uint8_t *>(byte_buffer.data()), byte_buffer.size()) != 0)
+                {
+                    throw_native_error();
+                }
             }
 
             json read_buffer(engine_interface_buffer_t &buffer)
@@ -282,7 +341,7 @@ namespace easyvrui
                 state->failure = nullptr;
                 state->accept_callback_flag = true;
                 state->cleanup_requested = false;
-                state->clear_message_queue();
+                state->clear_receive_queue();
             }
 
             state->reader = jthread([owner = state](stop_token stop)
@@ -306,7 +365,7 @@ namespace easyvrui
             return;
         }
 
-        deque<function<void()>> abandoned;
+        deque<implementation::queued_callback_t> abandoned;
         {
             lock_guard lock(state->gate);
             state->accept_callback_flag = false;
@@ -340,7 +399,7 @@ namespace easyvrui
         state->pending.clear();
         {
             lock_guard lock(state->gate);
-            state->clear_message_queue();
+            state->clear_receive_queue();
             state->failure = nullptr;
         }
     }
@@ -353,12 +412,13 @@ namespace easyvrui
         }
 
         auto retired = state;
-        deque<function<void()>> abandoned;
+        deque<implementation::queued_callback_t> abandoned;
         {
             lock_guard lock(retired->gate);
             retired->accept_callback_flag = false;
             retired->disconnected = true;
             retired->session_generation++;
+            retired->clear_receive_queue();
             abandoned.swap(retired->callback_list);
         }
 
@@ -390,10 +450,21 @@ namespace easyvrui
         retired->ready.notify_all();
     }
 
+    uint64_t connection::get_session_id() const
+    {
+        return get_connected() ? state->identity.value(get_common_key(common_key_t::session_id), uint64_t{0u}) : uint64_t{0u};
+    }
+
     bool connection::get_connected() const
     {
         lock_guard lock(state->gate);
         return (state->client != nullptr) && !state->disconnected;
+    }
+
+    bool connection::get_has_disconnected_session() const
+    {
+        lock_guard lock(state->gate);
+        return state->disconnected && !state->identity.is_null();
     }
 
     uint64_t connection::send(json message, function<void(const json &)> completion)
@@ -401,21 +472,20 @@ namespace easyvrui
         state->require_owner();
         open();
         uint64_t id = state->next_id++;
-        message[get_common_key(common_key_t::message_type)] = get_message_type_key(message_type_key_t::request);
-        message[get_common_key(common_key_t::id)] = id;
-        message[get_common_key(common_key_t::session_id)] = state->identity.at(get_common_key(common_key_t::session_id));
-        message[get_common_key(common_key_t::session_token)] = state->identity.at(get_common_key(common_key_t::session_token));
-        auto byte_buffer = encode_json(message);
 
         if(completion)
         {
             state->pending.emplace(id, move(completion));
         }
 
-        if(engine_interface_send(state->client, reinterpret_cast<const uint8_t *>(byte_buffer.data()), byte_buffer.size()) != 0)
+        try
+        {
+            state->send_request(move(message), id);
+        }
+        catch(...)
         {
             state->pending.erase(id);
-            implementation::throw_native_error();
+            throw;
         }
 
         return id;
@@ -433,59 +503,58 @@ namespace easyvrui
 
     json connection::request(json message, chrono::milliseconds timeout)
     {
-        struct request_state_t
-        {
-            bool ready = false;
-            json response;
-        };
-
-        auto result = make_shared<request_state_t>();
-
-        uint64_t id = send(move(message), [result](const json &response)
-        {
-            result->response = response;
-            result->ready = true;
-        });
-
+        state->require_owner();
+        open();
         auto owner = state;
-        const auto GENERATION = owner->get_session_generation();
-        auto now = chrono::steady_clock::now();
-        auto maximum_timeout = chrono::duration_cast<chrono::milliseconds>(chrono::steady_clock::time_point::max() - now);
-        auto deadline = (timeout >= maximum_timeout) ? chrono::steady_clock::time_point::max() : (now + max(timeout, chrono::milliseconds::zero()));
+        uint64_t id = owner->next_id++;
+        uint64_t generation;
+        {
+            lock_guard lock(owner->gate);
+            generation = owner->session_generation;
+            owner->synchronous_id = id;
+        }
+
+        json response;
 
         try
         {
-            while(!result->ready)
+            owner->send_request(move(message), id);
+            auto now = chrono::steady_clock::now();
+            auto maximum_timeout = chrono::duration_cast<chrono::milliseconds>(chrono::steady_clock::time_point::max() - now);
+            auto deadline = (timeout >= maximum_timeout) ? chrono::steady_clock::time_point::max() : (now + max(timeout, chrono::milliseconds::zero()));
+            unique_lock lock(owner->gate);
+
+            bool received = owner->ready.wait_until(lock, deadline, [&]()
             {
-                auto failure = pump_message_list();
+                return (owner->synchronous_response || (owner->session_generation != generation)) || (owner->disconnected || owner->failure);
+            });
 
-                if(result->ready)
+            REQUIRE(owner->session_generation == generation, error_key_t::service_disconnected);
+
+            if(!owner->synchronous_response)
+            {
+                if(owner->failure)
                 {
-                    break;
+                    rethrow_exception(owner->failure);
                 }
 
-                if(failure)
-                {
-                    rethrow_exception(failure);
-                }
-
-                REQUIRE(owner->get_session_generation() == GENERATION, error_key_t::service_disconnected);
-
-                if(chrono::steady_clock::now() >= deadline)
-                {
-                    fail(error_key_t::service_request_timeout);
-                }
-
-                wait_until(deadline);
+                REQUIRE(!received, error_key_t::service_disconnected);
+                fail(error_key_t::service_request_timeout);
             }
+
+            response = move(*owner->synchronous_response);
+            owner->synchronous_id.reset();
+            owner->synchronous_response.reset();
         }
         catch(...)
         {
-            owner->pending.erase(id);
+            lock_guard lock(owner->gate);
+            owner->synchronous_id.reset();
+            owner->synchronous_response.reset();
             throw;
         }
 
-        return get_response_value(result->response);
+        return get_response_value(response);
     }
 
     void connection::post(function<void()> callback)
@@ -495,8 +564,7 @@ namespace easyvrui
 
         if(state->accept_callback_flag)
         {
-            state->callback_list.push_back(move(callback));
-            state->ready.notify_all();
+            state->enqueue_callback(move(callback));
         }
     }
 
@@ -514,8 +582,7 @@ namespace easyvrui
 
                 if(dispatcher->accept_callback_flag)
                 {
-                    dispatcher->callback_list.push_back(move(callback));
-                    dispatcher->ready.notify_all();
+                    dispatcher->enqueue_callback(move(callback));
                 }
             }
         };
@@ -525,21 +592,20 @@ namespace easyvrui
     {
         auto owner = state;
         owner->require_owner();
-        uint64_t generation = 0u;
-        size_t message_count = 0u;
-        size_t callback_count = 0u;
+        uint64_t generation;
+        uint64_t cutoff;
         exception_ptr failure;
         {
             lock_guard lock(owner->gate);
             generation = owner->session_generation;
-            message_count = owner->message_list.size();
-            callback_count = owner->callback_list.size();
+            cutoff = owner->next_sequence;
             failure = owner->failure;
         }
 
-        for(size_t index = 0u;index < message_count;index++)
+        for(;;)
         {
             json message;
+            bool response;
             {
                 lock_guard lock(owner->gate);
 
@@ -548,15 +614,19 @@ namespace easyvrui
                     return {};
                 }
 
-                if(owner->message_list.empty())
+                response = !owner->response_list.empty() && (owner->event_list.empty() || (owner->response_list.front().sequence < owner->event_list.front().sequence));
+                auto &queue = response ? owner->response_list : owner->event_list;
+
+                if(queue.empty() || (queue.front().sequence >= cutoff))
                 {
                     break;
                 }
 
-                message = owner->take_front_message();
+                message = move(queue.front().message);
+                queue.pop_front();
             }
 
-            if(parse_message_type_key(message.value(get_common_key(common_key_t::message_type), string())) == message_type_key_t::response)
+            if(response)
             {
                 auto found = owner->pending.find(message.value(get_common_key(common_key_t::id), uint64_t{}));
 
@@ -573,7 +643,7 @@ namespace easyvrui
             }
         }
 
-        for(size_t index = 0u;index < callback_count;index++)
+        for(;;)
         {
             function<void()> callback;
             {
@@ -584,12 +654,12 @@ namespace easyvrui
                     return {};
                 }
 
-                if(!owner->accept_callback_flag || owner->callback_list.empty())
+                if((!owner->accept_callback_flag || owner->callback_list.empty()) || (owner->callback_list.front().sequence >= cutoff))
                 {
                     break;
                 }
 
-                callback = move(owner->callback_list.front());
+                callback = move(owner->callback_list.front().callback);
                 owner->callback_list.pop_front();
             }
 
@@ -619,6 +689,7 @@ namespace easyvrui
     {
         auto owner = state;
         owner->require_owner();
+        const auto GENERATION = owner->get_session_generation();
         const auto DEADLINE = chrono::steady_clock::now() + implementation::DRAIN_TIMEOUT;
         exception_ptr first_failure;
 
@@ -647,6 +718,11 @@ namespace easyvrui
                 {
                     first_failure = current_exception();
                 }
+            }
+
+            if(owner->get_session_generation() != GENERATION)
+            {
+                break;
             }
 
             if(!failure && (chrono::steady_clock::now() >= DEADLINE))
@@ -698,7 +774,7 @@ namespace easyvrui
             bool work_ready;
             {
                 lock_guard lock(owner->gate);
-                work_ready = !owner->message_list.empty() || !owner->callback_list.empty();
+                work_ready = owner->has_queued_work();
             }
 
             if(!owner->pending.empty() && !work_ready)
@@ -720,7 +796,7 @@ namespace easyvrui
 
         auto get_ready = [this]()
         {
-            return ((!state->message_list.empty() || !state->callback_list.empty()) || state->disconnected) || !state->accept_callback_flag;
+            return (state->has_queued_work() || state->disconnected) || !state->accept_callback_flag;
         };
 
         if(deadline)

@@ -1,4 +1,5 @@
 #include "error_encode.h"
+#include "easyvrui/serialization/wire_value.h"
 #include "easyvrui/serialization/protocol_key.h"
 #include "common/error.h"
 #include "localization/error.h"

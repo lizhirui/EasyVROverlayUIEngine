@@ -1,4 +1,5 @@
 #include "engine_interface.h"
+#include "easyvrui/localization/require.h"
 #include "client_session.h"
 #include "json_encode.h"
 #include "text_engine.h"

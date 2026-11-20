@@ -8,7 +8,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 2,
                 "name": "blank_label_preedit",
                 "property_map":
@@ -30,7 +29,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 3,
                 "name": "button_mode",
                 "property_map":
@@ -78,7 +76,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 4,
                 "name": "button_previous",
                 "property_map":
@@ -118,7 +115,7 @@
                     "text":
                     {
                         "type": "string",
-                        "value": "Previous page"
+                        "value": "上一页"
                     }
                 },
                 "type": "button"
@@ -126,7 +123,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 5,
                 "name": "button_next",
                 "property_map":
@@ -166,7 +162,7 @@
                     "text":
                     {
                         "type": "string",
-                        "value": "Next page"
+                        "value": "下一页"
                     }
                 },
                 "type": "button"
@@ -174,7 +170,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 6,
                 "name": "blank_candidate_area",
                 "property_map":
@@ -195,7 +190,6 @@
             }
         ],
         "collection_name": "",
-        "collection_text": "",
         "key": 1,
         "name": "pinyin_candidate_ui",
         "property_map":

@@ -1,4 +1,5 @@
 #include "tabpage.h"
+#include "tabcontrol.h"
 #include "core/ui_runtime.h"
 #include "render/render_context.h"
 #include <string>
@@ -23,6 +24,32 @@ namespace easyvrui
         catch(...)
         {
         }
+    }
+
+    const u32string &tabpage::get_text() const
+    {
+        return text;
+    }
+
+    void tabpage::set_text(const u32string &value)
+    {
+        auto retained = get_retained_owner();
+
+        if(text == value)
+        {
+            return;
+        }
+
+        auto previous = text;
+        u32string next = value;
+        text = next;
+
+        if(auto owner = dynamic_cast<tabcontrol *>(get_parent()))
+        {
+            owner->notify_page_text_changed(*this);
+        }
+
+        notify_property_changed(U"text", previous, next, &on_text_changed);
     }
 
     void tabpage::render(render_context &context) const

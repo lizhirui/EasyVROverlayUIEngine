@@ -1,4 +1,7 @@
 #include "grid.h"
+#include "easyvrui/serialization/wire_value.h"
+#include "easyvrui/common/require.h"
+#include "common/value_validation.h"
 #include "text_editor.h"
 #include "scrollpanel.h"
 #include "common/numeric_math.h"
@@ -100,26 +103,17 @@ namespace easyvrui
 
             auto create_selection_notification(grid &owner, const vector<grid_cell_t> &previous, int64_t previous_index) const
             {
-                auto next_active = active;
                 int64_t next_index = owner.get_selected_index();
                 bool changed = (previous != selection) || (previous_index != next_index);
 
-                return [&owner, previous_index, next_index, next_active, changed]()
+                return [&owner, previous_index, next_index, changed]()
                 {
                     owner.notify_property_changed(U"selected_index", previous_index, next_index);
 
                     if(changed)
                     {
                         owner.invalidate();
-                        event_data_t event{owner, {}, U"selection_changed"};
-                        event.data.insert(U"selected_index", next_index);
-
-                        if(next_active)
-                        {
-                            event.data.insert(U"row_index", next_active->row);
-                            event.data.insert(U"column_index", next_active->column);
-                        }
-
+                        event_args_t event;
                         owner.on_selection_changed.call(owner, event);
                     }
                 };
@@ -136,7 +130,7 @@ namespace easyvrui
                     edit_error.clear();
                     owner.invalidate();
                     owner.refresh_editor_focus(false);
-                    owner.emit_cell_event(owner.on_edit_cancelled, U"edit_cancelled", cell, &old);
+                    owner.emit_cell_event(owner.on_edit_cancelled, cell);
                 }
             }
     };
@@ -204,8 +198,16 @@ namespace easyvrui
         state->horizontal_offset = min(state->horizontal_offset, layout.maximum_column_offset);
         uint64_t next_vertical = state->scroll_offset;
         uint64_t next_horizontal = state->horizontal_offset;
-        notify_property_changed(U"scroll_offset", previous_vertical, next_vertical, &on_scroll_offset_changed);
-        notify_property_changed(U"horizontal_scroll_offset", previous_horizontal, next_horizontal, &on_horizontal_scroll_offset_changed);
+
+        if(previous_vertical != next_vertical)
+        {
+            notify_viewport_changed();
+        }
+
+        if(previous_horizontal != next_horizontal)
+        {
+            notify_viewport_changed();
+        }
     }
 
     void grid::set_horizontal_scrollbar_enabled(bool value)
@@ -264,7 +266,7 @@ namespace easyvrui
         auto notify_selection = state->create_selection_notification(*this, previous_selection, previous_selected);
         clamp_view();
         invalidate();
-        event_data_t event{*this, {}, U"column_list_changed"};
+        event_args_t event;
         on_column_list_changed.call(*this, event);
         notify_selection();
     }
@@ -420,7 +422,7 @@ namespace easyvrui
         u32string error;
         REQUIRE(write_cell_value(row, column, value, error), error_key_t::grid_value_rejected, convert_u32str_to_str(error));
         invalidate();
-        emit_cell_event(on_cell_value_changed, U"cell_value_changed", {row, column}, &value);
+        emit_cell_event(on_cell_value_changed, {row, column});
     }
 
     void grid::set_data_provider(uint64_t row_count, value_provider_t reader, value_writer_t writer)
@@ -754,6 +756,7 @@ namespace easyvrui
         else
         {
             select_cell(static_cast<uint64_t>(value), state->active ? state->active->column : 0u);
+            reveal_row(static_cast<uint64_t>(value));
         }
     }
 
@@ -768,7 +771,11 @@ namespace easyvrui
         auto previous_value = state->scroll_offset;
         state->scroll_offset = min(value, get_layout().maximum_row_offset);
         state->hover.reset();
-        notify_property_changed(U"scroll_offset", previous_value, state->scroll_offset, &on_scroll_offset_changed);
+
+        if(previous_value != state->scroll_offset)
+        {
+            notify_viewport_changed();
+        }
     }
 
     uint64_t grid::get_horizontal_scroll_offset() const
@@ -782,7 +789,11 @@ namespace easyvrui
         auto previous_value = state->horizontal_offset;
         state->horizontal_offset = min(value, get_layout().maximum_column_offset);
         state->hover.reset();
-        notify_property_changed(U"horizontal_scroll_offset", previous_value, state->horizontal_offset, &on_horizontal_scroll_offset_changed);
+
+        if(previous_value != state->horizontal_offset)
+        {
+            notify_viewport_changed();
+        }
     }
 
     uint64_t grid::get_row_height() const
@@ -878,12 +889,10 @@ namespace easyvrui
 
         refresh_editor_viewport();
         invalidate();
-        event_data_t event{*this, {}, U"column_width_changed"};
-        event.data.insert(U"column_index", column);
-        event.data.insert(U"width", value);
+        grid_column_event_args_t event{{}, static_cast<size_t>(column), value};
         on_column_width_changed.call(*this, event);
-        event.name = U"column_list_changed";
-        on_column_list_changed.call(*this, event);
+        event_args_t changed;
+        on_column_list_changed.call(*this, changed);
     }
 
     grid::scrollbar_geometry_t grid::get_scrollbar_geometry(bool vertical) const
@@ -1075,28 +1084,10 @@ namespace easyvrui
         return state->edit_error;
     }
 
-    void grid::emit_cell_event(event_container<event_data_t &> &handler, const u32string &name, grid_cell_t cell, const grid_value_t *value)
+    void grid::emit_cell_event(event_container<grid_cell_event_args_t> &handler, grid_cell_t cell, const u32string &error)
     {
         auto retained_owner = get_retained_owner();
-        event_data_t event{*this, {}, name};
-        event.data.insert(U"row_index", cell.row);
-        event.data.insert(U"column_index", cell.column);
-
-        if(value)
-        {
-            visit([&event](const auto &item)
-            {
-                event.data.insert(U"value", item);
-            },
-            *value);
-        }
-
-        if(name == U"edit_failed")
-        {
-            event.data.insert(U"error", state->edit_error);
-            event.data.insert(U"text", state->edit_text);
-        }
-
+        grid_cell_event_args_t event{{}, cell.row, cell.column, error};
         handler.call(*this, event);
     }
 
@@ -1222,7 +1213,7 @@ namespace easyvrui
         state->editor.select(0u, static_cast<uint64_t>(state->edit_text.size()));
         invalidate();
         refresh_editor_focus(true);
-        emit_cell_event(on_edit_started, U"edit_started", cell, &value);
+        emit_cell_event(on_edit_started, cell);
         return true;
     }
 
@@ -1347,7 +1338,7 @@ namespace easyvrui
 
         if(state->edit_cell)
         {
-            emit_cell_event(on_edit_failed, U"edit_failed", *state->edit_cell, &state->old_value);
+            emit_cell_event(on_edit_failed, *state->edit_cell, state->edit_error);
         }
 
         return false;
@@ -1485,8 +1476,8 @@ namespace easyvrui
         state->edit_error.clear();
         invalidate();
         refresh_editor_focus(false);
-        emit_cell_event(on_cell_value_changed, U"cell_value_changed", cell, &value);
-        emit_cell_event(on_edit_committed, U"edit_committed", cell, &value);
+        emit_cell_event(on_cell_value_changed, cell);
+        emit_cell_event(on_edit_committed, cell);
         return true;
     }
 
@@ -1564,7 +1555,7 @@ namespace easyvrui
             if((same && !extend) && (!toggle && ((now - state->last_click_time) <= implementation::DOUBLE_CLICK_INTERVAL)))
             {
                 state->last_click.reset();
-                emit_cell_event(on_cell_double_click, U"cell_double_click", cell);
+                emit_cell_event(on_cell_double_click, cell);
             }
             else
             {
@@ -1635,35 +1626,35 @@ namespace easyvrui
         finish_cell_activation();
     }
 
-    void grid::process_input(event_data_t &event)
+    void grid::process_input(control_input_event_args_t &event)
     {
         auto retained_owner = get_retained_owner();
         selection_control::process_input(event);
 
-        if((event.name == U"pointer_down") || (event.name == U"click"))
+        if((event.type == control_input_type_t::pointer_down) || (event.type == control_input_type_t::click))
         {
-            if(event.data.contains(U"ctrl"))
+            if(true)
             {
-                state->ctrl = event.data.get_property<bool>(U"ctrl");
+                state->ctrl = event.ctrl;
             }
 
-            if(event.data.contains(U"shift"))
+            if(true)
             {
-                state->shift = event.data.get_property<bool>(U"shift");
+                state->shift = event.shift;
             }
         }
 
-        if(event.name == U"pointer_leave")
+        if(event.type == control_input_type_t::pointer_leave)
         {
             state->hover.reset();
             state->header_hover = -1;
             invalidate();
         }
-        else if((event.name == U"pointer_move") || (event.name == U"pointer_down"))
+        else if((event.type == control_input_type_t::pointer_move) || (event.type == control_input_type_t::pointer_down))
         {
             auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
-            double x = event.data.get_property<double>(U"left") - rectangle.left;
-            double y = event.data.get_property<double>(U"top") - rectangle.top;
+            double x = event.left - rectangle.left;
+            double y = event.top - rectangle.top;
             update_hover(x, y);
 
             if(state->choice_cell)
@@ -1676,7 +1667,7 @@ namespace easyvrui
                     invalidate();
                 }
 
-                if(event.name == U"pointer_down")
+                if(event.type == control_input_type_t::pointer_down)
                 {
                     if(index >= 0)
                     {
@@ -1690,13 +1681,13 @@ namespace easyvrui
                 }
             }
 
-            if(event.name == U"pointer_down")
+            if(event.type == control_input_type_t::pointer_down)
             {
                 state->pressed = state->hover;
                 state->header_pressed = state->header_hover;
             }
         }
-        else if(event.name == U"click")
+        else if(event.type == control_input_type_t::click)
         {
             auto cell = state->pressed;
             int64_t header = state->header_pressed;
@@ -1705,8 +1696,7 @@ namespace easyvrui
 
             if((header >= 0) && (header == state->header_hover))
             {
-                event_data_t clicked{*this, {}, U"column_click"};
-                clicked.data.insert(U"column_index", static_cast<uint64_t>(header));
+                grid_column_event_args_t clicked{{}, static_cast<size_t>(header), state->column_list[static_cast<size_t>(header)].width};
                 on_column_click.call(*this, clicked);
             }
             else if(cell && (cell == state->hover))
@@ -1714,11 +1704,11 @@ namespace easyvrui
                 activate_cell(*cell, state->shift, state->ctrl);
             }
         }
-        else if((event.name == U"scroll") && get_enabled())
+        else if((event.type == control_input_type_t::scroll) && get_enabled())
         {
             close_choice_popup();
-            int64_t step = event.data.get_property<int64_t>(U"steps");
-            bool horizontal = event.data.contains(U"horizontal") && event.data.get_property<bool>(U"horizontal");
+            int64_t step = event.steps;
+            bool horizontal = event.horizontal;
             uint64_t offset = horizontal ? state->horizontal_offset : state->scroll_offset;
             uint64_t maximum = horizontal ? get_maximum_horizontal_scroll_offset() : get_maximum_scroll_offset();
             uint64_t distance = (step < 0) ? (static_cast<uint64_t>(-(step + int64_t{1})) + 1u) : static_cast<uint64_t>(step);
@@ -1733,12 +1723,12 @@ namespace easyvrui
                 set_scroll_offset(offset);
             }
         }
-        else if((event.name == U"key_down") && get_enabled())
+        else if((event.type == control_input_type_t::key_down) && get_enabled())
         {
-            const auto &key = event.data.get_property<u32string>(U"key");
+            const auto &key = event.key;
             auto key_type = parse_keyboard_key(key);
-            state->ctrl = event.data.contains(U"ctrl") && event.data.get_property<bool>(U"ctrl");
-            state->shift = event.data.contains(U"shift") && event.data.get_property<bool>(U"shift");
+            state->ctrl = event.ctrl;
+            state->shift = event.shift;
 
             if((key_type == keyboard_key_t::control) || ((key_type == keyboard_key_t::left_control) || (key_type == keyboard_key_t::right_control)))
             {
@@ -1799,7 +1789,7 @@ namespace easyvrui
                     }
                 }
 
-                event.data.insert(U"handled", true);
+                event.handled = true;
                 return;
             }
 
@@ -1808,14 +1798,14 @@ namespace easyvrui
                 if(state->active)
                 {
                     auto cell = *state->active;
-                    emit_cell_event(on_cell_double_click, U"cell_double_click", cell);
+                    emit_cell_event(on_cell_double_click, cell);
 
                     if(!begin_choice(cell.row, cell.column))
                     {
                         begin_edit(cell.row, cell.column);
                     }
 
-                    event.data.insert(U"handled", true);
+                    event.handled = true;
                 }
             }
             else if((((((key == U"ArrowDown") || (key == U"Down")) || (key == U"ArrowUp")) || (key == U"Up")) || (key == U"ArrowLeft")) || (key == U"ArrowRight"))
@@ -1856,9 +1846,9 @@ namespace easyvrui
                 }
             }
         }
-        else if(event.name == U"key_up")
+        else if(event.type == control_input_type_t::key_up)
         {
-            const auto &key = event.data.get_property<u32string>(U"key");
+            const auto &key = event.key;
 
             if(key == U"Control")
             {
@@ -1869,7 +1859,7 @@ namespace easyvrui
                 state->shift = false;
             }
         }
-        else if(event.name == U"focus_out")
+        else if(event.type == control_input_type_t::focus_out)
         {
             close_choice_popup();
             cancel_edit();
@@ -2146,7 +2136,7 @@ namespace easyvrui
         state->create_selection_notification(*this, previous, previous_index)();
     }
 
-    void grid::scroll_into_view(uint64_t index)
+    void grid::reveal_row(uint64_t index)
     {
         uint64_t count = get_row_count();
 
@@ -2167,28 +2157,5 @@ namespace easyvrui
         {
             set_scroll_offset((index - visible_count) + uint64_t{1u});
         }
-    }
-
-    view_state grid::capture_view_state() const
-    {
-        return view_state::create_grid(get_scroll_offset(), get_horizontal_scroll_offset());
-    }
-
-    void grid::restore_view_state(const view_state &value)
-    {
-        if(value.get_empty())
-        {
-            return;
-        }
-
-        auto retained = get_retained_owner();
-        auto position = value.get_grid_position();
-        set_scroll_offset(position[0u]);
-        set_horizontal_scroll_offset(position[1u]);
-    }
-
-    uint64_t grid::get_first_visible_index() const
-    {
-        return std::min(get_scroll_offset(), get_maximum_scroll_offset());
     }
 }

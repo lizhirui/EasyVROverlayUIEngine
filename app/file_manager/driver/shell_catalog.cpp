@@ -1,4 +1,5 @@
 #include "shell_catalog.h"
+#include "../application_support.h"
 #include <easyvrui.h>
 #include <Windows.h>
 #include <commctrl.h>
@@ -192,7 +193,7 @@ class shell_catalog::implementation
 
                 if(status == NO_ERROR)
                 {
-                    return easyvrui::convert_wstr_to_u32str(buffer.data());
+                    return file_manager_support::convert_wstr_to_u32str(buffer.data());
                 }
 
                 if((status != ERROR_MORE_DATA) || ((static_cast<size_t>(length) <= buffer.size()) || (length > MAXIMUM_NETWORK_NAME_LENGTH)))
@@ -255,7 +256,7 @@ class shell_catalog::implementation
 
             if(!result.network_target.empty() && !result.display_name.empty())
             {
-                auto target = easyvrui::convert_u32str_to_wstr(result.network_target);
+                auto target = file_manager_support::convert_u32str_to_wstr(result.network_target);
                 auto separator = target.find(L'\\', 2u);
                 auto server = target.substr(0u, separator);
                 bool present = false;

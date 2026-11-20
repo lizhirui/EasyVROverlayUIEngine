@@ -1,4 +1,5 @@
 #include "scrollpanel.h"
+#include "common/value_validation.h"
 #include "internal/control_access.h"
 #include "window.h"
 #include "common/value.h"
@@ -108,8 +109,16 @@ namespace easyvrui
         uint64_t next_horizontal = horizontal_scroll_offset;
         uint64_t next_vertical = vertical_scroll_offset;
         notify_property_changed(U"horizontal_scrollbar_visible", previous, value, &on_horizontal_scrollbar_visible_changed);
-        notify_property_changed(U"horizontal_scroll_offset", previous_horizontal, next_horizontal, &on_horizontal_scroll_offset_changed);
-        notify_property_changed(U"vertical_scroll_offset", previous_vertical, next_vertical, &on_vertical_scroll_offset_changed);
+
+        if(previous_horizontal != next_horizontal)
+        {
+            notify_viewport_changed();
+        }
+
+        if(previous_vertical != next_vertical)
+        {
+            notify_viewport_changed();
+        }
     }
 
     bool scrollpanel::get_vertical_scrollbar_visible() const
@@ -129,8 +138,16 @@ namespace easyvrui
         uint64_t next_horizontal = horizontal_scroll_offset;
         uint64_t next_vertical = vertical_scroll_offset;
         notify_property_changed(U"vertical_scrollbar_visible", previous, value, &on_vertical_scrollbar_visible_changed);
-        notify_property_changed(U"horizontal_scroll_offset", previous_horizontal, next_horizontal, &on_horizontal_scroll_offset_changed);
-        notify_property_changed(U"vertical_scroll_offset", previous_vertical, next_vertical, &on_vertical_scroll_offset_changed);
+
+        if(previous_horizontal != next_horizontal)
+        {
+            notify_viewport_changed();
+        }
+
+        if(previous_vertical != next_vertical)
+        {
+            notify_viewport_changed();
+        }
     }
 
     uint64_t scrollpanel::get_horizontal_scroll_offset() const
@@ -143,7 +160,11 @@ namespace easyvrui
         auto retained_owner = get_retained_owner();
         auto previous = horizontal_scroll_offset;
         horizontal_scroll_offset = min(value, get_maximum_offset(true));
-        notify_property_changed(U"horizontal_scroll_offset", previous, horizontal_scroll_offset, &on_horizontal_scroll_offset_changed);
+
+        if(previous != horizontal_scroll_offset)
+        {
+            notify_viewport_changed();
+        }
     }
 
     uint64_t scrollpanel::get_vertical_scroll_offset() const
@@ -156,7 +177,11 @@ namespace easyvrui
         auto retained_owner = get_retained_owner();
         auto previous = vertical_scroll_offset;
         vertical_scroll_offset = min(value, get_maximum_offset(false));
-        notify_property_changed(U"vertical_scroll_offset", previous, vertical_scroll_offset, &on_vertical_scroll_offset_changed);
+
+        if(previous != vertical_scroll_offset)
+        {
+            notify_viewport_changed();
+        }
     }
 
     uint64_t scrollpanel::get_maximum_vertical_scroll_offset() const
@@ -323,37 +348,37 @@ namespace easyvrui
         return get_clipped_rectangle(child);
     }
 
-    void scrollpanel::process_input(event_data_t &event)
+    void scrollpanel::process_input(control_input_event_args_t &event)
     {
         container_control::process_input(event);
 
-        if(((event.name == U"scroll") && get_enabled()) && vertical_scrollbar_visible)
+        if(((event.type == control_input_type_t::scroll) && get_enabled()) && vertical_scrollbar_visible)
         {
-            update_scroll_from_steps(event.data.get_property<int64_t>(U"steps"));
+            update_scroll_from_steps(event.steps);
             return;
         }
 
-        if(event.name == U"pointer_up")
+        if(event.type == control_input_type_t::pointer_up)
         {
             drag_axis = drag_axis_t::none;
             invalidate();
             return;
         }
 
-        if((!get_enabled() || !get_visible()) || ((event.name != U"pointer_down") && (event.name != U"pointer_move")))
+        if((!get_enabled() || !get_visible()) || ((event.type != control_input_type_t::pointer_down) && (event.type != control_input_type_t::pointer_move)))
         {
             return;
         }
 
-        double left = event.data.get_property<double>(U"left");
-        double top = event.data.get_property<double>(U"top");
+        double left = event.left;
+        double top = event.top;
 
         if(!isfinite(left) || !isfinite(top))
         {
             return;
         }
 
-        if(event.name == U"pointer_move")
+        if(event.type == control_input_type_t::pointer_move)
         {
             update_scrollbar_drag((drag_axis == drag_axis_t::vertical) ? top : left);
             return;
@@ -451,8 +476,16 @@ namespace easyvrui
         vertical_scroll_offset = min(vertical_scroll_offset, get_maximum_offset(false));
         uint64_t next_horizontal = horizontal_scroll_offset;
         uint64_t next_vertical = vertical_scroll_offset;
-        notify_property_changed(U"horizontal_scroll_offset", previous_horizontal, next_horizontal, &on_horizontal_scroll_offset_changed);
-        notify_property_changed(U"vertical_scroll_offset", previous_vertical, next_vertical, &on_vertical_scroll_offset_changed);
+
+        if(previous_horizontal != next_horizontal)
+        {
+            notify_viewport_changed();
+        }
+
+        if(previous_vertical != next_vertical)
+        {
+            notify_viewport_changed();
+        }
     }
 
     void scrollpanel::set_visible(bool value)
@@ -477,23 +510,5 @@ namespace easyvrui
         }
 
         container_control::set_enabled(value);
-    }
-
-    view_state scrollpanel::capture_view_state() const
-    {
-        return view_state::create_panel(get_horizontal_scroll_offset(), get_vertical_scroll_offset());
-    }
-
-    void scrollpanel::restore_view_state(const view_state &value)
-    {
-        if(value.get_empty())
-        {
-            return;
-        }
-
-        auto retained = get_retained_owner();
-        auto position = value.get_panel_position();
-        set_horizontal_scroll_offset(position[0u]);
-        set_vertical_scroll_offset(position[1u]);
     }
 }

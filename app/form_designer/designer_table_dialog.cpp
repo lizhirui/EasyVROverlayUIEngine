@@ -1,4 +1,5 @@
 #include "designer_table_dialog.h"
+#include "application_support.h"
 #include <easyvrui.h>
 #include <algorithm>
 #include <charconv>
@@ -17,9 +18,9 @@ using namespace easyvrui;
 class designer_table_dialog::content_grid : public grid
 {
     protected:
-        void process_input(event_data_t &event) override
+        void process_input(control_input_event_args_t &event) override
         {
-            if((event.name == U"focus_out") && get_editing())
+            if((event.type == control_input_type_t::focus_out) && get_editing())
             {
                 commit_edit();
             }
@@ -49,7 +50,7 @@ bool designer_table_dialog::validate_cell(grid_cell_t cell, const grid_value_t &
     }
     else if(const auto *text = get_if<u32string>(&value))
     {
-        string encoded = convert_u32str_to_str(*text);
+        string encoded = form_designer_support::convert_u32str_to_str(*text);
         uint64_t positive_value = 0u;
         auto parsed = from_chars(encoded.data(), encoded.data() + encoded.size(), positive_value);
 
@@ -59,7 +60,7 @@ bool designer_table_dialog::validate_cell(grid_cell_t cell, const grid_value_t &
         }
     }
 
-    error = convert_str_to_u32str(engine_error(error_key_t::positive_rect_required).what());
+    error = form_designer_support::convert_str_to_u32str(engine_error(error_key_t::positive_rect_required).what());
     return false;
 }
 
@@ -94,7 +95,7 @@ void designer_table_dialog::show_edit_error(const u32string &error)
             dialog->grid_content->cancel_edit();
         }
 
-        messagebox(error, dialog->language.get_text(U"edit_collection"), messagebox_button_set_t::ok, messagebox_result_t::none, dialog.get(), messagebox_icon_t::error);
+        messagebox(error, dialog->language.get_text(U"edit_collection"), messagebox_button_set_t::ok, messagebox_icon_t::error, dialog_result_t::none, dialog.get());
     });
 }
 
@@ -153,7 +154,7 @@ void designer_table_dialog::execute_action(const u32string &action)
             return;
         }
 
-        close("ok");
+        set_dialog_result(easyvrui::dialog_result_t::ok);
         return;
     }
 
@@ -198,7 +199,7 @@ void designer_table_dialog::bind_action(const u32string &action)
     auto button_action = dynamic_pointer_cast<button>(get_control_list()[U"button_" + action].shared_from_this());
     button_action->set_text(language.get_text(action));
 
-    button_action->on_click += [this, action](control_base &, event_data_t &)
+    button_action->on_click += [this, action](control_base &, event_args_t &)
     {
         execute_action(action);
     };
@@ -219,9 +220,9 @@ designer_table_dialog::designer_table_dialog(const u32string &name) : designer_t
         return !token.expired() && validate_cell(cell, value, error);
     });
 
-    grid_content->on_edit_failed += [this](control_base &, event_data_t &event)
+    grid_content->on_edit_failed += [this](control_base &, grid_cell_event_args_t &event)
     {
-        show_edit_error(event.data.get_property<u32string>(U"error"));
+        show_edit_error(event.error);
     };
 
     bind_action(U"add");
@@ -262,7 +263,7 @@ void designer_table_dialog::set_positive_integer_column_list(vector<uint64_t> va
 {
     for(uint64_t column : value)
     {
-        REQUIRE(column < static_cast<uint64_t>(column_list.size()), error_key_t::grid_cell_type_mismatch);
+        FORM_DESIGNER_REQUIRE(column < static_cast<uint64_t>(column_list.size()), error_key_t::grid_cell_type_mismatch);
     }
 
     positive_integer_column_list = move(value);

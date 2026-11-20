@@ -75,8 +75,6 @@ namespace easyvrui
             return false;
         }
 
-        json result = json::array();
-
         for(const auto &path : path_list)
         {
             error_code error;
@@ -86,13 +84,11 @@ namespace easyvrui
                 set_status_text(language_pack::get_current().get_text(U"dialog_existing_file_required"));
                 return true;
             }
-
-            result.push_back(convert_u32str_to_str(path.u32string()));
         }
 
         selected_path_list = path_list;
 
-        if(!close(result))
+        if(!complete(dialog_result_t::ok))
         {
             selected_path_list.clear();
         }

@@ -34,7 +34,7 @@ namespace easyvrui
             return;
         }
 
-        property_value previous = text;
+        auto previous = text;
         text = next;
         notify_property_changed(U"text", previous, text, &on_text_changed);
     }
@@ -53,12 +53,12 @@ namespace easyvrui
             return;
         }
 
-        property_value previous = checked;
+        auto previous = checked;
         checked = next;
         notify_property_changed(U"checked", previous, checked, &on_checked_changed);
     }
 
-    void checkbox::process_input(event_data_t &event)
+    void checkbox::process_input(control_input_event_args_t &event)
     {
         text_control::process_input(event);
 
@@ -67,13 +67,13 @@ namespace easyvrui
             return;
         }
 
-        if(event.name == U"click")
+        if(event.type == control_input_type_t::click)
         {
             set_checked(!get_checked());
         }
-        else if((event.name == U"key_down") && event.data.contains(U"key"))
+        else if((event.type == control_input_type_t::key_down) && !event.key.empty())
         {
-            auto key = parse_keyboard_key(event.data.get_property<u32string>(U"key"));
+            auto key = parse_keyboard_key(event.key);
 
             if((key == keyboard_key_t::space) || (key == keyboard_key_t::enter))
             {

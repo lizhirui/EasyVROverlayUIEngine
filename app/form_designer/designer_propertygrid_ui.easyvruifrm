@@ -8,7 +8,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 2,
                 "name": "blank_table",
                 "property_map":
@@ -26,42 +25,9 @@
                     }
                 },
                 "type": "blank"
-            },
-            {
-                "child_list": [],
-                "collection_name": "control_list",
-                "collection_text": "",
-                "key": 3,
-                "name": "tooltip_property_error",
-                "property_map":
-                {
-                    "font":
-                    {
-                        "type": "font",
-                        "value":
-                        {
-                            "bold": false,
-                            "family": "Segoe UI",
-                            "italic": false,
-                            "size": 18
-                        }
-                    },
-                    "foreground_color":
-                    {
-                        "type": "uint32",
-                        "value": 3521048831
-                    },
-                    "visible":
-                    {
-                        "type": "bool",
-                        "value": false
-                    }
-                },
-                "type": "tooltip"
             }
         ],
         "collection_name": "",
-        "collection_text": "",
         "key": 1,
         "name": "designer_propertygrid_ui",
         "property_map":

@@ -10,12 +10,12 @@ namespace easyvrui
 {
     using namespace std;
 
-    optional<u32string> inputbox(const u32string &prompt, const u32string &title, const u32string &initial_text, window *owner, uint64_t max_length)
+    optional<u32string> inputbox(const u32string &prompt, const u32string &title, const u32string &default_text, uint64_t max_length, window *owner)
     {
         auto dialog = make_shared<inputbox_window>(U"inputbox");
         dialog->set_prompt(prompt);
         dialog->set_max_length(max_length);
-        dialog->set_text(initial_text);
+        dialog->set_text(default_text);
 
         if(!title.empty())
         {

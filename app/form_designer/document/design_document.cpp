@@ -1,4 +1,7 @@
 #include "design_document.h"
+#include "../design_property_map.h"
+#include <json.hpp>
+#include "../application_support.h"
 #include "../driver/design_file.h"
 #include "design_serialization.h"
 #include "../export/design_schema.h"
@@ -35,7 +38,7 @@ class design_document::implementation
         vector<design_node_t> undo_list;
         vector<design_node_t> redo_list;
         optional<design_node_t> transaction;
-        json saved_root;
+        nlohmann::json saved_root;
         filesystem::path path;
 
         template <typename node_type>
@@ -87,21 +90,6 @@ class design_document::implementation
             return *node;
         }
 
-        static void validate_tree_node_list(const vector<tree_node_t> &node_list, set<u32string> &name_set)
-        {
-            for(const auto &node : node_list)
-            {
-                validate_name(node.name);
-
-                if(!name_set.insert(node.name).second)
-                {
-                    throw designer_error(U"designer_duplicate_name", "tree node name is unique");
-                }
-
-                validate_tree_node_list(node.child_list, name_set);
-            }
-        }
-
         static void validate_tree(const design_node_t &root)
         {
             set<uint64_t> key_set;
@@ -113,7 +101,7 @@ class design_document::implementation
                     throw designer_error(U"designer_key", "node_key_is_valid_and_unique");
                 }
 
-                validate_name(node.name);
+                validate_design_name(node.name);
 
                 if((depth > 0u) && (design_schema::get_control_registration(node.type).node_type == designer_node_type_t::surface))
                 {
@@ -159,7 +147,6 @@ class design_document::implementation
                     }
 
                     set<u32string> tree_name_set;
-                    validate_tree_node_list(node.node_list, tree_name_set);
                 }
 
                 if(!node.button_list.empty())
@@ -173,7 +160,7 @@ class design_document::implementation
 
                     for(const auto &button : node.button_list)
                     {
-                        validate_name(button.name);
+                        validate_design_name(button.name);
 
                         if(!button_name_set.insert(button.name).second)
                         {
@@ -288,13 +275,13 @@ class design_document::implementation
                 throw designer_error(U"designer_extension", "target.extension() == .easyvruifrm");
             }
 
-            auto name = convert_wstr_to_u32str(target.stem().wstring());
-            validate_name(name);
+            auto name = form_designer_support::convert_wstr_to_u32str(target.stem().wstring());
+            validate_design_name(name);
             auto next_root = root;
             next_root.name = name;
             implementation::validate_tree(next_root);
-            json saved = design_serialization::encode_node(next_root);
-            json description{{"format", "easyvruifrm"}, {"next_key", next_key}, {"root", saved}};
+            nlohmann::json saved = design_serialization::encode_node(next_root);
+            nlohmann::json description{{"format", "easyvruifrm"}, {"next_key", next_key}, {"root", saved}};
             auto next_undo_list = undo_list;
             auto next_redo_list = redo_list;
 
@@ -329,12 +316,12 @@ class design_document::implementation
             path = move(target);
         }
 
-        json get_description() const
+        nlohmann::json get_description() const
         {
-            return json{{"format", "easyvruifrm"}, {"next_key", next_key}, {"root", design_serialization::encode_node(root)}};
+            return nlohmann::json{{"format", "easyvruifrm"}, {"next_key", next_key}, {"root", design_serialization::encode_node(root)}};
         }
 
-        void load_description(const json &value)
+        void load_description(const nlohmann::json &value)
         {
             require_no_transaction();
 
@@ -358,14 +345,14 @@ class design_document::implementation
             };
 
             find_maximum(next_root);
-            uint64_t next = get<uint64_t>(design_serialization::decode_property(json{{"type", "uint64"}, {"value", value.at("next_key")}}));
+            uint64_t next = get<uint64_t>(design_serialization::decode_property(nlohmann::json{{"type", "uint64"}, {"value", value.at("next_key")}}));
 
             if(next <= maximum)
             {
                 throw designer_error(U"designer_key", "next > maximum");
             }
 
-            json clean = design_serialization::encode_node(next_root);
+            nlohmann::json clean = design_serialization::encode_node(next_root);
             root = move(next_root);
             next_key = next;
             saved_root = move(clean);
@@ -413,7 +400,7 @@ uint64_t design_document::get_parent_key(uint64_t key) const
     return (parent == nullptr) ? 0u : parent->key;
 }
 
-uint64_t design_document::add_control(uint64_t parent_key, const u32string &type, const u32string &name, const u32string &collection_name, const u32string &collection_text)
+uint64_t design_document::add_control(uint64_t parent_key, const u32string &type, const u32string &name, const u32string &collection_name, const u32string &page_text)
 {
     if(state->next_key == numeric_limits<uint64_t>::max())
     {
@@ -429,7 +416,12 @@ uint64_t design_document::add_control(uint64_t parent_key, const u32string &type
         node.type = type;
         node.name = name;
         node.collection_name = collection_name;
-        node.collection_text = collection_text;
+
+        if((type == U"tabpage") && !page_text.empty())
+        {
+            node.property_map.insert(U"text", page_text);
+        }
+
         state->get_node(parent_key).child_list.push_back(move(node));
     });
 
@@ -468,7 +460,7 @@ void design_document::rename_node(uint64_t key, const u32string &name)
     });
 }
 
-void design_document::set_node_list(uint64_t key, vector<tree_node_t> value)
+void design_document::set_node_list(uint64_t key, vector<design_tree_node_t> value)
 {
     state->mutate([&]()
     {
@@ -536,7 +528,7 @@ void design_document::set_row_list(uint64_t key, vector<vector<grid_value_t>> va
     });
 }
 
-void design_document::set_property(uint64_t key, const u32string &name, property_value value)
+void design_document::set_property(uint64_t key, const u32string &name, design_property_value_t value)
 {
     if(name == design_schema::get_property_name(get_node(key).type, designer_property_role_t::identity))
     {
@@ -556,8 +548,8 @@ void design_document::set_property(uint64_t key, const u32string &name, property
 
     if(state->transaction)
     {
-        validate_name(name);
-        json encoded = design_serialization::encode_property(value);
+        validate_design_name(name);
+        nlohmann::json encoded = design_serialization::encode_property(value);
         auto &property_map = state->get_node(key).property_map;
 
         if(property_map.contains(name) && (design_serialization::encode_property(property_map.get_value(name)) == encoded))
@@ -565,7 +557,7 @@ void design_document::set_property(uint64_t key, const u32string &name, property
             return;
         }
 
-        property_container next = property_map;
+        design_property_map next = property_map;
         next.remove(name);
         next.insert(name, move(value));
         design_node_t candidate;
@@ -598,12 +590,9 @@ void design_document::remove_property(uint64_t key, const u32string &name)
     });
 }
 
-void design_document::set_collection_text(uint64_t key, const u32string &text)
+void design_document::set_page_text(uint64_t key, const u32string &text)
 {
-    state->mutate([&]()
-    {
-        state->get_node(key).collection_text = text;
-    });
+    set_property(key, U"text", text);
 }
 
 void design_document::move_node(uint64_t key, uint64_t parent_key, const u32string &collection_name, size_t index)
@@ -735,7 +724,7 @@ void design_document::load_json_text(const string &text)
 {
     try
     {
-        state->load_description(json::parse(text));
+        state->load_description(nlohmann::json::parse(text));
         state->path.clear();
     }
     catch(const designer_error &)
@@ -744,7 +733,7 @@ void design_document::load_json_text(const string &text)
     }
     catch(const exception &)
     {
-        throw designer_error(U"designer_format", "json::parse(text)");
+        throw designer_error(U"designer_format", "nlohmann::json::parse(text)");
     }
 }
 
@@ -763,10 +752,10 @@ void design_document::load(const filesystem::path &path)
     try
     {
         filesystem::path target = design_file::get_actual_path(path);
-        json description = json::parse(design_file::read_text(target));
-        auto name = convert_wstr_to_u32str(target.stem().wstring());
-        validate_name(name);
-        description.at("root").at("name") = convert_u32str_to_str(name);
+        nlohmann::json description = nlohmann::json::parse(design_file::read_text(target));
+        auto name = form_designer_support::convert_wstr_to_u32str(target.stem().wstring());
+        validate_design_name(name);
+        description.at("root").at("name") = form_designer_support::convert_u32str_to_str(name);
         state->load_description(description);
         state->path = move(target);
     }
@@ -776,6 +765,6 @@ void design_document::load(const filesystem::path &path)
     }
     catch(const exception &)
     {
-        throw designer_error(U"designer_format", "load_description(json::parse(read_text(path)))");
+        throw designer_error(U"designer_format", "load_description(nlohmann::json::parse(read_text(path)))");
     }
 }

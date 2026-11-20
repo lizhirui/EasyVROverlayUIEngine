@@ -1,6 +1,7 @@
 #pragma once
 
 #include "easyvrui/common/error.h"
+#include "easyvrui/common/require.h"
 #include <cmath>
 #include <cstdint>
 

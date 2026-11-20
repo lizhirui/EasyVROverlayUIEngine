@@ -1,6 +1,6 @@
 {
     "format": "easyvruifrm",
-    "next_key": 8,
+    "next_key": 10,
     "root":
     {
         "child_list":
@@ -8,7 +8,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 2,
                 "name": "label_clock",
                 "property_map":
@@ -46,7 +45,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 3,
                 "name": "label_network",
                 "property_map":
@@ -73,7 +71,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 4,
                 "name": "label_heading",
                 "property_map":
@@ -97,7 +94,7 @@
                             "height": 40,
                             "left": 24,
                             "top": 110,
-                            "width": 492
+                            "width": 308
                         }
                     },
                     "text":
@@ -111,7 +108,58 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
+                "key": 8,
+                "name": "button_add_app",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 42,
+                            "left": 352,
+                            "top": 108,
+                            "width": 152
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Add app"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "key": 9,
+                "name": "button_remove_app",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 42,
+                            "left": 518,
+                            "top": 108,
+                            "width": 158
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Remove app"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
                 "key": 5,
                 "name": "button_refresh",
                 "property_map":
@@ -138,7 +186,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 6,
                 "name": "scrollpanel_app",
                 "property_map":
@@ -170,7 +217,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 7,
                 "name": "label_error",
                 "property_map":
@@ -201,7 +247,6 @@
             }
         ],
         "collection_name": "",
-        "collection_text": "",
         "key": 1,
         "name": "desktop_window_ui",
         "property_map":

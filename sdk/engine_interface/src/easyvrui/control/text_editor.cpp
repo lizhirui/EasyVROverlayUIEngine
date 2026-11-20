@@ -1,4 +1,5 @@
 #include "text_editor.h"
+#include "easyvrui/common/require.h"
 #include "scrollpanel.h"
 #include "common/grapheme_map.h"
 #include "common/text_encoding.h"
@@ -262,9 +263,7 @@ namespace easyvrui
         {
             caret_visibility_pending = selectable;
             owner.invalidate();
-            event_data_t event{owner, {}, U"selection_changed"};
-            event.data.insert(U"start", get_selection_start());
-            event.data.insert(U"length", get_selection_length());
+            event_args_t event;
             on_selection_changed.call(owner, event);
         }
     }
@@ -296,11 +295,22 @@ namespace easyvrui
 
     void text_editor::replace_selected_text(const u32string &value)
     {
-        if(read_only || !selectable)
+        if(!read_only)
         {
-            return;
+            set_selected_text(value);
         }
+    }
 
+    void text_editor::set_selected_text(const u32string &value)
+    {
+        if(selectable)
+        {
+            replace_text(value);
+        }
+    }
+
+    void text_editor::replace_text(const u32string &value)
+    {
         auto retained_owner = owner.get_retained_owner();
         const auto &text = get_text();
         size_t start = static_cast<size_t>(get_selection_start());
@@ -438,6 +448,16 @@ namespace easyvrui
         set_selection(anchor, active);
         owner.invalidate();
         return true;
+    }
+
+    bool text_editor::get_can_undo() const
+    {
+        return !undo_list.empty();
+    }
+
+    bool text_editor::get_can_redo() const
+    {
+        return !redo_list.empty();
     }
 
     bool text_editor::undo()

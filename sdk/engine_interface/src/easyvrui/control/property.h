@@ -4,7 +4,6 @@
 #include "common/error.h"
 #include "common/value.h"
 #include "common/u32string_hash.h"
-#include "common/text_encoding.h"
 #include "reference_object.h"
 #include "geometry/vec3.h"
 #include <cstddef>
@@ -13,6 +12,7 @@
 #include <list>
 #include <optional>
 #include <set>
+#include <source_location>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -45,6 +45,8 @@ namespace easyvrui
         private:
             unordered_map<u32string, property_value, u32string_hash, equal_to<>> value_list;
 
+            [[noreturn]] ENGINE_INTERFACE_API static void raise_type_mismatch(u32string_view key, const std::source_location &location);
+
         public:
             ENGINE_INTERFACE_API bool contains(u32string_view key) const;
             ENGINE_INTERFACE_API bool is_empty() const;
@@ -61,7 +63,7 @@ namespace easyvrui
 
                 if(!holds_alternative<item_type>(value))
                 {
-                    fail(error_key_t::property_type_mismatch, convert_u32str_to_str(u32string(key)));
+                    raise_type_mismatch(key, std::source_location::current());
                 }
 
                 return std::get<item_type>(value);

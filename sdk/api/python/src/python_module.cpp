@@ -1,4 +1,6 @@
 #include "python_module.h"
+#include <json.hpp>
+#include "python_requirement.h"
 #include "python_diagnostic_binding.h"
 #include "python_public_value_binding.h"
 #include "python_public_control_binding.h"
@@ -21,9 +23,7 @@
 #include "python_value_binding.h"
 #include "easyvrui/application.h"
 #include "easyvrui/application_catalog.h"
-#include "easyvrui/client/dialog_future.h"
 #include "easyvrui/common/error.h"
-#include "easyvrui/common/text_encoding.h"
 #include "easyvrui/control/tabcontrol.h"
 #include "easyvrui/control/window.h"
 #include "easyvrui/input/input_provider.h"
@@ -110,7 +110,7 @@ pybind11::object python_module::get_completion_error(exception_ptr error)
     return value ? pybind11::reinterpret_steal<pybind11::object>(value) : pybind11::none();
 }
 
-function<void(const easyvrui::json &)> python_module::create_completion(pybind11::object completion)
+function<void(const nlohmann::json &)> python_module::create_completion(pybind11::object completion)
 {
     if(completion.is_none())
     {
@@ -136,7 +136,7 @@ function<void(const easyvrui::json &)> python_module::create_completion(pybind11
         }
     });
 
-    return [retained](const easyvrui::json &response)
+    return [retained](const nlohmann::json &response)
     {
         pybind11::gil_scoped_acquire gil;
         (*retained)(python_property_binding::convert_from_json(response));
@@ -154,7 +154,7 @@ function<void(bool)> python_module::create_input_completion(pybind11::object com
 
     return [callback](bool success)
     {
-        callback(easyvrui::json(success));
+        callback(nlohmann::json(success));
     };
 }
 
@@ -165,7 +165,7 @@ void python_module::translate_exception(exception_ptr error)
 
 void python_module::set_application_name(const string &application_name)
 {
-    easyvrui::set_application_name(easyvrui::convert_str_to_u32str(application_name));
+    easyvrui::set_application_name(pybind11::str(application_name).cast<u32string>());
 }
 
 void python_module::run_application(const string &application_name)
@@ -264,34 +264,10 @@ void python_module::bind_module(pybind11::module_ &module)
             }
         }
 
-        auto manifest = filesystem::path(easyvrui::convert_u32str_to_wstr(manifest_path));
+        auto manifest = filesystem::path(manifest_path);
         return easyvrui::launch_application(manifest, argument_list);
     },
     pybind11::arg("manifest_path"), pybind11::arg("extra_argument_list") = pybind11::none());
-    constexpr double MILLISECOND_PER_SECOND = 1000.0;
-    pybind11::class_<easyvrui::dialog_future, shared_ptr<easyvrui::dialog_future>>(module, "dialog_future")
-    .def("is_done", &easyvrui::dialog_future::is_done)
-
-    .def("wait_for", [](easyvrui::dialog_future &self, double timeout_second)
-    {
-        easyvrui::REQUIRE(isfinite(timeout_second), easyvrui::error_key_t::finite_number_required, "timeout");
-        double timeout_millisecond = timeout_second * MILLISECOND_PER_SECOND;
-        easyvrui::REQUIRE(isfinite(timeout_millisecond) && ((timeout_millisecond >= static_cast<double>(numeric_limits<int64_t>::min())) && (timeout_millisecond < static_cast<double>(numeric_limits<int64_t>::max()))), easyvrui::error_key_t::finite_number_required, "timeout");
-        pybind11::gil_scoped_release release;
-        return self.wait_for(chrono::milliseconds{static_cast<int64_t>(timeout_millisecond)});
-    })
-
-    .def("get_result", [](easyvrui::dialog_future &self)
-    {
-        easyvrui::json result;
-        {
-            pybind11::gil_scoped_release release;
-            result = self.get_result();
-        }
-
-        return python_property_binding::convert_from_json(result);
-    });
-
     internal.def("get_laser_position_offset", &easyvrui::binding_support::get_laser_position_offset);
     internal.def("set_laser_position_offset", &easyvrui::binding_support::set_laser_position_offset);
     internal.def("get_laser_rotation_offset", &easyvrui::binding_support::get_laser_rotation_offset);
@@ -369,18 +345,6 @@ void python_module::bind_module(pybind11::module_ &module)
         }
 
         return easyvrui::language_pack::get_current().get_message(key, value_list);
-    });
-
-    module.def("create_language_error", [](pybind11::object type, const string &key, pybind11::args argument_list)
-    {
-        vector<string> value_list;
-
-        for(auto argument : argument_list)
-        {
-            value_list.push_back(pybind11::str(argument).cast<string>());
-        }
-
-        return python_error::create_error(type, key, value_list, python_error::get_caller_diagnostic());
     });
 
     python_public_value_binding::bind_type_list(module);

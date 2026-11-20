@@ -1,4 +1,5 @@
 #include "module_lifetime.h"
+#include "easyvrui/localization/require.h"
 #include "easyvrui/localization/error.h"
 #include <Windows.h>
 #include <memory>

@@ -1,4 +1,6 @@
 #include "design_exporter.h"
+#include "../design_property_map.h"
+#include "../application_support.h"
 #include "design_schema.h"
 #include "../driver/design_file.h"
 #include "../document/design_serialization.h"
@@ -46,8 +48,8 @@ class design_exporter::implementation
             u32string type;
             map<u32string, design_property_t> schema;
             vector<grid_column_t> column_list;
-            json row_list = json::array();
-            json tree_list = json::array();
+            nlohmann::json row_list = nlohmann::json::array();
+            nlohmann::json tree_list = nlohmann::json::array();
             vector<button_t> button_list;
             vector<uint8_t> image_data;
             string image_relative;
@@ -121,7 +123,7 @@ class design_exporter::implementation
 
         string get_member_name(const u32string &name) const
         {
-            string value = convert_u32str_to_str(name);
+            string value = form_designer_support::convert_u32str_to_str(name);
             static const set<string> RESERVED_MEMBER{"activate", "begin_invoke", "capture_pointer", "close", "dispose", "focus", "get_control_list", "get_disposed", "get_id", "get_name", "get_parent", "get_type", "hide", "invalidate", "is_focusable", "process_input", "release_pointer", "render", "render_overlay", "show", "show_dialog"};
 
             bool valid_character = !value.empty() && ranges::all_of(value, [](char character)
@@ -136,7 +138,7 @@ class design_exporter::implementation
 
             for(const auto &definition : registry.get_property_definition_list(document.get_root().type))
             {
-                string property_name = convert_u32str_to_str(definition.name);
+                string property_name = form_designer_support::convert_u32str_to_str(definition.name);
 
                 if(((value == property_name) || (value == ("get_" + property_name))) || (value == ("set_" + property_name)))
                 {
@@ -199,7 +201,7 @@ class design_exporter::implementation
 
         static string quote_utf8(const string &text, bool cpp)
         {
-            return quote(convert_str_to_u32str(text), cpp);
+            return quote(form_designer_support::convert_str_to_u32str(text), cpp);
         }
 
         static string quote_path(const string &text)
@@ -224,7 +226,7 @@ class design_exporter::implementation
             return cpp ? ("this->" + found->second) : ("self." + found->second);
         }
 
-        string render_value(const json &encoded, bool cpp) const
+        string render_value(const nlohmann::json &encoded, bool cpp) const
         {
             string type = encoded.at("type").get<string>();
             const auto &raw = encoded.at("value");
@@ -346,7 +348,7 @@ class design_exporter::implementation
                         value += ", ";
                     }
 
-                    value += render_value(json{{"type", scalar}, {"value", raw.at(index)}}, cpp);
+                    value += render_value(nlohmann::json{{"type", scalar}, {"value", raw.at(index)}}, cpp);
                 }
 
                 if(!cpp && !raw.empty())
@@ -377,42 +379,6 @@ class design_exporter::implementation
             }
 
             return get<value_type>(value);
-        }
-
-        static void validate_tree_data(const json &value, set<string> &name_set, size_t depth)
-        {
-            if(!value.is_array())
-            {
-                throw designer_error(U"designer_export_property", "node_list.is_array()");
-            }
-
-            for(const auto &node : value)
-            {
-                if((((!node.is_object() || !node.contains("name")) || !node.contains("text")) || !node.at("name").is_string()) || !node.at("text").is_string())
-                {
-                    throw designer_error(U"designer_export_property", "tree_node_has_name_and_text");
-                }
-
-                string name = node.at("name").get<string>();
-
-                if((name.empty() || (name.find('\0') != string::npos)) || !name_set.insert(name).second)
-                {
-                    throw designer_error(U"designer_export_property", "tree_node_names_are_unique");
-                }
-
-                for(auto field = node.begin();field != node.end();field++)
-                {
-                    if(((field.key() != "name") && (field.key() != "text")) && (field.key() != "child_list"))
-                    {
-                        throw designer_error(U"designer_export_property", "tree_node_field_is_supported");
-                    }
-                }
-
-                if(node.contains("child_list"))
-                {
-                    validate_tree_data(node.at("child_list"), name_set, depth + size_t{1u});
-                }
-            }
         }
 
         void prepare_node(const design_node_t &node, uint64_t parent)
@@ -529,8 +495,6 @@ class design_exporter::implementation
                 }
 
                 item.tree_list = design_serialization::encode_tree_node_list(node.node_list);
-                set<string> name_set;
-                validate_tree_data(item.tree_list, name_set, 0u);
             }
 
             for(const auto &[name, definition] : schema)
@@ -547,7 +511,7 @@ class design_exporter::implementation
 
                 if(!encoded.empty())
                 {
-                    item.image_data = decode_base64(convert_u32str_to_str(encoded));
+                    item.image_data = form_designer_support::decode_base64(form_designer_support::convert_u32str_to_str(encoded));
 
                     if(icon)
                     {
@@ -591,7 +555,7 @@ class design_exporter::implementation
 
                     if(!button.icon.empty())
                     {
-                        entry.image_data = decode_base64(convert_u32str_to_str(button.icon));
+                        entry.image_data = form_designer_support::decode_base64(form_designer_support::convert_u32str_to_str(button.icon));
                         drawing_image::load_ico(entry.image_data);
                         entry.image_relative = ((((("resources/" + file_stem) + "_") + to_string(node.key)) + "_button_") + to_string(index)) + ".ico";
                     }
@@ -609,7 +573,7 @@ class design_exporter::implementation
             }
         }
 
-        static string render_cell(const json &cell, bool cpp)
+        static string render_cell(const nlohmann::json &cell, bool cpp)
         {
             if(cell.is_number_unsigned() && (cell.get<uint64_t>() > static_cast<uint64_t>(numeric_limits<int64_t>::max())))
             {
@@ -635,7 +599,7 @@ class design_exporter::implementation
             return cell.dump();
         }
 
-        string render_cpp_tree(const json &tree) const
+        string render_cpp_tree(const nlohmann::json &tree, const string &prefix, string &result) const
         {
             string value = "{";
 
@@ -647,10 +611,19 @@ class design_exporter::implementation
                 }
 
                 const auto &node = tree.at(index);
-                value += "easyvrui::tree_node_t{";
-                auto child_list = node.value("child_list", json::array());
-                value += (((quote_utf8(node.at("name").get<string>(), true) + ", ") + quote_utf8(node.at("text").get<string>(), true)) + ", ") + render_cpp_tree(child_list);
-                value += "}";
+                string variable = (prefix + "_") + to_string(index);
+                string branch = render_cpp_tree(node.at("node_list"), variable + "_child", result);
+                string expanded = node.at("expanded").get<bool>() ? "true" : "false";
+                string text = quote_utf8(node.at("text").get<string>(), true);
+                string tag = quote_utf8(node.at("tag").get<string>(), true);
+                result += (((((("    auto " + variable) + " = std::make_shared<easyvrui::tree_node>(") + text) + ", ") + expanded) + ", ") + (tag + ");\n");
+
+                if(!node.at("node_list").empty())
+                {
+                    result += ((("    " + variable) + "->get_node_list().assign(") + branch) + ");\n";
+                }
+
+                value += variable;
             }
 
             return value + "}";
@@ -666,7 +639,7 @@ class design_exporter::implementation
             }
         }
 
-        string render_python_tree(const json &tree, const string &prefix, string &result) const
+        string render_python_tree(const nlohmann::json &tree, const string &prefix, string &result) const
         {
             string value = "[";
 
@@ -679,17 +652,17 @@ class design_exporter::implementation
 
                 const auto &node = tree.at(index);
                 string variable = (prefix + "_") + to_string(index);
-                string child_list = render_python_tree(node.value("child_list", json::array()), variable + "_child", result);
-                render_python_record("tree_node", variable, {{"name", quote_utf8(node.at("name").get<string>(), false)}, {"text", quote_utf8(node.at("text").get<string>(), false)}, {"child_list", child_list}}, result);
+                string child_list = render_python_tree(node.at("node_list"), variable + "_child", result);
+                render_python_record("tree_node", variable, {{"tag", quote_utf8(node.at("tag").get<string>(), false)}, {"text", quote_utf8(node.at("text").get<string>(), false)}, {"expanded", node.at("expanded").get<bool>() ? "True" : "False"}, {"node_list", child_list}}, result);
                 value += variable;
             }
 
             return value + "]";
         }
 
-        vector<pair<u32string, property_value>> get_ordered_property_list(const node_t &item) const
+        vector<pair<u32string, design_property_value_t>> get_ordered_property_list(const node_t &item) const
         {
-            vector<pair<u32string, property_value>> result;
+            vector<pair<u32string, design_property_value_t>> result;
 
             for(const auto &[name, value] : item.node->property_map.get_item_list())
             {
@@ -721,13 +694,49 @@ class design_exporter::implementation
             return result;
         }
 
-        string render_property_setter(const node_t &item, const u32string &name, const property_value &value, bool cpp, const string &indent) const
+        static string render_assignment(const string &prefix, const string &setter, const string &argument, bool cpp)
+        {
+            if(cpp)
+            {
+                string method = (setter == "set_item_list") ? "get_item_list().assign" : setter;
+                return (((prefix + method) + "(") + argument) + ");\n";
+            }
+
+            return (((prefix + setter.substr(string_view("set_").size())) + " = ") + argument) + "\n";
+        }
+
+        string render_property_setter(const node_t &item, const u32string &name, const design_property_value_t &value, bool cpp, const string &indent) const
         {
             const auto &definition = item.schema.at(name);
             string object = get_object(item.node->key, cpp);
-            string setter = convert_u32str_to_str(definition.setter_name);
-            string argument = render_value(design_serialization::encode_property(value), cpp);
-            return (((((indent + object) + (cpp ? "->" : ".")) + setter) + "(") + argument) + (cpp ? ");\n" : ")\n");
+            string setter = form_designer_support::convert_u32str_to_str(definition.setter_name);
+            string argument;
+
+            if(definition.enum_type.empty())
+            {
+                argument = render_value(design_serialization::encode_property(value), cpp);
+            }
+            else
+            {
+                auto member = form_designer_support::convert_u32str_to_str(get<u32string>(value));
+                const auto &definition_list = design_schema::get_property_definition_list(item.type);
+
+                auto found = ranges::find_if(definition_list, [&name](const designer_property_definition_t &candidate)
+                {
+                    return candidate.name == name;
+                });
+
+                const auto &choice_list = found->choice_list.at("");
+
+                if(ranges::find(choice_list, grid_value_t{get<u32string>(value)}) == choice_list.end())
+                {
+                    throw designer_error(U"designer_export_property", "enum_value_is_valid");
+                }
+
+                argument = cpp ? ((("easyvrui::" + definition.enum_type) + "_t::") + member) : ((("easyvrui." + definition.enum_type) + ".") + member);
+            }
+
+            return render_assignment((indent + object) + (cpp ? "->" : "."), setter, argument, cpp);
         }
 
         string render_property_list(const node_t &item, bool cpp) const
@@ -847,14 +856,16 @@ class design_exporter::implementation
 
                     if(cpp)
                     {
-                        value += ((("{" + quote(text, true)) + ", ") + to_string(width)) + "ull";
+                        string argument = ((quote(text, true) + ", ") + to_string(width)) + "ull";
 
-                        if((design_schema::get_control_registration(item.type).content_type == designer_content_type_t::table) && !design_schema::get_control_registration(item.type).text_cell_only)
+                        if(design_schema::get_control_registration(item.type).text_cell_only)
                         {
-                            value += column.editable ? ", true" : ", false";
+                            value += ("std::make_shared<easyvrui::listview_column>(" + argument) + ")";
                         }
-
-                        value += "}";
+                        else
+                        {
+                            value += (("{" + argument) + (column.editable ? ", true" : ", false")) + "}";
+                        }
                     }
                     else
                     {
@@ -878,7 +889,15 @@ class design_exporter::implementation
                 }
 
                 value += cpp ? "}" : "]";
-                result += ((((indent + prefix) + "set_column_list(") + value) + ")") + suffix;
+
+                if(cpp && design_schema::get_control_registration(item.type).text_cell_only)
+                {
+                    result += (((indent + prefix) + "get_column_list().assign(") + value) + ");\n";
+                }
+                else
+                {
+                    result += render_assignment(indent + prefix, "set_column_list", value, cpp);
+                }
             }
 
             if(design_schema::get_control_registration(item.type).content_type == designer_content_type_t::table)
@@ -910,12 +929,12 @@ class design_exporter::implementation
 
                         if(cpp)
                         {
-                            value +=(("{" + to_string(row + size_t{1u})) + "ull, ") + (cell_list + ", {}}");
+                            value += ("std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>" + cell_list) + ")";
                         }
                         else
                         {
                             string variable = (item.variable + "_row_") + to_string(row);
-                            render_python_record("listview_row", variable, {{"id", to_string(row + size_t{1u})}, {"cell_list", cell_list}}, result);
+                            render_python_record("listview_item", variable, {{"cell_list", cell_list}}, result);
                             value += variable;
                         }
                     }
@@ -926,17 +945,24 @@ class design_exporter::implementation
                     }
 
                     value += cpp ? "}" : "]";
-                    result += ((((indent + prefix) + "set_row_list(") + value) + ")") + suffix;
+                    result += render_assignment(indent + prefix, "set_item_list", value, cpp);
                 }
                 else
                 {
-                    result += (((((indent + prefix) + "set_row_count(") + to_string(item.row_list.size())) + (cpp ? "ull" : "")) + ")") + suffix;
+                    result += render_assignment(indent + prefix, "set_row_count", to_string(item.row_list.size()) + (cpp ? "ull" : ""), cpp);
 
                     for(size_t row = 0u;row < item.row_list.size();row++)
                     {
                         for(size_t column = 0u;column < item.row_list.at(row).size();column++)
                         {
-                            result += ((((((((indent + prefix) + "set_cell_value(") + to_string(row)) + (cpp ? "ull, " : ", ")) + to_string(column)) + (cpp ? "ull, " : ", ")) + render_cell(item.row_list.at(row).at(column), cpp)) + ")") + suffix;
+                            if(cpp)
+                            {
+                                result += ((((((((indent + prefix) + "set_cell_value(") + to_string(row)) + "ull, ") + to_string(column)) + "ull, ") + render_cell(item.row_list.at(row).at(column), true)) + ")") + suffix;
+                            }
+                            else
+                            {
+                                result += ((((((((indent + "self.") + item.variable) + "[") + to_string(row)) + ", ") + to_string(column)) + "] = ") + render_cell(item.row_list.at(row).at(column), false)) + suffix;
+                            }
                         }
                     }
                 }
@@ -944,8 +970,9 @@ class design_exporter::implementation
 
             if(design_schema::get_control_registration(item.type).content_type == designer_content_type_t::tree)
             {
-                string tree = cpp ? render_cpp_tree(item.tree_list) : render_python_tree(item.tree_list, item.variable + "_node", result);
-                result += (indent + (cpp ? (((prefix + "set_node_list(") + tree) + ")") : ((prefix + "node_list = ") + tree))) + suffix;
+                string node_prefix = item.variable + "_node";
+                string tree = cpp ? render_cpp_tree(item.tree_list, node_prefix, result) : render_python_tree(item.tree_list, node_prefix, result);
+                result += (indent + (cpp ? (((prefix + "get_node_list().assign(") + tree) + ")") : ((prefix + "node_list = ") + tree))) + suffix;
             }
 
             for(const auto &[name, definition] : item.schema)
@@ -958,17 +985,17 @@ class design_exporter::implementation
                     continue;
                 }
 
-                string setter = convert_u32str_to_str(definition.setter_name);
+                string setter = form_designer_support::convert_u32str_to_str(definition.setter_name);
 
                 if(item.node->property_map.contains(name) && get_asset_value<u32string>(*item.node, name).empty())
                 {
-                    result += (((indent + prefix) + setter) + "(") + ((cpp ? "{}" : "None") + (")" + suffix));
+                    result += render_assignment(indent + prefix, setter, cpp ? "{}" : "None", cpp);
                 }
 
                 if(!item.image_relative.empty())
                 {
                     auto resource = render_resource(item.image_relative, cpp);
-                    result += ((((indent + prefix) + setter) + "(") + resource) + (")" + suffix);
+                    result += render_assignment(indent + prefix, setter, resource, cpp);
                 }
             }
 
@@ -977,17 +1004,18 @@ class design_exporter::implementation
                 const auto &button = *entry.button;
                 string variable = (cpp ? "this->" : "self.") + entry.variable;
                 string button_prefix = (indent + variable) + (cpp ? "->" : ".");
-                result += (button_prefix + "set_separator(") + ((cpp ? (button.separator ? "true" : "false") : (button.separator ? "True" : "False")) + (")" + suffix));
-                result += (button_prefix + "set_enabled(") + ((cpp ? (button.enabled ? "true" : "false") : (button.enabled ? "True" : "False")) + (")" + suffix));
-                result += ((button_prefix + "set_tooltip_text(") + quote(button.tooltip_text, cpp)) + (")" + suffix);
+                result += render_assignment(button_prefix, "set_separator", cpp ? (button.separator ? "true" : "false") : (button.separator ? "True" : "False"), cpp);
+                result += render_assignment(button_prefix, "set_enabled", cpp ? (button.enabled ? "true" : "false") : (button.enabled ? "True" : "False"), cpp);
+                result += render_assignment(button_prefix, "set_tooltip_text", quote(button.tooltip_text, cpp), cpp);
 
                 if(!entry.image_relative.empty())
                 {
                     auto resource = render_resource(entry.image_relative, cpp);
-                    result += ((button_prefix + "set_icon(") + resource) + (")" + suffix);
+                    result += render_assignment(button_prefix, "set_icon", resource, cpp);
                 }
 
-                result += ((((indent + prefix) + "button_list.add(") + variable) + ")") + suffix;
+                const char *append_method = cpp ? "get_button_list().add(" : "button_list.add(";
+                result += ((((indent + prefix) + append_method) + variable) + ")") + suffix;
             }
 
             return result;
@@ -1007,11 +1035,11 @@ class design_exporter::implementation
 
             if(collection == U"page_list")
             {
-                value = cpp ? (((((parent + "->page_list.add(") + child) + ", ") + quote(item.node->collection_text, true)) + ")") : (((((parent + ".page_list.add(") + child) + ", ") + quote(item.node->collection_text, false)) + ")");
+                value = cpp ? (((parent + "->get_page_list().add(") + child) + ")") : (((parent + ".page_list.add(") + child) + ")");
             }
             else if(collection == U"control_list")
             {
-                value = cpp ? (((parent + "->get_control_list().add(") + child) + ")") : (((parent + ".get_control_list().add(") + child) + ")");
+                value = cpp ? (((parent + "->get_control_list().add(") + child) + ")") : (((parent + ".control_list.add(") + child) + ")");
             }
             else
             {
@@ -1023,7 +1051,7 @@ class design_exporter::implementation
 
         filesystem::path get_output_path(const string &name) const
         {
-            return option.directory / filesystem::path(convert_str_to_u32str(name));
+            return option.directory / filesystem::path(form_designer_support::convert_str_to_u32str(name));
         }
 
         string get_entry_stem() const
@@ -1120,8 +1148,8 @@ class design_exporter::implementation
             }
 
             class_name = get_identifier(option.class_name);
-            file_stem = option.file_stem.empty() ? class_name : convert_u32str_to_str(option.file_stem);
-            filesystem::path filename(convert_str_to_u32str(file_stem));
+            file_stem = option.file_stem.empty() ? class_name : form_designer_support::convert_u32str_to_str(option.file_stem);
+            filesystem::path filename(form_designer_support::convert_str_to_u32str(file_stem));
 
             if(((filename.has_parent_path() || filename.has_root_name()) || ((file_stem == ".") || (file_stem == ".."))) || (option.file_stem.find_first_of(U"\"<>|:*?\\/\r\n\t") != u32string::npos))
             {
@@ -1157,7 +1185,7 @@ class design_exporter::implementation
                 throw designer_error(U"designer_export_path", "main.py is reserved for the Python project entry");
             }
 
-            string root_type = convert_u32str_to_str(document.get_root().type);
+            string root_type = form_designer_support::convert_u32str_to_str(document.get_root().type);
             string code = (("from pathlib import Path\nimport easyvrui\n\nclass " + base_name) + "(easyvrui.") + root_type;
             code += ("):\n    def __init__(self, name = " + quote(document.get_root().name, false)) + "):\n        super().__init__(name)\n";
 
@@ -1165,7 +1193,7 @@ class design_exporter::implementation
             {
                 if(item.parent != 0u)
                 {
-                    code += ((((("        self." + item.variable) + " = easyvrui.") + convert_u32str_to_str(item.type)) + "(") + quote(item.node->name, false)) + ")\n";
+                    code += ((((("        self." + item.variable) + " = easyvrui.") + form_designer_support::convert_u32str_to_str(item.type)) + "(") + quote(item.node->name, false)) + ")\n";
                 }
 
                 for(const auto &entry : item.button_list)
@@ -1204,15 +1232,15 @@ class design_exporter::implementation
             {
                 string main = "from pathlib import Path\nimport runpy\nimport easyvrui";
                 main += "\n\ndef main():\n    easyvrui.set_application_name(" + quote(document.get_root().name, false);
-                main += ")\n    component = runpy.run_path(str(Path(__file__).with_name(" + quote(convert_str_to_u32str(file_stem + ".py"), false);
-                main += ")))[" + quote(convert_str_to_u32str(class_name), false);
+                main += ")\n    component = runpy.run_path(str(Path(__file__).with_name(" + quote(form_designer_support::convert_str_to_u32str(file_stem + ".py"), false);
+                main += ")))[" + quote(form_designer_support::convert_str_to_u32str(class_name), false);
                 main += "]\n    item = component";
                 main += "()\n    item.show()\n    easyvrui.run(" + quote(document.get_root().name, false);
                 main += ")\n\nif __name__ == \"__main__\":\n    main()";
                 string entry_stem = MAIN_ENTRY_NAME;
                 write_file(entry_stem + ".py", main, true);
                 write_file("requirements.txt", "", false);
-                json manifest{{"name", json{{"en", convert_u32str_to_str(document.get_root().name)}}}, {"launch", json{{"runtime", "python"}, {"script", "main.py"}}}};
+                nlohmann::json manifest{{"name", nlohmann::json{{"en", form_designer_support::convert_u32str_to_str(document.get_root().name)}}}, {"launch", nlohmann::json{{"runtime", "python"}, {"script", "main.py"}}}};
                 write_file("app.easyvrui", design_serialization::format_json(manifest), true);
             }
 
@@ -1223,13 +1251,13 @@ class design_exporter::implementation
         {
             string member;
             string constructor;
-            string root_type = "easyvrui::" + convert_u32str_to_str(document.get_root().type);
+            string root_type = "easyvrui::" + form_designer_support::convert_u32str_to_str(document.get_root().type);
 
             for(const auto &item : node_list)
             {
                 if(item.parent != 0u)
                 {
-                    string type = convert_u32str_to_str(item.type);
+                    string type = form_designer_support::convert_u32str_to_str(item.type);
                     member += ((("        std::shared_ptr<easyvrui::" + type) + "> ") + item.variable) + ";\n";
                     constructor += ((((("    this->" + item.variable) + " = std::make_shared<easyvrui::") + type) + ">(") + quote(item.node->name, true)) + ");\n";
                 }
@@ -1335,7 +1363,7 @@ class design_exporter::implementation
                 ((((cmake << "    add_custom_command(TARGET ") << class_name) << " POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory \"${CMAKE_CURRENT_SOURCE_DIR}/resources\" \"$<TARGET_FILE_DIR:") << class_name) << ">/resources\")\n";
                 cmake << "endif()";
                 write_file("CMakeLists.txt", cmake.str(), false);
-                json manifest{{"name", json{{"en", convert_u32str_to_str(document.get_root().name)}}}, {"launch", json{{"runtime", "native"}, {"executable", class_name + ".exe"}}}};
+                nlohmann::json manifest{{"name", nlohmann::json{{"en", form_designer_support::convert_u32str_to_str(document.get_root().name)}}}, {"launch", nlohmann::json{{"runtime", "native"}, {"executable", class_name + ".exe"}}}};
                 write_file("app.easyvrui", design_serialization::format_json(manifest), true);
             }
 

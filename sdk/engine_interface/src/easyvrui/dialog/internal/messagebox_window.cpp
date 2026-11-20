@@ -1,4 +1,6 @@
 #include "messagebox_window.h"
+#include "easyvrui/common/require.h"
+#include "common/value_validation.h"
 #include "internal/control_access.h"
 #include "common/text_encoding.h"
 #include "common/error.h"
@@ -78,9 +80,13 @@ namespace easyvrui
 
     void messagebox_window::button_action_click(const u32string &result)
     {
-        if(close(convert_u32str_to_str(result)))
+        auto previous = chosen_name;
+        chosen_name = result;
+        auto value = magic_enum::enum_cast<dialog_result_t>(convert_u32str_to_str(result)).value_or(dialog_result_t::ok);
+
+        if(!complete(value))
         {
-            chosen_name = result;
+            chosen_name = move(previous);
         }
     }
 
@@ -116,12 +122,12 @@ namespace easyvrui
         get_control_list().add(message_body);
         set_button_list({messagebox_button_t{U"ok", language_pack::get_current().get_text(U"dialog_ok")}});
 
-        on_size_changed += [this](control_base &, event_data_t &)
+        on_size_changed += [this](control_base &, event_args_t &)
         {
             refresh_message_layout();
         };
 
-        message_body->on_font_changed += [this](control_base &, event_data_t &)
+        message_body->on_font_changed += [this](control_base &, event_args_t &)
         {
             refresh_message_layout();
         };
@@ -184,7 +190,7 @@ namespace easyvrui
             get_control_list().add(action);
             u32string result = value[index].name;
 
-            action->on_click += [this, result](control_base &, event_data_t &)
+            action->on_click += [this, result](control_base &, event_args_t &)
             {
                 button_action_click(result);
             };
@@ -443,43 +449,43 @@ namespace easyvrui
 
     void messagebox_window::set_button_set(messagebox_button_set_t value)
     {
-        vector<messagebox_result_t> result_list;
+        vector<dialog_result_t> result_list;
 
         switch(value)
         {
             case messagebox_button_set_t::ok:
             {
-                result_list = {messagebox_result_t::ok};
+                result_list = {dialog_result_t::ok};
                 break;
             }
 
             case messagebox_button_set_t::ok_cancel:
             {
-                result_list = {messagebox_result_t::ok, messagebox_result_t::cancel};
+                result_list = {dialog_result_t::ok, dialog_result_t::cancel};
                 break;
             }
 
             case messagebox_button_set_t::yes_no:
             {
-                result_list = {messagebox_result_t::yes, messagebox_result_t::no};
+                result_list = {dialog_result_t::yes, dialog_result_t::no};
                 break;
             }
 
             case messagebox_button_set_t::yes_no_cancel:
             {
-                result_list = {messagebox_result_t::yes, messagebox_result_t::no, messagebox_result_t::cancel};
+                result_list = {dialog_result_t::yes, dialog_result_t::no, dialog_result_t::cancel};
                 break;
             }
 
             case messagebox_button_set_t::retry_cancel:
             {
-                result_list = {messagebox_result_t::retry, messagebox_result_t::cancel};
+                result_list = {dialog_result_t::retry, dialog_result_t::cancel};
                 break;
             }
 
             case messagebox_button_set_t::abort_retry_ignore:
             {
-                result_list = {messagebox_result_t::abort, messagebox_result_t::retry, messagebox_result_t::ignore};
+                result_list = {dialog_result_t::abort, dialog_result_t::retry, dialog_result_t::ignore};
                 break;
             }
 
@@ -500,23 +506,16 @@ namespace easyvrui
         set_button_list(option);
     }
 
-    messagebox_result_t messagebox_window::get_result_enum() const
+    dialog_result_t messagebox_window::get_result_enum() const
     {
-        const auto &result = get_dialog_result();
-
-        if(!result.is_string())
-        {
-            return messagebox_result_t::none;
-        }
-
-        return magic_enum::enum_cast<messagebox_result_t>(result.get_ref<const string &>()).value_or(messagebox_result_t::none);
+        return get_dialog_result();
     }
 
-    void messagebox_window::set_default_button(messagebox_result_t value)
+    void messagebox_window::set_default_button(dialog_result_t value)
     {
         auto name = magic_enum::enum_name(value);
         REQUIRE(!name.empty(), error_key_t::property_type_mismatch, "default_button");
-        set_default_button_name((value == messagebox_result_t::none) ? u32string{} : convert_str_to_u32str(string(name)));
+        set_default_button_name((value == dialog_result_t::none) ? u32string{} : convert_str_to_u32str(string(name)));
     }
 
     void messagebox_window::set_default_button_name(const u32string &value)

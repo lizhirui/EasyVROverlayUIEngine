@@ -1,4 +1,5 @@
 #include "shell_file_loader.h"
+#include "easyvrui/common/require.h"
 #include "easyvrui/common/error.h"
 #include <algorithm>
 #include <condition_variable>

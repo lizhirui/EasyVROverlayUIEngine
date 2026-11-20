@@ -46,6 +46,7 @@ enum class common_key_t
     active,
     available,
     alt,
+    alt_tap,
     argument_list,
     auxiliary,
     ctrl,

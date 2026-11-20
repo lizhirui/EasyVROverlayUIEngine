@@ -1,4 +1,5 @@
 #include "desktop_window.h"
+#include "application_support.h"
 #include "desktop_app_tile.h"
 #include "driver/desktop_icon.h"
 #include <easyvrui.h>
@@ -32,9 +33,21 @@ u32string desktop_window::get_network_text() const
 void desktop_window::bind_design_control()
 {
     label_heading->set_text(language.get_text(desktop_text_key_t::apps));
+    button_add_app->set_text(language.get_text(desktop_text_key_t::add_app));
+    button_remove_app->set_text(language.get_text(desktop_text_key_t::remove_app));
     button_refresh->set_text(language.get_text(desktop_text_key_t::refresh));
 
-    button_refresh->on_click += [this](control_base &, event_data_t &event)
+    button_add_app->on_click += [this](control_base &, event_args_t &)
+    {
+        select_user_manifest(true);
+    };
+
+    button_remove_app->on_click += [this](control_base &, event_args_t &)
+    {
+        select_user_manifest(false);
+    };
+
+    button_refresh->on_click += [this](control_base &, event_args_t &event)
     {
         button_refresh_click(event);
     };
@@ -47,7 +60,7 @@ void desktop_window::create_app_tile(const filesystem::path &manifest_path, cons
     uint64_t row = index / GRID_COLUMN_COUNT;
     uint64_t left = 20u + (column * GRID_COLUMN_PITCH);
     uint64_t top = 12u + (row * GRID_ROW_PITCH);
-    u32string suffix = convert_str_to_u32str(to_string(index));
+    u32string suffix = desktop_support::convert_str_to_u32str(to_string(index));
     auto tile = make_shared<desktop_app_tile>(U"app_" + suffix);
     tile->set_rect(rectangle_t{left, top, TILE_WIDTH, TILE_HEIGHT});
     tile->set_text(entry.name);
@@ -56,7 +69,7 @@ void desktop_window::create_app_tile(const filesystem::path &manifest_path, cons
     tile->set_icon_source(desktop_icon::load(entry.icon_path, entry.icon_data));
     scrollpanel_app->get_control_list().add(tile);
 
-    tile->on_click += [this, manifest_path, name = entry.name](control_base &, event_data_t &)
+    tile->on_click += [this, manifest_path, name = entry.name](control_base &, event_args_t &)
     {
         launch_manifest(manifest_path, name);
     };
@@ -90,7 +103,7 @@ void desktop_window::reload_application_list()
                 failure_text += U"; ";
             }
 
-            failure_text += (manifest_path.filename().u32string() + U": ") + convert_str_to_u32str(get_error_message(error));
+            failure_text += (manifest_path.filename().u32string() + U": ") + desktop_support::convert_str_to_u32str(get_error_message(error));
         }
     }
 
@@ -121,13 +134,13 @@ void desktop_window::launch_manifest(const filesystem::path &manifest_path, cons
     }
     catch(const exception &error)
     {
-        label_error->set_text(((name + U": ") + language.get_text(desktop_text_key_t::failed)) + convert_str_to_u32str(get_error_message(error)));
+        label_error->set_text(((name + U": ") + language.get_text(desktop_text_key_t::failed)) + desktop_support::convert_str_to_u32str(get_error_message(error)));
         label_error->set_foreground_color(COLOR_ERROR);
         label_error->set_visible(true);
     }
 }
 
-void desktop_window::button_refresh_click(event_data_t &)
+void desktop_window::button_refresh_click(event_args_t &)
 {
     try
     {
@@ -135,13 +148,46 @@ void desktop_window::button_refresh_click(event_data_t &)
     }
     catch(const exception &error)
     {
-        label_error->set_text(convert_str_to_u32str(get_error_message(error)));
+        label_error->set_text(desktop_support::convert_str_to_u32str(get_error_message(error)));
         label_error->set_foreground_color(COLOR_ERROR);
         label_error->set_visible(true);
     }
 }
 
-void desktop_window::desktop_window_shown(control_base &, event_data_t &)
+void desktop_window::select_user_manifest(bool adding)
+{
+    try
+    {
+        auto dialog_title = language.get_text(adding ? desktop_text_key_t::add_app : desktop_text_key_t::remove_app);
+        auto path_list = file_open_dialog(dialog_title, {}, {}, {{U"EasyVRUI", {U"*.easyvrui"}}}, 0u, false, dialog_title, this);
+
+        if(path_list.empty())
+        {
+            return;
+        }
+
+        bool changed = adding ? configuration.add_user_manifest(path_list.front()) : configuration.remove_user_manifest(path_list.front());
+
+        if(changed)
+        {
+            reload_application_list();
+        }
+        else
+        {
+            label_error->set_text(language.get_text(desktop_text_key_t::application_rejected));
+            label_error->set_foreground_color(COLOR_ERROR);
+            label_error->set_visible(true);
+        }
+    }
+    catch(const exception &error)
+    {
+        label_error->set_text(desktop_support::convert_str_to_u32str(get_error_message(error)));
+        label_error->set_foreground_color(COLOR_ERROR);
+        label_error->set_visible(true);
+    }
+}
+
+void desktop_window::desktop_window_shown(control_base &, event_args_t &)
 {
     center_at_view(WINDOW_DISTANCE);
 }
@@ -152,15 +198,15 @@ desktop_window::desktop_window(const u32string &name) : desktop_window_ui(name)
     reload_application_list();
     update_status();
 
-    on_shown += [this](control_base &source, event_data_t &event)
+    on_shown += [this](control_base &source, event_args_t &event)
     {
         desktop_window_shown(source, event);
     };
 
-    on_closing += [this](control_base &, event_data_t &event)
+    on_closing += [this](control_base &, cancel_event_args_t &event)
     {
         hide();
-        event.data.insert(U"cancel", true);
+        event.cancel = true;
     };
 }
 
@@ -171,6 +217,8 @@ desktop_window::~desktop_window()
         item->on_click.clear();
     }
 
+    button_add_app->on_click.clear();
+    button_remove_app->on_click.clear();
     button_refresh->on_click.clear();
     on_shown.clear();
     on_closing.clear();

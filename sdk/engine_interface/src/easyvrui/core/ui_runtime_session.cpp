@@ -1,4 +1,8 @@
 #include "ui_runtime.h"
+#include "easyvrui/serialization/wire_value.h"
+#include "input/input_provider_wire.h"
+#include "easyvrui/common/require.h"
+#include "common/value_validation.h"
 #include "ui_runtime_state.h"
 #include "easyvrui/serialization/protocol_key.h"
 #include "input/input_provider.h"
@@ -128,6 +132,11 @@ namespace easyvrui
         reference_pose_map.erase(id);
         state->surface_map.erase(id);
 
+        if(state->menu_alt_window == id)
+        {
+            set_menu_alt_window(0u);
+        }
+
         if(state->route_window == id)
         {
             state->route_window = 0u;
@@ -191,7 +200,7 @@ namespace easyvrui
         }
         catch(const exception &error)
         {
-            if(!state->service.get_connected())
+            if(state->service.get_has_disconnected_session())
             {
                 try
                 {
@@ -209,7 +218,7 @@ namespace easyvrui
         bool active_window = (active != 0u) || (state->route_window != 0u);
         bool initialized_session = ((component_session || component_registration_pending) || state->initial_tracking_requested) || has_tracking;
 
-        if(!state->service.get_connected() && ((pending_input || active_window) || initialized_session))
+        if(state->service.get_has_disconnected_session() && ((pending_input || active_window) || initialized_session))
         {
             reset_input_session({{get_common_key(common_key_t::language_key), get_language_key(error_key_t::service_disconnected)}});
         }
@@ -220,6 +229,7 @@ namespace easyvrui
         state->service.close();
         release_input_bar(true);
         state->route_window = 0u;
+        set_menu_alt_window(0u);
         state->key_modifier = {};
         state->dispatch_window = 0u;
         state->pending_focus_select_global = false;
@@ -229,13 +239,11 @@ namespace easyvrui
         input_ui_requested = false;
         input_show_pending = false;
         input_hide_pending = false;
-        input_completion_pending = false;
         input_control = 0u;
         input_window = 0u;
         pending_focus.reset();
         focus_barrier = false;
         state->input_rectangle = nullptr;
-        state->deferred_event_list.clear();
         state->surface_map.clear();
         state->present_retry_list.clear();
         state->present_inflight = false;
@@ -256,7 +264,7 @@ namespace easyvrui
 
         if(selector && !selector->get_closed())
         {
-            close(selector, "cancel", U"service_disconnected", true);
+            close(selector, dialog_result_t::cancel, U"service_disconnected", true);
         }
 
         auto registration_callback = move(state->provider_registration_callback);
@@ -399,7 +407,7 @@ namespace easyvrui
 
                         if(item && !item->get_auxiliary())
                         {
-                            close(item, "cancel", U"input_provider_register", true);
+                            close(item, dialog_result_t::cancel, U"input_provider_register", true);
                         }
                     }
 
@@ -443,50 +451,28 @@ namespace easyvrui
 
         input_hide_pending = true;
 
-        auto finish = [this](const json &response)
+        if(!state->service.get_connected())
         {
-            auto complete = [this, response]()
-            {
-                input_completion_pending = true;
-
-                state->service.post([this, response]()
-                {
-                    finish_input_hide(response);
-                });
-            };
-
-            if((input_completion_pending || (message_depth != 0u)) || !state->deferred_event_list.empty())
-            {
-                state->deferred_event_list.push_back(move(complete));
-            }
-            else
-            {
-                complete();
-            }
-        };
-
-        if(state->service.get_connected())
-        {
-            state->service.send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::hide_input_ui)}}, move(finish));
+            finish_input_hide({{get_response_key(response_key_t::ok), true}, {get_response_key(response_key_t::value), nullptr}});
+            return;
         }
-        else
+
+        try
         {
-            finish({{get_response_key(response_key_t::ok), true}, {get_response_key(response_key_t::value), nullptr}});
+            state->service.send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::hide_input_ui)}}, [this](const json &response)
+            {
+                finish_input_hide(response);
+            });
+        }
+        catch(const exception &error)
+        {
+            finish_input_hide({{get_response_key(response_key_t::ok), false}, {get_response_key(response_key_t::error), encode_error_payload(error)}});
+            throw;
         }
     }
 
     void ui_runtime::finish_input_hide(const json &response)
     {
-        if(message_depth != 0u)
-        {
-            state->service.post([this, response]()
-            {
-                finish_input_hide(response);
-            });
-
-            return;
-        }
-
         input_hide_pending = false;
 
         if(response.value(get_response_key(response_key_t::ok), false))
@@ -516,12 +502,8 @@ namespace easyvrui
             }
         }
 
-        input_completion_pending = false;
-
         try
         {
-            dispatch_deferred_event_list();
-
             if(response.value(get_response_key(response_key_t::ok), false))
             {
                 sync_input_ui();
@@ -662,84 +644,9 @@ namespace easyvrui
         }
     }
 
-    void ui_runtime::dispatch_deferred_event_list()
-    {
-        if((state->dispatching_deferred_event || input_completion_pending) || (message_depth != 0u))
-        {
-            return;
-        }
-
-        state->dispatching_deferred_event = true;
-        exception_ptr failure;
-
-        while(!state->deferred_event_list.empty() && !input_completion_pending)
-        {
-            auto callback = move(state->deferred_event_list.front());
-            state->deferred_event_list.pop_front();
-
-            try
-            {
-                callback();
-            }
-            catch(...)
-            {
-                if(!failure)
-                {
-                    failure = current_exception();
-                }
-            }
-        }
-
-        state->dispatching_deferred_event = false;
-
-        if(failure)
-        {
-            rethrow_exception(failure);
-        }
-    }
-
     void ui_runtime::process_message(const json &message)
     {
-        if(input_completion_pending || (message_depth != 0u))
-        {
-            state->deferred_event_list.push_back([this, message]()
-            {
-                process_message(message);
-            });
-
-            return;
-        }
-
-        message_depth++;
-        exception_ptr failure;
-
-        try
-        {
-            dispatch_message(message);
-        }
-        catch(...)
-        {
-            failure = current_exception();
-        }
-
-        message_depth--;
-
-        try
-        {
-            dispatch_deferred_event_list();
-        }
-        catch(...)
-        {
-            if(!failure)
-            {
-                failure = current_exception();
-            }
-        }
-
-        if(failure)
-        {
-            rethrow_exception(failure);
-        }
+        dispatch_message(message);
 
         if(state->service.get_connected())
         {
@@ -756,7 +663,7 @@ namespace easyvrui
 
         auto type = parse_event_type_key(message.value(get_common_key(common_key_t::event_type), string()));
 
-        if(!type || input_provider::dispatch_event(message, *type))
+        if(!type || input_provider::wire::dispatch_event(message, *type))
         {
             return;
         }
@@ -845,7 +752,7 @@ namespace easyvrui
                     }
 
                     auto &handler_list = tracked ? item->on_tracking_restored : item->on_tracking_lost;
-                    emit_event(*item, tracked ? U"tracking_restored" : U"tracking_lost", handler_list);
+                    emit_event(*item, control_input_type_t::none, handler_list);
                 }
             }
 
@@ -898,7 +805,7 @@ namespace easyvrui
             if(surface->second.failed_revision != revision)
             {
                 surface->second.failed_revision = revision;
-                emit_event(*item, U"render_failed", item->on_render_failed, message);
+                emit_event(*item, control_input_type_t::none, item->on_render_failed, message);
             }
 
             return;
@@ -973,7 +880,7 @@ namespace easyvrui
 
                 if(source && is_interactable(*source))
                 {
-                    emit_event(*source, U"controller_input", source->on_controller_input, {{"hand", convert_u32str_to_str(hand)}, {"trigger", input.trigger}, {"grip", input.grip}, {"joystick_x", input.joystick_x}, {"joystick_y", input.joystick_y}, {"joystick_pressed", input.joystick_pressed}, {"primary", input.primary}, {"secondary", input.secondary}});
+                    emit_event(*source, control_input_type_t::controller_input, source->on_controller_input, {{"hand", convert_u32str_to_str(hand)}, {"trigger", input.trigger}, {"grip", input.grip}, {"joystick_x", input.joystick_x}, {"joystick_y", input.joystick_y}, {"joystick_pressed", input.joystick_pressed}, {"primary", input.primary}, {"secondary", input.secondary}});
                 }
             }
 
@@ -991,11 +898,13 @@ namespace easyvrui
 
             if(id == state->route_window)
             {
+                state->menu_alt_candidate = false;
                 bool physical = message.value(get_common_key(common_key_t::physical), state->physical_keyboard);
                 bool open = message.contains(get_common_key(common_key_t::rectangle)) && !message.at(get_common_key(common_key_t::rectangle)).is_null();
 
                 if((physical != state->physical_keyboard) || ((input_ui_open && !open) && !physical))
                 {
+                    set_menu_alt_window(0u);
                     state->key_modifier.reset();
                 }
 
@@ -1033,7 +942,7 @@ namespace easyvrui
 
         if(type == event_type_key_t::window_close)
         {
-            close(owner, "cancel", U"application_manager", false);
+            close(owner, dialog_result_t::cancel, U"application_manager", false);
             return;
         }
 
@@ -1041,6 +950,7 @@ namespace easyvrui
         {
             if(state->route_window == id)
             {
+                set_menu_alt_window(0u);
                 state->route_window = 0u;
                 state->key_modifier = {};
                 input_ui_open = false;
@@ -1055,7 +965,7 @@ namespace easyvrui
                 state->window_focus_barrier_set.erase(id);
                 auto selected = get_widget(focus);
                 auto selector = state->input_selector.surface;
-                bool selecting_input = ((selector && (state->input_selector.owner == id)) && selector->get_dialog_active()) && (get_blocking_dialog(*owner) == selector);
+                bool selecting_input = ((selector && (state->input_selector.owner == id)) && selector->dialog) && (get_blocking_dialog(*owner) == selector);
 
                 if(!selecting_input)
                 {
@@ -1100,6 +1010,7 @@ namespace easyvrui
 
             if(state->route_window != id)
             {
+                set_menu_alt_window(0u);
                 state->key_modifier = {};
                 input_ui_open = false;
                 input_show_pending = false;
@@ -1148,10 +1059,11 @@ namespace easyvrui
             }
             else if(type == event_type_key_t::key_up)
             {
-                handle_key_up(key, shift, ctrl, alt, meta);
+                handle_key_up(key, shift, ctrl, alt, meta, message.value(get_common_key(common_key_t::alt_tap), false));
             }
             else if((type == event_type_key_t::ime_submit) && input)
             {
+                state->menu_alt_candidate = false;
                 input_text(text);
             }
         }
@@ -1164,45 +1076,29 @@ namespace easyvrui
         state->dispatch_window = previous_window;
     }
 
-    shared_ptr<dialog_future> ui_runtime::show_dialog(window &item, window &owner)
+    void ui_runtime::begin_dialog(window &item, window *owner)
     {
-        REQUIRE(object_record_map.contains(&owner), error_key_t::client_mismatch);
-        REQUIRE(((&item != &owner) && is_interactable(owner)) && ((!item.closed && !item.dialog) && !item.get_visible()), error_key_t::invalid_dialog_owner);
-        weak_ptr<uint8_t> owner_lifetime = lifetime;
-        uint64_t dialog_id = get_id(item);
+        REQUIRE(!item.closed && (!item.dialog && !item.get_visible()), error_key_t::invalid_dialog_owner);
 
-        auto completion = shared_ptr<dialog_future>(new dialog_future([this, owner_lifetime, dialog_id](optional<chrono::steady_clock::time_point> deadline)
+        if(owner)
         {
-            REQUIRE(!owner_lifetime.expired(), error_key_t::service_stopped);
-            pump_message_list();
-            auto dialog = get_window_by_id(dialog_id);
-
-            if(!dialog || !dialog->get_dialog_active())
-            {
-                return;
-            }
-
-            tick(0.0);
-
-            if(dialog->get_dialog_active())
-            {
-                flush_window_list();
-                wait_for_activity(deadline);
-            }
-        }));
-
-        item.owner = get_id(owner);
-        item.dialog = true;
-        item.dialog_result = nullptr;
-        item.pending_dialog = completion;
-        show(item);
-
-        if((item.closed || !item.get_visible()) || !item.dialog)
-        {
-            return completion;
+            REQUIRE(object_record_map.contains(owner), error_key_t::client_mismatch);
+            REQUIRE((&item != owner) && is_interactable(*owner), error_key_t::invalid_dialog_owner);
         }
 
-        for(auto id : window_list)
+        item.dialog_result = dialog_result_t::none;
+        item.owner = owner ? get_id(*owner) : 0u;
+        item.dialog = true;
+        item.show();
+
+        if(item.closed || (!item.get_visible() || !item.dialog))
+        {
+            return;
+        }
+
+        auto window_id_list = window_list;
+
+        for(auto id : window_id_list)
         {
             if(auto other = get_window_by_id(id); other && is_blocked(*other))
             {
@@ -1213,10 +1109,66 @@ namespace easyvrui
 
         if(is_interactable(item))
         {
-            activate(dialog_id);
+            activate(get_id(item));
+        }
+    }
+
+    dialog_result_t ui_runtime::show_dialog(window &item, window *owner)
+    {
+        REQUIRE(!item.dialog, error_key_t::invalid_dialog_owner);
+        REQUIRE(!state->flushing, error_key_t::operation_failed, "dialog_wait_during_render");
+
+        try
+        {
+            begin_dialog(item, owner);
+
+            while(item.dialog && !stopped)
+            {
+                pump_message_list();
+
+                if(!item.dialog || stopped)
+                {
+                    break;
+                }
+
+                tick(0.0);
+
+                if(item.dialog && !stopped)
+                {
+                    flush_window_list();
+
+                    if(item.dialog && !stopped)
+                    {
+                        wait_for_activity(nullopt);
+                    }
+                }
+            }
+
+            if(!item.closed && !item.get_disposed())
+            {
+                item.close(true);
+            }
+        }
+        catch(...)
+        {
+            auto error = current_exception();
+
+            if(item.dialog)
+            {
+                try
+                {
+                    item.close(true);
+                }
+                catch(...)
+                {
+                    finish_dialog(item, dialog_result_t::cancel);
+                }
+            }
+
+            rethrow_exception(error);
         }
 
-        return completion;
+        return item.get_dialog_result();
     }
 
     void ui_runtime::apply_startup_result(const json &value)
@@ -1469,7 +1421,7 @@ namespace easyvrui
                 {
                     state->surface_map[id].failed_revision = revision;
                     state->surface_map[id].failed_metadata = metadata;
-                    emit_event(*item, U"render_failed", item->on_render_failed, {{get_common_key(common_key_t::message), error.what()}});
+                    emit_event(*item, control_input_type_t::none, item->on_render_failed, {{get_common_key(common_key_t::message), error.what()}});
                 }
             }
 
@@ -1559,7 +1511,7 @@ namespace easyvrui
                         else
                         {
                             state->surface_map[id].failed_metadata = std::move(metadata);
-                            emit_event(*item, U"render_failed", item->on_render_failed, response.value(get_response_key(response_key_t::error), json::object()));
+                            emit_event(*item, control_input_type_t::none, item->on_render_failed, response.value(get_response_key(response_key_t::error), json::object()));
                         }
                     }
 
@@ -1586,7 +1538,7 @@ namespace easyvrui
                         {
                             state->surface_map[id].failed_revision = next.revision;
                             state->surface_map[id].failed_metadata = next.metadata;
-                            emit_event(*item, U"render_failed", item->on_render_failed, response.value(get_response_key(response_key_t::error), json::object()));
+                            emit_event(*item, control_input_type_t::none, item->on_render_failed, response.value(get_response_key(response_key_t::error), json::object()));
                         }
                     }
                 }

@@ -1,4 +1,5 @@
 #include "image_decoder.h"
+#include "easyvrui/common/require.h"
 #include "drawing_image.h"
 #include "easyvrui/common/error.h"
 #include <Windows.h>

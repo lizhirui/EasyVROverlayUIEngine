@@ -1,4 +1,5 @@
 #include "property.h"
+#include "easyvrui/common/require.h"
 #include "common/error.h"
 #include "common/value.h"
 #include "common/u32string_hash.h"
@@ -23,6 +24,11 @@
 namespace easyvrui
 {
     using namespace std;
+
+    void property_container::raise_type_mismatch(u32string_view key, const source_location &location)
+    {
+        throw engine_error(error_key_t::property_type_mismatch, {convert_u32str_to_str(u32string(key))}, location);
+    }
 
     bool property_container::contains(u32string_view key) const
     {

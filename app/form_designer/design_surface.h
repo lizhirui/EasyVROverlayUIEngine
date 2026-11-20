@@ -91,13 +91,13 @@ class design_surface : public easyvrui::control
         std::u32string get_menu_label(const std::u32string &text) const;
         double measure_menu_text(const std::u32string &text, const easyvrui::font_t &font) const;
         menu_layout_t get_menu_layout() const;
-        bool process_menu_input(easyvrui::event_data_t &event);
+        bool process_menu_input(easyvrui::control_input_event_args_t &event);
         void render_menu(easyvrui::render_context &context) const;
         void close_menu();
         double snap_coordinate(double value) const;
         double snap_drag_coordinate(double value, double previous) const;
         void nudge_selection(double dx, double dy);
-        easyvrui::vec3_t get_pointer_point(const easyvrui::event_data_t &event) const;
+        easyvrui::vec3_t get_pointer_point(const easyvrui::control_input_event_args_t &event) const;
         easyvrui::render_rectangle_t get_node_rectangle(uint64_t key) const;
         easyvrui::render_rectangle_t get_resize_handle_rectangle(uint64_t key, size_t index) const;
         easyvrui::render_rectangle_t get_selection_clip_rectangle(uint64_t key) const;
@@ -113,18 +113,18 @@ class design_surface : public easyvrui::control
         void refresh_extent();
         void update_rectangle(uint64_t key, const easyvrui::rectangle_t &rectangle);
         std::u32string get_unique_name(uint64_t parent_key, const std::u32string &type) const;
-        void begin_drag(easyvrui::event_data_t &event);
-        void update_drag(const easyvrui::event_data_t &event);
+        void begin_drag(easyvrui::control_input_event_args_t &event);
+        void update_drag(const easyvrui::control_input_event_args_t &event);
         void finish_drag();
 
     protected:
-        void process_input(easyvrui::event_data_t &event) override;
+        void process_input(easyvrui::control_input_event_args_t &event) override;
         void render(easyvrui::render_context &context) const override;
 
     public:
-        easyvrui::event_container<easyvrui::event_data_t &> on_error;
-        easyvrui::event_container<easyvrui::event_data_t &> on_selection_changed;
-        easyvrui::event_container<easyvrui::event_data_t &> on_design_changed;
+        easyvrui::event_container<easyvrui::render_error_event_args_t> on_error;
+        easyvrui::event_container<easyvrui::event_args_t> on_selection_changed;
+        easyvrui::event_container<easyvrui::event_args_t> on_design_changed;
         std::function<void(const std::u32string &)> command_handler;
 
         explicit design_surface(const std::u32string &name);

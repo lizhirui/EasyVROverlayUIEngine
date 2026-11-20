@@ -1,6 +1,7 @@
 #pragma once
 
 #include "python_control_hook.h"
+#include "python_requirement.h"
 #include "python_protected_access.h"
 #include "python_override_support.h"
 #include "python_event_binding.h"
@@ -9,13 +10,11 @@
 #include "python_render_context.h"
 #include "easyvrui/common/color.h"
 #include "easyvrui/common/error.h"
-#include "easyvrui/common/text_encoding.h"
 #include "easyvrui/common/value.h"
 #include "easyvrui/control/control.h"
 #include "easyvrui/control/grid.h"
 #include "easyvrui/control/control_base.h"
 #include "_internal/binding_support.h"
-#include "easyvrui/control/property.h"
 #include "easyvrui/control/reference_object.h"
 #include "easyvrui/control/tabcontrol.h"
 #include "easyvrui/control/window.h"
@@ -40,7 +39,7 @@ class python_control_binding : private python_override_support
         {
             using hook_type = std::conditional_t<std::is_const_v<native_type>, const python_control_hook, python_control_hook>;
             auto *hook = dynamic_cast<hook_type *>(&self);
-            easyvrui::REQUIRE(hook != nullptr, easyvrui::error_key_t::operation_failed, "Python control hook is unavailable");
+            PYTHON_REQUIRE(hook != nullptr, easyvrui::error_key_t::operation_failed, "Python control hook is unavailable");
             return *hook;
         }
 
@@ -49,15 +48,15 @@ class python_control_binding : private python_override_support
         {
             if constexpr(std::is_same_v<value_type, bool>)
             {
-                easyvrui::REQUIRE(pybind11::isinstance<pybind11::bool_>(value), easyvrui::error_key_t::property_type_mismatch);
+                PYTHON_REQUIRE(pybind11::isinstance<pybind11::bool_>(value), easyvrui::error_key_t::property_type_mismatch);
             }
             else if constexpr(std::is_integral_v<value_type> && !std::is_same_v<value_type, uint32_t>)
             {
-                easyvrui::REQUIRE(pybind11::isinstance<pybind11::int_>(value) && !pybind11::isinstance<pybind11::bool_>(value), easyvrui::error_key_t::property_type_mismatch);
+                PYTHON_REQUIRE(pybind11::isinstance<pybind11::int_>(value) && !pybind11::isinstance<pybind11::bool_>(value), easyvrui::error_key_t::property_type_mismatch);
             }
             else if constexpr(std::is_floating_point_v<value_type>)
             {
-                easyvrui::REQUIRE((pybind11::isinstance<pybind11::float_>(value) || pybind11::isinstance<pybind11::int_>(value)) && !pybind11::isinstance<pybind11::bool_>(value), easyvrui::error_key_t::property_type_mismatch);
+                PYTHON_REQUIRE((pybind11::isinstance<pybind11::float_>(value) || pybind11::isinstance<pybind11::int_>(value)) && !pybind11::isinstance<pybind11::bool_>(value), easyvrui::error_key_t::property_type_mismatch);
             }
 
             if constexpr(std::is_same_v<value_type, easyvrui::rectangle_t>)
@@ -70,7 +69,7 @@ class python_control_binding : private python_override_support
             }
             else if constexpr(std::is_same_v<value_type, std::set<easyvrui::reference_object_type_t>>)
             {
-                easyvrui::REQUIRE(pybind11::isinstance<pybind11::set>(value) || (PyFrozenSet_Check(value.ptr()) != 0), easyvrui::error_key_t::property_type_mismatch);
+                PYTHON_REQUIRE(pybind11::isinstance<pybind11::set>(value) || (PyFrozenSet_Check(value.ptr()) != 0), easyvrui::error_key_t::property_type_mismatch);
                 std::set<easyvrui::reference_object_type_t> result;
 
                 for(auto item : pybind11::reinterpret_borrow<pybind11::iterable>(value))
@@ -84,11 +83,11 @@ class python_control_binding : private python_override_support
             {
                 if(pybind11::isinstance<easyvrui::color_t>(value))
                 {
-                    easyvrui::REQUIRE(property_name.ends_with("color"), easyvrui::error_key_t::property_type_mismatch);
+                    PYTHON_REQUIRE(property_name.ends_with("color"), easyvrui::error_key_t::property_type_mismatch);
                     return value.cast<easyvrui::color_t>().value;
                 }
 
-                easyvrui::REQUIRE(pybind11::isinstance<pybind11::int_>(value) && !pybind11::isinstance<pybind11::bool_>(value), easyvrui::error_key_t::property_type_mismatch);
+                PYTHON_REQUIRE(pybind11::isinstance<pybind11::int_>(value) && !pybind11::isinstance<pybind11::bool_>(value), easyvrui::error_key_t::property_type_mismatch);
                 return value.cast<uint32_t>();
             }
             else if constexpr(std::is_same_v<value_type, easyvrui::grid_selection_mode_t>)
@@ -96,11 +95,11 @@ class python_control_binding : private python_override_support
                 if(pybind11::isinstance<pybind11::str>(value))
                 {
                     auto mode = value.cast<std::u32string>();
-                    easyvrui::REQUIRE((mode == U"cell") || (mode == U"row"), easyvrui::error_key_t::property_type_mismatch);
+                    PYTHON_REQUIRE((mode == U"cell") || (mode == U"row"), easyvrui::error_key_t::property_type_mismatch);
                     return (mode == U"cell") ? easyvrui::grid_selection_mode_t::cell : easyvrui::grid_selection_mode_t::row;
                 }
 
-                easyvrui::REQUIRE(pybind11::isinstance<easyvrui::grid_selection_mode_t>(value), easyvrui::error_key_t::property_type_mismatch);
+                PYTHON_REQUIRE(pybind11::isinstance<easyvrui::grid_selection_mode_t>(value), easyvrui::error_key_t::property_type_mismatch);
                 return value.cast<easyvrui::grid_selection_mode_t>();
             }
             else if constexpr(std::is_same_v<value_type, easyvrui::startup_position_t>)
@@ -161,7 +160,7 @@ class python_control_binding : private python_override_support
         {
             python_protected_access::require_access(pybind11::cast(&self, pybind11::return_value_policy::reference), name);
             auto *alias = dynamic_cast<alias_type *>(&self);
-            easyvrui::REQUIRE(alias != nullptr, easyvrui::error_key_t::operation_failed);
+            PYTHON_REQUIRE(alias != nullptr, easyvrui::error_key_t::operation_failed);
 
             if constexpr(std::is_void_v<result_type>)
             {
@@ -211,15 +210,9 @@ class python_control_binding : private python_override_support
             bind_base_method<native_type, alias_type>(type, "set_focus_target_index", &alias_type::call_base_set_focus_target_index, pybind11::arg("value"));
             bind_base_method<native_type, alias_type>(type, "refresh_layout", &alias_type::call_base_refresh_layout);
             bind_base_method<native_type, alias_type>(type, "get_vertical_scrollbar_visible", &alias_type::call_base_get_vertical_scrollbar_visible);
-            bind_base_method<native_type, alias_type>(type, "begin_scrollbar_drag", &alias_type::call_base_begin_scrollbar_drag, pybind11::arg("left"), pybind11::arg("top"));
-            bind_base_method<native_type, alias_type>(type, "update_scrollbar_drag", &alias_type::call_base_update_scrollbar_drag, pybind11::arg("left"), pybind11::arg("top"));
-            bind_base_method<native_type, alias_type>(type, "end_scrollbar_drag", &alias_type::call_base_end_scrollbar_drag);
             bind_base_method<native_type, alias_type>(type, "refresh_item_list", &alias_type::call_base_refresh_item_list);
             bind_base_method<native_type, alias_type>(type, "notify_selection_changed", &alias_type::call_base_notify_selection_changed, pybind11::arg("previous_index"), pybind11::arg("previous_item"), pybind11::arg("next_index"), pybind11::arg("next_item"));
             bind_base_method<native_type, alias_type>(type, "notify_item_list_changed", &alias_type::call_base_notify_item_list_changed, pybind11::arg("previous"), pybind11::arg("previous_index"), pybind11::arg("previous_item"), pybind11::arg("previous_scroll"));
-            bind_base_method<native_type, alias_type>(type, "get_scroll_offset", &alias_type::call_base_get_scroll_offset);
-            bind_base_method<native_type, alias_type>(type, "set_scroll_offset", &alias_type::call_base_set_scroll_offset, pybind11::arg("value"));
-            bind_base_method<native_type, alias_type>(type, "get_maximum_scroll_offset", &alias_type::call_base_get_maximum_scroll_offset);
             bind_base_method<native_type, alias_type>(type, "handle_item_list_changed", &alias_type::call_base_handle_item_list_changed, pybind11::arg("previous"));
             bind_base_method<native_type, alias_type>(type, "render_item_list", &alias_type::call_base_render_item_list, pybind11::arg("context"), pybind11::arg("rectangle"));
         }
@@ -302,6 +295,7 @@ class python_control_binding : private python_override_support
             bind_base_method<native_type, alias_type>(type, "refresh_layout", &alias_type::call_base_refresh_layout);
             bind_base_method<native_type, alias_type>(type, "get_selection_anchor", &alias_type::call_base_get_selection_anchor);
             bind_base_method<native_type, alias_type>(type, "get_selection_active", &alias_type::call_base_get_selection_active);
+            bind_base_method<native_type, alias_type>(type, "set_selection", &alias_type::call_base_set_selection, pybind11::arg("anchor"), pybind11::arg("active"));
         }
 
         template <typename native_type, typename alias_type, typename class_type>
@@ -312,15 +306,9 @@ class python_control_binding : private python_override_support
             bind_base_method<native_type, alias_type>(type, "set_focus_target_index", &alias_type::call_base_set_focus_target_index, pybind11::arg("value"));
             bind_base_method<native_type, alias_type>(type, "refresh_layout", &alias_type::call_base_refresh_layout);
             bind_base_method<native_type, alias_type>(type, "get_vertical_scrollbar_visible", &alias_type::call_base_get_vertical_scrollbar_visible);
-            bind_base_method<native_type, alias_type>(type, "begin_scrollbar_drag", &alias_type::call_base_begin_scrollbar_drag, pybind11::arg("left"), pybind11::arg("top"));
-            bind_base_method<native_type, alias_type>(type, "update_scrollbar_drag", &alias_type::call_base_update_scrollbar_drag, pybind11::arg("left"), pybind11::arg("top"));
-            bind_base_method<native_type, alias_type>(type, "end_scrollbar_drag", &alias_type::call_base_end_scrollbar_drag);
             bind_base_method<native_type, alias_type>(type, "refresh_item_list", &alias_type::call_base_refresh_item_list);
             bind_base_method<native_type, alias_type>(type, "notify_selection_changed", &alias_type::call_base_notify_selection_changed, pybind11::arg("previous_index"), pybind11::arg("previous_item"), pybind11::arg("next_index"), pybind11::arg("next_item"));
             bind_base_method<native_type, alias_type>(type, "notify_item_list_changed", &alias_type::call_base_notify_item_list_changed, pybind11::arg("previous"), pybind11::arg("previous_index"), pybind11::arg("previous_item"), pybind11::arg("previous_scroll"));
-            bind_base_method<native_type, alias_type>(type, "get_scroll_offset", &alias_type::call_base_get_scroll_offset);
-            bind_base_method<native_type, alias_type>(type, "set_scroll_offset", &alias_type::call_base_set_scroll_offset, pybind11::arg("value"));
-            bind_base_method<native_type, alias_type>(type, "get_maximum_scroll_offset", &alias_type::call_base_get_maximum_scroll_offset);
             bind_base_method<native_type, alias_type>(type, "handle_item_list_changed", &alias_type::call_base_handle_item_list_changed, pybind11::arg("previous"));
             bind_base_method<native_type, alias_type>(type, "render_item_list", &alias_type::call_base_render_item_list, pybind11::arg("context"), pybind11::arg("rectangle"));
         }
@@ -335,9 +323,6 @@ class python_control_binding : private python_override_support
             bind_base_method<native_type, alias_type>(type, "refresh_item_list", &alias_type::call_base_refresh_item_list);
             bind_base_method<native_type, alias_type>(type, "notify_selection_changed", &alias_type::call_base_notify_selection_changed, pybind11::arg("previous_index"), pybind11::arg("previous_item"), pybind11::arg("next_index"), pybind11::arg("next_item"));
             bind_base_method<native_type, alias_type>(type, "notify_item_list_changed", &alias_type::call_base_notify_item_list_changed, pybind11::arg("previous"), pybind11::arg("previous_index"), pybind11::arg("previous_item"), pybind11::arg("previous_scroll"));
-            bind_base_method<native_type, alias_type>(type, "get_scroll_offset", &alias_type::call_base_get_scroll_offset);
-            bind_base_method<native_type, alias_type>(type, "set_scroll_offset", &alias_type::call_base_set_scroll_offset, pybind11::arg("value"));
-            bind_base_method<native_type, alias_type>(type, "get_maximum_scroll_offset", &alias_type::call_base_get_maximum_scroll_offset);
             bind_base_method<native_type, alias_type>(type, "handle_item_list_changed", &alias_type::call_base_handle_item_list_changed, pybind11::arg("previous"));
             bind_base_method<native_type, alias_type>(type, "render_item_list", &alias_type::call_base_render_item_list, pybind11::arg("context"), pybind11::arg("rectangle"));
         }
@@ -441,11 +426,6 @@ class python_control_binding : private python_override_support
             bind_base_method<native_type, alias_type>(type, "is_control_active", &alias_type::call_base_is_control_active, pybind11::arg("item"));
             bind_base_method<native_type, alias_type>(type, "get_managed_control_rectangle", &alias_type::call_base_get_managed_control_rectangle, pybind11::arg("child"), pybind11::arg("rectangle"));
             bind_base_method<native_type, alias_type>(type, "get_selection_index_at", &alias_type::call_base_get_selection_index_at, pybind11::arg("left"), pybind11::arg("top"), pybind11::arg("rectangle"));
-            bind_base_method<native_type, alias_type>(type, "get_horizontal_scroll_offset", &alias_type::call_base_get_horizontal_scroll_offset);
-            bind_base_method<native_type, alias_type>(type, "set_horizontal_scroll_offset", &alias_type::call_base_set_horizontal_scroll_offset, pybind11::arg("value"));
-            bind_base_method<native_type, alias_type>(type, "get_vertical_scroll_offset", &alias_type::call_base_get_vertical_scroll_offset);
-            bind_base_method<native_type, alias_type>(type, "set_vertical_scroll_offset", &alias_type::call_base_set_vertical_scroll_offset, pybind11::arg("value"));
-            bind_base_method<native_type, alias_type>(type, "get_maximum_vertical_scroll_offset", &alias_type::call_base_get_maximum_vertical_scroll_offset);
         }
 
         template <typename native_type, typename alias_type, typename class_type>
@@ -532,15 +512,6 @@ class python_control_binding : private python_override_support
             bind_base_method<native_type, alias_type>(type, "is_control_active", &alias_type::call_base_is_control_active, pybind11::arg("item"));
             bind_base_method<native_type, alias_type>(type, "get_managed_control_rectangle", &alias_type::call_base_get_managed_control_rectangle, pybind11::arg("child"), pybind11::arg("rectangle"));
             bind_base_method<native_type, alias_type>(type, "get_selection_index_at", &alias_type::call_base_get_selection_index_at, pybind11::arg("left"), pybind11::arg("top"), pybind11::arg("rectangle"));
-        }
-
-        template <typename native_type, typename alias_type, typename class_type>
-        static void bind_tooltip_protected(class_type &type)
-        {
-            bind_base_method<native_type, alias_type>(type, "get_focus_target_count", &alias_type::call_base_get_focus_target_count);
-            bind_base_method<native_type, alias_type>(type, "get_focus_target_index", &alias_type::call_base_get_focus_target_index);
-            bind_base_method<native_type, alias_type>(type, "set_focus_target_index", &alias_type::call_base_set_focus_target_index, pybind11::arg("value"));
-            bind_base_method<native_type, alias_type>(type, "refresh_layout", &alias_type::call_base_refresh_layout);
         }
 
         template <typename native_type, typename alias_type, typename class_type>
@@ -635,15 +606,13 @@ class python_control_binding : private python_override_support
                 }
                 else if constexpr(std::is_same_v<value_type, std::set<easyvrui::reference_object_type_t>>)
                 {
-                    return python_property_binding::encode_value(easyvrui::property_value(std::invoke(getter, self)));
+                    return python_property_binding::encode_value(python_property_value_t(std::invoke(getter, self)));
                 }
                 else
                 {
                     return pybind11::cast(std::invoke(getter, self), pybind11::return_value_policy::copy);
                 }
             };
-
-            type.def(("get_" + property_name).c_str(), read);
 
             if constexpr(std::is_same_v<std::remove_cvref_t<setter_type>, std::nullptr_t>)
             {
@@ -658,7 +627,6 @@ class python_control_binding : private python_override_support
                 };
 
                 type.def_property(name, read, write);
-                type.def(("set_" + property_name).c_str(), write);
             }
         }
 
@@ -672,7 +640,7 @@ class python_control_binding : private python_override_support
 
             [member](native_type &self, event_type &value)
             {
-                easyvrui::REQUIRE(&(self.*member) == &value, easyvrui::error_key_t::property_type_mismatch);
+                PYTHON_REQUIRE(&(self.*member) == &value, easyvrui::error_key_t::property_type_mismatch);
             },
             pybind11::return_value_policy::reference_internal);
         }
@@ -682,7 +650,7 @@ class python_control_binding : private python_override_support
         {
             python_protected_access::mark_method(type, "process_input");
 
-            type.def("process_input", [](native_type &self, easyvrui::event_data_t &event)
+            type.def("process_input", [](native_type &self, easyvrui::control_input_event_args_t &event)
             {
                 python_protected_access::require_access(pybind11::cast(&self, pybind11::return_value_policy::reference), "process_input");
                 easyvrui::binding_support::process_input(self, event);
@@ -722,7 +690,7 @@ class python_control_binding : private python_override_support
                 get_hook(self).render_overlay_base(native_context);
             });
 
-            type.def("is_focusable", &native_type::is_focusable);
+            type.def_property_readonly("focusable", &native_type::is_focusable);
 
             type.def("get_content_top", [](const native_type &self)
             {

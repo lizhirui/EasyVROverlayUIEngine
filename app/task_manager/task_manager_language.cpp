@@ -1,8 +1,9 @@
 #include "task_manager_language.h"
+#include "application_support.h"
 #include <easyvrui.h>
+#include "task_manager_language_data.h"
 #include <json.hpp>
-#include <filesystem>
-#include <fstream>
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -10,18 +11,22 @@
 
 using namespace std;
 
-unordered_map<u32string, u32string> task_manager_language::load_language(const filesystem::path &path)
+unordered_map<u32string, u32string> task_manager_language::load_language(string_view code)
 {
-    ifstream source(path, ios::binary);
-    easyvrui::REQUIRE(source.is_open(), easyvrui::error_key_t::language_pack_unavailable, easyvrui::convert_u32str_to_str(path.u32string()));
-    nlohmann::json value = nlohmann::json::parse(source);
-    easyvrui::REQUIRE(value.is_object(), easyvrui::error_key_t::language_pack_object_required, easyvrui::convert_u32str_to_str(path.u32string()));
+    auto entry = ranges::find_if(TASK_MANAGER_LANGUAGE_DATA, [code](const auto &item)
+    {
+        return item.first == code;
+    });
+
+    TASK_MANAGER_REQUIRE(entry != ranges::end(TASK_MANAGER_LANGUAGE_DATA), easyvrui::error_key_t::language_pack_unavailable, string(code));
+    auto value = nlohmann::json::parse(entry->second);
+    TASK_MANAGER_REQUIRE(value.is_object(), easyvrui::error_key_t::language_pack_object_required, string(code));
     unordered_map<u32string, u32string> result;
 
     for(auto iterator = value.begin();iterator != value.end();iterator++)
     {
-        easyvrui::REQUIRE(iterator.value().is_string(), easyvrui::error_key_t::language_value_text_required, easyvrui::convert_u32str_to_str(path.u32string()) + (string(":") + iterator.key()));
-        result.emplace(easyvrui::convert_str_to_u32str(iterator.key()), easyvrui::convert_str_to_u32str(iterator.value().get<string>()));
+        TASK_MANAGER_REQUIRE(iterator.value().is_string(), easyvrui::error_key_t::language_value_text_required, string(code) + (string(":") + iterator.key()));
+        result.emplace(task_manager_support::convert_str_to_u32str(iterator.key()), task_manager_support::convert_str_to_u32str(iterator.value().get<string>()));
     }
 
     return result;
@@ -29,8 +34,7 @@ unordered_map<u32string, u32string> task_manager_language::load_language(const f
 
 task_manager_language::task_manager_language()
 {
-    filesystem::path directory = easyvrui::get_application_directory() / "task_manager_languages";
-    text_map = load_language(directory / "en.json");
+    text_map = load_language("en");
     string language = easyvrui::get_preferred_ui_language();
     string code = language.substr(0u, 2u);
 
@@ -39,7 +43,7 @@ task_manager_language::task_manager_language()
         return;
     }
 
-    auto localized = load_language(directory / (code + ".json"));
+    auto localized = load_language(code);
 
     for(auto &[key, text] : localized)
     {

@@ -14,7 +14,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "column_list":
                                 [
                                     {
@@ -59,13 +58,12 @@
                                         }
                                     }
                                 },
-                                "row_list": [],
+                                "item_list": [],
                                 "type": "listview"
                             },
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "key": 5,
                                 "name": "label_window_hint",
                                 "property_map":
@@ -91,10 +89,16 @@
                             }
                         ],
                         "collection_name": "page_list",
-                        "collection_text": "Windows",
                         "key": 3,
                         "name": "tabpage_window",
-                        "property_map": {},
+                        "property_map":
+                        {
+                            "text":
+                            {
+                                "type": "string",
+                                "value": "Windows"
+                            }
+                        },
                         "type": "tabpage"
                     },
                     {
@@ -103,7 +107,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "collection_text": "",
                                 "column_list":
                                 [
                                     {
@@ -158,20 +161,25 @@
                                         }
                                     }
                                 },
-                                "row_list": [],
+                                "item_list": [],
                                 "type": "listview"
                             }
                         ],
                         "collection_name": "page_list",
-                        "collection_text": "Details",
                         "key": 6,
                         "name": "tabpage_detail",
-                        "property_map": {},
+                        "property_map":
+                        {
+                            "text":
+                            {
+                                "type": "string",
+                                "value": "Details"
+                            }
+                        },
                         "type": "tabpage"
                     }
                 ],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 2,
                 "name": "tabcontrol_page",
                 "property_map":
@@ -193,7 +201,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 8,
                 "name": "label_error",
                 "property_map":
@@ -220,7 +227,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 9,
                 "name": "button_end",
                 "property_map":
@@ -252,7 +258,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 10,
                 "name": "button_refresh",
                 "property_map":
@@ -278,7 +283,6 @@
             }
         ],
         "collection_name": "",
-        "collection_text": "",
         "key": 1,
         "name": "task_manager_window_ui",
         "property_map":

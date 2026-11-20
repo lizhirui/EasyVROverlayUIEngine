@@ -17,7 +17,7 @@ namespace easyvrui
     {
         accepted = true;
 
-        if(!close(convert_u32str_to_str(value_textbox->get_text())))
+        if(!complete(dialog_result_t::ok))
         {
             accepted = false;
         }
@@ -28,9 +28,9 @@ namespace easyvrui
         close();
     }
 
-    void inputbox_window::value_textbox_key_down(event_data_t &event)
+    void inputbox_window::value_textbox_key_down(key_event_args_t &event)
     {
-        const auto &key = event.data.get_property<u32string>(U"key");
+        const auto &key = event.key;
 
         if(key == U"Enter")
         {
@@ -61,17 +61,17 @@ namespace easyvrui
         button_cancel->set_text(language_pack::get_current().get_text(U"dialog_cancel"));
         get_control_list().add(button_cancel);
 
-        value_textbox->on_key_down += [this](control_base &, event_data_t &event)
+        value_textbox->on_key_down += [this](control_base &, key_event_args_t &event)
         {
             value_textbox_key_down(event);
         };
 
-        button_ok->on_click += [this](control_base &, event_data_t &)
+        button_ok->on_click += [this](control_base &, event_args_t &)
         {
             button_ok_click();
         };
 
-        button_cancel->on_click += [this](control_base &, event_data_t &)
+        button_cancel->on_click += [this](control_base &, event_args_t &)
         {
             button_cancel_click();
         };

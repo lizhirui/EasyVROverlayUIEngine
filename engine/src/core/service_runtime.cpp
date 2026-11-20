@@ -1110,12 +1110,26 @@ bool service_runtime::reset_world_origin()
 
 void service_runtime::update_head_pose(const optional<pose_t> &value)
 {
+    tracking_suspended = false;
     frame_map.at(HEAD_REFERENCE) = value;
 
     if(value && !body_reference_rotation)
     {
         reset_body_center();
     }
+}
+
+void service_runtime::suspend_tracking()
+{
+    tracking_suspended = true;
+    hidden_tracking_next_map.clear();
+
+    for(const auto &hand : {LEFT_REFERENCE, RIGHT_REFERENCE})
+    {
+        handle_pointer_lost(hand);
+    }
+
+    publish_tracking();
 }
 
 shared_ptr<window_surface_t> service_runtime::get_surface_by_id(uint64_t id) const
@@ -1229,6 +1243,11 @@ void service_runtime::shutdown()
 
 service_frame_t service_runtime::get_frame_snapshot() const
 {
+    if(tracking_suspended)
+    {
+        return {};
+    }
+
     service_frame_t result;
     unordered_map<uint64_t, optional<pose_t>> pose_cache;
     pose_cache.reserve(surface_map.size());
@@ -1258,7 +1277,7 @@ service_frame_t service_runtime::get_frame_snapshot() const
         {
             auto surface = get_surface_by_id(pointer.beam_target->window);
 
-            if(((!surface || !surface->visible) || !surface->enabled) || !get_center_pose(*surface, pose_cache))
+            if((!surface || !surface->visible) || !get_center_pose(*surface, pose_cache))
             {
                 pointer.beam_target.reset();
             }
@@ -1383,10 +1402,10 @@ void service_runtime::publish_tracking(uint64_t force_session)
 
     for(const auto &[name, transform] : frame_map)
     {
-        snapshot[get_common_key(common_key_t::frame_map)][convert_u32str_to_str(name)] = transform ? encode_pose(*transform) : json(nullptr);
+        snapshot[get_common_key(common_key_t::frame_map)][convert_u32str_to_str(name)] = (!tracking_suspended && transform) ? encode_pose(*transform) : json(nullptr);
     }
 
-    auto body = get_body_pose();
+    auto body = tracking_suspended ? nullopt : get_body_pose();
     snapshot[get_common_key(common_key_t::frame_map)][convert_u32str_to_str(BODY_REFERENCE)] = body ? encode_pose(*body) : json(nullptr);
 
     for(auto session : recipient_set)
@@ -1399,9 +1418,14 @@ void service_runtime::publish_tracking(uint64_t force_session)
             for(const auto &[local_id, id] : owner->second)
             {
                 const auto &surface = *surface_map.at(id);
-                auto anchor = resolve_pose(surface, pose_cache);
-                pose_t local{surface.position, quat_t::create_from_euler(surface.rotation)};
-                current[get_common_key(common_key_t::reference_map)][to_string(local_id)] = anchor ? encode_pose((*anchor) * local.get_inverse()) : json(nullptr);
+                auto anchor = tracking_suspended ? nullopt : resolve_pose(surface, pose_cache);
+                auto &reference = current[get_common_key(common_key_t::reference_map)][to_string(local_id)];
+
+                if(anchor)
+                {
+                    pose_t local{surface.position, quat_t::create_from_euler(surface.rotation)};
+                    reference = encode_pose((*anchor) * local.get_inverse());
+                }
             }
         }
 
@@ -1494,13 +1518,14 @@ void service_runtime::update_pointer(const u32string &hand, vec3_t origin, vec3_
             pointer.capture.reset();
         }
     }
-    else
+
+    if(!pointer.capture)
     {
         for(auto it = window_list.rbegin();it != window_list.rend();it++)
         {
             auto surface = surface_map.at(*it);
 
-            if((!surface->visible || !surface->enabled) || !is_eligible(*surface, hand, eligibility_cache))
+            if(!surface->visible)
             {
                 continue;
             }
@@ -1512,7 +1537,7 @@ void service_runtime::update_pointer(const u32string &hand, vec3_t origin, vec3_
                 hit = candidate;
             }
 
-            if(!candidate)
+            if((!candidate && surface->enabled) && is_eligible(*surface, hand, eligibility_cache))
             {
                 auto margin = intersect(*surface, origin, direction, true, pose_cache);
 
@@ -1523,6 +1548,17 @@ void service_runtime::update_pointer(const u32string &hand, vec3_t origin, vec3_
                         beam_target = margin;
                     }
                 }
+            }
+        }
+
+        if(hit)
+        {
+            const auto &surface = *surface_map.at(hit->window);
+
+            if(!surface.enabled || !is_eligible(surface, hand, eligibility_cache))
+            {
+                beam_target = hit;
+                hit.reset();
             }
         }
     }
@@ -1646,9 +1682,9 @@ void service_runtime::handle_key_input(const u32string &key, bool shift, bool ct
     input->handle_key(key, true, shift, ctrl, text, alt, meta);
 }
 
-void service_runtime::handle_key_up(const u32string &key, bool shift, bool ctrl, bool alt, bool meta)
+void service_runtime::handle_key_up(const u32string &key, bool shift, bool ctrl, bool alt, bool meta, bool alt_tap)
 {
-    input->handle_key(key, false, shift, ctrl, {}, alt, meta);
+    input->handle_key(key, false, shift, ctrl, {}, alt, meta, alt_tap);
 }
 
 void service_runtime::report_render_error(const window_surface_t &surface, const exception &error)

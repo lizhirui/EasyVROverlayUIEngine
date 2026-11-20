@@ -231,6 +231,23 @@ class overlay_manager::implementation
             };
         }
 
+        template <typename poll_type, typename acknowledge_type>
+        static bool process_quit_event(poll_type poll, acknowledge_type acknowledge)
+        {
+            vr::VREvent_t event{};
+
+            while(poll(event))
+            {
+                if(event.eventType == vr::VREvent_Quit)
+                {
+                    acknowledge();
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         void initialize_surface(overlay_surface_t &surface, const string &key, const string &name, bool beam, bool backside = false)
         {
             if(surface.handle != vr::k_ulOverlayHandleInvalid)
@@ -871,14 +888,26 @@ overlay_manager::~overlay_manager()
 {
     for(auto &[id, window] : state->panel_map)
     {
-        state->destroy_window(window);
+        if(!handles_abandoned)
+        {
+            state->destroy_window(window);
+        }
+
         graphics.discard(id);
     }
 
-    for(const auto &[hand, beam] : state->beam_map)
+    if(!handles_abandoned)
     {
-        destroy(beam.handle);
+        for(const auto &[hand, beam] : state->beam_map)
+        {
+            destroy(beam.handle);
+        }
     }
+}
+
+void overlay_manager::abandon_handles() noexcept
+{
+    handles_abandoned = true;
 }
 
 void overlay_manager::invalidate_texture_list()
@@ -946,7 +975,7 @@ void overlay_manager::create_beam_texture()
 
 void overlay_manager::get_tracking(service_runtime &runtime)
 {
-    array<vr::TrackedDevicePose_t, vr::k_unMaxTrackedDeviceCount> pose_list;
+    array<vr::TrackedDevicePose_t, vr::k_unMaxTrackedDeviceCount> pose_list{};
     vr.get_system()->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, TRACKING_PREDICTION_SECOND, pose_list.data(), static_cast<uint32_t>(pose_list.size()));
     runtime.update_head_pose(openvr_runtime::create_from_tracking(pose_list[vr::k_unTrackedDeviceIndex_Hmd]));
     runtime.initialize_world_origin();
@@ -1101,17 +1130,26 @@ void overlay_manager::render_beam_list(const service_frame_t &frame)
     }
 }
 
+bool overlay_manager::process_quit_event()
+{
+    auto system = vr.get_system();
+
+    return implementation::process_quit_event([system](vr::VREvent_t &event)
+    {
+        return system->PollNextEvent(&event, sizeof(event));
+    },
+
+    [system]()
+    {
+        system->AcknowledgeQuit_Exiting();
+    });
+}
+
 bool overlay_manager::update_tracking(service_runtime &runtime)
 {
-    vr::VREvent_t event{};
-
-    while(vr.get_system()->PollNextEvent(&event, sizeof(event)))
+    if(process_quit_event())
     {
-        if(event.eventType == vr::VREvent_Quit)
-        {
-            vr.get_system()->AcknowledgeQuit_Exiting();
-            return false;
-        }
+        return false;
     }
 
     input.update();

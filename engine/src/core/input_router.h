@@ -63,6 +63,8 @@ class input_router
         bool physical = false;
         std::optional<shortcut_type_t> ime_shortcut_pending;
         bool ime_shortcut_cancelled = false;
+        bool layout_alt_down = false;
+        bool layout_alt_candidate = false;
         bool processing = false;
         bool finishing = false;
         bool invalidation_pending = false;
@@ -108,7 +110,7 @@ class input_router
         void finish_window_selection(uint64_t id);
         void restore_window();
         static bool is_ime_shortcut_modifier(keyboard_key_t key);
-        std::optional<shortcut_type_t> process_ime_shortcut(const json &event, event_type_key_t type);
+        std::optional<shortcut_type_t> process_ime_shortcut(json &event, event_type_key_t type);
         void route_key(json event);
         void send_failure(const std::function<void(const json &)> &respond, const std::exception &error) const;
         bool handle_operation(uint64_t session, const json &request, const std::function<void(const json &)> &respond, process_identity_t process, std::optional<operation_key_t> operation);
@@ -135,7 +137,7 @@ class input_router
         void switch_ime();
         void switch_language();
         void release_key_state(const std::u32string &key);
-        void handle_key(const std::u32string &key, bool down, bool shift, bool ctrl, const std::u32string &text, bool alt, bool meta);
+        void handle_key(const std::u32string &key, bool down, bool shift, bool ctrl, const std::u32string &text, bool alt, bool meta, bool alt_tap = false);
         void update(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         void disconnect(uint64_t session);
         void shutdown();

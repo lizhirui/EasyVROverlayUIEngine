@@ -1,40 +1,39 @@
 #include "designer_language.h"
+#include "application_support.h"
 #include <easyvrui.h>
+#include "designer_language_data.h"
 #include <json.hpp>
-#include <filesystem>
-#include <fstream>
+#include <algorithm>
 #include <string>
 
 using namespace std;
 
-void designer_language::load_language(const filesystem::path &path)
+void designer_language::load_language(string_view code)
 {
-    ifstream source(path, ios::binary);
-
-    if(!source.is_open())
+    auto entry = ranges::find_if(DESIGNER_LANGUAGE_DATA, [code](const auto &item)
     {
-        return;
-    }
+        return item.first == code;
+    });
 
-    auto value = nlohmann::json::parse(source);
-    REQUIRE(value.is_object(), easyvrui::error_key_t::property_type_mismatch, "designer_language_object");
+    FORM_DESIGNER_REQUIRE(entry != ranges::end(DESIGNER_LANGUAGE_DATA), easyvrui::error_key_t::language_pack_unavailable, string(code));
+    auto value = nlohmann::json::parse(entry->second);
+    FORM_DESIGNER_REQUIRE(value.is_object(), easyvrui::error_key_t::language_pack_object_required, string(code));
 
     for(auto item = value.begin();item != value.end();item++)
     {
-        REQUIRE(item.value().is_string(), easyvrui::error_key_t::property_type_mismatch, "designer_language_text");
-        text_map.insert_or_assign(easyvrui::convert_str_to_u32str(item.key()), easyvrui::convert_str_to_u32str(item.value().get<string>()));
+        FORM_DESIGNER_REQUIRE(item.value().is_string(), easyvrui::error_key_t::property_type_mismatch, "designer_language_text");
+        text_map.insert_or_assign(form_designer_support::convert_str_to_u32str(item.key()), form_designer_support::convert_str_to_u32str(item.value().get<string>()));
     }
 }
 
 designer_language::designer_language()
 {
-    auto directory = easyvrui::get_application_directory() / "form_designer_languages";
-    load_language(directory / "en.json");
+    load_language("en");
     string code = easyvrui::get_preferred_ui_language().substr(0u, 2u);
 
     if((code == "zh") || (code == "ja"))
     {
-        load_language(directory / (code + ".json"));
+        load_language(code);
     }
 }
 

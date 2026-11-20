@@ -1,6 +1,7 @@
 #pragma once
 
 #include "easyvrui/common/value.h"
+#include "easyvrui/serialization/wire_value.h"
 #include <string>
 
 namespace easyvrui

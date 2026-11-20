@@ -1,4 +1,5 @@
 #include "control_collection.h"
+#include "easyvrui/common/require.h"
 #include "common/error.h"
 #include "internal/control_access.h"
 #include "container_control.h"

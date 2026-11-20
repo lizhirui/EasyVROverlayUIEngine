@@ -275,7 +275,7 @@ namespace easyvrui
 
         if(auto list = dynamic_pointer_cast<listbox>(target))
         {
-            uint64_t count = static_cast<uint64_t>(list->item_list.get_size());
+            uint64_t count = static_cast<uint64_t>(list->get_item_list().get_size());
             uint64_t visible = get_visible_row_count(*list);
             uint64_t maximum = (count > visible) ? (count - visible) : uint64_t{0u};
             double speed = get_pointer_scroll_speed(hand);
@@ -289,11 +289,7 @@ namespace easyvrui
 
         if(auto view = dynamic_pointer_cast<listview>(target))
         {
-            uint64_t count = static_cast<uint64_t>(view->get_row_list().size());
-            uint64_t height = static_cast<uint64_t>(scrollpanel::get_unclipped_rectangle(*view).height);
-            uint64_t body_height = height - min(height, view->get_header_height());
-            uint64_t visible = max(uint64_t{1u}, body_height / view->get_row_height());
-            uint64_t maximum = count - min(count, visible);
+            uint64_t maximum = view->get_maximum_scroll_offset();
             double speed = get_pointer_scroll_speed(hand);
             bool can_scroll = (speed < 0.0) ? (view->get_scroll_offset() > 0u) : (view->get_scroll_offset() < maximum);
 
@@ -482,7 +478,7 @@ namespace easyvrui
                 {
                     if(dynamic_pointer_cast<item_control>(target) && !dynamic_pointer_cast<listbox>(target))
                     {
-                        emit_event(*target, U"scroll", target->on_scroll, {{"pointer", convert_u32str_to_str(hand)}, {"steps", step}});
+                        emit_event(*target, control_input_type_t::scroll, target->on_scroll, {{"pointer", convert_u32str_to_str(hand)}, {"steps", step}});
                     }
                     else
                     {
@@ -503,7 +499,7 @@ namespace easyvrui
 
                 if(step != 0)
                 {
-                    emit_event(*panel, U"scroll", panel->on_scroll, {{"pointer", convert_u32str_to_str(hand)}, {"steps", step}});
+                    emit_event(*panel, control_input_type_t::scroll, panel->on_scroll, {{"pointer", convert_u32str_to_str(hand)}, {"steps", step}});
                 }
             }
             else if(auto editor = target->get_editor())

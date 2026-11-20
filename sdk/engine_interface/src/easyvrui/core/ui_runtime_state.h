@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui_runtime.h"
+#include "easyvrui/serialization/wire_value.h"
 #include "input/input_provider.h"
 #include "client/connection.h"
 #include "driver/process/console_control.h"
@@ -138,9 +139,9 @@ namespace easyvrui
             bool initial_tracking_requested = false;
             std::deque<uint64_t> present_retry_list;
             json input_rectangle;
-            std::deque<std::function<void()>> deferred_event_list;
-            bool dispatching_deferred_event = false;
             std::optional<keyboard_modifier_t> key_modifier;
+            uint64_t menu_alt_window = 0u;
+            bool menu_alt_candidate = false;
             bool physical_keyboard = false;
             uint64_t route_window = 0u;
             uint64_t dispatch_window = 0u;

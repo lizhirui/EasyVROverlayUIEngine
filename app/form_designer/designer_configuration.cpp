@@ -1,4 +1,5 @@
 #include "designer_configuration.h"
+#include "application_support.h"
 #include "driver/application_environment.h"
 #include "driver/design_file.h"
 #include <easyvrui.h>
@@ -46,7 +47,7 @@ void designer_configuration::load_configuration()
             return;
         }
 
-        filesystem::path candidate(easyvrui::convert_str_to_u32str(directory.get<string>()));
+        filesystem::path candidate(form_designer_support::convert_str_to_u32str(directory.get<string>()));
 
         if((candidate.is_absolute() && filesystem::is_directory(candidate, error)) && !error)
         {
@@ -88,7 +89,7 @@ bool designer_configuration::set_last_directory(const filesystem::path &path)
         }
 
         filesystem::create_directories(config_path.parent_path());
-        nlohmann::json value{{CONFIG_KEY_LAST_DIRECTORY, easyvrui::convert_u32str_to_str(directory.u32string())}};
+        nlohmann::json value{{CONFIG_KEY_LAST_DIRECTORY, form_designer_support::convert_u32str_to_str(directory.u32string())}};
         return design_file::write_text(config_path, value.dump(4));
     }
     catch(const exception &)

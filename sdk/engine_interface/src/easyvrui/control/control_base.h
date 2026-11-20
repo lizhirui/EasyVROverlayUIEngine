@@ -1,7 +1,6 @@
 #pragma once
 
 #include "engine_interface_api.h"
-#include "property.h"
 #include "event/event_container.h"
 #include <cstddef>
 #include <cstdint>
@@ -19,13 +18,6 @@ namespace easyvrui
     class control_base;
     class text_editor;
 
-    struct event_data_t
-    {
-        control_base &source;
-        property_container data;
-        u32string name;
-    };
-
     class control_base : public std::enable_shared_from_this<control_base>
     {
         private:
@@ -37,6 +29,7 @@ namespace easyvrui
             friend class window;
             const u32string NAME;
             const u32string TYPE;
+            u32string tag;
             ui_runtime *owner_runtime;
             std::thread::id owner_thread;
             std::weak_ptr<uint8_t> runtime_lifetime;
@@ -55,21 +48,29 @@ namespace easyvrui
             control_base &operator=(const control_base &) = delete;
 
         protected:
-            event_container<event_data_t &> on_controller_input;
+            event_container<controller_event_args_t> on_controller_input;
 
             ENGINE_INTERFACE_API virtual std::shared_ptr<control_base> get_retained_owner();
-            ENGINE_INTERFACE_API virtual std::optional<event_data_t> notify_property_changed(std::u32string_view name, const property_value &old, const property_value &next, event_container<event_data_t &> *specific = nullptr, bool redraw = true);
+            ENGINE_INTERFACE_API virtual bool notify_property_changed(std::u32string_view name, bool changed, event_container<event_args_t> *specific = nullptr, bool redraw = true);
+
+            template <typename value_type>
+            bool notify_property_changed(std::u32string_view name, const value_type &old, const value_type &next, event_container<event_args_t> *specific = nullptr, bool redraw = true)
+            {
+                return notify_property_changed(name, old != next, specific, redraw);
+            }
+
             ENGINE_INTERFACE_API control_base(const u32string &name, const u32string &type);
             ENGINE_INTERFACE_API virtual bool get_has_runtime() const noexcept;
             ENGINE_INTERFACE_API virtual ui_runtime &get_runtime() const;
             ENGINE_INTERFACE_API virtual void initialize_text_editor(text_editor &editor);
             ENGINE_INTERFACE_API virtual text_editor *get_editor();
             ENGINE_INTERFACE_API virtual const text_editor *get_editor() const;
-            ENGINE_INTERFACE_API virtual void process_input(event_data_t &event);
+            ENGINE_INTERFACE_API virtual void process_input(control_input_event_args_t &event);
 
         public:
-            event_container<event_data_t &> on_disposed;
-            event_container<event_data_t &> on_property_changed;
+            event_container<event_args_t> on_disposed;
+            event_container<property_changed_event_args_t> on_property_changed;
+            event_container<event_args_t> on_tag_changed;
 
             ENGINE_INTERFACE_API virtual ~control_base();
             ENGINE_INTERFACE_API virtual uint64_t get_id() const;
@@ -80,5 +81,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual void begin_invoke(std::function<void()> callback);
             ENGINE_INTERFACE_API virtual const u32string &get_name() const;
             ENGINE_INTERFACE_API virtual const u32string &get_type() const;
+            ENGINE_INTERFACE_API virtual const u32string &get_tag() const;
+            ENGINE_INTERFACE_API virtual void set_tag(const u32string &value);
     };
 }

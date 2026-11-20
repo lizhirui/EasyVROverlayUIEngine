@@ -1,4 +1,6 @@
 #include "binding_support.h"
+#include "easyvrui/serialization/wire_value.h"
+#include "input/input_provider_wire.h"
 #include "easyvrui/internal/value_support.h"
 #include "easyvrui/client/connection.h"
 #include "easyvrui/control/control.h"
@@ -25,7 +27,7 @@ namespace easyvrui
         return engine;
     }
 
-    void binding_support::process_input(control_base &source, event_data_t &event)
+    void binding_support::process_input(control_base &source, control_input_event_args_t &event)
     {
         control_access::process_input(source, event);
     }
@@ -47,12 +49,12 @@ namespace easyvrui
 
     bool binding_support::dispatch_input_message(const json &message)
     {
-        return input_provider::dispatch_message(message);
+        return input_provider::wire::dispatch_message(message);
     }
 
     void binding_support::send_input_event(input_provider &provider, json event)
     {
-        provider.send_event(std::move(event));
+        input_provider::wire::send_event(provider, std::move(event));
     }
 
     void binding_support::shutdown_application()

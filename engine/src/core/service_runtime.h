@@ -107,6 +107,7 @@ class service_runtime
         static constexpr auto HIDDEN_TRACKING_INTERVAL = std::chrono::milliseconds(100);
         std::optional<quat_t> body_reference_rotation;
         std::optional<pose_t> world_head_reference;
+        bool tracking_suspended = false;
 
         uint64_t find_surface(uint64_t session, uint64_t local_id) const;
         double get_physical_width(const window_surface_t &surface) const;
@@ -150,6 +151,7 @@ class service_runtime
         bool initialize_world_origin();
         bool reset_world_origin();
         void update_head_pose(const std::optional<pose_t> &value);
+        void suspend_tracking();
         std::shared_ptr<window_surface_t> get_surface_by_id(uint64_t id) const;
         nlohmann::json get_session_window_list(uint64_t session) const;
         std::optional<pose_t> get_world_pose(const window_surface_t &surface) const;
@@ -170,7 +172,7 @@ class service_runtime
         void switch_language();
         void release_key_state(const std::u32string &key);
         void handle_key_input(const std::u32string &key, bool shift, bool ctrl, const std::u32string &text, bool alt, bool meta);
-        void handle_key_up(const std::u32string &key, bool shift, bool ctrl, bool alt, bool meta);
+        void handle_key_up(const std::u32string &key, bool shift, bool ctrl, bool alt, bool meta, bool alt_tap = false);
         void report_render_error(const window_surface_t &surface, const std::exception &error);
         void report_screen_state(const window_surface_t &surface, uint64_t screen_id, bool available);
 };

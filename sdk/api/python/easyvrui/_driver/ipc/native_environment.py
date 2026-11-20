@@ -12,9 +12,10 @@ if _configured_directory:
 if _configured_library:
     _native_directory_candidate_list.append(Path(_configured_library).resolve().parent)
 
-_native_directory_candidate_list.append(Path(__file__).resolve().parent)
+_module_path = Path(__file__).resolve()
+_native_directory_candidate_list.extend((_module_path.parents[3], _module_path.parent))
 
-for _parent in Path(__file__).resolve().parents:
+for _parent in _module_path.parents:
     _candidate_directory = _parent / "build/native/bin"
 
     if any(_candidate_directory.glob("engine_interface_native*.pyd")):

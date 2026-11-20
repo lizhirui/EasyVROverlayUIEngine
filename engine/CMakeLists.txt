@@ -17,6 +17,8 @@ target_compile_definitions(easyvrui_asio INTERFACE ASIO_STANDALONE ASIO_NO_DEPRE
 
 add_library(easyvrui_core STATIC src/common/error.cpp src/common/error_diagnostic.cpp src/common/value.cpp src/common/text_encoding.cpp src/localization/language_pack.cpp src/localization/error_language.cpp src/serialization/frame_encode.cpp src/serialization/json_encode.cpp src/serialization/error_encode.cpp src/serialization/geometry_encode.cpp src/core/service_runtime.cpp src/core/input_router.cpp src/geometry/vec3.cpp src/geometry/quat.cpp src/geometry/pose.cpp src/render/drawing_reader.cpp src/render/command/drawing_command.cpp src/render/command/fill_rectangle_command.cpp src/render/command/outline_rectangle_command.cpp src/render/command/draw_line_command.cpp src/render/command/draw_text_command.cpp src/render/command/push_clip_command.cpp src/render/command/pop_clip_command.cpp src/render/drawing_context.cpp src/render/command/fill_ellipse_command.cpp src/render/command/outline_ellipse_command.cpp src/render/command/fill_rounded_rectangle_command.cpp src/render/command/outline_rounded_rectangle_command.cpp src/render/command/draw_image_command.cpp src/render/command/draw_screen_command.cpp src/render/command/fill_path_command.cpp src/render/command/outline_path_command.cpp)
 target_include_directories(easyvrui_core PUBLIC src third_party/json third_party/openvr)
+include("${CMAKE_CURRENT_LIST_DIR}/../sdk/engine_interface/cmake/EngineInterfaceLanguage.cmake")
+easyvrui_embed_language(easyvrui_core engine)
 
 target_sources(easyvrui_core PRIVATE src/common/protocol_key.cpp src/common/keyboard_key.cpp src/core/input_provider_manager.cpp)
 target_sources(easyvrui_core PRIVATE src/geometry/curve_segment.cpp)
@@ -46,11 +48,6 @@ add_library(easyvrui_steamvr STATIC src/driver/steamvr/openvr_runtime.cpp src/dr
 target_link_libraries(easyvrui_steamvr PUBLIC easyvrui_graphics easyvrui_process easyvrui_openvr)
 target_compile_options(easyvrui_steamvr PRIVATE /W4 /permissive- /utf-8 /EHsc)
 
-if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    add_custom_target(easyvrui_language_resource ALL COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/languages" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/languages" VERBATIM)
-else()
-    add_custom_target(easyvrui_language_resource ALL)
-endif()
 add_custom_target(easyvrui_action_resource ALL COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/actions" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/actions" VERBATIM)
 
 add_library(easyvrui_input STATIC src/driver/keyboard/keyboard_policy.cpp src/driver/keyboard/keyboard_broker.cpp src/driver/keyboard/keyboard_decoder.cpp)
@@ -63,6 +60,6 @@ target_link_libraries(easyvrui_clipboard PUBLIC easyvrui_core user32)
 target_compile_options(easyvrui_clipboard PRIVATE /W4 /permissive- /utf-8 /EHsc)
 
 add_executable(easyvrui_engine engine.manifest src/main.cpp src/core/engine_configuration.cpp src/core/ime_configuration.cpp src/core/engine_host.cpp src/core/desktop_application.cpp src/core/application_registry.cpp)
-add_dependencies(easyvrui_engine easyvrui_language_resource easyvrui_action_resource)
+add_dependencies(easyvrui_engine easyvrui_action_resource)
 target_link_libraries(easyvrui_engine PRIVATE easyvrui_ipc easyvrui_steamvr easyvrui_input easyvrui_clipboard)
 target_compile_options(easyvrui_engine PRIVATE /W4 /permissive- /utf-8 /EHsc)

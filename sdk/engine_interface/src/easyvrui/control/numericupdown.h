@@ -40,17 +40,17 @@ namespace easyvrui
         protected:
             ENGINE_INTERFACE_API size_t get_focus_target_count() const override;
             ENGINE_INTERFACE_API virtual size_t get_focus_target_at(double left, double top) const;
-            ENGINE_INTERFACE_API void process_input(event_data_t &event) override;
+            ENGINE_INTERFACE_API void process_input(control_input_event_args_t &event) override;
             ENGINE_INTERFACE_API text_editor *get_editor() override;
             ENGINE_INTERFACE_API const text_editor *get_editor() const override;
             ENGINE_INTERFACE_API void render(render_context &context) const override;
 
         public:
-            event_container<event_data_t &> on_value_changed;
-            event_container<event_data_t &> on_minimum_changed;
-            event_container<event_data_t &> on_maximum_changed;
-            event_container<event_data_t &> on_step_changed;
-            event_container<event_data_t &> on_decimal_places_changed;
+            event_container<event_args_t> on_value_changed;
+            event_container<event_args_t> on_minimum_changed;
+            event_container<event_args_t> on_maximum_changed;
+            event_container<event_args_t> on_step_changed;
+            event_container<event_args_t> on_decimal_places_changed;
 
             ENGINE_INTERFACE_API explicit numericupdown(const std::u32string &name);
             ENGINE_INTERFACE_API ~numericupdown() override;

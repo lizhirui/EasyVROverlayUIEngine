@@ -29,7 +29,7 @@ namespace easyvrui
         return false;
     }
 
-    void blank::process_input(event_data_t &)
+    void blank::process_input(control_input_event_args_t &)
     {
     }
 

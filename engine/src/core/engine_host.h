@@ -8,6 +8,7 @@
 #include <exception>
 #include <memory>
 #include <mutex>
+#include <optional>
 
 using std::exception_ptr;
 using std::mutex;
@@ -33,12 +34,14 @@ struct service_frame_t;
 class engine_host
 {
     private:
-        static constexpr char LANGUAGE_RELATIVE_PATH[] = "languages";
+        friend class steamvr_reconnect_probe;
         static constexpr char STEAMVR_ACTION_MANIFEST_RELATIVE_PATH[] = "actions/actions.json";
         static constexpr char CONFIGURATION_FILE_NAME[] = "config.json";
         static constexpr wchar_t USER_PROFILE_ENVIRONMENT_NAME[] = L"USERPROFILE";
         static constexpr wchar_t IME_CONFIGURATION_RELATIVE_PATH[] = L"easyvrui/ime.json";
         static constexpr uint32_t FRAME_SYNC_TIMEOUT_MILLISECOND = 100u;
+        static constexpr std::chrono::milliseconds STEAMVR_RETRY_INTERVAL{500};
+        static constexpr std::chrono::milliseconds IDLE_UPDATE_INTERVAL{50};
         static constexpr std::chrono::milliseconds PROVIDER_UPDATE_INTERVAL{250};
         static constexpr std::chrono::milliseconds PROVIDER_SHUTDOWN_TIMEOUT{2000};
         mutex runtime_mutex;
@@ -51,9 +54,15 @@ class engine_host
         unique_ptr<desktop_application> desktop;
         unique_ptr<application_registry> application;
         unique_ptr<ime_configuration> ime_configuration_instance;
+        unique_ptr<process_watch> steamvr_server;
+        unique_ptr<process_watch> quitting_steamvr_server;
         unique_ptr<openvr_runtime> vr;
         unique_ptr<steamvr_input> input;
         unique_ptr<graphics_renderer> graphics;
+        std::optional<int32_t> graphics_adapter;
+        std::filesystem::path action_manifest;
+        std::chrono::steady_clock::time_point next_steamvr_attempt;
+        std::chrono::steady_clock::time_point next_steamvr_health_check;
         unique_ptr<vr_screenshot> screenshot;
         unique_ptr<clipboard_image_writer> screenshot_clipboard;
         bool screenshot_requested = false;
@@ -78,6 +87,11 @@ class engine_host
         void throw_server_failure();
         void initialize_input_provider(const std::vector<input_provider_configuration_t> &configuration_list);
         void handle_input_provider();
+        bool can_connect_steamvr(const process_identity_t &candidate) const;
+        void connect_steamvr();
+        void disconnect_steamvr();
+        void handle_steamvr_quit();
+        bool handle_steamvr_frame();
         bool handle_tracking();
         void handle_keyboard();
         void handle_desktop();

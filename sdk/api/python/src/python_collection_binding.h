@@ -6,6 +6,7 @@
 class python_collection_binding
 {
     private:
+        friend class python_live_collection_binding;
         class collection_binding;
 
         static std::size_t get_index(pybind11::ssize_t index, std::size_t count, bool inserting = false);

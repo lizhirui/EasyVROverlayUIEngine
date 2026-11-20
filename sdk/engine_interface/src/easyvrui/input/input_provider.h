@@ -1,7 +1,6 @@
 #pragma once
 
 #include "engine_interface_api.h"
-#include "control/property.h"
 #include "event/event_signal.h"
 #include "render/render_context.h"
 #include <cstdint>
@@ -69,7 +68,6 @@ namespace easyvrui
         bool alt = false;
         bool meta = false;
         bool handled = false;
-        property_container data;
 
         ENGINE_INTERFACE_API input_event_type_t get_type() const;
     };
@@ -79,6 +77,7 @@ namespace easyvrui
         private:
             friend class ui_runtime;
             friend class binding_support;
+            class wire;
             bool registered = false;
             bool registering = false;
             bool draining = false;
@@ -92,11 +91,7 @@ namespace easyvrui
             std::shared_ptr<uint8_t> lifetime = std::make_shared<uint8_t>(uint8_t{});
 
             static input_provider *&get_current_provider();
-            static json get_wire_event(const input_event_t &event, json wire_event);
-            static bool dispatch_event(const json &message, event_type_key_t type);
             void finish_drain();
-            void send_event(json event);
-            static bool dispatch_message(const json &message);
 
         protected:
             ENGINE_INTERFACE_API virtual void process_state(input_ui_state_t &state);
@@ -114,6 +109,8 @@ namespace easyvrui
             ENGINE_INTERFACE_API const input_ui_state_t &get_state() const;
             ENGINE_INTERFACE_API input_role_t get_role() const;
             ENGINE_INTERFACE_API bool get_draining() const;
+            ENGINE_INTERFACE_API bool get_connected() const;
+            ENGINE_INTERFACE_API uint64_t get_session_id() const;
             ENGINE_INTERFACE_API const std::vector<provider_info_t> &get_provider_list() const;
             ENGINE_INTERFACE_API void register_provider(input_role_t role = input_role_t::ime, bool default_provider = false, const std::u32string &name = U"", const std::u32string &language = U"en");
             ENGINE_INTERFACE_API void begin_input_task();

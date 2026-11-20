@@ -1,6 +1,5 @@
 #include "python_toolbar_binding.h"
 #include "python_collection_binding.h"
-#include "python_tooltip_trampoline.h"
 #include "python_toolbar_trampoline.h"
 #include "python_toolbar_button_trampoline.h"
 #include "python_control_binding.h"
@@ -12,7 +11,6 @@
 #include "easyvrui/control/toolbar.h"
 #include "easyvrui/control/toolbar_button.h"
 #include "easyvrui/control/toolbar_button_collection.h"
-#include "easyvrui/control/tooltip.h"
 #include <pybind11/stl.h>
 #include <algorithm>
 #include <cstddef>
@@ -32,7 +30,6 @@ void python_toolbar_binding::bind_type_list(py::module_ &module)
     python_control_binding::bind_render<button_type>(button);
     python_control_binding::bind_toolbar_button_protected<button_type, python_toolbar_button_trampoline<button_type>>(button);
     python_control_binding::bind_attribute<button_type>(button, "separator", &button_type::get_separator, &button_type::set_separator);
-    python_control_binding::bind_attribute<button_type>(button, "tooltip_text", &button_type::get_tooltip_text, &button_type::set_tooltip_text);
     python_control_binding::bind_event<button_type>(button, "on_icon_changed", &button_type::on_icon_changed);
 
     auto get_icon = [](const button_type &self)
@@ -41,8 +38,6 @@ void python_toolbar_binding::bind_type_list(py::module_ &module)
     };
 
     button.def_property("icon", get_icon, &button_type::set_icon);
-    button.def("get_icon", get_icon);
-    button.def("set_icon", &button_type::set_icon);
 
     auto get_index = [](py::ssize_t index, size_t count, bool inserting = false)
     {
@@ -121,22 +116,47 @@ void python_toolbar_binding::bind_type_list(py::module_ &module)
 
     py::class_<collection_type, py::smart_holder>(module, "toolbar_button_collection", py::dynamic_attr(), py::custom_type_setup(&python_collection_binding::configure_gc_type))
     .def("__len__", &collection_type::get_size)
-    .def("get_size", &collection_type::get_size)
-    .def("is_empty", &collection_type::is_empty)
-    .def("contains", contains_item)
     .def("__contains__", contains_item)
-    .def("get_item", get_item)
+
+    .def("__getitem__", [get_item_list](const collection_type &collection, const py::slice &selection)
+    {
+        return py::object(get_item_list(collection)[selection]);
+    })
+
     .def("__getitem__", get_item)
-    .def("get_item_list", get_item_list)
 
     .def("__iter__", [get_item_list](const collection_type &collection)
     {
         return get_item_list(collection).attr("__iter__")();
     })
 
-    .def("get_index", &collection_type::get_index)
+    .def("index_of", [get_item](collection_type &collection, py::handle key)
+    {
+        if(py::isinstance<button_type>(key))
+        {
+            return collection.get_index(py::cast<button_type &>(key));
+        }
+
+        return collection.get_index(*get_item(collection, key));
+    })
+
     .def("add", add_item)
     .def("append", add_item)
+    .def("add_button", add_item, py::arg("item"))
+
+    .def("add_separator", [](collection_type &collection, const u32string &name)
+    {
+        auto item = make_shared<button_type>(name);
+        item->set_separator(true);
+        collection.add(item);
+        return item;
+    },
+    py::arg("name"))
+
+    .def("remove_at", [get_index](collection_type &collection, py::ssize_t index)
+    {
+        return collection.remove(get_index(index, collection.get_size()));
+    })
 
     .def("insert", [get_index](collection_type &collection, py::ssize_t index, py::object value)
     {
@@ -182,16 +202,6 @@ void python_toolbar_binding::bind_type_list(py::module_ &module)
     bar.def_property_readonly("button_list", [](py::object owner)
     {
         auto &self = owner.cast<bar_type &>();
-        return python_collection_binding::get_reference(owner, py::cast(&self.button_list, py::return_value_policy::reference));
+        return python_collection_binding::get_reference(owner, py::cast(&self.get_button_list(), py::return_value_policy::reference));
     });
-
-    using tip_type = easyvrui::tooltip;
-    py::class_<tip_type, easyvrui::text_control, python_tooltip_trampoline<tip_type>, py::smart_holder> tip(module, "tooltip", py::dynamic_attr());
-    tip.def(py::init_alias<const u32string &>(), py::arg("name"));
-    python_control_binding::bind_render<tip_type>(tip);
-    python_control_binding::bind_tooltip_protected<tip_type, python_tooltip_trampoline<tip_type>>(tip);
-    python_control_binding::bind_attribute<tip_type>(tip, "text", &tip_type::get_text, &tip_type::set_text);
-    tip.def_property("target", &tip_type::get_target, &tip_type::set_target, py::return_value_policy::reference);
-    tip.def("get_target", &tip_type::get_target, py::return_value_policy::reference);
-    tip.def("set_target", &tip_type::set_target, py::arg("target"));
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine_interface_api.h"
+#include "easyvrui/serialization/wire_value.h"
 #include "control/property.h"
 #include "common/text_encoding.h"
 #include "common/value.h"

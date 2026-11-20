@@ -56,9 +56,9 @@ namespace easyvrui
 
             virtual messagebox_icon_t get_message_icon() const;
             void set_icon(messagebox_icon_t value);
-            messagebox_result_t get_result_enum() const;
+            dialog_result_t get_result_enum() const;
             void set_button_set(messagebox_button_set_t value);
-            void set_default_button(messagebox_result_t value);
+            void set_default_button(dialog_result_t value);
             void set_default_button_name(const std::u32string &value);
             const std::u32string &get_chosen_name() const;
             const std::u32string &get_message() const;

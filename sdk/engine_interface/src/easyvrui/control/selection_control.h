@@ -13,7 +13,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API selection_control(const std::u32string &name, const std::u32string &type);
 
         public:
-            event_container<event_data_t &> on_clear_selection_on_blank_click_changed;
+            event_container<event_args_t> on_clear_selection_on_blank_click_changed;
 
             ENGINE_INTERFACE_API virtual bool get_clear_selection_on_blank_click() const;
             ENGINE_INTERFACE_API virtual void set_clear_selection_on_blank_click(bool value);

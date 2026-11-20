@@ -1,4 +1,5 @@
 #include "ui_runtime.h"
+#include "easyvrui/serialization/wire_value.h"
 #include "ui_runtime_state.h"
 #include "common/value.h"
 #include "control/button.h"
@@ -101,7 +102,7 @@ namespace easyvrui
 
         if(surface && (!surface->get_closed() && !surface->get_disposed()))
         {
-            close(surface, "cancel", U"input_bar_inactive", true);
+            close(surface, dialog_result_t::cancel, U"input_bar_inactive", true);
         }
     }
 
@@ -146,7 +147,7 @@ namespace easyvrui
             weak_ptr<uint8_t> token = lifetime;
             weak_ptr<window> target = bar.surface;
 
-            bar.select->on_click += [this, token, target](control_base &, event_data_t &)
+            bar.select->on_click += [this, token, target](control_base &, event_args_t &)
             {
                 auto surface = target.lock();
 

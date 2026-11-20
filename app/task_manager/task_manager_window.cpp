@@ -1,4 +1,5 @@
 #include "task_manager_window.h"
+#include "application_support.h"
 #include "driver/system_memory.h"
 #include <easyvrui.h>
 #include <algorithm>
@@ -12,6 +13,7 @@
 #include <numeric>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -20,23 +22,20 @@ using namespace easyvrui;
 
 void task_manager_window::localize_column_text(listview &item, const vector<u32string> &text_key_list)
 {
-    const auto &source_column_list = item.get_column_list();
-    vector<listview_column_t> column_list;
+    auto &column = item.get_column_list();
+    size_t count = min(column.get_size(), text_key_list.size());
 
-    for(size_t index = 0u;index < source_column_list.size();index++)
+    for(size_t index = 0u;index < count;index++)
     {
-        u32string text = (index < text_key_list.size()) ? language.get_text(text_key_list[index]) : source_column_list[index].text;
-        column_list.push_back(listview_column_t{move(text), source_column_list[index].width});
+        column[index]->set_text(language.get_text(text_key_list[index]));
     }
-
-    item.set_column_list(move(column_list));
 }
 
 u32string task_manager_window::format_memory(uint64_t byte_count)
 {
     ostringstream output;
     ((output << fixed) << setprecision(1)) << (static_cast<double>(byte_count) / MEBIBYTE_BYTE_COUNT);
-    return convert_str_to_u32str(output.str()) + U" MB";
+    return task_manager_support::convert_str_to_u32str(output.str()) + U" MB";
 }
 
 int32_t task_manager_window::compare_application(const application_snapshot_t &left, const application_snapshot_t &right, size_t column_index)
@@ -116,22 +115,37 @@ int32_t task_manager_window::compare_application(const application_snapshot_t &l
     return (result == 0) ? compare_value(left.session_id, right.session_id) : result;
 }
 
-bool task_manager_window::is_same_row_list(const vector<listview_row_t> &left, const vector<listview_row_t> &right)
+void task_manager_window::update_item_list(listview &view, vector<pair<u32string, vector<u32string>>> value)
 {
-    if(left.size() != right.size())
+    auto &collection = view.get_item_list();
+    unordered_map<u32string, shared_ptr<listview_item>> existing;
+    existing.reserve(collection.get_size());
+
+    for(size_t index = 0u;index < collection.get_size();index++)
     {
-        return false;
+        auto item = collection[index];
+        existing.emplace(item->get_tag(), item);
     }
 
-    for(size_t index = 0u;index < left.size();index++)
+    vector<shared_ptr<listview_item>> item_list;
+    item_list.reserve(value.size());
+
+    for(auto &[key, text] : value)
     {
-        if(((left[index].id != right[index].id) || (left[index].cell_list != right[index].cell_list)) || (left[index].icon != right[index].icon))
+        auto found = existing.find(key);
+
+        if(found != existing.end())
         {
-            return false;
+            found->second->get_cell_list().assign(move(text));
+            item_list.push_back(found->second);
+        }
+        else
+        {
+            item_list.push_back(make_shared<listview_item>(move(text), nullptr, move(key)));
         }
     }
 
-    return true;
+    collection.assign(move(item_list));
 }
 
 u32string task_manager_window::format_percent(double value) const
@@ -143,7 +157,7 @@ u32string task_manager_window::format_percent(double value) const
 
     ostringstream output;
     (((output << fixed) << setprecision(1)) << value) << '%';
-    return convert_str_to_u32str(output.str());
+    return task_manager_support::convert_str_to_u32str(output.str());
 }
 
 u32string task_manager_window::format_memory_percent(uint64_t byte_count) const
@@ -175,7 +189,7 @@ const application_snapshot_t *task_manager_window::get_selected_application() co
 void task_manager_window::update_window_list()
 {
     vector<window_entry_t> next_entry_list;
-    vector<listview_row_t> row_list;
+    vector<pair<u32string, vector<u32string>>> row_list;
 
     for(const application_snapshot_t &application : snapshot_list)
     {
@@ -183,10 +197,10 @@ void task_manager_window::update_window_list()
         {
             u32string window_name = entry.title;
             u32string application_name = application.name.empty() ? language.get_text(U"application") : application.name;
-            u32string process_id = convert_str_to_u32str(to_string(application.process_id));
-            u32string session_id = convert_str_to_u32str(to_string(application.session_id));
+            u32string process_id = task_manager_support::convert_str_to_u32str(to_string(application.process_id));
+            u32string session_id = task_manager_support::convert_str_to_u32str(to_string(application.session_id));
             u32string visibility = entry.visible ? language.get_text(U"visible") : language.get_text(U"hidden");
-            row_list.push_back(listview_row_t{entry.id, {move(window_name), move(application_name), move(process_id), move(session_id), move(visibility)}, {}});
+            row_list.emplace_back(task_manager_support::convert_str_to_u32str(to_string(entry.id)), vector<u32string>{move(window_name), move(application_name), move(process_id), move(session_id), move(visibility)});
             next_entry_list.push_back(window_entry_t{application.session_id, entry.id});
         }
     }
@@ -214,11 +228,7 @@ void task_manager_window::update_window_list()
     }
 
     updating_window_list = true;
-
-    if(!is_same_row_list(listview_window->get_row_list(), row_list))
-    {
-        listview_window->set_row_list(move(row_list));
-    }
+    update_item_list(*listview_window, move(row_list));
 
     if(listview_window->get_selected_index() != selected_index)
     {
@@ -248,7 +258,7 @@ void task_manager_window::update_detail_list()
         return sort_ascending ? (result < 0) : (result > 0);
     });
 
-    vector<listview_row_t> row_list;
+    vector<pair<u32string, vector<u32string>>> row_list;
     row_list.reserve(order_list.size());
     int64_t selected_index = NO_SELECTION_INDEX;
 
@@ -257,7 +267,7 @@ void task_manager_window::update_detail_list()
         const application_snapshot_t &item = snapshot_list[order_list[index]];
         u32string name = item.name.empty() ? language.get_text(U"application") : item.name;
         u32string memory = ((format_memory(item.memory_bytes) + U" (") + format_memory_percent(item.memory_bytes)) + U")";
-        row_list.push_back(listview_row_t{item.session_id, {move(name), format_percent(item.cpu_percent), move(memory), format_percent(item.gpu_percent), convert_str_to_u32str(to_string(item.session_id)), convert_str_to_u32str(to_string(item.process_id)), convert_str_to_u32str(to_string(item.window_list.size()))}, {}});
+        row_list.emplace_back(task_manager_support::convert_str_to_u32str(to_string(item.session_id)), vector<u32string>{move(name), format_percent(item.cpu_percent), move(memory), format_percent(item.gpu_percent), task_manager_support::convert_str_to_u32str(to_string(item.session_id)), task_manager_support::convert_str_to_u32str(to_string(item.process_id)), task_manager_support::convert_str_to_u32str(to_string(item.window_list.size()))});
 
         if(selected_detail_session_id && (item.session_id == (*selected_detail_session_id)))
         {
@@ -271,11 +281,7 @@ void task_manager_window::update_detail_list()
     }
 
     updating_detail_list = true;
-
-    if(!is_same_row_list(listview_detail->get_row_list(), row_list))
-    {
-        listview_detail->set_row_list(move(row_list));
-    }
+    update_item_list(*listview_detail, move(row_list));
 
     if(listview_detail->get_selected_index() != selected_index)
     {
@@ -307,12 +313,12 @@ void task_manager_window::cancel_confirmation()
     update_end_button();
 }
 
-void task_manager_window::tabcontrol_page_selection_changed(event_data_t &)
+void task_manager_window::tabcontrol_page_selection_changed(event_args_t &)
 {
     update_end_button();
 }
 
-void task_manager_window::listview_window_selection_changed(event_data_t &)
+void task_manager_window::listview_window_selection_changed(event_args_t &)
 {
     if(updating_window_list)
     {
@@ -333,13 +339,13 @@ void task_manager_window::listview_window_selection_changed(event_data_t &)
     update_end_button();
 }
 
-void task_manager_window::listview_window_row_double_click(event_data_t &event)
+void task_manager_window::listview_window_row_double_click(listview_item_event_args_t &event)
 {
     int64_t index = listview_window->get_selected_index();
 
-    if(event.data.contains(U"row_index"))
+    if(event.item)
     {
-        index = static_cast<int64_t>(event.data.get_property<uint64_t>(U"row_index"));
+        index = static_cast<int64_t>(event.index);
     }
 
     if((index < 0) || (static_cast<size_t>(index) >= window_entry_list.size()))
@@ -353,7 +359,7 @@ void task_manager_window::listview_window_row_double_click(event_data_t &event)
     tabcontrol_page->set_selected_index(DETAIL_PAGE_INDEX);
 }
 
-void task_manager_window::listview_detail_selection_changed(event_data_t &)
+void task_manager_window::listview_detail_selection_changed(event_args_t &)
 {
     if(updating_detail_list)
     {
@@ -362,26 +368,26 @@ void task_manager_window::listview_detail_selection_changed(event_data_t &)
 
     int64_t index = listview_detail->get_selected_index();
 
-    if((index < 0) || (static_cast<size_t>(index) >= listview_detail->get_row_list().size()))
+    if((index < 0) || (static_cast<size_t>(index) >= listview_detail->get_item_list().get_size()))
     {
         selected_detail_session_id.reset();
     }
     else
     {
-        selected_detail_session_id = listview_detail->get_row_list()[static_cast<size_t>(index)].id;
+        selected_detail_session_id = stoull(task_manager_support::convert_u32str_to_str(listview_detail->get_item_list()[static_cast<size_t>(index)]->get_tag()));
     }
 
     update_end_button();
 }
 
-void task_manager_window::listview_detail_column_click(event_data_t &event)
+void task_manager_window::listview_detail_column_click(listview_column_event_args_t &event)
 {
-    if(!event.data.contains(U"column_index"))
+    if(!event.column)
     {
         return;
     }
 
-    size_t index = static_cast<size_t>(event.data.get_property<uint64_t>(U"column_index"));
+    size_t index = static_cast<size_t>(event.index);
 
     if(index > COLUMN_WINDOW_COUNT)
     {
@@ -401,7 +407,7 @@ void task_manager_window::listview_detail_column_click(event_data_t &event)
     update_detail_list();
 }
 
-void task_manager_window::button_end_click(event_data_t &)
+void task_manager_window::button_end_click(event_args_t &)
 {
     if((confirmation_open || confirmation_pending) || (snapshot_request && snapshot_request->action))
     {
@@ -442,7 +448,7 @@ void task_manager_window::button_end_click(event_data_t &)
 
     try
     {
-        result = messagebox(language.get_text(detail_page_selected ? U"status_end_prompt" : U"status_close_prompt"), language.get_text(detail_page_selected ? U"end_application" : U"close_window"), vector<messagebox_button_t>{{U"confirm", language.get_text(U"confirm")}, {U"cancel", language.get_text(U"cancel")}}, U"cancel", this, messagebox_icon_t::question);
+        result = messagebox(language.get_text(detail_page_selected ? U"status_end_prompt" : U"status_close_prompt"), language.get_text(detail_page_selected ? U"end_application" : U"close_window"), vector<messagebox_button_t>{{U"confirm", language.get_text(U"confirm")}, {U"cancel", language.get_text(U"cancel")}}, messagebox_icon_t::question, U"cancel", this);
     }
     catch(...)
     {
@@ -487,7 +493,7 @@ void task_manager_window::button_end_click(event_data_t &)
     refresh_snapshot();
 }
 
-void task_manager_window::button_refresh_click(event_data_t &)
+void task_manager_window::button_refresh_click(event_args_t &)
 {
     refresh_snapshot();
 }
@@ -500,42 +506,42 @@ task_manager_window::task_manager_window(const u32string &name) : task_manager_w
     localize_column_text(*listview_window, {U"window", U"application", U"pid", U"session", U"visible"});
     localize_column_text(*listview_detail, {U"application", U"cpu", U"memory", U"gpu", U"session", U"pid", U"window_count"});
     label_window_hint->set_text(language.get_text(U"select_window"));
-    tabcontrol_page->page_list.set_text(*tabpage_window, language.get_text(U"page_window"));
-    tabcontrol_page->page_list.set_text(*tabpage_detail, language.get_text(U"page_detail"));
+    tabpage_window->set_text(language.get_text(U"page_window"));
+    tabpage_detail->set_text(language.get_text(U"page_detail"));
     button_end->set_text(language.get_text(U"end_application"));
     button_refresh->set_text(language.get_text(U"refresh"));
 
-    tabcontrol_page->on_selection_changed += [this](control_base &, event_data_t &event)
+    tabcontrol_page->on_selection_changed += [this](control_base &, event_args_t &event)
     {
         tabcontrol_page_selection_changed(event);
     };
 
-    listview_window->on_selection_changed += [this](control_base &, event_data_t &event)
+    listview_window->on_selection_changed += [this](control_base &, event_args_t &event)
     {
         listview_window_selection_changed(event);
     };
 
-    listview_window->on_row_double_click += [this](control_base &, event_data_t &event)
+    listview_window->on_row_double_click += [this](control_base &, listview_item_event_args_t &event)
     {
         listview_window_row_double_click(event);
     };
 
-    listview_detail->on_selection_changed += [this](control_base &, event_data_t &event)
+    listview_detail->on_selection_changed += [this](control_base &, event_args_t &event)
     {
         listview_detail_selection_changed(event);
     };
 
-    listview_detail->on_column_click += [this](control_base &, event_data_t &event)
+    listview_detail->on_column_click += [this](control_base &, listview_column_event_args_t &event)
     {
         listview_detail_column_click(event);
     };
 
-    button_end->on_click += [this](control_base &, event_data_t &event)
+    button_end->on_click += [this](control_base &, event_args_t &event)
     {
         button_end_click(event);
     };
 
-    button_refresh->on_click += [this](control_base &, event_data_t &event)
+    button_refresh->on_click += [this](control_base &, event_args_t &event)
     {
         button_refresh_click(event);
     };
@@ -597,7 +603,7 @@ u32string task_manager_window::format_request_error(const u32string &prefix, exc
     }
     catch(const exception &detail)
     {
-        return (prefix + U": ") + convert_str_to_u32str(get_error_message(detail));
+        return (prefix + U": ") + task_manager_support::convert_str_to_u32str(get_error_message(detail));
     }
     catch(...)
     {
@@ -799,6 +805,6 @@ void task_manager_window::pump_snapshot()
             cancel_confirmation();
         }
 
-        set_error_text((language.get_text(U"status_refresh_failed") + U": ") + convert_str_to_u32str(get_error_message(error)));
+        set_error_text((language.get_text(U"status_refresh_failed") + U": ") + task_manager_support::convert_str_to_u32str(get_error_message(error)));
     }
 }

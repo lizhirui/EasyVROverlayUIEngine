@@ -1,6 +1,7 @@
 #pragma once
 
 #include <easyvrui.h>
+#include "design_property_map.h"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -102,13 +103,13 @@ enum class designer_range_role_t
 struct designer_property_t
 {
     std::u32string name;
-    easyvrui::property_value value;
+    design_property_value_t value;
     bool read_only = false;
     bool mixed = false;
     std::unordered_map<std::string, std::vector<easyvrui::grid_value_t>> choice_list;
     std::u32string action;
     bool multi_choice = false;
-    easyvrui::property_value default_value;
+    design_property_value_t default_value;
     designer_value_type_t type = designer_value_type_t::text;
     designer_editor_type_t editor = designer_editor_type_t::text;
     designer_property_role_t role = designer_property_role_t::none;
@@ -124,14 +125,15 @@ struct designer_property_definition_t
     bool read_only = false;
     bool persisted = true;
     designer_apply_phase_t phase = designer_apply_phase_t::before_children;
-    std::function<easyvrui::property_value(const easyvrui::control &)> getter;
-    std::function<void(easyvrui::control &, const easyvrui::property_value &)> setter;
+    std::function<design_property_value_t(const easyvrui::control &)> getter;
+    std::function<void(easyvrui::control &, const design_property_value_t &)> setter;
     std::u32string setter_name;
     designer_range_role_t range_role = designer_range_role_t::none;
     std::unordered_map<std::string, std::vector<easyvrui::grid_value_t>> choice_list;
     std::u32string action;
     bool multi_choice = false;
     bool menu_editor = false;
+    std::string enum_type;
 };
 
 struct designer_control_registration_t
@@ -163,7 +165,7 @@ class designer_control_registry
 
         std::unordered_map<std::u32string, entry_t> entry_map;
         std::vector<std::u32string> type_list;
-        mutable std::unordered_map<std::u32string, easyvrui::property_container> default_property_cache;
+        mutable std::unordered_map<std::u32string, design_property_map> default_property_cache;
 
     public:
         designer_control_registry();
@@ -178,8 +180,8 @@ class designer_control_registry
         std::shared_ptr<easyvrui::control> create_control(const std::u32string &type, const std::u32string &name, bool design_mode = false) const;
         const std::vector<designer_property_definition_t> &get_property_definition_list(const std::u32string &type) const;
         const std::u32string &get_property_name(const std::u32string &type, designer_property_role_t role) const;
-        easyvrui::property_container get_property_map(const easyvrui::control &item) const;
-        const easyvrui::property_container &get_default_property_map(const std::u32string &type) const;
-        void apply_property_map(easyvrui::control &item, const easyvrui::property_container &value, const std::filesystem::path &base_directory = {}, designer_apply_phase_t phase = designer_apply_phase_t::all) const;
+        design_property_map get_property_map(const easyvrui::control &item) const;
+        const design_property_map &get_default_property_map(const std::u32string &type) const;
+        void apply_property_map(easyvrui::control &item, const design_property_map &value, const std::filesystem::path &base_directory = {}, designer_apply_phase_t phase = designer_apply_phase_t::all) const;
         std::vector<designer_property_t> get_property_list(const easyvrui::control &item) const;
 };

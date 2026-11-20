@@ -33,7 +33,6 @@ class designer_toolbar_dialog : public designer_toolbar_dialog_ui
         };
 
         designer_language language;
-        std::shared_ptr<designer_image_dialog> icon_picker;
         std::vector<button_entry_t> entry_list;
         std::function<bool(designer_toolbar_dialog &, std::u32string &)> writer;
         std::shared_ptr<uint8_t> lifetime = std::make_shared<uint8_t>(uint8_t{0u});

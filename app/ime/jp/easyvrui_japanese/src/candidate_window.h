@@ -14,10 +14,10 @@
 
 struct candidate_window_configuration_t
 {
-    std::u32string title = U"EasyVRUI拼音";
-    std::u32string native_mode_text = U"拼音";
-    std::u32string empty_preedit_text = U"输入拼音";
-    std::u32string font_family = U"Microsoft YaHei UI";
+    std::u32string title = U"EasyVRUI日本語";
+    std::u32string native_mode_text = U"かな";
+    std::u32string empty_preedit_text = U"ローマ字で入力";
+    std::u32string font_family = U"Yu Gothic UI";
 };
 
 class candidate_window : public japanese_candidate_ui

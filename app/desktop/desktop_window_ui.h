@@ -10,6 +10,8 @@ class desktop_window_ui : public easyvrui::window
         std::shared_ptr<easyvrui::label> label_clock;
         std::shared_ptr<easyvrui::label> label_network;
         std::shared_ptr<easyvrui::label> label_heading;
+        std::shared_ptr<easyvrui::button> button_add_app;
+        std::shared_ptr<easyvrui::button> button_remove_app;
         std::shared_ptr<easyvrui::button> button_refresh;
         std::shared_ptr<easyvrui::scrollpanel> scrollpanel_app;
         std::shared_ptr<easyvrui::label> label_error;

@@ -11,7 +11,6 @@
                     {
                         "child_list": [],
                         "collection_name": "control_list",
-                        "collection_text": "",
                         "key": 3,
                         "name": "blank_design_surface",
                         "property_map":
@@ -32,7 +31,6 @@
                     }
                 ],
                 "collection_name": "control_list",
-                "collection_text": "",
                 "key": 2,
                 "name": "scrollpanel_design",
                 "property_map":
@@ -53,7 +51,6 @@
             }
         ],
         "collection_name": "",
-        "collection_text": "",
         "key": 1,
         "name": "designer_document_page_ui",
         "property_map":

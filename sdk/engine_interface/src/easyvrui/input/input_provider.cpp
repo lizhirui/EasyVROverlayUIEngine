@@ -1,4 +1,7 @@
 #include "input_provider.h"
+#include "easyvrui/serialization/wire_value.h"
+#include "input_provider_wire.h"
+#include "easyvrui/common/require.h"
 #include "application.h"
 #include "client/connection.h"
 #include "common/error.h"
@@ -62,6 +65,16 @@ namespace easyvrui
     input_role_t input_provider::get_role() const
     {
         return role;
+    }
+
+    bool input_provider::get_connected() const
+    {
+        return (get_current_provider() == this) && ui_runtime::get_current().get_connection().get_connected();
+    }
+
+    uint64_t input_provider::get_session_id() const
+    {
+        return get_connected() ? ui_runtime::get_current().get_connection().get_session_id() : uint64_t{0u};
     }
 
     bool input_provider::get_draining() const
@@ -198,30 +211,8 @@ namespace easyvrui
         });
     }
 
-    json input_provider::get_wire_event(const input_event_t &event, json wire_event)
+    json input_provider::wire::get_wire_event(const input_event_t &event, json wire_event)
     {
-        auto original = decode_event_property_container(wire_event);
-
-        for(auto iterator = wire_event.begin();iterator != wire_event.end();)
-        {
-            if(!event.data.contains(decode_wire_property_name(iterator.key())))
-            {
-                iterator = wire_event.erase(iterator);
-            }
-            else
-            {
-                iterator++;
-            }
-        }
-
-        for(const auto &[key, value] : event.data.get_item_list())
-        {
-            if(!original.contains(key) || (original.get_value(key) != value))
-            {
-                wire_event[encode_wire_property_name(key)] = encode_property_value(value);
-            }
-        }
-
         wire_event[get_common_key(common_key_t::event_type)] = event.event_type;
         wire_event[get_common_key(common_key_t::key)] = convert_u32str_to_str(event.key);
         wire_event[get_common_key(common_key_t::text)] = convert_u32str_to_str(event.text);
@@ -234,33 +225,33 @@ namespace easyvrui
 
     void input_provider::send_event(const input_event_t &event)
     {
-        send_event(get_wire_event(event, json::object()));
+        wire::send_event(*this, wire::get_wire_event(event, json::object()));
     }
 
-    void input_provider::send_event(json event)
+    void input_provider::wire::send_event(input_provider &provider, json event)
     {
-        if((!registered || !state.active) || drain_ack_sent)
+        if((!provider.registered || !provider.state.active) || provider.drain_ack_sent)
         {
             return;
         }
 
-        pending_send_count++;
-        weak_ptr<uint8_t> owner = lifetime;
+        provider.pending_send_count++;
+        weak_ptr<uint8_t> owner = provider.lifetime;
 
         try
         {
-            ui_runtime::get_current().get_connection().send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::input_provider_send)}, {get_request_key(request_key_t::event), move(event)}}, [this, owner](const json &)
+            ui_runtime::get_current().get_connection().send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::input_provider_send)}, {get_request_key(request_key_t::event), move(event)}}, [&provider, owner](const json &)
             {
                 if(!owner.expired())
                 {
-                    pending_send_count--;
-                    finish_drain();
+                    provider.pending_send_count--;
+                    provider.finish_drain();
                 }
             });
         }
         catch(...)
         {
-            pending_send_count--;
+            provider.pending_send_count--;
             throw;
         }
     }
@@ -268,10 +259,10 @@ namespace easyvrui
     void input_provider::commit_text(const u32string &text)
     {
         REQUIRE(role == input_role_t::ime, error_key_t::invalid_input_provider_role);
-        send_event(json{{get_common_key(common_key_t::event_type), get_event_type_key(event_type_key_t::ime_submit)}, {get_common_key(common_key_t::text), convert_u32str_to_str(text)}});
+        wire::send_event(*this, json{{get_common_key(common_key_t::event_type), get_event_type_key(event_type_key_t::ime_submit)}, {get_common_key(common_key_t::text), convert_u32str_to_str(text)}});
     }
 
-    bool input_provider::dispatch_event(const json &message, event_type_key_t type)
+    bool input_provider::wire::dispatch_event(const json &message, event_type_key_t type)
     {
         auto provider = get_current_provider();
 
@@ -369,7 +360,6 @@ namespace easyvrui
         wire_event.erase(get_common_key(common_key_t::message_type));
         wire_event.erase(get_common_key(common_key_t::session_id));
         wire_event.erase(get_common_key(common_key_t::session_token));
-        event.data = decode_event_property_container(wire_event);
         provider->begin_input_task();
 
         try
@@ -390,7 +380,7 @@ namespace easyvrui
 
             if(!event.handled)
             {
-                provider->send_event(get_wire_event(event, move(wire_event)));
+                send_event(*provider, get_wire_event(event, move(wire_event)));
             }
         }
         catch(...)
@@ -411,7 +401,7 @@ namespace easyvrui
         return true;
     }
 
-    bool input_provider::dispatch_message(const json &message)
+    bool input_provider::wire::dispatch_message(const json &message)
     {
         auto provider = get_current_provider();
 

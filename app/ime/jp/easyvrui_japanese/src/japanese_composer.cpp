@@ -1,4 +1,5 @@
 #include "japanese_composer.h"
+#include "application_support.h"
 #include <easyvrui.h>
 #include <algorithm>
 #include <cstddef>
@@ -16,7 +17,6 @@
 #include <vector>
 
 using namespace std;
-using easyvrui::require_condition;
 
 class japanese_composer::implementation
 {
@@ -302,7 +302,7 @@ class japanese_composer::implementation
 
         static vector<u32string> read_table_row(string line)
         {
-            u32string text = easyvrui::convert_str_to_u32str(line);
+            u32string text = japanese_ime_support::convert_str_to_u32str(line);
 
             if(!text.empty() && (text.front() == BOM_CHARACTER))
             {
@@ -335,14 +335,14 @@ class japanese_composer::implementation
                 start = end + 1u;
             }
 
-            REQUIRE((field_list.size() >= 2u) && !field_list.front().empty(), easyvrui::error_key_t::operation_failed, LOAD_RULE_OPERATION);
+            JAPANESE_IME_REQUIRE((field_list.size() >= 2u) && !field_list.front().empty(), easyvrui::error_key_t::operation_failed, LOAD_RULE_OPERATION);
             return field_list;
         }
 
         void load_table(const filesystem::path &path, bool roman)
         {
             ifstream stream(path, ios::binary);
-            REQUIRE(stream.is_open(), easyvrui::error_key_t::operation_failed, LOAD_TABLE_OPERATION);
+            JAPANESE_IME_REQUIRE(stream.is_open(), easyvrui::error_key_t::operation_failed, LOAD_TABLE_OPERATION);
             string line;
 
             while(getline(stream, line))
@@ -357,18 +357,18 @@ class japanese_composer::implementation
                 if(roman)
                 {
                     u32string remainder = (field_list.size() > 2u) ? field_list[2u] : u32string{};
-                    REQUIRE(!field_list[1u].empty() || !remainder.empty(), easyvrui::error_key_t::operation_failed, LOAD_RULE_OPERATION);
+                    JAPANESE_IME_REQUIRE(!field_list[1u].empty() || !remainder.empty(), easyvrui::error_key_t::operation_failed, LOAD_RULE_OPERATION);
                     roman_rule_map.insert_or_assign(field_list[0u], roman_rule_t{move(field_list[1u]), move(remainder)});
                 }
                 else
                 {
-                    REQUIRE(!field_list[1u].empty(), easyvrui::error_key_t::operation_failed, LOAD_RULE_OPERATION);
+                    JAPANESE_IME_REQUIRE(!field_list[1u].empty(), easyvrui::error_key_t::operation_failed, LOAD_RULE_OPERATION);
                     longest_kana_length = max(longest_kana_length, field_list[0u].size());
                     kana_code_map.insert_or_assign(move(field_list[0u]), move(field_list[1u]));
                 }
             }
 
-            REQUIRE(stream.eof() && !stream.bad(), easyvrui::error_key_t::operation_failed, LOAD_TABLE_OPERATION);
+            JAPANESE_IME_REQUIRE(stream.eof() && !stream.bad(), easyvrui::error_key_t::operation_failed, LOAD_TABLE_OPERATION);
         }
 
         void append_completed(const u32string &text, const u32string &roman)
@@ -471,7 +471,7 @@ class japanese_composer::implementation
         {
             load_table(resource_directory / ROMAN_TABLE_FILE, true);
             load_table(resource_directory / KANA_TABLE_FILE, false);
-            REQUIRE(!roman_rule_map.empty() && !kana_code_map.empty(), easyvrui::error_key_t::operation_failed, LOAD_TABLE_OPERATION);
+            JAPANESE_IME_REQUIRE(!roman_rule_map.empty() && !kana_code_map.empty(), easyvrui::error_key_t::operation_failed, LOAD_TABLE_OPERATION);
         }
 
         u32string get_display() const

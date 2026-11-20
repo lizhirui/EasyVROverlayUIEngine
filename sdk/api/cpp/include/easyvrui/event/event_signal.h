@@ -1,9 +1,11 @@
 #pragma once
 
 #include "common/error.h"
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <source_location>
 #include <utility>
 #include <vector>
 
@@ -43,7 +45,11 @@ namespace easyvrui
         public:
             uint64_t add(std::function<void(source_type &, argument_type_list &...)> callback)
             {
-                REQUIRE(static_cast<bool>(callback), error_key_t::event_handler_null);
+                if(!callback)
+                {
+                    throw engine_error(error_key_t::event_handler_null, {}, std::source_location::current(), "static_cast<bool>(callback)");
+                }
+
                 uint64_t token = next_token++;
                 handler_list.push_back(handler_t{token, std::move(callback)});
                 return token;
@@ -78,6 +84,11 @@ namespace easyvrui
             void clear()
             {
                 handler_list.clear();
+            }
+
+            std::size_t get_size() const
+            {
+                return handler_list.size();
             }
 
             bool is_empty() const

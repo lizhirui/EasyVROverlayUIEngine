@@ -30,14 +30,12 @@ class demo_scene
         uint64_t counter = 0u;
         uint64_t screen_window_count = 0u;
         std::unordered_map<uint64_t, uint64_t> duplicate_count_map;
-        std::unordered_map<uint64_t, std::weak_ptr<configuration_window>> dialog_map;
         std::unordered_map<uint64_t, std::vector<std::weak_ptr<screen_window>>> screen_window_map;
         std::vector<std::weak_ptr<easyvrui::window>> window_list;
 
         std::u32string get_window_title() const;
         void remove_screen_window(uint64_t owner_id, uint64_t viewer_id);
-        void window_instance_closed(easyvrui::event_data_t &event);
-        void window_dialog_finished(const std::weak_ptr<translator_window> &owner, uint64_t owner_id, easyvrui::event_data_t &event);
+        void window_instance_closed(easyvrui::control_base &source);
         void track_window(const std::shared_ptr<easyvrui::window> &item);
         void button_dialog_click(const std::weak_ptr<translator_window> &owner);
         void button_duplicate_click(const std::weak_ptr<translator_window> &owner);

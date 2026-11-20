@@ -33,7 +33,7 @@ namespace easyvrui
 
             void button_ok_click();
             void button_cancel_click();
-            void value_textbox_key_down(event_data_t &event);
+            void value_textbox_key_down(key_event_args_t &event);
 
         public:
             explicit inputbox_window(const std::u32string &name);

@@ -1,4 +1,6 @@
 #include "designer_window.h"
+#include "design_property_map.h"
+#include "application_support.h"
 #include "designer_document_page_ui.h"
 #include "designer_control_registry.h"
 #include "designer_configuration.h"
@@ -136,11 +138,10 @@ class designer_window::implementation
         vector<document_view_t> document_list;
         vector<u32string> tool_type_list;
         vector<shared_ptr<designer_toolbox_button>> toolbox_button_list;
-        unordered_map<u32string, uint64_t> tree_key_map;
+        unordered_map<uint64_t, tree_node *> tree_node_map;
         unordered_map<u32string, menuitem *> command_item_map;
         unordered_map<u32string, toolbar_button *> command_button_map;
         vector<design_node_t> clipboard_node_list;
-        shared_ptr<window> active_dialog;
         shared_ptr<uint8_t> lifetime = make_shared<uint8_t>(uint8_t{0u});
         uint64_t next_document = 1u;
         bool refreshing = false;
@@ -156,7 +157,7 @@ class designer_window::implementation
 
         static u32string get_number_text(uint64_t value)
         {
-            return convert_str_to_u32str(to_string(value));
+            return form_designer_support::convert_str_to_u32str(to_string(value));
         }
 
         static uint64_t get_logical_coordinate(double value)
@@ -260,33 +261,22 @@ class designer_window::implementation
 
                 if(!preview->get_closed())
                 {
-                    preview->close("cancel", true);
+                    preview->close(true);
                 }
             }
         }
 
-        tree_node_t create_tree_node(const design_node_t &node)
+        shared_ptr<tree_node> create_tree_node(const design_node_t &node)
         {
-            u32string key = get_number_text(node.key);
-            tree_key_map.emplace(key, node.key);
-            tree_node_t result{key, (node.name + U" : ") + node.type, {}};
+            auto result = make_shared<tree_node>((node.name + U" : ") + node.type, true, get_number_text(node.key));
+            tree_node_map.emplace(node.key, result.get());
 
             for(const auto &child : node.child_list)
             {
-                result.child_list.push_back(create_tree_node(child));
+                result->get_node_list().add(create_tree_node(child));
             }
 
             return result;
-        }
-
-        void expand_tree_node(const tree_node_t &node)
-        {
-            owner.treeview_object->set_node_expanded(node.name, true);
-
-            for(const auto &child : node.child_list)
-            {
-                expand_tree_node(child);
-            }
         }
 
         void update_document_title(document_view_t &document_view)
@@ -298,7 +288,7 @@ class designer_window::implementation
                 text += U" *";
             }
 
-            owner.tabcontrol_document->page_list.set_text(*document_view.page, text);
+            document_view.page->set_text(text);
         }
 
         void update_surface_extent(document_view_t &document_view)
@@ -306,7 +296,7 @@ class designer_window::implementation
             rectangle_t root = document_view.page->get_surface()->get_preview_control(document_view.document->get_root().key)->get_rect();
             double zoom = document_view.page->get_surface()->get_zoom();
             auto parent_rectangle = document_view.page->get_viewport()->get_rect();
-            auto viewport = document_view.page->get_viewport()->get_viewport_rectangle(render_rectangle_t{0.0, 0.0, static_cast<double>(parent_rectangle.width), static_cast<double>(parent_rectangle.height)});
+            auto viewport = designer_render_context::get_viewport_rectangle(*document_view.page->get_viewport(), render_rectangle_t{0.0, 0.0, static_cast<double>(parent_rectangle.width), static_cast<double>(parent_rectangle.height)});
             uint64_t width = max(get_canvas_dimension(root.width, zoom), static_cast<uint64_t>(viewport.width));
             uint64_t height = max(get_canvas_dimension(root.height, zoom), static_cast<uint64_t>(viewport.height));
             document_view.page->get_surface()->set_rect(rectangle_t{0u, 0u, width, height});
@@ -384,7 +374,7 @@ class designer_window::implementation
 
             refresh_guard guard(refreshing);
             auto document_view = get_active_view();
-            tree_key_map.clear();
+            tree_node_map.clear();
             vector<designer_property_t> property_list;
             vector<uint64_t> source_id_list;
 
@@ -392,9 +382,8 @@ class designer_window::implementation
             {
                 update_document_title(*document_view);
                 update_surface_extent(*document_view);
-                tree_node_t root = create_tree_node(document_view->document->get_root());
-                owner.treeview_object->set_node_list({root});
-                expand_tree_node(root);
+                auto root = create_tree_node(document_view->document->get_root());
+                owner.treeview_object->get_node_list().assign({move(root)});
                 auto selected = document_view->page->get_surface()->get_selection_list();
 
                 if(!selected.empty())
@@ -413,7 +402,7 @@ class designer_window::implementation
                 if(!selected.empty() && document_view->document->contains_node(selected.front()))
                 {
                     uint64_t key = selected.front();
-                    owner.treeview_object->set_selected_node(get_number_text(key));
+                    owner.treeview_object->set_selected_node(tree_node_map.at(key));
                     const auto &node = document_view->document->get_node(key);
                     auto item = document_view->page->get_surface()->get_preview_control(key);
                     property_list = registry->get_property_list(*item);
@@ -503,10 +492,10 @@ class designer_window::implementation
             }
             else
             {
-                owner.treeview_object->set_node_list({});
+                owner.treeview_object->get_node_list().clear();
             }
 
-            grid_property->set_source(property_list, [this](const u32string &name, property_value value, const string &field, u32string &error)
+            grid_property->set_source(property_list, [this](const u32string &name, design_property_value_t value, const string &field, u32string &error)
             {
                 return set_selected_property(name, move(value), error, field);
             },
@@ -533,26 +522,7 @@ class designer_window::implementation
 
         void show_dialog(const shared_ptr<window> &dialog_window)
         {
-            if(active_dialog && !active_dialog->get_closed())
-            {
-                return;
-            }
-
-            active_dialog = dialog_window;
             dialog_window->set_physical_scale(owner.get_physical_scale());
-            weak_ptr<window> weak_dialog = dialog_window;
-
-            dialog_window->on_closed += [this, weak_dialog](control_base &, event_data_t &)
-            {
-                defer([this, weak_dialog]()
-                {
-                    if(active_dialog == weak_dialog.lock())
-                    {
-                        active_dialog.reset();
-                    }
-                });
-            };
-
             dialog_window->show_dialog(owner);
         }
 
@@ -561,11 +531,6 @@ class designer_window::implementation
             if(owner.get_closed() || owner.get_disposed())
             {
                 return {};
-            }
-
-            if(active_dialog && (!active_dialog->get_closed() && !active_dialog->get_disposed()))
-            {
-                return active_dialog;
             }
 
             return dynamic_pointer_cast<window>(owner.shared_from_this());
@@ -577,13 +542,13 @@ class designer_window::implementation
 
             if(target)
             {
-                messagebox(message, language.get_text(U"error"), vector<messagebox_button_t>{{U"ok", language.get_text(U"confirm")}}, U"ok", target.get(), messagebox_icon_t::error);
+                messagebox(message, language.get_text(U"error"), vector<messagebox_button_t>{{U"ok", language.get_text(U"confirm")}}, messagebox_icon_t::error, U"ok");
             }
         }
 
         void report_error(const exception &error)
         {
-            show_error_message(convert_str_to_u32str(get_error_message(error)));
+            show_error_message(form_designer_support::convert_str_to_u32str(get_error_message(error)));
         }
 
         void refresh_document(document_view_t &document_view)
@@ -642,30 +607,31 @@ class designer_window::implementation
                     return;
                 }
 
-                file_dialog_option_t option;
-                option.title = language.get_text(move_file_requested ? U"move_file" : (save ? U"save_as" : U"open_file"));
-                option.filter_list = {file_filter_t{language.get_text(U"design_file_filter"), {U"*.easyvruifrm"}}, file_filter_t{language.get_text(U"all_file_filter"), {U"*.*"}}};
-                option.directory = configuration.get_last_directory();
+                auto title = language.get_text(move_file_requested ? U"move_file" : (save ? U"save_as" : U"open_file"));
+                vector<file_filter_t> filter_list{{language.get_text(U"design_file_filter"), {U"*.easyvruifrm"}}, {language.get_text(U"all_file_filter"), {U"*.*"}}};
+                auto initial_directory = configuration.get_last_directory();
 
-                if(option.directory.empty() && document)
+                if(initial_directory.empty() && document)
                 {
-                    option.directory = document->get_path().parent_path();
+                    initial_directory = document->get_path().parent_path();
                 }
+
+                u32string filename;
 
                 if(save)
                 {
-                    option.filename = document->get_path().empty() ? (document->get_root().name + U".easyvruifrm") : document->get_path().filename().u32string();
+                    filename = document->get_path().empty() ? (document->get_root().name + U".easyvruifrm") : document->get_path().filename().u32string();
                 }
 
-                auto directory = make_shared<filesystem::path>(option.directory);
-                auto filter_index = make_shared<size_t>(option.filter_index);
+                auto directory = make_shared<filesystem::path>(initial_directory);
+                auto filter_index = make_shared<size_t>(0u);
 
-                option.on_directory_changed = [directory](const filesystem::path &value)
+                auto directory_changed = [directory](const filesystem::path &value)
                 {
                     *directory = value;
                 };
 
-                option.on_filter_index_changed = [filter_index](size_t value)
+                auto filter_changed = [filter_index](size_t value)
                 {
                     *filter_index = value;
                 };
@@ -674,23 +640,14 @@ class designer_window::implementation
 
                 while(true)
                 {
-                    option.directory = *directory;
-                    option.filter_index = *filter_index;
-
                     if(save)
                     {
-                        file_save_dialog_option_t save_option;
-                        static_cast<file_dialog_option_t &>(save_option) = option;
-                        save_option.default_extension = U"easyvruifrm";
-                        save_option.confirm_overwrite = !move_file_requested;
-                        save_option.confirm_text = move_file_requested ? language.get_text(U"move") : u32string{};
-                        selected = file_save_dialog(save_option, target.get());
+                        auto confirm_text = move_file_requested ? language.get_text(U"move") : u32string{};
+                        selected = file_save_dialog(title, *directory, filename, filter_list, *filter_index, U"easyvruifrm", !move_file_requested, confirm_text, target.get(), directory_changed, filter_changed);
                     }
                     else
                     {
-                        file_open_dialog_option_t open_option;
-                        static_cast<file_dialog_option_t &>(open_option) = option;
-                        auto selection = file_open_dialog(open_option, target.get());
+                        auto selection = file_open_dialog(title, *directory, filename, filter_list, *filter_index, false, {}, target.get(), directory_changed, filter_changed);
 
                         if(!selection.empty())
                         {
@@ -727,9 +684,9 @@ class designer_window::implementation
 
                     error_code error;
                     bool exists = filesystem::exists(*selected, error);
-                    REQUIRE(!error, error_key_t::operation_failed, error.message());
+                    FORM_DESIGNER_REQUIRE(!error, error_key_t::operation_failed, error.message());
                     bool same = exists && filesystem::equivalent(document->get_path(), *selected, error);
-                    REQUIRE(!error, error_key_t::operation_failed, error.message());
+                    FORM_DESIGNER_REQUIRE(!error, error_key_t::operation_failed, error.message());
 
                     if(!exists || same)
                     {
@@ -749,7 +706,7 @@ class designer_window::implementation
                         return;
                     }
 
-                    option.filename = selected->filename().u32string();
+                    filename = selected->filename().u32string();
                 }
 
                 filesystem::path path = *selected;
@@ -831,7 +788,7 @@ class designer_window::implementation
                 {
                     if((button->get_name() == (U"button_tool_" + type)) && !button->get_disposed())
                     {
-                        button->cancel_pointer_capture(hand);
+                        designer_render_context::cancel_pointer_capture(*button, hand);
                         break;
                     }
                 }
@@ -850,14 +807,14 @@ class designer_window::implementation
                 return false;
             }
 
-            auto surface_clip_rectangle = scrollpanel::get_clipped_rectangle(*surface);
+            auto surface_clip_rectangle = designer_render_context::get_clipped_rectangle(*surface);
 
             if(((toolbox_drag_left < static_cast<double>(surface_clip_rectangle.left)) || (toolbox_drag_left >= static_cast<double>(surface_clip_rectangle.left + surface_clip_rectangle.width))) || ((toolbox_drag_top < static_cast<double>(surface_clip_rectangle.top)) || (toolbox_drag_top >= static_cast<double>(surface_clip_rectangle.top + surface_clip_rectangle.height))))
             {
                 return false;
             }
 
-            auto origin = scrollpanel::get_unclipped_rectangle(*surface);
+            auto origin = designer_render_context::get_unclipped_rectangle(*surface);
             rectangle_t rectangle;
             uint64_t parent_key = 0u;
 
@@ -867,8 +824,8 @@ class designer_window::implementation
             }
 
             auto parent_instance = surface->get_preview_control(parent_key);
-            auto parent_bounds = scrollpanel::get_unclipped_rectangle(*parent_instance);
-            auto parent_clip = scrollpanel::get_clipped_rectangle(*parent_instance);
+            auto parent_bounds = designer_render_context::get_unclipped_rectangle(*parent_instance);
+            auto parent_clip = designer_render_context::get_clipped_rectangle(*parent_instance);
             auto design = surface->get_design_rectangle();
             double zoom = surface->get_zoom();
             parent_rectangle = render_rectangle_t{(origin.left + design.left) + (static_cast<double>(parent_clip.left) * zoom), (origin.top + design.top) + (static_cast<double>(parent_clip.top) * zoom), static_cast<double>(parent_clip.width) * zoom, static_cast<double>(parent_clip.height) * zoom};
@@ -904,7 +861,7 @@ class designer_window::implementation
 
             if(valid)
             {
-                auto surface_clip_rectangle = scrollpanel::get_clipped_rectangle(*surface);
+                auto surface_clip_rectangle = designer_render_context::get_clipped_rectangle(*surface);
                 overlay.push_clip(render_rectangle_t{static_cast<double>(surface_clip_rectangle.left), static_cast<double>(surface_clip_rectangle.top), static_cast<double>(surface_clip_rectangle.width), static_cast<double>(surface_clip_rectangle.height)});
                 overlay.outline(parent_rectangle, DRAG_VALID_COLOR, DRAG_TARGET_OUTLINE_THICKNESS);
                 overlay.push_clip(parent_rectangle);
@@ -941,7 +898,7 @@ class designer_window::implementation
         {
             item.set_text(language.get_text(command));
 
-            item.on_click += [this, command](control_base &, event_data_t &)
+            item.on_click += [this, command](control_base &, event_args_t &)
             {
                 execute_command(command);
             };
@@ -1012,7 +969,7 @@ class designer_window::implementation
                 execute_command(command);
             };
 
-            document_view.page->get_surface()->on_selection_changed += [this](control_base &, event_data_t &)
+            document_view.page->get_surface()->on_selection_changed += [this](control_base &, event_args_t &)
             {
                 defer([this]()
                 {
@@ -1020,7 +977,7 @@ class designer_window::implementation
                 });
             };
 
-            document_view.page->get_surface()->on_design_changed += [this](control_base &, event_data_t &)
+            document_view.page->get_surface()->on_design_changed += [this](control_base &, event_args_t &)
             {
                 defer([this]()
                 {
@@ -1028,17 +985,18 @@ class designer_window::implementation
                 });
             };
 
-            document_view.page->get_surface()->on_error += [this](control_base &, event_data_t &event)
+            document_view.page->get_surface()->on_error += [this](control_base &, render_error_event_args_t &event)
             {
-                if(event.data.contains(U"message"))
+                if(!event.message.empty())
                 {
-                    show_error_message(event.data.get_property<u32string>(U"message"));
+                    show_error_message(form_designer_support::convert_str_to_u32str(event.message));
                 }
             };
 
             refreshing = true;
             document_list.push_back(document_view);
-            owner.tabcontrol_document->page_list.add(document_view.page, document_view.document->get_root().name);
+            document_view.page->set_text(document_view.document->get_root().name);
+            owner.tabcontrol_document->get_page_list().add(document_view.page);
             owner.tabcontrol_document->set_selected_index(static_cast<int64_t>(document_list.size()) - int64_t{1});
             refreshing = false;
             document_view.page->get_surface()->set_selection_list({document_view.document->get_root().key});
@@ -1111,11 +1069,11 @@ class designer_window::implementation
         uint64_t paste_node(design_document &document, uint64_t parent_target, const design_node_t &source, bool offset)
         {
             u32string name = get_unique_name(document, parent_target, source.name, source.collection_name);
-            uint64_t key = document.add_control(parent_target, source.type, name, source.collection_name, source.collection_text);
+            uint64_t key = document.add_control(parent_target, source.type, name, source.collection_name);
 
             for(const auto &[property_name, property] : source.property_map.get_item_list())
             {
-                property_value value = property;
+                design_property_value_t value = property;
 
                 if(offset && (property_name == registry->get_property_name(source.type, designer_property_role_t::geometry)))
                 {
@@ -1384,7 +1342,7 @@ class designer_window::implementation
                 return;
             }
 
-            auto selected = inputbox(language.get_text(U"property_name"), language.get_text(U"rename"), document->get_node(key).name, target.get());
+            auto selected = inputbox(language.get_text(U"property_name"), language.get_text(U"rename"), document->get_node(key).name, 0u, target.get());
 
             if(token.expired())
             {
@@ -1420,7 +1378,7 @@ class designer_window::implementation
 
         void prepare_document(const shared_ptr<design_document> &document, function<void()> continuation, bool save_changes = true)
         {
-            if(!document || (active_dialog && !active_dialog->get_closed()))
+            if(!document)
             {
                 return;
             }
@@ -1457,7 +1415,7 @@ class designer_window::implementation
                 if(target)
                 {
                     auto file_name = document->get_path().stem().u32string() + (python ? U".py" : U".h / .cpp");
-                    messagebox((language.get_text(U"exported") + U"\n") + file_name, language.get_text(U"exported"), vector<messagebox_button_t>{{U"ok", language.get_text(U"confirm")}}, U"ok", target.get(), messagebox_icon_t::information);
+                    messagebox((language.get_text(U"exported") + U"\n") + file_name, language.get_text(U"exported"), vector<messagebox_button_t>{{U"ok", language.get_text(U"confirm")}}, messagebox_icon_t::information, U"ok", target.get());
                 }
             },
             false);
@@ -1480,7 +1438,7 @@ class designer_window::implementation
             found->preview = preview;
             weak_ptr<uint8_t> token = lifetime;
 
-            found->preview_close_subscription = preview->on_closed.add([this, token](control_base &, event_data_t &)
+            found->preview_close_subscription = preview->on_closed.add([this, token](control_base &, event_args_t &)
             {
                 if(!token.expired())
                 {
@@ -1529,11 +1487,6 @@ class designer_window::implementation
                 return;
             }
 
-            if(active_dialog && !active_dialog->get_closed())
-            {
-                return;
-            }
-
             auto target = get_dialog_owner();
 
             if(!target)
@@ -1541,7 +1494,7 @@ class designer_window::implementation
                 return;
             }
 
-            auto result = messagebox(language.get_text(U"save_before_start"), language.get_text(U"unsaved"), vector<messagebox_button_t>{{U"save", language.get_text(U"save_and_start")}, {U"cancel", language.get_text(U"cancel")}}, U"save", target.get(), messagebox_icon_t::question);
+            auto result = messagebox(language.get_text(U"save_before_start"), language.get_text(U"unsaved"), vector<messagebox_button_t>{{U"save", language.get_text(U"save_and_start")}, {U"cancel", language.get_text(U"cancel")}}, messagebox_icon_t::question, U"save", target.get());
 
             if(((result == U"save") && !target->get_closed()) && (!target->get_disposed() && (get_active_document() == document)))
             {
@@ -1583,7 +1536,7 @@ class designer_window::implementation
             auto page = iterator->page;
             stop_preview(*iterator);
             document_list.erase(iterator);
-            owner.tabcontrol_document->page_list.remove(*page);
+            owner.tabcontrol_document->get_page_list().remove(*page);
             refreshing = false;
             refresh_inspector();
 
@@ -1674,7 +1627,7 @@ class designer_window::implementation
 
                     for(const auto &row : row_list)
                     {
-                        string encoded_width = convert_u32str_to_str(grid::get_value_text(row.at(1u)));
+                        string encoded_width = form_designer_support::convert_u32str_to_str(grid::get_value_text(row.at(1u)));
 
                         if(encoded_width.empty())
                         {
@@ -1698,7 +1651,7 @@ class designer_window::implementation
 
                         if(row.size() > size_t{2u})
                         {
-                            string encoded_index = convert_u32str_to_str(grid::get_value_text(row[2u]));
+                            string encoded_index = form_designer_support::convert_u32str_to_str(grid::get_value_text(row[2u]));
 
                             if(!encoded_index.empty())
                             {
@@ -1796,7 +1749,7 @@ class designer_window::implementation
 
                 if(row.size() > size_t{2u})
                 {
-                    string encoded = convert_u32str_to_str(grid::get_value_text(row[2u]));
+                    string encoded = form_designer_support::convert_u32str_to_str(grid::get_value_text(row[2u]));
 
                     if(!encoded.empty())
                     {
@@ -1877,7 +1830,7 @@ class designer_window::implementation
                     else
                     {
                         document.rename_node(page.key, page.name);
-                        document.set_collection_text(page.key, page.text);
+                        document.set_page_text(page.key, page.text);
                     }
 
                     document.move_node(page.key, key, collection_name, index);
@@ -1923,7 +1876,7 @@ class designer_window::implementation
             {
                 if(page.collection_name == collection_name)
                 {
-                    row_list.push_back({page.name, page.collection_text, get_number_text(page.key)});
+                    row_list.push_back({page.name, page.property_map.contains(U"text") ? page.property_map.get_property<u32string>(U"text") : u32string{}, get_number_text(page.key)});
                 }
             }
 
@@ -1946,7 +1899,7 @@ class designer_window::implementation
                 }
                 catch(const exception &failure)
                 {
-                    error = convert_str_to_u32str(get_error_message(failure));
+                    error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
                     return false;
                 }
             });
@@ -1997,7 +1950,7 @@ class designer_window::implementation
                 catch(const exception &failure)
                 {
                     document->rollback_transaction();
-                    error = convert_str_to_u32str(get_error_message(failure));
+                    error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
                     return false;
                 }
             });
@@ -2033,7 +1986,7 @@ class designer_window::implementation
                 }
                 catch(const exception &failure)
                 {
-                    error = convert_str_to_u32str(get_error_message(failure));
+                    error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
                     return false;
                 }
             });
@@ -2076,7 +2029,7 @@ class designer_window::implementation
                 }
                 catch(const exception &failure)
                 {
-                    error = convert_str_to_u32str(get_error_message(failure));
+                    error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
                     return false;
                 }
             });
@@ -2159,7 +2112,7 @@ class designer_window::implementation
                 }
                 catch(const exception &failure)
                 {
-                    error = convert_str_to_u32str(get_error_message(failure));
+                    error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
                     return false;
                 }
             });
@@ -2236,7 +2189,7 @@ class designer_window::implementation
                 }
                 catch(const exception &failure)
                 {
-                    error = convert_str_to_u32str(get_error_message(failure));
+                    error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
                     return false;
                 }
             });
@@ -2272,7 +2225,7 @@ class designer_window::implementation
         {
             button.set_tooltip_text(language.get_text(command));
 
-            button.on_click += [this, command](control_base &, event_data_t &)
+            button.on_click += [this, command](control_base &, event_args_t &)
             {
                 execute_command(command);
             };
@@ -2327,7 +2280,7 @@ class designer_window::implementation
                     }
                 };
 
-                tool_button->on_pointer_down += [this, type](control_base &, event_data_t &event)
+                tool_button->on_pointer_down += [this, type](control_base &, pointer_event_args_t &event)
                 {
                     if(toolbox_drag_active)
                     {
@@ -2345,43 +2298,43 @@ class designer_window::implementation
                     toolbox_drag_surface = surface;
                     toolbox_drag_active = true;
                     toolbox_drag_type = type;
-                    toolbox_drag_hand = event.data.contains(U"pointer") ? event.data.get_property<u32string>(U"pointer") : u32string{};
-                    toolbox_drag_left = event.data.get_property<double>(U"left");
-                    toolbox_drag_top = event.data.get_property<double>(U"top");
+                    toolbox_drag_hand = event.hand;
+                    toolbox_drag_left = event.left;
+                    toolbox_drag_top = event.top;
                     owner.invalidate();
                 };
 
-                tool_button->on_pointer_move += [this](control_base &, event_data_t &event)
+                tool_button->on_pointer_move += [this](control_base &, pointer_event_args_t &event)
                 {
-                    auto hand = event.data.contains(U"pointer") ? event.data.get_property<u32string>(U"pointer") : u32string{};
+                    auto hand = event.hand;
 
-                    if((toolbox_drag_active && (hand == toolbox_drag_hand)) && event.data.contains(U"left"))
+                    if((toolbox_drag_active && (hand == toolbox_drag_hand)) && event.has_position)
                     {
-                        toolbox_drag_left = event.data.get_property<double>(U"left");
-                        toolbox_drag_top = event.data.get_property<double>(U"top");
+                        toolbox_drag_left = event.left;
+                        toolbox_drag_top = event.top;
                         owner.invalidate();
                     }
                 };
 
-                tool_button->on_pointer_up += [this](control_base &, event_data_t &event)
+                tool_button->on_pointer_up += [this](control_base &, pointer_event_args_t &event)
                 {
-                    auto hand = event.data.contains(U"pointer") ? event.data.get_property<u32string>(U"pointer") : u32string{};
+                    auto hand = event.hand;
 
                     if(!toolbox_drag_active || (hand != toolbox_drag_hand))
                     {
                         return;
                     }
 
-                    if(event.data.contains(U"left") && event.data.contains(U"top"))
+                    if(event.has_position && event.has_position)
                     {
-                        toolbox_drag_left = event.data.get_property<double>(U"left");
-                        toolbox_drag_top = event.data.get_property<double>(U"top");
+                        toolbox_drag_left = event.left;
+                        toolbox_drag_top = event.top;
                     }
 
                     render_rectangle_t placement;
                     render_rectangle_t parent_rectangle;
                     bool valid = get_toolbox_placement(placement, parent_rectangle);
-                    bool cancelled = event.data.contains(U"cancelled") && event.data.get_property<bool>(U"cancelled");
+                    bool cancelled = event.cancelled;
                     auto type = toolbox_drag_type;
                     auto document_view = get_active_view();
                     double left = toolbox_drag_left;
@@ -2392,7 +2345,7 @@ class designer_window::implementation
 
                     if((valid && !cancelled) && document_view)
                     {
-                        auto origin = scrollpanel::get_unclipped_rectangle(*document_view->page->get_surface());
+                        auto origin = designer_render_context::get_unclipped_rectangle(*document_view->page->get_surface());
 
                         try
                         {
@@ -2409,9 +2362,9 @@ class designer_window::implementation
                     }
                 };
 
-                tool_button->on_key_down += [this](control_base &, event_data_t &event)
+                tool_button->on_key_down += [this](control_base &, key_event_args_t &event)
                 {
-                    if(event.data.contains(U"key") && (parse_keyboard_key(event.data.get_property<u32string>(U"key")) == keyboard_key_t::escape))
+                    if(!event.key.empty() && (parse_keyboard_key(event.key) == keyboard_key_t::escape))
                     {
                         cancel_toolbox_drag();
                     }
@@ -2425,11 +2378,11 @@ class designer_window::implementation
 
             weak_ptr<uint8_t> document_lifetime = lifetime;
 
-            owner.tabcontrol_document->on_page_close += [this, document_lifetime](control_base &, event_data_t &event)
+            owner.tabcontrol_document->on_page_close += [this, document_lifetime](control_base &, tabpage_event_args_t &event)
             {
-                if(!document_lifetime.expired() && event.data.contains(U"page_id"))
+                if(!document_lifetime.expired() && event.page)
                 {
-                    uint64_t page_id = event.data.get_property<uint64_t>(U"page_id");
+                    uint64_t page_id = event.page->get_id();
 
                     defer([this, page_id]()
                     {
@@ -2440,11 +2393,11 @@ class designer_window::implementation
 
             weak_ptr<uint8_t> property_lifetime = lifetime;
 
-            grid_property->on_action_requested += [this, property_lifetime](control_base &, event_data_t &event)
+            grid_property->on_action_requested += [this, property_lifetime](control_base &, property_action_event_args_t &event)
             {
-                if(!property_lifetime.expired() && event.data.contains(U"command"))
+                if(!property_lifetime.expired() && !event.command.empty())
                 {
-                    auto command = event.data.get_property<u32string>(U"command");
+                    auto command = event.command;
 
                     defer([this, command]()
                     {
@@ -2453,7 +2406,7 @@ class designer_window::implementation
                 }
             };
 
-            owner.treeview_object->on_selection_changed += [this](control_base &, event_data_t &)
+            owner.treeview_object->on_selection_changed += [this](control_base &, tree_node_event_args_t &)
             {
                 if(refreshing)
                 {
@@ -2461,11 +2414,11 @@ class designer_window::implementation
                 }
 
                 auto document_view = get_active_view();
-                auto found = tree_key_map.find(owner.treeview_object->get_selected_node());
+                auto node = owner.treeview_object->get_selected_node();
 
                 if(document_view != nullptr)
                 {
-                    document_view->page->get_surface()->set_selection_list((found == tree_key_map.end()) ? vector<uint64_t>{} : vector<uint64_t>{found->second});
+                    document_view->page->get_surface()->set_selection_list(node ? vector<uint64_t>{stoull(form_designer_support::convert_u32str_to_str(node->get_tag()))} : vector<uint64_t>{});
 
                     defer([this]()
                     {
@@ -2474,7 +2427,7 @@ class designer_window::implementation
                 }
             };
 
-            owner.tabcontrol_document->on_selection_changed += [this](control_base &, event_data_t &)
+            owner.tabcontrol_document->on_selection_changed += [this](control_base &, event_args_t &)
             {
                 cancel_toolbox_drag();
 
@@ -2491,11 +2444,11 @@ class designer_window::implementation
                 }
             };
 
-            owner.on_closing += [this](control_base &, event_data_t &event)
+            owner.on_closing += [this](control_base &, cancel_event_args_t &event)
             {
                 if(!force_close)
                 {
-                    event.data.insert(U"cancel", true);
+                    event.cancel = true;
 
                     defer([this]()
                     {
@@ -2508,7 +2461,7 @@ class designer_window::implementation
 
             for(const auto &divider : {owner.splitter_workspace, owner.splitter_navigation, owner.splitter_editor})
             {
-                divider->on_split_position_changed += [this, layout_lifetime](control_base &source, event_data_t &)
+                divider->on_split_position_changed += [this, layout_lifetime](control_base &source, event_args_t &)
                 {
                     if(!layout_lifetime.expired() && !updating_layout)
                     {
@@ -2529,7 +2482,7 @@ class designer_window::implementation
                 };
             }
 
-            owner.on_size_changed += [this](control_base &, event_data_t &)
+            owner.on_size_changed += [this](control_base &, event_args_t &)
             {
                 update_layout();
             };
@@ -2578,13 +2531,6 @@ class designer_window::implementation
                 button->on_pointer_move.clear();
                 button->on_pointer_up.clear();
                 button->on_key_down.clear();
-            }
-
-            if(active_dialog && !active_dialog->get_closed())
-            {
-                active_dialog->on_dialog_finished.clear();
-                active_dialog->on_closed.clear();
-                active_dialog->close("cancel", true);
             }
 
             for(auto &document_view : document_list)
@@ -2666,7 +2612,7 @@ class designer_window::implementation
             }
         }
 
-        bool set_selected_property(const u32string &name, property_value value, u32string &error, const string &field)
+        bool set_selected_property(const u32string &name, design_property_value_t value, u32string &error, const string &field)
         {
             auto document_view = get_active_view();
 
@@ -2741,11 +2687,11 @@ class designer_window::implementation
                     }
                     else
                     {
-                        property_value updated = value;
+                        design_property_value_t updated = value;
 
                         if(!field.empty())
                         {
-                            property_value previous;
+                            design_property_value_t previous;
                             const auto &node = document->get_node(key);
 
                             if(node.property_map.contains(name))
@@ -2769,8 +2715,8 @@ class designer_window::implementation
                                 previous = found->value;
                             }
 
-                            json original = design_serialization::encode_property(previous);
-                            json replacement = design_serialization::encode_property(value);
+                            nlohmann::json original = design_serialization::encode_property(previous);
+                            nlohmann::json replacement = design_serialization::encode_property(value);
                             original.at("value").at(field) = replacement.at("value").at(field);
                             updated = design_serialization::decode_property(original);
                         }
@@ -2793,7 +2739,7 @@ class designer_window::implementation
             catch(const exception &failure)
             {
                 document->rollback_transaction();
-                error = convert_str_to_u32str(get_error_message(failure));
+                error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
                 return false;
             }
         }
@@ -2836,7 +2782,7 @@ class designer_window::implementation
             }
 
             auto selected = get_top_selection(*document_view);
-            auto parent_rectangle = scrollpanel::get_unclipped_rectangle(*container);
+            auto parent_rectangle = designer_render_context::get_unclipped_rectangle(*container);
             double origin_left = parent_rectangle.left;
             double origin_top = parent_rectangle.top;
 
@@ -2847,7 +2793,7 @@ class designer_window::implementation
                 if(!child_list.is_empty())
                 {
                     auto &child = child_list[0u];
-                    auto child_rectangle = scrollpanel::get_unclipped_rectangle(child);
+                    auto child_rectangle = designer_render_context::get_unclipped_rectangle(child);
                     origin_left = child_rectangle.left - static_cast<double>(child.get_rect().left);
                     origin_top = child_rectangle.top - static_cast<double>(child.get_rect().top);
                 }
@@ -2857,7 +2803,7 @@ class designer_window::implementation
 
             for(uint64_t key : selected)
             {
-                auto previous = scrollpanel::get_unclipped_rectangle(*document_view->page->get_surface()->get_preview_control(key));
+                auto previous = designer_render_context::get_unclipped_rectangle(*document_view->page->get_surface()->get_preview_control(key));
                 double left = previous.left - origin_left;
                 double top = previous.top - origin_top;
 
@@ -2907,7 +2853,7 @@ class designer_window::implementation
                 return;
             }
 
-            auto result = messagebox((language.get_text(U"save_prompt") + U" : ") + document->get_root().name, language.get_text(U"unsaved"), vector<messagebox_button_t>{{U"save", language.get_text(U"save_file")}, {U"discard", language.get_text(U"discard")}, {U"cancel", language.get_text(U"cancel")}}, U"save", target.get(), messagebox_icon_t::question);
+            auto result = messagebox((language.get_text(U"save_prompt") + U" : ") + document->get_root().name, language.get_text(U"unsaved"), vector<messagebox_button_t>{{U"save", language.get_text(U"save_file")}, {U"discard", language.get_text(U"discard")}, {U"cancel", language.get_text(U"cancel")}}, messagebox_icon_t::question, U"save", target.get());
 
             if(token.expired())
             {
@@ -3112,7 +3058,7 @@ void designer_window::execute_command(const u32string &command)
     state->execute_command(command);
 }
 
-bool designer_window::set_selected_property(const u32string &name, property_value value, u32string &error, const string &field)
+bool designer_window::set_selected_property(const u32string &name, design_property_value_t value, u32string &error, const string &field)
 {
     return state->set_selected_property(name, move(value), error, field);
 }

@@ -23,7 +23,6 @@ template <typename base_type = easyvrui::splitter>
 class python_splitter_trampoline : public python_container_trampoline<base_type>
 {
     private:
-        mutable std::u32string get_orientation_override_value{};
 
     protected:
         void validate_control(const easyvrui::control &child) const override
@@ -53,7 +52,7 @@ class python_splitter_trampoline : public python_container_trampoline<base_type>
             return base_type::get_managed_control_rectangle(child, rectangle);
         }
 
-        void process_input(easyvrui::event_data_t &event) override
+        void process_input(easyvrui::control_input_event_args_t &event) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "process_input");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -90,7 +89,7 @@ class python_splitter_trampoline : public python_container_trampoline<base_type>
     public:
         using python_container_trampoline<base_type>::python_container_trampoline;
 
-        const std::u32string &get_orientation() const override
+        easyvrui::orientation_t get_orientation() const override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_orientation");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -98,14 +97,13 @@ class python_splitter_trampoline : public python_container_trampoline<base_type>
             if(python_override_callback)
             {
                 auto python_override_result = python_override_callback();
-                get_orientation_override_value = this->template convert_override_value<std::u32string>(python_override_result);
-                return get_orientation_override_value;
+                return this->template convert_override_value<easyvrui::orientation_t>(python_override_result);
             }
 
             return base_type::get_orientation();
         }
 
-        void set_orientation(const std::u32string &value) override
+        void set_orientation(easyvrui::orientation_t value) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "set_orientation");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -156,7 +154,7 @@ class python_splitter_trampoline : public python_container_trampoline<base_type>
             return base_type::get_managed_control_rectangle(child, rectangle);
         }
 
-        void call_base_process_input(easyvrui::event_data_t &event)
+        void call_base_process_input(easyvrui::control_input_event_args_t &event)
         {
             base_type::process_input(event);
         }

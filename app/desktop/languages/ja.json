@@ -7,5 +7,8 @@
     "empty": "利用可能なアプリがありません",
     "ready": "タイルを押して起動",
     "failed": "起動失敗: ",
-    "unavailable": "件を読み込めません"
+    "unavailable": "件を読み込めません",
+    "add_app": "アプリを追加",
+    "remove_app": "アプリを削除",
+    "application_rejected": "マニフェストが無効か登録済み、またはユーザー一覧の項目ではありません。"
 }

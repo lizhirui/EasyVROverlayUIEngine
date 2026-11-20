@@ -17,22 +17,5 @@ namespace easyvrui
         std::vector<std::u32string> pattern_list;
     };
 
-    struct file_dialog_option_t
-    {
-        std::u32string title;
-        std::u32string confirm_text;
-        std::filesystem::path directory;
-        std::u32string filename;
-        std::vector<file_filter_t> filter_list;
-        std::size_t filter_index = 0u;
-        std::function<void(const std::filesystem::path &)> on_directory_changed;
-        std::function<void(std::size_t)> on_filter_index_changed;
-    };
-
-    struct file_open_dialog_option_t : file_dialog_option_t
-    {
-        bool multi_select = false;
-    };
-
-    ENGINE_INTERFACE_API std::vector<std::filesystem::path> file_open_dialog(const file_open_dialog_option_t &option = {}, window *owner = nullptr);
+    ENGINE_INTERFACE_API std::vector<std::filesystem::path> file_open_dialog(const std::u32string &title = U"", const std::filesystem::path &initial_directory = {}, const std::u32string &initial_filename = U"", const std::vector<file_filter_t> &filter_list = {}, std::size_t filter_index = 0u, bool multi_select = false, const std::u32string &confirm_text = U"", window *owner = nullptr, std::function<void(const std::filesystem::path &)> directory_changed = {}, std::function<void(std::size_t)> filter_changed = {});
 }

@@ -48,20 +48,6 @@ class python_toolbar_button_trampoline : public python_button_trampoline<base_ty
             PYBIND11_OVERRIDE(void, base_type, set_separator, value);
         }
 
-        const std::u32string &get_tooltip_text() const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_tooltip_text");
-            const auto &callback = python_override_guard.get_callback();
-
-            if(callback)
-            {
-                tooltip_text_cache = callback().template cast<std::u32string>();
-                return tooltip_text_cache;
-            }
-
-            return base_type::get_tooltip_text();
-        }
-
         void set_tooltip_text(const std::u32string &value) override
         {
             PYBIND11_OVERRIDE(void, base_type, set_tooltip_text, value);

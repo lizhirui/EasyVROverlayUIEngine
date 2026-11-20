@@ -1,4 +1,5 @@
 #include "image.h"
+#include "easyvrui/common/require.h"
 #include "drawing_image.h"
 #include "render/render_context.h"
 #include "render/render_style.h"
@@ -31,24 +32,24 @@ namespace easyvrui
 
         source = std::move(value);
         invalidate();
-        event_data_t event{*this, {}, U"source_changed"};
+        event_args_t event;
         on_source_changed.call(*this, event);
 
         if(!source)
         {
-            event_data_t unavailable{*this, {}, U"source_unavailable"};
+            event_args_t unavailable;
             on_source_unavailable.call(*this, unavailable);
         }
     }
 
-    const u32string &image::get_stretch_mode() const
+    image_stretch_mode_t image::get_stretch_mode() const
     {
         return stretch_mode;
     }
 
-    void image::set_stretch_mode(const u32string &value)
+    void image::set_stretch_mode(image_stretch_mode_t value)
     {
-        REQUIRE((((value == MODE_FILL) || (value == MODE_CONTAIN)) || (value == MODE_COVER)) || (value == MODE_NONE), error_key_t::property_type_mismatch, "stretch_mode");
+        REQUIRE(((value == image_stretch_mode_t::fill) || (value == image_stretch_mode_t::contain)) || ((value == image_stretch_mode_t::cover) || (value == image_stretch_mode_t::none)), error_key_t::property_type_mismatch, "stretch_mode");
         auto retained_owner = get_retained_owner();
 
         if(stretch_mode == value)
@@ -56,9 +57,9 @@ namespace easyvrui
             return;
         }
 
-        property_value previous = stretch_mode;
+        auto previous = stretch_mode;
         stretch_mode = value;
-        notify_property_changed(U"stretch_mode", previous, stretch_mode, &on_stretch_mode_changed);
+        notify_property_changed(U"stretch_mode", static_cast<int32_t>(previous), static_cast<int32_t>(stretch_mode), &on_stretch_mode_changed);
     }
 
     void image::render(render_context &context) const
@@ -72,16 +73,16 @@ namespace easyvrui
             double source_height = static_cast<double>(source->get_height());
             render_rectangle_t target = rectangle;
 
-            if(stretch_mode == MODE_NONE)
+            if(stretch_mode == image_stretch_mode_t::none)
             {
                 target.width = source_width;
                 target.height = source_height;
             }
-            else if(stretch_mode != MODE_FILL)
+            else if(stretch_mode != image_stretch_mode_t::fill)
             {
                 double horizontal_scale = rectangle.width / source_width;
                 double vertical_scale = rectangle.height / source_height;
-                double scale = (stretch_mode == MODE_COVER) ? max(horizontal_scale, vertical_scale) : min(horizontal_scale, vertical_scale);
+                double scale = (stretch_mode == image_stretch_mode_t::cover) ? max(horizontal_scale, vertical_scale) : min(horizontal_scale, vertical_scale);
                 target.width = source_width * scale;
                 target.height = source_height * scale;
                 target.left += (rectangle.width - target.width) * 0.5;

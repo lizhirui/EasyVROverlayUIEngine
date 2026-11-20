@@ -36,9 +36,9 @@ SDK窗口默认center启动定位，优先与来源窗口平行、中心对齐�
 
 普通窗口和容器通过`get_control_list()`管理控件，集合提供数量、名称索引、遍历和`add/insert/remove/clear`。普通控件名称采用`type_用途`，例如`label_caption`、`textbox_value`和`button_ok`；名称在构造时指定，同一集合内唯一。`tabcontrol.page_list`管理页面及标题，其存储复用公共控件集合。窗体的`menu`关联同一`control_list`中的菜单栏。事件通过`on_xxx += handler`绑定。
 
-## 普通窗口与blank自举
+## 创建窗口与blank占位
 
-应用入口使用普通window派生类，构造函数接收name。标准控件逐个配置后加入control_list；blank保存命名矩形占位，只配置name与rect。它的几何事件和生命周期接口保留，实例保持不可见、不可用和不可聚焦。
+应用可派生`window`并通过构造函数接收`name`。配置控件后，将其加入`control_list`。`blank`通过`name`和`rect`标记预留区域，运行时应用可通过它查询自定义内容的位置。
 
 以下C++程序直接创建普通窗口：
 
@@ -119,29 +119,39 @@ C++通过blank类型直接访问样式及交互接口受private约束；Python�
 - 支持C++20的MSVC工具链、Windows SDK、CMake3.24或以上版本，以及Ninja。
 - 使用Python API时，需要CPython3.11或以上版本及匹配的x64原生扩展。
 
-以仓库根目录为当前目录。构建脚本自动加载Visual Studio的x64工具链；手工执行CMake时使用x64 Native Tools命令提示符。首次构建中文、日文IME会下载固定版本的Rime及其构建依赖。
+以仓库根目录为当前目录。构建脚本自动加载Visual Studio的x64工具链；手工执行CMake时使用x64 Native Tools命令提示符。所有构建源码依赖已随仓库提供，安装本机工具链后即可离线编译。中文、日文IME分别使用`app/ime/cn/easyvrui_pinyin/third_party`与`app/ime/jp/easyvrui_japanese/third_party`中的Rime及其依赖，构建时从各应用自带的方案和词典生成运行资源。
 
 ## 构建与部署
 
 ### 一键构建和安装
 
-在CMD中执行：
+在仓库目录打开CMD并执行以下命令。
 
 ```cmd
 build.bat
-install.bat "D:\Applications\EasyVRUI"
+install.bat "D:\Tools\EasyVRUI"
 ```
 
-`build.bat`同时编译Engine、SDK静态库与DLL、Python原生扩展和全部应用，默认输出到仓库外的`../build/easyvrui_distribution`。两个批处理脚本直接调用`python.exe`，需要PATH中可用的64位Python3.11或以上版本。构建还需要Visual Studio C++桌面开发工具、Windows SDK、CMake和Ninja；脚本也会查找Visual Studio自带的CMake和Ninja。
+`build.bat`同时编译Engine、SDK静态库与DLL、Python原生扩展和全部应用，默认输出到仓库外的`../build/easyvrui_distribution`（所有代码与Rime引擎/词库依赖均已内置在仓库中，支持完全离线编译）。两个批处理脚本直接调用`python.exe`，需要PATH中可用的64位Python3.11或以上版本。构建还需要Visual Studio C++桌面开发工具、Windows SDK、CMake和Ninja；脚本也会查找Visual Studio自带的CMake和Ninja。
 
-`install.bat`接受安装路径，省略时提示输入。安装后的`bin`保存Engine、应用和运行资源，`sdk`保存公开接口、静态库、DLL和Python扩展。Python应用使用与构建扩展相同版本和架构的CPython。
+`install.bat`接受安装路径，省略时提示输入。安装目录由`installation.json`标识。
 
-安装按`app`目录分类：`ime/<语言>/<名称>`登记到Engine的IME列表，`layout/<名称>`登记到layout列表，`desktop`登记为Desktop程序，其余应用加入Desktop的应用目录。运行Desktop时，安装目录中的`application_catalog.json`与用户应用列表合并。重复安装保留接入凭据、已有配置和用户添加的项目。
+|路径|内容|
+|---|---|
+|`bin/`|Engine可执行文件、SteamVR动作资源和`config.json`|
+|`app/`|按仓库应用目录部署可执行文件、Python脚本、应用清单及各自运行资源。拼音和日文IME的Rime数据分别位于各自应用目录|
+|`sdk/api/cpp/include/`|C++公开头文件|
+|`sdk/api/python/`|Python包、静态链接的原生扩展和`requirements.txt`|
+|`sdk/engine_interface/`|公开头文件、静态库、DLL导入库、CMake导出与`bin/engine_interface.dll`|
+
+Engine、SDK和内置应用将各自的内置语言包编入二进制。SDK的`language_pack.load_directory()`仍支持显式加载自定义语言包。内置C++应用与Python原生扩展默认链接静态库。Python应用使用与构建扩展相同版本和架构的CPython。
+
+安装按`app`目录登记应用。Engine按相对于`bin/config.json`的路径启动Desktop、layout和IME。Desktop将`app/desktop/config.json`中的内置应用与`%USERPROFILE%\easyvrui\desktop\config.json`中的自定义应用合并显示。各清单路径以对应配置目录为基准，同一应用ID优先采用系统配置。Desktop中的添加、移除操作只更新用户配置。每个清单以所在目录解析应用入口和工作目录。启动Python应用时，SDK将安装根目录下的`sdk/api/python`前置到子进程的`PYTHONPATH`，并保留原值。重复安装保留Engine配置、接入凭据和用户添加的目录条目。
 
 ```cmd
 build.bat --configuration Release --parallel 8 --build-directory "D:\Build\EasyVRUI"
-install.bat "D:\Applications\EasyVRUI" --build-directory "D:\Build\EasyVRUI"
-start "" "D:\Applications\EasyVRUI\bin\easyvrui_engine.exe"
+install.bat "D:\Tools\EasyVRUI" --build-directory "D:\Build\EasyVRUI"
+start "" "D:\Tools\EasyVRUI\bin\easyvrui_engine.exe"
 ```
 
 C++应用使用`#include <easyvrui.h>`引入全部公开接口。以下分步命令用于单独构建模块。
@@ -172,7 +182,7 @@ cmake --build "%BUILD_ROOT%\engine" --parallel
 cmake -E copy_directory "%BUILD_ROOT%\engine\bin" "%RUNTIME_ROOT%\bin"
 ```
 
-部署目录包含`easyvrui_engine.exe`、`actions`和`languages`。
+引擎构建产物包含`easyvrui_engine.exe`和SteamVR动作资源`actions`。语言包编入可执行文件。
 
 ### 3. 构建应用
 
@@ -214,7 +224,7 @@ set "EASYVRUI_NATIVE_DIR=%RUNTIME_ROOT%\bin"
 app\demo\python\run.cmd
 ```
 
-上述路径假定原生扩展已部署到`%RUNTIME_ROOT%\bin`。`requirements.txt`声明Python依赖，原生扩展通过CMake构建。
+请将原生扩展部署到`%RUNTIME_ROOT%\bin`。`requirements.txt`声明Python依赖，原生扩展通过CMake构建。
 
 ## 配置
 
@@ -264,9 +274,11 @@ Desktop默认采用World参考对象，每次显示时定位到当前头显正�
 
 应用通过`run(application_name)`声明必填且非空的会话名称；使用自有循环时，在首次连接前调用`set_application_name(application_name)`，然后持续调用`pump()`。Task Manager使用该会话名显示应用，并分别显示窗口的`name`和`title`。
 
-Desktop和File Manager通过SDK在自身所在机器读取`.easyvrui`清单并启动程序。单实例由各app自身实现；layout、IME和Desktop使用单实例，Task Manager、File Manager支持多实例。引擎提供应用列表和结束应用接口，这些管理操作要求经验证的引擎本机会话。
+Desktop和File Manager通过SDK在自身所在机器读取`.easyvrui`清单并启动程序。单实例由应用自身实现。layout、IME和Desktop使用单实例，Task Manager和File Manager支持多实例。引擎提供应用列表和结束应用接口，这些管理操作要求经验证的引擎本机会话。
 
 `.easyvrui`使用标准JSON：`name`保存多语言名称，`launch`保存启动方式，`icon`保存图标路径或Base64图片。名称按系统语言匹配，最终回退`en`。Desktop的`%USERPROFILE%\easyvrui\desktop\config.json`只保存`.easyvrui`路径；点右上角X收起Desktop，再按Ctrl+Pause显示同一个实例。字段与示例见[应用清单](docs/application_manifest.md)。
+
+World采用SteamVR空间坐标。游戏通过手柄实现的角色移动由游戏自身维护，相关坐标需要应用提供额外接入。
 
 ## 窗体设计器
 
@@ -277,8 +289,6 @@ Desktop和File Manager通过SDK在自身所在机器读取`.easyvrui`清单并�
 生成的布局类将全部非root控件公开为与control.name完全相同的成员：C++引用为public，Python使用同名实例属性。名称在整份设计中唯一，并符合C++/Python标识符规则且避开root SDK公开入口。生成类的方法只有构造函数；默认name参数直接使用设计rootname字面量。Python文件使用import easyvrui，在__init__中逐控件、逐属性直接构造值记录并组装集合；绘图资源共用SDK的drawing_image加载接口。
 
 窗体名称由设计文件名确定，在属性栏只读；通过移动文件选择新的位置或名称，设计器同步窗体名称并记忆最近目录。设计器内部的propertygrid基于SDK的通用grid实现。
-
-World采用SteamVR空间坐标。游戏通过手柄实现的角色移动由游戏自身维护，相关坐标需要应用提供额外接入。
 
 ## 输入法
 

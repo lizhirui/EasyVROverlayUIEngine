@@ -1,4 +1,5 @@
 #include "menuitem.h"
+#include "easyvrui/common/require.h"
 #include "core/ui_runtime.h"
 #include <memory>
 #include <string>
@@ -38,7 +39,7 @@ namespace easyvrui
         {
             icon = move(value);
             invalidate();
-            get_runtime().emit_event(*this, U"icon_changed", on_icon_changed);
+            get_runtime().emit_event(*this, control_input_type_t::none, on_icon_changed);
         }
     }
 

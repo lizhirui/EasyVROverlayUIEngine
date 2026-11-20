@@ -1,6 +1,7 @@
 #pragma once
 
 #include "designer_tree_dialog_ui.h"
+#include "document/design_document.h"
 #include "designer_language.h"
 #include <easyvrui.h>
 #include <cstddef>
@@ -24,7 +25,7 @@ class designer_tree_dialog : public designer_tree_dialog_ui
     private:
         struct node_entry_t
         {
-            easyvrui::tree_node_t node;
+            design_tree_node_t node;
             size_t depth = 0u;
             size_t edit_id = 0u;
         };
@@ -41,7 +42,6 @@ class designer_tree_dialog : public designer_tree_dialog_ui
         bool editor_refresh_pending = false;
         bool confirm_pending = false;
 
-        static void validate_source(const std::vector<easyvrui::tree_node_t> &value);
         virtual void validate_entry_list() const;
         virtual size_t get_subtree_end(size_t index) const;
         virtual std::optional<size_t> get_previous_sibling(size_t index) const;
@@ -60,6 +60,6 @@ class designer_tree_dialog : public designer_tree_dialog_ui
     public:
         explicit designer_tree_dialog(const std::u32string &name);
         ~designer_tree_dialog() override;
-        virtual void set_source(const std::vector<easyvrui::tree_node_t> &node_list, std::function<bool(designer_tree_dialog &, std::u32string &)> callback);
-        virtual std::vector<easyvrui::tree_node_t> get_node_list() const;
+        virtual void set_source(const std::vector<design_tree_node_t> &node_list, std::function<bool(designer_tree_dialog &, std::u32string &)> callback);
+        virtual std::vector<design_tree_node_t> get_node_list() const;
 };

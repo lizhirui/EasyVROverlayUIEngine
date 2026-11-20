@@ -2,7 +2,6 @@
 #include "drawing_image.h"
 #include "drawing_path.h"
 #include "_internal/drawing_validation.h"
-#include "easyvrui/common/text_encoding.h"
 #include "easyvrui/localization/error.h"
 #include <Python.h>
 #include <pybind11/pybind11.h>
@@ -77,9 +76,7 @@ void python_drawing_resource_binding::bind_type_list(pybind11::module_ &module)
     .def_readwrite("large_arc", &drawing_path_segment_t::large_arc);
     pybind11::class_<drawing_path>(module, "drawing_path")
     .def(pybind11::init<>())
-    .def("get_segment_list", &drawing_path::get_segment_list, pybind11::return_value_policy::copy)
-    .def("get_fill_rule", &drawing_path::get_fill_rule)
-    .def("set_fill_rule", &drawing_path::set_fill_rule, pybind11::arg("fill_rule"))
+    .def_property_readonly("segment_list", &drawing_path::get_segment_list, pybind11::return_value_policy::copy)
     .def_property("fill_rule", &drawing_path::get_fill_rule, &drawing_path::set_fill_rule)
     .def("clear", &drawing_path::clear)
     .def("move_to", &drawing_path::move_to, pybind11::arg("x"), pybind11::arg("y"), pybind11::return_value_policy::reference_internal)
@@ -98,10 +95,9 @@ void python_drawing_resource_binding::bind_type_list(pybind11::module_ &module)
 
     .def_static("load_file", [](const u32string &path)
     {
-        return drawing_image::load_file(filesystem::path(easyvrui::convert_u32str_to_wstr(path)));
+        return drawing_image::load_file(filesystem::path(path));
     },
     pybind11::arg("path"))
-    .def("get_width", &drawing_image::get_width)
 
     .def_static("load_memory", [](const pybind11::bytes &data)
     {
@@ -123,9 +119,7 @@ void python_drawing_resource_binding::bind_type_list(pybind11::module_ &module)
         return pybind11::bytes(reinterpret_cast<const char *>(buffer.data()), buffer.size());
     })
 
-    .def("get_height", &drawing_image::get_height)
-    .def("get_pixel_data", &get_image_pixel_data)
     .def_property_readonly("width", &drawing_image::get_width)
     .def_property_readonly("height", &drawing_image::get_height)
-    .def_property_readonly("pixel_data", &get_image_pixel_data);
+    .def_property_readonly("rgba_data", &get_image_pixel_data);
 }

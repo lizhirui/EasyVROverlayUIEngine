@@ -1,4 +1,5 @@
 #include "splitter.h"
+#include "easyvrui/common/require.h"
 #include "core/ui_runtime.h"
 #include "render/render_context.h"
 #include "render/render_style.h"
@@ -20,18 +21,18 @@ namespace easyvrui
     {
     }
 
-    const u32string &splitter::get_orientation() const
+    orientation_t splitter::get_orientation() const
     {
         return orientation;
     }
 
-    void splitter::set_orientation(const u32string &value)
+    void splitter::set_orientation(orientation_t value)
     {
-        REQUIRE((value == ORIENTATION_VERTICAL) || (value == ORIENTATION_HORIZONTAL), error_key_t::property_type_mismatch, "orientation");
+        REQUIRE((value == orientation_t::horizontal) || (value == orientation_t::vertical), error_key_t::property_type_mismatch, "orientation");
         auto retained_owner = get_retained_owner();
-        property_value previous = orientation;
+        auto previous = orientation;
         orientation = value;
-        notify_property_changed(U"orientation", previous, orientation, &on_orientation_changed);
+        notify_property_changed(U"orientation", static_cast<int32_t>(previous), static_cast<int32_t>(orientation), &on_orientation_changed);
     }
 
     double splitter::get_split_position() const
@@ -43,7 +44,7 @@ namespace easyvrui
     {
         REQUIRE((isfinite(value) && (value >= 0.0)) && (value <= 1.0), error_key_t::property_type_mismatch, "split_position");
         auto retained_owner = get_retained_owner();
-        property_value previous = split_position;
+        auto previous = split_position;
         split_position = value;
         notify_property_changed(U"split_position", previous, split_position, &on_split_position_changed);
     }
@@ -56,7 +57,7 @@ namespace easyvrui
 
     render_rectangle_t splitter::get_divider_rectangle(const render_rectangle_t &rectangle) const
     {
-        bool vertical = orientation == ORIENTATION_VERTICAL;
+        bool vertical = orientation == orientation_t::vertical;
         uint64_t total = vertical ? get_rect().width : get_rect().height;
         double first = static_cast<double>(get_first_extent(total));
         double divider = min(static_cast<double>(total), static_cast<double>(DIVIDER_WIDTH));
@@ -66,7 +67,7 @@ namespace easyvrui
     void splitter::update_split_from_pointer(double left, double top)
     {
         auto rectangle = get_runtime().get_absolute_rect(*this);
-        bool vertical = orientation == ORIENTATION_VERTICAL;
+        bool vertical = orientation == orientation_t::vertical;
         uint64_t total = vertical ? rectangle.width : rectangle.height;
         uint64_t available = total - min(total, DIVIDER_WIDTH);
 
@@ -89,7 +90,7 @@ namespace easyvrui
 
         dragging = false;
         active_hand.clear();
-        event_data_t event{*this, {}, U"split_end"};
+        interaction_end_event_args_t event;
         on_split_end.call(*this, event);
         invalidate();
     }
@@ -101,7 +102,7 @@ namespace easyvrui
             return {};
         }
 
-        bool vertical = orientation == ORIENTATION_VERTICAL;
+        bool vertical = orientation == orientation_t::vertical;
         uint64_t total = vertical ? rectangle.width : rectangle.height;
         uint64_t first = get_first_extent(total);
         uint64_t divider = min(total, DIVIDER_WIDTH);
@@ -120,7 +121,7 @@ namespace easyvrui
         REQUIRE(get_control_list().get_size() < PANE_COUNT, error_key_t::operation_failed);
     }
 
-    void splitter::process_input(event_data_t &event)
+    void splitter::process_input(control_input_event_args_t &event)
     {
         container_control::process_input(event);
 
@@ -130,9 +131,9 @@ namespace easyvrui
             return;
         }
 
-        auto hand = event.data.contains(U"pointer") ? event.data.get_property<u32string>(U"pointer") : u32string{};
+        auto hand = !event.hand.empty() ? event.hand : u32string{};
 
-        if(event.name == U"pointer_up")
+        if(event.type == control_input_type_t::pointer_up)
         {
             if(dragging && (hand == active_hand))
             {
@@ -142,20 +143,20 @@ namespace easyvrui
             return;
         }
 
-        if((event.name != U"pointer_down") && (event.name != U"pointer_move"))
+        if((event.type != control_input_type_t::pointer_down) && (event.type != control_input_type_t::pointer_move))
         {
             return;
         }
 
-        if(dragging && ((hand != active_hand) || (event.name == U"pointer_down")))
+        if(dragging && ((hand != active_hand) || (event.type == control_input_type_t::pointer_down)))
         {
             return;
         }
 
-        double left = event.data.get_property<double>(U"left");
-        double top = event.data.get_property<double>(U"top");
+        double left = event.left;
+        double top = event.top;
 
-        if(event.name == U"pointer_down")
+        if(event.type == control_input_type_t::pointer_down)
         {
             auto rectangle = get_runtime().get_absolute_rect(*this);
             auto divider = get_divider_rectangle(render_rectangle_t{static_cast<double>(rectangle.left), static_cast<double>(rectangle.top), static_cast<double>(rectangle.width), static_cast<double>(rectangle.height)});
@@ -164,7 +165,7 @@ namespace easyvrui
             {
                 dragging = true;
                 active_hand = hand;
-                event_data_t start{*this, {}, U"split_start"};
+                event_args_t start;
                 on_split_start.call(*this, start);
                 invalidate();
             }

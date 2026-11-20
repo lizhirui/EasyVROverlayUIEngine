@@ -20,7 +20,6 @@ namespace easyvrui
     class shell_catalog;
     class shell_file_loader;
     struct shell_file_batch_t;
-    struct listview_row_t;
     struct grid_cell_render_t;
 
     class file_dialog_window : public dialog_window
@@ -51,8 +50,6 @@ namespace easyvrui
             static constexpr uint64_t HEADER_HEIGHT = 40u;
             std::unique_ptr<shell_catalog> catalog;
             std::unique_ptr<shell_file_loader> loader;
-            std::shared_ptr<std::vector<listview_row_t>> entry_row_cache;
-            std::shared_ptr<std::vector<listview_row_t>> place_row_cache;
             uint64_t entry_generation = 0u;
             uint64_t place_generation = 0u;
             uint64_t visible_subscription = 0u;
@@ -98,8 +95,7 @@ namespace easyvrui
             void apply_loader_batch(const shell_file_batch_t &batch);
             void cancel_loading();
             void file_dialog_visible_changed();
-            void render_list_cell(render_context &context, const grid_cell_render_t &cell, const listview &item) const;
-            void textbox_key_down(event_data_t &event, bool directory);
+            void textbox_key_down(key_event_args_t &event, bool directory);
             void filename_textbox_text_changed();
             void refresh_navigation_button();
             void navigate_history(std::size_t index);

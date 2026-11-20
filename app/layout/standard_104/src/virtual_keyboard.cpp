@@ -1,4 +1,5 @@
 #include "virtual_keyboard.h"
+#include "application_support.h"
 #include "standard_104_ui.h"
 #include <easyvrui.h>
 #include <algorithm>
@@ -91,7 +92,7 @@ void virtual_keyboard::close_keyboard() noexcept
 
     try
     {
-        panel->close("cancel", true);
+        panel->close(true);
     }
     catch(...)
     {
@@ -108,12 +109,12 @@ font_t virtual_keyboard::get_keyboard_font() const
 
 void virtual_keyboard::add_key(const char *name, const char *language_key, const char *lower, const char *upper, const char *command, const char *alternate)
 {
-    u32string key_name = convert_str_to_u32str(name);
-    u32string key_language = convert_str_to_u32str(language_key);
-    u32string key_lower = convert_str_to_u32str(lower);
-    u32string key_upper = convert_str_to_u32str(upper);
-    u32string key_command = convert_str_to_u32str(command);
-    u32string key_alternate = convert_str_to_u32str(alternate);
+    u32string key_name = keyboard_layout_support::convert_str_to_u32str(name);
+    u32string key_language = keyboard_layout_support::convert_str_to_u32str(language_key);
+    u32string key_lower = keyboard_layout_support::convert_str_to_u32str(lower);
+    u32string key_upper = keyboard_layout_support::convert_str_to_u32str(upper);
+    u32string key_command = keyboard_layout_support::convert_str_to_u32str(command);
+    u32string key_alternate = keyboard_layout_support::convert_str_to_u32str(alternate);
     u32string raw_key = key_name.starts_with(U"key_numpad_") ? key_name.substr(4u) : key_lower;
     auto &slot = panel->get_control_list()[U"blank_" + key_name];
     size_t index = panel->get_control_list().get_index(slot);
@@ -126,7 +127,7 @@ void virtual_keyboard::add_key(const char *name, const char *language_key, const
     placeholder->dispose();
     panel->get_control_list().insert(index, key);
 
-    key->on_click += [this](control_base &source, event_data_t &)
+    key->on_click += [this](control_base &source, event_args_t &)
     {
         activate_key(source.get_id());
     };
@@ -140,7 +141,7 @@ void virtual_keyboard::build_keyboard()
     panel->set_auxiliary(true);
     state->default_font.size = KEY_FONT_SIZE;
 
-    panel->on_hidden += [this](control_base &, event_data_t &)
+    panel->on_hidden += [this](control_base &, event_args_t &)
     {
         if((get_state().active) && !physical)
         {
@@ -150,10 +151,9 @@ void virtual_keyboard::build_keyboard()
         release_modifier_state();
     };
 
-    panel->on_closing += [this](control_base &, event_data_t &event)
+    panel->on_closing += [this](control_base &, cancel_event_args_t &event)
     {
-        event.data.remove(U"cancel");
-        event.data.insert(U"cancel", true);
+        event.cancel = true;
         hide_keyboard();
     };
 
@@ -327,7 +327,7 @@ void virtual_keyboard::refresh_keyboard()
 
 void virtual_keyboard::refresh_language()
 {
-    auto language = convert_str_to_u32str(easyvrui::get_preferred_ui_language());
+    auto language = keyboard_layout_support::convert_str_to_u32str(easyvrui::get_preferred_ui_language());
 
     if(state->system_language == language)
     {

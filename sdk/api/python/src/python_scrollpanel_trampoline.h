@@ -65,73 +65,6 @@ class python_scrollpanel_trampoline : public python_container_trampoline<base_ty
             base_type::notify_control_removed(child, index);
         }
 
-        uint64_t get_horizontal_scroll_offset() const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_horizontal_scroll_offset");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<uint64_t>(python_override_callback());
-            }
-
-            return base_type::get_horizontal_scroll_offset();
-        }
-
-        void set_horizontal_scroll_offset(uint64_t value) override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "set_horizontal_scroll_offset");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                python_override_callback(this->convert_override_argument(value));
-                return;
-            }
-
-            base_type::set_horizontal_scroll_offset(value);
-        }
-
-        uint64_t get_vertical_scroll_offset() const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_vertical_scroll_offset");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<uint64_t>(python_override_callback());
-            }
-
-            return base_type::get_vertical_scroll_offset();
-        }
-
-        void set_vertical_scroll_offset(uint64_t value) override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "set_vertical_scroll_offset");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                python_override_callback(this->convert_override_argument(value));
-                return;
-            }
-
-            base_type::set_vertical_scroll_offset(value);
-        }
-
-        uint64_t get_maximum_vertical_scroll_offset() const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_maximum_vertical_scroll_offset");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<uint64_t>(python_override_callback());
-            }
-
-            return base_type::get_maximum_vertical_scroll_offset();
-        }
-
         std::optional<easyvrui::rectangle_t> get_managed_control_rectangle(const easyvrui::control &child, const easyvrui::rectangle_t &rectangle) const override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_managed_control_rectangle");
@@ -145,7 +78,7 @@ class python_scrollpanel_trampoline : public python_container_trampoline<base_ty
             return base_type::get_managed_control_rectangle(child, rectangle);
         }
 
-        void process_input(easyvrui::event_data_t &event) override
+        void process_input(easyvrui::control_input_event_args_t &event) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "process_input");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -285,33 +218,6 @@ class python_scrollpanel_trampoline : public python_container_trampoline<base_ty
             base_type::set_enabled(value);
         }
 
-        easyvrui::view_state capture_view_state() const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "capture_view_state");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<easyvrui::view_state>(python_override_callback());
-            }
-
-            return base_type::capture_view_state();
-        }
-
-        void restore_view_state(const easyvrui::view_state &value) override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "restore_view_state");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                python_override_callback(this->convert_override_argument(value));
-                return;
-            }
-
-            base_type::restore_view_state(value);
-        }
-
         void call_base_refresh_layout()
         {
             base_type::refresh_layout();
@@ -327,37 +233,12 @@ class python_scrollpanel_trampoline : public python_container_trampoline<base_ty
             base_type::notify_control_removed(child, index);
         }
 
-        uint64_t call_base_get_horizontal_scroll_offset() const
-        {
-            return base_type::get_horizontal_scroll_offset();
-        }
-
-        void call_base_set_horizontal_scroll_offset(uint64_t value)
-        {
-            base_type::set_horizontal_scroll_offset(value);
-        }
-
-        uint64_t call_base_get_vertical_scroll_offset() const
-        {
-            return base_type::get_vertical_scroll_offset();
-        }
-
-        void call_base_set_vertical_scroll_offset(uint64_t value)
-        {
-            base_type::set_vertical_scroll_offset(value);
-        }
-
-        uint64_t call_base_get_maximum_vertical_scroll_offset() const
-        {
-            return base_type::get_maximum_vertical_scroll_offset();
-        }
-
         std::optional<easyvrui::rectangle_t> call_base_get_managed_control_rectangle(const easyvrui::control &child, const easyvrui::rectangle_t &rectangle) const
         {
             return base_type::get_managed_control_rectangle(child, rectangle);
         }
 
-        void call_base_process_input(easyvrui::event_data_t &event)
+        void call_base_process_input(easyvrui::control_input_event_args_t &event)
         {
             base_type::process_input(event);
         }

@@ -1,4 +1,5 @@
 #include "designer_image_dialog.h"
+#include "application_support.h"
 #include <easyvrui.h>
 #include <cstddef>
 #include <cstdint>
@@ -21,29 +22,29 @@ void designer_image_dialog::set_image(shared_ptr<const drawing_image> value, con
     encoded_data = move(next_data);
     auto width = value ? value->get_width() : uint64_t{0u};
     auto height = value ? value->get_height() : uint64_t{0u};
-    label_dimension->set_text((((language.get_text(U"property_width") + U": ") + convert_str_to_u32str(to_string(width))) + U"\n") + ((language.get_text(U"property_height") + U": ") + convert_str_to_u32str(to_string(height))));
+    label_dimension->set_text((((language.get_text(U"property_width") + U": ") + form_designer_support::convert_str_to_u32str(to_string(width))) + U"\n") + ((language.get_text(U"property_height") + U": ") + form_designer_support::convert_str_to_u32str(to_string(height))));
     accepted = false;
 }
 
 void designer_image_dialog::load_image(const filesystem::path &path)
 {
     ifstream source(path, ios::binary | ios::ate);
-    REQUIRE(source.is_open(), error_key_t::operation_failed, convert_u32str_to_str(path.u32string()));
+    FORM_DESIGNER_REQUIRE(source.is_open(), error_key_t::operation_failed, form_designer_support::convert_u32str_to_str(path.u32string()));
     auto count = source.tellg();
-    REQUIRE(count > streampos{0}, error_key_t::invalid_drawing_image);
+    FORM_DESIGNER_REQUIRE(count > streampos{0}, error_key_t::invalid_drawing_image);
     vector<uint8_t> data;
-    REQUIRE((static_cast<uintmax_t>(count) <= static_cast<uintmax_t>(data.max_size())) && (static_cast<uintmax_t>(count) <= static_cast<uintmax_t>(numeric_limits<streamsize>::max())), error_key_t::invalid_drawing_image);
+    FORM_DESIGNER_REQUIRE((static_cast<uintmax_t>(count) <= static_cast<uintmax_t>(data.max_size())) && (static_cast<uintmax_t>(count) <= static_cast<uintmax_t>(numeric_limits<streamsize>::max())), error_key_t::invalid_drawing_image);
     data.resize(static_cast<size_t>(count));
     source.seekg(0, ios::beg);
     source.read(reinterpret_cast<char *>(data.data()), static_cast<streamsize>(data.size()));
-    REQUIRE(source.good(), error_key_t::operation_failed, convert_u32str_to_str(path.u32string()));
-    set_encoded_data(convert_str_to_u32str(encode_base64(data)));
+    FORM_DESIGNER_REQUIRE(source.good(), error_key_t::operation_failed, form_designer_support::convert_u32str_to_str(path.u32string()));
+    set_encoded_data(form_designer_support::convert_str_to_u32str(form_designer_support::encode_base64(data)));
 }
 
 void designer_image_dialog::restore_default_icon()
 {
     auto value = get_default_icon();
-    set_image(value, value ? convert_str_to_u32str(encode_base64(value->encode_ico())) : u32string{});
+    set_image(value, value ? form_designer_support::convert_str_to_u32str(form_designer_support::encode_base64(value->encode_ico())) : u32string{});
 }
 
 void designer_image_dialog::choose_image()
@@ -55,22 +56,22 @@ void designer_image_dialog::choose_image()
 
     auto retained = dynamic_pointer_cast<designer_image_dialog>(shared_from_this());
     uint64_t revision = image_picker_revision;
-    file_open_dialog_option_t option;
+    vector<file_filter_t> filter_list;
 
     if(mode == designer_image_dialog_mode_t::icon)
     {
-        option.filter_list = {file_filter_t{language.get_text(U"icon_file_filter"), {U"*.ico"}}};
+        filter_list = {file_filter_t{language.get_text(U"icon_file_filter"), {U"*.ico"}}};
     }
     else
     {
-        option.filter_list = {file_filter_t{language.get_text(U"image_file_filter"), {U"*.png", U"*.jpg", U"*.jpeg", U"*.bmp", U"*.gif", U"*.tif", U"*.tiff", U"*.ico"}}, file_filter_t{language.get_text(U"all_file_filter"), {U"*"}}};
+        filter_list = {file_filter_t{language.get_text(U"image_file_filter"), {U"*.png", U"*.jpg", U"*.jpeg", U"*.bmp", U"*.gif", U"*.tif", U"*.tiff", U"*.ico"}}, file_filter_t{language.get_text(U"all_file_filter"), {U"*"}}};
     }
 
     image_picker_open = true;
 
     try
     {
-        auto selected = file_open_dialog(option, retained.get());
+        auto selected = file_open_dialog({}, {}, {}, filter_list, 0u, false, {}, retained.get());
         retained->image_picker_open = false;
 
         if((selected.empty() || retained->get_closed()) || (retained->get_disposed() || (retained->image_picker_revision != revision)))
@@ -84,7 +85,7 @@ void designer_image_dialog::choose_image()
         }
         catch(const exception &failure)
         {
-            messagebox(convert_str_to_u32str(get_error_message(failure)), retained->language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_result_t::none, retained.get(), messagebox_icon_t::error);
+            messagebox(form_designer_support::convert_str_to_u32str(get_error_message(failure)), retained->language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_icon_t::error, dialog_result_t::none, retained.get());
         }
     }
     catch(...)
@@ -111,7 +112,7 @@ void designer_image_dialog::execute_action(const u32string &action)
     else if(action == U"confirm")
     {
         accepted = true;
-        close("ok");
+        set_dialog_result(easyvrui::dialog_result_t::ok);
     }
     else if(action == U"cancel")
     {
@@ -125,7 +126,7 @@ shared_ptr<button> designer_image_dialog::bind_action(const u32string &action)
     auto button_action = dynamic_pointer_cast<button>(get_control_list()[U"button_" + action].shared_from_this());
     button_action->set_text(language.get_text(action));
 
-    button_action->on_click += [this, action](control_base &, event_data_t &)
+    button_action->on_click += [this, action](control_base &, event_args_t &)
     {
         execute_action(action);
     };
@@ -174,7 +175,7 @@ designer_image_dialog::~designer_image_dialog()
 
 void designer_image_dialog::set_mode(designer_image_dialog_mode_t value)
 {
-    REQUIRE((value == designer_image_dialog_mode_t::icon) || (value == designer_image_dialog_mode_t::image), error_key_t::property_type_mismatch, "image_dialog_mode");
+    FORM_DESIGNER_REQUIRE((value == designer_image_dialog_mode_t::icon) || (value == designer_image_dialog_mode_t::image), error_key_t::property_type_mismatch, "image_dialog_mode");
 
     if(mode == value)
     {
@@ -208,7 +209,7 @@ void designer_image_dialog::set_encoded_data(const u32string &value)
         return;
     }
 
-    auto data = decode_base64(convert_u32str_to_str(value));
+    auto data = form_designer_support::decode_base64(form_designer_support::convert_u32str_to_str(value));
     auto image = (mode == designer_image_dialog_mode_t::icon) ? drawing_image::load_ico(data) : drawing_image::load_memory(data);
     set_image(move(image), value);
 }

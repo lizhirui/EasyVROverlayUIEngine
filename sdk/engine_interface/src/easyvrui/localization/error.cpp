@@ -12,10 +12,10 @@ template <>
 struct magic_enum::customize::enum_range<easyvrui::language_key_t>
 {
     static constexpr int32_t min = 0;
-    static constexpr int32_t max = static_cast<int32_t>(easyvrui::language_key_t::count) - int32_t{1};
+    static constexpr int32_t max = static_cast<int32_t>(easyvrui::language_key_t::native_service_start_failed);
 };
 
-static_assert(magic_enum::enum_count<easyvrui::language_key_t>() == static_cast<size_t>(easyvrui::language_key_t::count));
+static_assert(magic_enum::enum_count<easyvrui::language_key_t>() == (static_cast<size_t>(easyvrui::language_key_t::native_service_start_failed) + size_t{1u}));
 
 namespace easyvrui
 {

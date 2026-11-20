@@ -1,4 +1,6 @@
 #include "value_support.h"
+#include "easyvrui/serialization/wire_value.h"
+#include "easyvrui/common/require.h"
 #include "easyvrui/common/error.h"
 #include "json_encode.h"
 #include <cmath>

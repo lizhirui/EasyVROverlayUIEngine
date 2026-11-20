@@ -1,6 +1,8 @@
 #pragma once
 
 #include "designer_control_registry.h"
+#include "design_property_map.h"
+#include <json.hpp>
 #include "designer_language.h"
 #include "designer_image_dialog.h"
 #include <easyvrui.h>
@@ -14,26 +16,31 @@
 
 class designer_propertygrid_ui;
 
+struct property_action_event_args_t
+{
+    std::u32string command;
+};
+
 class propertygrid : public easyvrui::container_control
 {
     private:
         class property_table;
         class property_textbox;
         class checked_dropdown;
-        using writer_t = std::function<bool(const std::u32string &, easyvrui::property_value, const std::string &, std::u32string &)>;
+        using writer_t = std::function<bool(const std::u32string &, design_property_value_t, const std::string &, std::u32string &)>;
         static constexpr std::size_t COLOR_DIGIT_COUNT = 8u;
 
         struct row_t
         {
             std::u32string name;
-            easyvrui::property_value value;
+            design_property_value_t value;
             std::string field;
             bool read_only = false;
             bool mixed = false;
             std::vector<easyvrui::grid_value_t> choice_list;
             std::u32string action;
             bool multi_choice = false;
-            easyvrui::property_value default_value;
+            design_property_value_t default_value;
             designer_value_type_t type = designer_value_type_t::text;
             designer_editor_type_t editor = designer_editor_type_t::text;
 
@@ -56,7 +63,7 @@ class propertygrid : public easyvrui::container_control
         std::shared_ptr<property_table> table;
         std::shared_ptr<easyvrui::textbox> text_input;
         std::shared_ptr<easyvrui::combobox> choice_input;
-        std::shared_ptr<designer_image_dialog> image_picker;
+        std::weak_ptr<easyvrui::control_base> error_tip_owner;
 
         struct row_editor_t
         {
@@ -88,14 +95,14 @@ class propertygrid : public easyvrui::container_control
         std::optional<std::size_t> select_on_click;
         std::u32string edit_error;
 
-        easyvrui::json get_raw_value(const row_t &row) const;
+        nlohmann::json get_raw_value(const row_t &row) const;
         void add_property(const designer_property_t &property);
         easyvrui::grid_value_t read_cell_value(uint64_t row, uint64_t column) const;
         bool write_cell_value(std::size_t row, const easyvrui::grid_value_t &value, std::u32string &error);
         bool get_is_color_row(std::size_t row) const;
         bool get_is_action_row(std::size_t row) const;
         easyvrui::window *get_owner_window() const;
-        void apply_action_value(const std::u32string &name, easyvrui::property_value value, const std::string &field, uint64_t revision, const writer_t &callback);
+        void apply_action_value(const std::u32string &name, design_property_value_t value, const std::string &field, uint64_t revision, const writer_t &callback);
         void open_image_picker(std::size_t row);
         void open_color_picker(std::size_t row);
         void open_font_picker(std::size_t row);
@@ -116,16 +123,16 @@ class propertygrid : public easyvrui::container_control
         void finish_editor();
         void close_editor();
         bool commit_editor();
-        void table_click(easyvrui::event_data_t &event);
-        void table_pointer_down(easyvrui::event_data_t &event);
-        void editor_key_down(easyvrui::event_data_t &event);
+        void table_click(easyvrui::control_input_event_args_t &event);
+        void table_pointer_down(easyvrui::pointer_event_args_t &event);
+        void editor_key_down(easyvrui::key_event_args_t &event);
 
     protected:
         virtual void render_overlay(easyvrui::render_context &context) const override;
 
     public:
-        easyvrui::event_container<easyvrui::event_data_t &> on_edit_failed;
-        easyvrui::event_container<easyvrui::event_data_t &> on_action_requested;
+        easyvrui::event_container<easyvrui::grid_cell_event_args_t> on_edit_failed;
+        easyvrui::event_container<property_action_event_args_t> on_action_requested;
 
         explicit propertygrid(const std::u32string &name);
         ~propertygrid() override;
@@ -137,5 +144,5 @@ class propertygrid : public easyvrui::container_control
         virtual const std::u32string &get_edit_error() const;
         virtual uint64_t get_minimum_width(uint64_t height) const;
         virtual void set_rect(const easyvrui::rectangle_t &value) override;
-        virtual void set_source(const std::vector<designer_property_t> &property_list, std::function<bool(const std::u32string &, easyvrui::property_value, const std::string &, std::u32string &)> callback, const std::vector<uint64_t> &source_list = {});
+        virtual void set_source(const std::vector<designer_property_t> &property_list, std::function<bool(const std::u32string &, design_property_value_t, const std::string &, std::u32string &)> callback, const std::vector<uint64_t> &source_list = {});
 };

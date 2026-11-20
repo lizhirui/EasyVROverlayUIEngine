@@ -18,11 +18,11 @@ class translator_window : public translator_window_ui
         std::unique_ptr<toolbar_demo_page> toolbar_behavior;
 
         void replace_blank_control(const std::u32string &name, const std::shared_ptr<easyvrui::control> &item);
-        void listview_column_click(easyvrui::event_data_t &event);
-        void grid_edit_changed(easyvrui::event_data_t &event);
+        void listview_column_click(easyvrui::listview_column_event_args_t &event);
+        void grid_edit_changed(easyvrui::grid_cell_event_args_t &event);
         void open_font_dialog();
-        void menu_item_click(easyvrui::event_data_t &event);
-        void combobox_frame_selection_changed(easyvrui::event_data_t &event);
+        void menu_item_click(easyvrui::control_base &source);
+        void combobox_frame_selection_changed(easyvrui::event_args_t &event);
 
     public:
         explicit translator_window(const std::u32string &name);

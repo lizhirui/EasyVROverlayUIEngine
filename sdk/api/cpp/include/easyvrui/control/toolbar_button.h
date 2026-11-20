@@ -23,10 +23,9 @@ namespace easyvrui
 
         protected:
             ENGINE_INTERFACE_API void render(render_context &context) const override;
-            ENGINE_INTERFACE_API void render_overlay(render_context &context) const override;
 
         public:
-            event_container<event_data_t &> on_icon_changed;
+            event_container<event_args_t> on_icon_changed;
 
             ENGINE_INTERFACE_API explicit toolbar_button(const std::u32string &name);
             ENGINE_INTERFACE_API ~toolbar_button() override;
@@ -35,7 +34,5 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual void set_icon(std::shared_ptr<const drawing_image> value);
             ENGINE_INTERFACE_API virtual bool get_separator() const;
             ENGINE_INTERFACE_API virtual void set_separator(bool value);
-            ENGINE_INTERFACE_API virtual const std::u32string &get_tooltip_text() const;
-            ENGINE_INTERFACE_API virtual void set_tooltip_text(const std::u32string &value);
     };
 }

@@ -2,7 +2,6 @@
 
 #include "engine_interface_api.h"
 #include "error.h"
-#include <json.hpp>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -11,6 +10,12 @@ namespace easyvrui
 {
     using std::string;
     using std::u32string;
+
+    enum class orientation_t
+    {
+        horizontal,
+        vertical
+    };
 
     struct font_t
     {
@@ -32,8 +37,4 @@ namespace easyvrui
 
         bool operator==(const rectangle_t &other) const = default;
     };
-
-    using json = nlohmann::json;
-    ENGINE_INTERFACE_API uint64_t convert_to_coordinate(double value);
-    ENGINE_INTERFACE_API void validate_name(const u32string &name);
 }

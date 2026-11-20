@@ -1,4 +1,6 @@
 #include "designer_control_registry.h"
+#include "design_property_map.h"
+#include "application_support.h"
 #include "designer_blank_preview.h"
 #include "designer_preview_window.h"
 #include "designer_toolbox_icon.h"
@@ -9,6 +11,7 @@
 #include <functional>
 #include <iterator>
 #include <memory>
+#include <initializer_list>
 #include <set>
 #include <string>
 #include <type_traits>
@@ -32,11 +35,11 @@ class designer_control_registry::definition_builder
             result.type = type;
             result.editor = editor;
             result.role = role;
-            result.value_index = property_value(value_type{}).index();
+            result.value_index = design_property_value_t(value_type{}).index();
 
             result.getter = [getter](const control &item)
             {
-                return property_value(invoke(getter, dynamic_cast<const native_type &>(item)));
+                return design_property_value_t(invoke(getter, dynamic_cast<const native_type &>(item)));
             };
 
             if constexpr(is_same_v<setter_type, nullptr_t>)
@@ -48,7 +51,7 @@ class designer_control_registry::definition_builder
             {
                 result.setter_name = U"set_" + name;
 
-                result.setter = [setter](control &item, const property_value &value)
+                result.setter = [setter](control &item, const design_property_value_t &value)
                 {
                     invoke(setter, dynamic_cast<native_type &>(item), get<value_type>(value));
                 };
@@ -67,19 +70,70 @@ class designer_control_registry::definition_builder
             return result;
         }
 
+        template <typename control_type, typename enum_type>
+        static designer_property_definition_t make_enum_property(const u32string &name, const string &enum_name, enum_type (control_type::*getter)() const, void (control_type::*setter)(enum_type), initializer_list<pair<enum_type, u32string>> value_list)
+        {
+            vector<pair<enum_type, u32string>> choice_list(value_list);
+            designer_property_definition_t result;
+            result.name = name;
+            result.type = designer_value_type_t::text;
+            result.editor = designer_editor_type_t::choice;
+            result.value_index = design_property_value_t(u32string{}).index();
+            result.setter_name = U"set_" + name;
+            result.enum_type = enum_name;
+
+            for(const auto &entry : choice_list)
+            {
+                result.choice_list[""].emplace_back(entry.second);
+            }
+
+            result.getter = [getter, choice_list](const control &item) -> design_property_value_t
+            {
+                auto value = invoke(getter, dynamic_cast<const control_type &>(item));
+
+                for(const auto &[candidate, text] : choice_list)
+                {
+                    if(candidate == value)
+                    {
+                        return text;
+                    }
+                }
+
+                throw designer_error(U"designer_export_property", "enum_value_is_valid");
+            };
+
+            result.setter = [setter, choice_list](control &item, const design_property_value_t &value)
+            {
+                const auto &text = get<u32string>(value);
+
+                for(const auto &[candidate, choice] : choice_list)
+                {
+                    if(choice == text)
+                    {
+                        invoke(setter, dynamic_cast<control_type &>(item), candidate);
+                        return;
+                    }
+                }
+
+                throw designer_error(U"designer_export_property", "enum_value_is_valid");
+            };
+
+            return result;
+        }
+
         static designer_property_definition_t make_collection(const u32string &name, const u32string &action)
         {
             designer_property_definition_t result;
             result.name = name;
             result.type = designer_value_type_t::collection;
             result.editor = designer_editor_type_t::collection;
-            result.value_index = property_value(u32string{}).index();
+            result.value_index = design_property_value_t(u32string{}).index();
             result.persisted = false;
             result.action = action;
 
             result.getter = [](const control &)
             {
-                return property_value(u32string(U"..."));
+                return design_property_value_t(u32string(U"..."));
             };
 
             return result;
@@ -92,7 +146,7 @@ class designer_control_registry::definition_builder
             result.role = designer_property_role_t::asset;
             result.type = image_asset ? designer_value_type_t::image : designer_value_type_t::icon;
             result.editor = image_asset ? designer_editor_type_t::image : designer_editor_type_t::icon;
-            result.value_index = property_value(u32string{}).index();
+            result.value_index = design_property_value_t(u32string{}).index();
             result.setter_name = image_asset ? U"set_source" : U"set_icon";
             result.action = image_asset ? U"choose_image" : U"choose_icon";
 
@@ -100,22 +154,22 @@ class designer_control_registry::definition_builder
             {
                 if(image_asset)
                 {
-                    return property_value(u32string{});
+                    return design_property_value_t(u32string{});
                 }
 
                 const auto *surface = dynamic_cast<const window *>(&item);
                 auto icon = surface ? surface->get_icon() : dynamic_cast<const menuitem &>(item).get_icon();
-                return property_value(icon ? convert_str_to_u32str(encode_base64(icon->encode_ico())) : u32string{});
+                return design_property_value_t(icon ? form_designer_support::convert_str_to_u32str(form_designer_support::encode_base64(icon->encode_ico())) : u32string{});
             };
 
-            result.setter = [image_asset](control &item, const property_value &value)
+            result.setter = [image_asset](control &item, const design_property_value_t &value)
             {
                 const auto &text = get<u32string>(value);
                 shared_ptr<const drawing_image> decoded;
 
                 if(!text.empty())
                 {
-                    auto data = decode_base64(convert_u32str_to_str(text));
+                    auto data = form_designer_support::decode_base64(form_designer_support::convert_u32str_to_str(text));
                     decoded = image_asset ? drawing_image::load_memory(data) : drawing_image::load_ico(data);
                 }
 
@@ -140,7 +194,8 @@ class designer_control_registry::definition_builder
         {
             auto name = make_property<control>(U"name", designer_value_type_t::text, designer_editor_type_t::text, &control::get_name, nullptr, designer_property_role_t::identity);
             name.read_only = false;
-            return {move(name)};
+            auto tag = make_property<control>(U"tag", designer_value_type_t::text, designer_editor_type_t::text, &control::get_tag, &control::set_tag);
+            return {move(name), move(tag)};
         }
 
         static vector<designer_property_definition_t> get_layout_list()
@@ -157,6 +212,7 @@ class designer_control_registry::definition_builder
         static vector<designer_property_definition_t> get_control_list()
         {
             auto result = get_layout_list();
+            result.push_back(make_property<control>(U"tooltip_text", designer_value_type_t::text, designer_editor_type_t::text, &control::get_tooltip_text, &control::set_tooltip_text));
             {
                 auto property = make_property<control>(U"background_color", designer_value_type_t::rgba, designer_editor_type_t::color, &control::get_background_color, &control::set_background_color);
                 result.push_back(move(property));
@@ -165,7 +221,7 @@ class designer_control_registry::definition_builder
                 auto property = make_property<control>(U"visible", designer_value_type_t::boolean, designer_editor_type_t::boolean, &control::get_visible, &control::set_visible, designer_property_role_t::visibility);
                 property.menu_editor = true;
 
-                property.setter = [](control &item, const property_value &value)
+                property.setter = [](control &item, const design_property_value_t &value)
                 {
                     item.control::set_visible(get<bool>(value));
                 };
@@ -213,13 +269,6 @@ class designer_control_registry::definition_builder
                 result.push_back(move(property));
             }
 
-            return result;
-        }
-
-        static vector<designer_property_definition_t> get_tooltip_list()
-        {
-            auto result = get_text_control_list();
-            result.push_back(make_property<tooltip>(U"text", designer_value_type_t::text, designer_editor_type_t::text, &tooltip::get_text, &tooltip::set_text));
             return result;
         }
 
@@ -278,7 +327,16 @@ class designer_control_registry::definition_builder
         {
             auto result = get_selection_control_list();
             {
-                auto property = make_property<item_control>(U"item_list", designer_value_type_t::text_list, designer_editor_type_t::collection, &item_control::get_item_list, &item_control::set_item_list);
+                auto property = make_property<item_control>(U"item_list", designer_value_type_t::text_list, designer_editor_type_t::collection, [](const item_control &item) -> const vector<u32string> &
+                {
+                    return item.get_item_list().get_item_list();
+                },
+
+                [](item_control &item, const vector<u32string> &value)
+                {
+                    item.get_item_list().assign(value);
+                });
+
                 property.action = U"edit_collection";
                 result.push_back(move(property));
             }
@@ -302,11 +360,11 @@ class designer_control_registry::definition_builder
         {
             auto result = get_item_control_list();
             {
-                auto property = make_property<combobox>(U"text", designer_value_type_t::text, designer_editor_type_t::text, &combobox::get_text, &combobox::set_text);
+                auto property = make_enum_property(U"dropdown_style", "combobox_dropdown_style", &combobox::get_dropdown_style, &combobox::set_dropdown_style, {{combobox_dropdown_style_t::dropdown, U"dropdown"}, {combobox_dropdown_style_t::dropdown_list, U"dropdown_list"}});
                 result.push_back(move(property));
             }
             {
-                auto property = make_property<combobox>(U"editable", designer_value_type_t::boolean, designer_editor_type_t::boolean, &combobox::get_editable, &combobox::set_editable);
+                auto property = make_property<combobox>(U"text", designer_value_type_t::text, designer_editor_type_t::text, &combobox::get_text, &combobox::set_text);
                 result.push_back(move(property));
             }
 
@@ -365,7 +423,17 @@ class designer_control_registry::definition_builder
 
         static vector<designer_property_definition_t> get_listview_list()
         {
-            return get_grid_list();
+            auto result = get_selection_control_list();
+            result.push_back(make_property<listview>(U"row_height", designer_value_type_t::uint64, designer_editor_type_t::number, &listview::get_row_height, &listview::set_row_height));
+            result.push_back(make_property<listview>(U"header_height", designer_value_type_t::uint64, designer_editor_type_t::number, &listview::get_header_height, &listview::set_header_height));
+            result.push_back(make_property<listview>(U"multi_select", designer_value_type_t::boolean, designer_editor_type_t::boolean, &listview::get_multi_select, &listview::set_multi_select));
+            result.push_back(make_property<listview>(U"clear_selection_on_blank_click", designer_value_type_t::boolean, designer_editor_type_t::boolean, &listview::get_clear_selection_on_blank_click, &listview::set_clear_selection_on_blank_click));
+            auto selection = make_property<listview>(U"selected_index", designer_value_type_t::int64, designer_editor_type_t::number, &listview::get_selected_index, &listview::set_selected_index, designer_property_role_t::selection);
+            selection.phase = designer_apply_phase_t::after_children;
+            result.push_back(move(selection));
+            result.push_back(make_collection(U"column_list", U"edit_collection"));
+            result.push_back(make_collection(U"item_list", U"edit_row_list"));
+            return result;
         }
 
         static vector<designer_property_definition_t> get_checkbox_list()
@@ -447,8 +515,7 @@ class designer_control_registry::definition_builder
                 result.push_back(move(property));
             }
             {
-                auto property = make_property<slider>(U"orientation", designer_value_type_t::text, designer_editor_type_t::choice, &slider::get_orientation, &slider::set_orientation);
-                property.choice_list[""] = {u32string(U"horizontal"), u32string(U"vertical")};
+                auto property = make_enum_property(U"orientation", "orientation", &slider::get_orientation, &slider::set_orientation, {{orientation_t::horizontal, U"horizontal"}, {orientation_t::vertical, U"vertical"}});
                 result.push_back(move(property));
             }
 
@@ -499,7 +566,9 @@ class designer_control_registry::definition_builder
 
         static vector<designer_property_definition_t> get_tabpage_list()
         {
-            return get_panel_list();
+            auto result = get_panel_list();
+            result.push_back(make_property<tabpage>(U"text", designer_value_type_t::text, designer_editor_type_t::text, &tabpage::get_text, &tabpage::set_text));
+            return result;
         }
 
         static vector<designer_property_definition_t> get_tabcontrol_list()
@@ -564,8 +633,7 @@ class designer_control_registry::definition_builder
         {
             auto result = get_control_list();
             {
-                auto property = make_property<image>(U"stretch_mode", designer_value_type_t::text, designer_editor_type_t::choice, &image::get_stretch_mode, &image::set_stretch_mode);
-                property.choice_list[""] = {u32string(U"fill"), u32string(U"contain"), u32string(U"cover"), u32string(U"none")};
+                auto property = make_enum_property(U"stretch_mode", "image_stretch_mode", &image::get_stretch_mode, &image::set_stretch_mode, {{image_stretch_mode_t::fill, U"fill"}, {image_stretch_mode_t::contain, U"contain"}, {image_stretch_mode_t::cover, U"cover"}, {image_stretch_mode_t::none, U"none"}});
                 result.push_back(move(property));
             }
 
@@ -588,8 +656,7 @@ class designer_control_registry::definition_builder
         {
             auto result = get_container_control_list();
             {
-                auto property = make_property<splitter>(U"orientation", designer_value_type_t::text, designer_editor_type_t::choice, &splitter::get_orientation, &splitter::set_orientation);
-                property.choice_list[""] = {u32string(U"horizontal"), u32string(U"vertical")};
+                auto property = make_enum_property(U"orientation", "orientation", &splitter::get_orientation, &splitter::set_orientation, {{orientation_t::horizontal, U"horizontal"}, {orientation_t::vertical, U"vertical"}});
                 result.push_back(move(property));
             }
             {
@@ -751,7 +818,7 @@ class designer_control_registry::definition_builder
             return (found == definition_list.end()) ? nullptr : &(*found);
         }
 
-        static bool is_value_less(const property_value &left, const property_value &right)
+        static bool is_value_less(const design_property_value_t &left, const design_property_value_t &right)
         {
             return visit([&right](const auto &value)
             {
@@ -767,7 +834,7 @@ class designer_control_registry::definition_builder
             left);
         }
 
-        static void validate_range(const control &item, const property_container &value, const vector<designer_property_definition_t> &definition_list)
+        static void validate_range(const control &item, const design_property_map &value, const vector<designer_property_definition_t> &definition_list)
         {
             auto minimum_definition = get_range_definition(definition_list, designer_range_role_t::minimum);
             auto maximum_definition = get_range_definition(definition_list, designer_range_role_t::maximum);
@@ -786,7 +853,7 @@ class designer_control_registry::definition_builder
             }
         }
 
-        static void apply_range(control &item, const property_container &value, const vector<designer_property_definition_t> &definition_list)
+        static void apply_range(control &item, const design_property_map &value, const vector<designer_property_definition_t> &definition_list)
         {
             auto minimum_definition = get_range_definition(definition_list, designer_range_role_t::minimum);
             auto maximum_definition = get_range_definition(definition_list, designer_range_role_t::maximum);
@@ -810,7 +877,7 @@ class designer_control_registry::definition_builder
             }
         }
 
-        static void apply_range_value(control &item, const property_container &value, const vector<designer_property_definition_t> &definition_list)
+        static void apply_range_value(control &item, const design_property_map &value, const vector<designer_property_definition_t> &definition_list)
         {
             auto definition = get_range_definition(definition_list, designer_range_role_t::value);
 
@@ -1034,9 +1101,9 @@ designer_control_registry::designer_control_registry()
     U"page_list",
     U"page",
 
-    [](container_control &owner, shared_ptr<control> item, const u32string &text)
+    [](container_control &owner, shared_ptr<control> item, const u32string &)
     {
-        dynamic_cast<tabcontrol &>(owner).page_list.add(move(item), text);
+        dynamic_cast<tabcontrol &>(owner).get_page_list().add(move(item));
     },
     [](const container_control &owner) -> control *
     {
@@ -1152,12 +1219,6 @@ designer_control_registry::designer_control_registry()
     designer_node_type_t::menu,
     designer_content_type_t::none,
     false, {}});
-
-    register_control(U"tooltip", [](const u32string &name)
-    {
-        return make_shared<tooltip>(name);
-    },
-    definition_builder::get_tooltip_list(), designer_control_registration_t{false});
 
     register_control(U"blank", [](const u32string &name)
     {
@@ -1307,9 +1368,9 @@ const u32string &designer_control_registry::get_property_name(const u32string &t
     return found->name;
 }
 
-property_container designer_control_registry::get_property_map(const control &item) const
+design_property_map designer_control_registry::get_property_map(const control &item) const
 {
-    property_container result;
+    design_property_map result;
 
     for(const auto &definition : get_property_definition_list(item.get_type()))
     {
@@ -1322,7 +1383,7 @@ property_container designer_control_registry::get_property_map(const control &it
     return result;
 }
 
-const property_container &designer_control_registry::get_default_property_map(const u32string &type) const
+const design_property_map &designer_control_registry::get_default_property_map(const u32string &type) const
 {
     auto found = default_property_cache.find(type);
 
@@ -1335,7 +1396,7 @@ const property_container &designer_control_registry::get_default_property_map(co
     return found->second;
 }
 
-void designer_control_registry::apply_property_map(control &item, const property_container &value, const filesystem::path &, designer_apply_phase_t phase) const
+void designer_control_registry::apply_property_map(control &item, const design_property_map &value, const filesystem::path &, designer_apply_phase_t phase) const
 {
     const auto &definition_list = get_property_definition_list(item.get_type());
     unordered_map<u32string, shared_ptr<const drawing_image>> asset_map;
@@ -1366,7 +1427,7 @@ void designer_control_registry::apply_property_map(control &item, const property
 
             if(!text.empty())
             {
-                auto data = decode_base64(convert_u32str_to_str(text));
+                auto data = form_designer_support::decode_base64(form_designer_support::convert_u32str_to_str(text));
                 decoded = (found->type == designer_value_type_t::image) ? drawing_image::load_memory(data) : drawing_image::load_ico(data);
             }
 

@@ -49,29 +49,24 @@ class python_combobox_trampoline : public python_item_control_trampoline<base_ty
             PYBIND11_OVERRIDE(void, base_type, set_text, value);
         }
 
-        bool get_editable() const override
+        easyvrui::combobox_dropdown_style_t get_dropdown_style() const override
         {
-            PYBIND11_OVERRIDE(bool, base_type, get_editable);
+            PYBIND11_OVERRIDE(easyvrui::combobox_dropdown_style_t, base_type, get_dropdown_style);
         }
 
-        void set_editable(bool value) override
+        void set_dropdown_style(easyvrui::combobox_dropdown_style_t value) override
         {
-            PYBIND11_OVERRIDE(void, base_type, set_editable, value);
+            PYBIND11_OVERRIDE(void, base_type, set_dropdown_style, value);
         }
 
-        void open_dropdown() override
+        void set_dropped_down(bool value) override
         {
-            PYBIND11_OVERRIDE(void, base_type, open_dropdown);
+            PYBIND11_OVERRIDE(void, base_type, set_dropped_down, value);
         }
 
-        void close_dropdown() override
+        bool get_dropped_down() const override
         {
-            PYBIND11_OVERRIDE(void, base_type, close_dropdown);
-        }
-
-        bool get_is_dropdown_open() const override
-        {
-            PYBIND11_OVERRIDE(bool, base_type, get_is_dropdown_open);
+            PYBIND11_OVERRIDE(bool, base_type, get_dropped_down);
         }
 
         void set_selected_index(int64_t value) override

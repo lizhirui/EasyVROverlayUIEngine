@@ -1,4 +1,5 @@
 #include "python_render_context.h"
+#include "python_requirement.h"
 #include "drawing_image.h"
 #include "drawing_path.h"
 #include "easyvrui/common/error.h"
@@ -52,7 +53,7 @@ class python_render_context::inset_rectangle_descriptor
 
 easyvrui::render_context &python_render_context::get_context() const
 {
-    easyvrui::REQUIRE(context != nullptr, easyvrui::error_key_t::object_disposed);
+    PYTHON_REQUIRE(context != nullptr, easyvrui::error_key_t::object_disposed);
     return *context;
 }
 
@@ -73,7 +74,7 @@ python_render_context::python_render_context(easyvrui::render_context &context, 
 
 easyvrui::render_context &python_render_context::get_native_context(const easyvrui::control &expected_owner) const
 {
-    easyvrui::REQUIRE(owner == &expected_owner, easyvrui::error_key_t::operation_failed, "Render context belongs to another control");
+    PYTHON_REQUIRE(owner == &expected_owner, easyvrui::error_key_t::operation_failed, "Render context belongs to another control");
     return get_context();
 }
 

@@ -19,7 +19,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API void render(render_context &context) const override;
 
         public:
-            event_container<event_data_t &> on_text_changed;
+            event_container<event_args_t> on_text_changed;
 
             ENGINE_INTERFACE_API explicit button(const u32string &name);
             ENGINE_INTERFACE_API bool is_focusable() const override;

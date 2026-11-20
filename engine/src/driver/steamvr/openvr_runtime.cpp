@@ -1,15 +1,19 @@
 #include "openvr_runtime.h"
 #include "common/error.h"
+#include "driver/process/process_watch.h"
 #include "geometry/pose.h"
 #include "geometry/quat.h"
 #include "geometry/vec3.h"
 #include <openvr.h>
+#include <Windows.h>
+#include <TlHelp32.h>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace std;
@@ -50,6 +54,55 @@ openvr_runtime::openvr_runtime() : state(make_unique<implementation>())
 }
 
 openvr_runtime::~openvr_runtime() = default;
+
+unique_ptr<process_watch> openvr_runtime::find_running_server()
+{
+    static constexpr wchar_t SERVER_NAME[] = L"vrserver.exe";
+    DWORD local_session = 0u;
+
+    if(!ProcessIdToSessionId(GetCurrentProcessId(), &local_session))
+    {
+        return {};
+    }
+
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0u);
+
+    if(snapshot == INVALID_HANDLE_VALUE)
+    {
+        return {};
+    }
+
+    unique_ptr<void, decltype(&CloseHandle)> snapshot_owner(snapshot, &CloseHandle);
+    PROCESSENTRY32W entry{};
+    entry.dwSize = static_cast<DWORD>(sizeof(entry));
+    unique_ptr<process_watch> result;
+
+    for(BOOL found = Process32FirstW(snapshot, &entry);found;found = Process32NextW(snapshot, &entry))
+    {
+        DWORD session = 0u;
+
+        if(((CompareStringOrdinal(entry.szExeFile, -1, SERVER_NAME, -1, TRUE) != CSTR_EQUAL) || !ProcessIdToSessionId(entry.th32ProcessID, &session)) || (session != local_session))
+        {
+            continue;
+        }
+
+        try
+        {
+            auto candidate = make_unique<process_watch>(static_cast<uint32_t>(entry.th32ProcessID));
+            auto image = candidate->get_executable_path().filename();
+
+            if((candidate->is_alive() && (CompareStringOrdinal(image.c_str(), -1, SERVER_NAME, -1, TRUE) == CSTR_EQUAL)) && (!result || (candidate->get_creation_time() > result->get_creation_time())))
+            {
+                result = move(candidate);
+            }
+        }
+        catch(const engine_error &)
+        {
+        }
+    }
+
+    return result;
+}
 
 vr::IVRSystem *openvr_runtime::get_system() const
 {

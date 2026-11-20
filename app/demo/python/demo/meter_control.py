@@ -1,7 +1,8 @@
 from math import isfinite
-from easyvrui.common.error import create_language_error
+from easyvrui.common.error import get_localized_error
 from easyvrui.common.font import font
 from easyvrui.control.control import control
+from easyvrui.event import control_input_type
 
 class meter_control(control):
     DEFAULT_VALUE = 0.5
@@ -23,10 +24,10 @@ class meter_control(control):
 
     def set_value(self, value):
         if (type(value) is not int) and (type(value) is not float):
-            raise create_language_error(TypeError, "number_required", "value")
+            raise TypeError(get_localized_error("number_required", "value"))
 
         if not isfinite(value):
-            raise create_language_error(ValueError, "finite_number_required", "value")
+            raise ValueError(get_localized_error("finite_number_required", "value"))
 
         normalized = min(1.0, max(0.0, float(value)))
 
@@ -54,26 +55,26 @@ class meter_control(control):
             left = self.rect.left
             width = self.rect.width
 
-        if "left" in event.data:
-            coordinate = event.data["left"] - left
+        if event.has_position:
+            coordinate = event.left - left
         else:
-            coordinate = event.data.get("x", 0)
+            coordinate = event.x
 
         return (coordinate - self.BAR_INSET) / max(1, width - (self.BAR_INSET * 2))
 
     def process_input(self, event):
         super().process_input(event)
-        pointer = event.data.get("pointer", "")
+        pointer = event.hand
 
-        if event.name == "pointer_down":
+        if event.type == control_input_type.pointer_down:
             self._active_pointer_set.add(pointer)
             self.value = self._get_pointer_value(event)
-            event.data["handled"] = True
-        elif (event.name == "pointer_move") and (pointer in self._active_pointer_set):
+            event.handled = True
+        elif (event.type == control_input_type.pointer_move) and (pointer in self._active_pointer_set):
             self.value = self._get_pointer_value(event)
-            event.data["handled"] = True
-        elif event.name == "pointer_up":
+            event.handled = True
+        elif event.type == control_input_type.pointer_up:
             self._active_pointer_set.discard(pointer)
-        elif (event.name == "key_down") and (event.data.get("key") in ("Left", "Right")):
-            self.value = self.value + ((-self.KEY_STEP) if (event.data["key"] == "Left") else self.KEY_STEP)
-            event.data["handled"] = True
+        elif (event.type == control_input_type.key_down) and (event.key in ("Left", "Right")):
+            self.value = self.value + ((-self.KEY_STEP) if (event.key == "Left") else self.KEY_STEP)
+            event.handled = True

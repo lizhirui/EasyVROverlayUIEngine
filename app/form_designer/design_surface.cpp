@@ -1,4 +1,5 @@
 #include "design_surface.h"
+#include "application_support.h"
 #include "designer_error.h"
 #include "designer_render_context.h"
 #include <easyvrui.h>
@@ -83,7 +84,7 @@ design_surface::menu_layout_t design_surface::get_menu_layout() const
 
         if(item && item->get_visible())
         {
-            auto rectangle = bar->get_item_rectangle(*item);
+            auto rectangle = designer_render_context::get_menu_item_rectangle(*bar, *item);
 
             if((rectangle.width > 0.0) && (rectangle.height > 0.0))
             {
@@ -93,7 +94,7 @@ design_surface::menu_layout_t design_surface::get_menu_layout() const
     }
 
     auto window_rectangle = preview->get_rect();
-    auto menu_rectangle = preview->get_menu_area_rectangle();
+    auto menu_rectangle = designer_render_context::get_menu_area_rectangle(*preview);
     double menu_bottom = menu_rectangle.top + menu_rectangle.height;
     render_rectangle_t body{0.0, menu_bottom, static_cast<double>(window_rectangle.width), max(0.0, static_cast<double>(window_rectangle.height) - menu_bottom)};
 
@@ -162,17 +163,17 @@ design_surface::menu_layout_t design_surface::get_menu_layout() const
     return result;
 }
 
-bool design_surface::process_menu_input(event_data_t &event)
+bool design_surface::process_menu_input(control_input_event_args_t &event)
 {
-    bool down = event.name == U"pointer_down";
-    bool up = event.name == U"pointer_up";
-    bool move = event.name == U"pointer_move";
+    bool down = event.type == control_input_type_t::pointer_down;
+    bool up = event.type == control_input_type_t::pointer_up;
+    bool move = event.type == control_input_type_t::pointer_move;
 
     if((!down && !up) && !move)
     {
-        if((event.name == U"pointer_leave") && !menu_pressed)
+        if((event.type == control_input_type_t::pointer_leave) && !menu_pressed)
         {
-            auto hand = event.data.contains(U"pointer") ? event.data.get_property<u32string>(U"pointer") : u32string{};
+            auto hand = event.hand;
 
             if(hand == menu_hover_hand)
             {
@@ -182,7 +183,7 @@ bool design_surface::process_menu_input(event_data_t &event)
             }
         }
 
-        if(((event.name == U"key_down") && event.data.contains(U"key")) && (parse_keyboard_key(event.data.get_property<u32string>(U"key")) == keyboard_key_t::escape))
+        if(((event.type == control_input_type_t::key_down) && !event.key.empty()) && (parse_keyboard_key(event.key) == keyboard_key_t::escape))
         {
             close_menu();
         }
@@ -190,7 +191,7 @@ bool design_surface::process_menu_input(event_data_t &event)
         return false;
     }
 
-    auto hand = event.data.contains(U"pointer") ? event.data.get_property<u32string>(U"pointer") : u32string{};
+    auto hand = event.hand;
 
     if(menu_pressed)
     {
@@ -221,7 +222,7 @@ bool design_surface::process_menu_input(event_data_t &event)
 
     if(menu_key != 0u)
     {
-        auto rectangle = preview->get_menu_area_rectangle();
+        auto rectangle = designer_render_context::get_menu_area_rectangle(*preview);
         inside_bar = ((point.x >= rectangle.left) && (point.x < (rectangle.left + rectangle.width))) && ((point.y >= rectangle.top) && (point.y < (rectangle.top + rectangle.height)));
     }
 
@@ -443,11 +444,11 @@ double design_surface::snap_drag_coordinate(double value, double previous) const
     return (abs(value - previous) <= threshold) ? previous : snap_coordinate(value);
 }
 
-vec3_t design_surface::get_pointer_point(const event_data_t &event) const
+vec3_t design_surface::get_pointer_point(const control_input_event_args_t &event) const
 {
-    auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
-    double left = event.data.contains(U"left") ? event.data.get_property<double>(U"left") : rectangle.left;
-    double top = event.data.contains(U"top") ? event.data.get_property<double>(U"top") : rectangle.top;
+    auto rectangle = designer_render_context::get_unclipped_rectangle(*this);
+    double left = event.has_position ? event.left : rectangle.left;
+    double top = event.has_position ? event.top : rectangle.top;
     return vec3_t{((left - rectangle.left) - MARGIN) / zoom, ((top - rectangle.top) - MARGIN) / zoom, 0.0};
 }
 
@@ -460,7 +461,7 @@ render_rectangle_t design_surface::get_node_rectangle(uint64_t key) const
         return {};
     }
 
-    return scrollpanel::get_unclipped_rectangle(*item);
+    return designer_render_context::get_unclipped_rectangle(*item);
 }
 
 render_rectangle_t design_surface::get_resize_handle_rectangle(uint64_t key, size_t index) const
@@ -484,7 +485,7 @@ render_rectangle_t design_surface::get_selection_clip_rectangle(uint64_t key) co
 
         if(auto panel = dynamic_pointer_cast<scrollpanel>(get_preview_control(parent_key)))
         {
-            clip = panel->get_viewport_rectangle(clip);
+            clip = designer_render_context::get_viewport_rectangle(*panel, clip);
         }
 
         double right = min(result.left + result.width, clip.left + clip.width);
@@ -520,7 +521,7 @@ uint64_t design_surface::get_hit_node(const design_node_t &node, double left, do
     {
         if(auto owner = dynamic_pointer_cast<window>(item); owner && (owner->get_menu() && owner->get_menu()->get_visible()))
         {
-            auto menu_rectangle = owner->get_menu_area_rectangle();
+            auto menu_rectangle = designer_render_context::get_menu_area_rectangle(*owner);
 
             if(((left >= menu_rectangle.left) && (top >= menu_rectangle.top)) && ((left < (menu_rectangle.left + menu_rectangle.width)) && (top < (menu_rectangle.top + menu_rectangle.height))))
             {
@@ -541,7 +542,7 @@ uint64_t design_surface::get_hit_node(const design_node_t &node, double left, do
 
     if(auto panel = dynamic_pointer_cast<scrollpanel>(container))
     {
-        auto viewport = panel->get_viewport_rectangle(rectangle);
+        auto viewport = designer_render_context::get_viewport_rectangle(*panel, rectangle);
 
         if(((left < viewport.left) || (top < viewport.top)) || ((left >= (viewport.left + viewport.width)) || (top >= (viewport.top + viewport.height))))
         {
@@ -585,20 +586,35 @@ void design_surface::apply_node(const design_node_t &node, control &item) const
 
     if(auto tree = dynamic_cast<treeview *>(&item))
     {
-        tree->set_node_list(node.node_list);
+        auto build_tree = [](auto &build, const vector<design_tree_node_t> &description) -> vector<shared_ptr<tree_node>>
+        {
+            vector<shared_ptr<tree_node>> result;
+            result.reserve(description.size());
+
+            for(const auto &entry : description)
+            {
+                auto node = make_shared<tree_node>(entry.text, entry.expanded, entry.tag);
+                node->get_node_list().assign(build(build, entry.child_list));
+                result.push_back(move(node));
+            }
+
+            return result;
+        };
+
+        tree->get_node_list().assign(build_tree(build_tree, node.node_list));
     }
 
     if(auto list = dynamic_cast<listview *>(&item))
     {
-        vector<listview_column_t> column_list;
+        vector<shared_ptr<listview_column>> column_list;
 
         for(const auto &column : node.column_list)
         {
-            column_list.push_back(listview_column_t{column.text, column.width});
+            column_list.push_back(make_shared<listview_column>(column.text, column.width));
         }
 
-        list->set_column_list(move(column_list));
-        vector<listview_row_t> row_list;
+        list->get_column_list().assign(move(column_list));
+        vector<shared_ptr<listview_item>> row_list;
 
         for(size_t index = 0u;index < node.row_list.size();index++)
         {
@@ -609,10 +625,10 @@ void design_surface::apply_node(const design_node_t &node, control &item) const
                 cell_list.push_back(grid::get_value_text(cell));
             }
 
-            row_list.push_back(listview_row_t{static_cast<uint64_t>(index) + uint64_t{1u}, move(cell_list), {}});
+            row_list.push_back(make_shared<listview_item>(move(cell_list)));
         }
 
-        list->set_row_list(move(row_list));
+        list->get_item_list().assign(move(row_list));
     }
     else if(auto table = dynamic_cast<grid *>(&item))
     {
@@ -630,7 +646,7 @@ void design_surface::apply_node(const design_node_t &node, control &item) const
 
     if(auto bar = dynamic_cast<toolbar *>(&item))
     {
-        bar->button_list.clear();
+        bar->get_button_list().clear();
 
         for(const auto &entry : node.button_list)
         {
@@ -641,10 +657,10 @@ void design_surface::apply_node(const design_node_t &node, control &item) const
 
             if(!entry.icon.empty() && !entry.separator)
             {
-                button->set_icon(drawing_image::load_ico(decode_base64(convert_u32str_to_str(entry.icon))));
+                button->set_icon(drawing_image::load_ico(form_designer_support::decode_base64(form_designer_support::convert_u32str_to_str(entry.icon))));
             }
 
-            bar->button_list.add(button);
+            bar->get_button_list().add(button);
         }
     }
 }
@@ -661,7 +677,7 @@ shared_ptr<control> design_surface::build_node(const design_node_t &node, bool d
 
         if(auto container = dynamic_pointer_cast<container_control>(item))
         {
-            registry->add_control(*container, child_instance, child.collection_text);
+            registry->add_control(*container, child_instance, {});
         }
         else
         {
@@ -675,8 +691,7 @@ shared_ptr<control> design_surface::build_node(const design_node_t &node, bool d
 
 void design_surface::emit_selection()
 {
-    event_data_t event{*this, {}, U"selection_changed"};
-    event.data.insert(U"selection", selection_list);
+    event_args_t event;
     on_selection_changed.call(*this, event);
     invalidate();
 }
@@ -687,7 +702,7 @@ u32string design_surface::get_unique_name(uint64_t parent_key, const u32string &
 
     while(true)
     {
-        auto name = (type + U"_") + convert_str_to_u32str(to_string(number));
+        auto name = (type + U"_") + form_designer_support::convert_str_to_u32str(to_string(number));
         const auto &child_list = document->get_node(parent_key).child_list;
 
         if(ranges::none_of(child_list, [&](const auto &node)
@@ -831,14 +846,7 @@ void design_surface::reset_drag_state()
 
 void design_surface::report_error(const exception &error)
 {
-    event_data_t event{*this, {}, U"error"};
-    event.data.insert(U"message", convert_str_to_u32str(error.what()));
-
-    if(auto failure = dynamic_cast<const designer_error *>(&error))
-    {
-        event.data.insert(U"language_key", failure->get_key());
-    }
-
+    render_error_event_args_t event{{}, error.what()};
     on_error.call(*this, event);
 }
 
@@ -849,9 +857,9 @@ void design_surface::refresh_extent()
         auto extent = get_rect();
         auto panel = static_cast<scrollpanel *>(get_parent());
         auto parent_rectangle = panel->get_rect();
-        auto viewport = panel->get_viewport_rectangle(render_rectangle_t{0.0, 0.0, static_cast<double>(parent_rectangle.width), static_cast<double>(parent_rectangle.height)});
-        extent.width = max(convert_to_coordinate(viewport.width), convert_to_coordinate(ceil((static_cast<double>(preview->get_rect().width) * zoom) + (MARGIN * 2.0))));
-        extent.height = max(convert_to_coordinate(viewport.height), convert_to_coordinate(ceil((static_cast<double>(preview->get_rect().height) * zoom) + (MARGIN * 2.0))));
+        auto viewport = designer_render_context::get_viewport_rectangle(*panel, render_rectangle_t{0.0, 0.0, static_cast<double>(parent_rectangle.width), static_cast<double>(parent_rectangle.height)});
+        extent.width = max(convert_to_design_coordinate(viewport.width), convert_to_design_coordinate(ceil((static_cast<double>(preview->get_rect().width) * zoom) + (MARGIN * 2.0))));
+        extent.height = max(convert_to_design_coordinate(viewport.height), convert_to_design_coordinate(ceil((static_cast<double>(preview->get_rect().height) * zoom) + (MARGIN * 2.0))));
         set_rect(extent);
     }
 }
@@ -878,7 +886,7 @@ void design_surface::update_rectangle(uint64_t key, const rectangle_t &rectangle
     }
 }
 
-void design_surface::begin_drag(event_data_t &event)
+void design_surface::begin_drag(control_input_event_args_t &event)
 {
     if((!document || !preview) || (drag_mode != drag_mode_t::none))
     {
@@ -896,10 +904,10 @@ void design_surface::begin_drag(event_data_t &event)
     drag_selection_list = selection_list;
     drag_start = get_pointer_point(event);
     drag_current = drag_start;
-    active_hand = event.data.contains(U"pointer") ? event.data.get_property<u32string>(U"pointer") : u32string{};
+    active_hand = event.hand;
     resize_handle = -1;
     drag_rectangle_map.clear();
-    extend_selection = event.data.contains(U"ctrl") && event.data.get_property<bool>(U"ctrl");
+    extend_selection = event.ctrl;
 
     if(!tool_type.empty())
     {
@@ -935,7 +943,7 @@ void design_surface::begin_drag(event_data_t &event)
         }
 
         auto parent_rectangle = get_node_rectangle(parent_key);
-        rectangle_t rectangle{convert_to_coordinate(snap_coordinate(drag_start.x - parent_rectangle.left)), convert_to_coordinate(snap_coordinate(drag_start.y - parent_rectangle.top)), DEFAULT_CONTROL_WIDTH, DEFAULT_CONTROL_HEIGHT};
+        rectangle_t rectangle{convert_to_design_coordinate(snap_coordinate(drag_start.x - parent_rectangle.left)), convert_to_design_coordinate(snap_coordinate(drag_start.y - parent_rectangle.top)), DEFAULT_CONTROL_WIDTH, DEFAULT_CONTROL_HEIGHT};
         document->set_property(key, registry->get_property_name(document->get_node(key).type, designer_property_role_t::geometry), rectangle);
         selection_list = {key};
         drag_rectangle_map.emplace(key, rectangle);
@@ -971,7 +979,7 @@ void design_surface::begin_drag(event_data_t &event)
     }
 
     uint64_t hit = get_hit_node(document->get_root(), drag_start.x, drag_start.y, false);
-    extend_selection = event.data.contains(U"ctrl") && event.data.get_property<bool>(U"ctrl");
+    extend_selection = event.ctrl;
 
     if(((resize_handle < 0) && (hit != 0u)) && dynamic_pointer_cast<container_control>(get_preview_control(hit)))
     {
@@ -1035,7 +1043,7 @@ void design_surface::begin_drag(event_data_t &event)
     owns_transaction = true;
 }
 
-void design_surface::update_drag(const event_data_t &event)
+void design_surface::update_drag(const control_input_event_args_t &event)
 {
     if(drag_mode == drag_mode_t::none)
     {
@@ -1144,12 +1152,12 @@ void design_surface::update_drag(const event_data_t &event)
             {
                 if(left)
                 {
-                    rectangle.width = convert_to_coordinate(max(static_cast<double>(MINIMUM_DIMENSION), static_cast<double>(original.width) - dx));
+                    rectangle.width = convert_to_design_coordinate(max(static_cast<double>(MINIMUM_DIMENSION), static_cast<double>(original.width) - dx));
                 }
 
                 if(top)
                 {
-                    rectangle.height = convert_to_coordinate(max(static_cast<double>(MINIMUM_DIMENSION), static_cast<double>(original.height) - dy));
+                    rectangle.height = convert_to_design_coordinate(max(static_cast<double>(MINIMUM_DIMENSION), static_cast<double>(original.height) - dy));
                 }
 
                 rectangle.left = 0u;
@@ -1238,7 +1246,7 @@ void design_surface::finish_drag()
 
     if(committed)
     {
-        event_data_t event{*this, {}, U"design_changed"};
+        event_args_t event;
         on_design_changed.call(*this, event);
     }
 
@@ -1359,7 +1367,7 @@ void design_surface::set_tool_type(const u32string &value)
 
 shared_ptr<control> design_surface::create_control_preview(const u32string &type) const
 {
-    REQUIRE(registry != nullptr, error_key_t::control_required, "designer_registry");
+    FORM_DESIGNER_REQUIRE(registry != nullptr, error_key_t::control_required, "designer_registry");
     auto item = registry->create_control(type, U"toolbox_preview");
     item->set_rect(rectangle_t{0u, 0u, DEFAULT_CONTROL_WIDTH, DEFAULT_CONTROL_HEIGHT});
 
@@ -1418,7 +1426,7 @@ bool design_surface::get_control_placement(const u32string &type, double local_l
         return false;
     }
 
-    rectangle = rectangle_t{convert_to_coordinate(snap_coordinate(left - parent_rectangle.left)), convert_to_coordinate(snap_coordinate(top - parent_rectangle.top)), DEFAULT_CONTROL_WIDTH, DEFAULT_CONTROL_HEIGHT};
+    rectangle = rectangle_t{convert_to_design_coordinate(snap_coordinate(left - parent_rectangle.left)), convert_to_design_coordinate(snap_coordinate(top - parent_rectangle.top)), DEFAULT_CONTROL_WIDTH, DEFAULT_CONTROL_HEIGHT};
     return true;
 }
 
@@ -1460,7 +1468,7 @@ bool design_surface::create_control_at(const u32string &type, double local_left,
             return false;
         }
 
-        event_data_t event{*this, {}, U"design_changed"};
+        event_args_t event;
         on_design_changed.call(*this, event);
         invalidate();
         return true;
@@ -1479,7 +1487,7 @@ bool design_surface::create_control_at(const u32string &type, double local_left,
 
 void design_surface::set_zoom(double value)
 {
-    REQUIRE(isfinite(value), error_key_t::finite_number_required, "zoom");
+    FORM_DESIGNER_REQUIRE(isfinite(value), error_key_t::finite_number_required, "zoom");
     double next = clamp(value, MINIMUM_ZOOM, MAXIMUM_ZOOM);
 
     if(next != zoom)
@@ -1529,25 +1537,7 @@ void design_surface::rebuild_preview()
         if(document && registry)
         {
             preview = dynamic_pointer_cast<window>(build_node(document->get_root()));
-            REQUIRE(preview != nullptr, error_key_t::property_type_mismatch, "designer_root_window");
-
-            for(const auto &[key, previous_item] : previous_map)
-            {
-                auto found = instance_map.find(key);
-
-                if(found == instance_map.end())
-                {
-                    continue;
-                }
-
-                auto previous_panel = dynamic_pointer_cast<scrollpanel>(previous_item);
-                auto current_panel = dynamic_pointer_cast<scrollpanel>(found->second);
-
-                if(previous_panel && current_panel)
-                {
-                    current_panel->restore_view_state(previous_panel->capture_view_state());
-                }
-            }
+            FORM_DESIGNER_REQUIRE(preview != nullptr, error_key_t::property_type_mismatch, "designer_root_window");
         }
     }
     catch(...)
@@ -1598,7 +1588,7 @@ shared_ptr<window> design_surface::create_preview_window() const
     design_surface temporary(U"control_design_surface_preview_builder");
     temporary.document = document;
     temporary.registry = registry;
-    REQUIRE(document != nullptr, error_key_t::control_required, "designer_document");
+    FORM_DESIGNER_REQUIRE(document != nullptr, error_key_t::control_required, "designer_document");
     return dynamic_pointer_cast<window>(temporary.build_node(document->get_root(), false));
 }
 
@@ -1648,14 +1638,14 @@ void design_surface::nudge_selection(double dx, double dy)
         for(uint64_t key : target_list)
         {
             auto rectangle = get_preview_control(key)->get_rect();
-            rectangle.left = convert_to_coordinate(static_cast<double>(rectangle.left) + dx);
-            rectangle.top = convert_to_coordinate(static_cast<double>(rectangle.top) + dy);
+            rectangle.left = convert_to_design_coordinate(static_cast<double>(rectangle.left) + dx);
+            rectangle.top = convert_to_design_coordinate(static_cast<double>(rectangle.top) + dy);
             update_rectangle(key, rectangle);
         }
 
         if(document->commit_transaction())
         {
-            event_data_t changed{*this, {}, U"design_changed"};
+            event_args_t changed;
             on_design_changed.call(*this, changed);
         }
     }
@@ -1673,7 +1663,7 @@ void design_surface::nudge_selection(double dx, double dy)
     invalidate();
 }
 
-void design_surface::process_input(event_data_t &event)
+void design_surface::process_input(control_input_event_args_t &event)
 {
     try
     {
@@ -1681,27 +1671,27 @@ void design_surface::process_input(event_data_t &event)
 
         if(process_menu_input(event))
         {
-            event.data.insert(U"handled", true);
+            event.handled = true;
             return;
         }
 
-        if(event.name == U"pointer_down")
+        if(event.type == control_input_type_t::pointer_down)
         {
             begin_drag(event);
         }
-        else if((event.name == U"pointer_move") || (event.name == U"pointer_up"))
+        else if((event.type == control_input_type_t::pointer_move) || (event.type == control_input_type_t::pointer_up))
         {
-            auto hand = event.data.contains(U"pointer") ? event.data.get_property<u32string>(U"pointer") : u32string{};
+            auto hand = event.hand;
 
             if((drag_mode != drag_mode_t::none) && (hand == active_hand))
             {
-                if(event.name == U"pointer_move")
+                if(event.type == control_input_type_t::pointer_move)
                 {
                     update_drag(event);
                 }
                 else
                 {
-                    if(event.data.contains(U"cancelled") && event.data.get_property<bool>(U"cancelled"))
+                    if(event.cancelled)
                     {
                         cancel_interaction();
                     }
@@ -1713,29 +1703,29 @@ void design_surface::process_input(event_data_t &event)
                 }
             }
         }
-        else if((event.name == U"key_down") && event.data.contains(U"key"))
+        else if((event.type == control_input_type_t::key_down) && !event.key.empty())
         {
-            auto key = parse_keyboard_key(event.data.get_property<u32string>(U"key"));
-            bool ctrl = event.data.contains(U"ctrl") && event.data.get_property<bool>(U"ctrl");
-            bool alt = event.data.contains(U"alt") && event.data.get_property<bool>(U"alt");
-            bool meta = event.data.contains(U"meta") && event.data.get_property<bool>(U"meta");
+            auto key = parse_keyboard_key(event.key);
+            bool ctrl = event.ctrl;
+            bool alt = event.alt;
+            bool meta = event.meta;
 
             if(((ctrl && !alt) && !meta) && (((key == keyboard_key_t::left) || (key == keyboard_key_t::right)) || ((key == keyboard_key_t::up) || (key == keyboard_key_t::down))))
             {
                 nudge_selection((key == keyboard_key_t::left) ? -GRID_STEP : ((key == keyboard_key_t::right) ? GRID_STEP : 0.0), (key == keyboard_key_t::up) ? -GRID_STEP : ((key == keyboard_key_t::down) ? GRID_STEP : 0.0));
-                event.data.insert(U"handled", true);
+                event.handled = true;
             }
             else if((key == keyboard_key_t::delete_key) && command_handler)
             {
                 cancel_interaction();
                 command_handler(U"remove");
-                event.data.insert(U"handled", true);
+                event.handled = true;
             }
             else if(key == keyboard_key_t::escape)
             {
                 cancel_interaction();
                 tool_type.clear();
-                event.data.insert(U"handled", true);
+                event.handled = true;
             }
         }
     }
@@ -1752,16 +1742,16 @@ void design_surface::process_input(event_data_t &event)
         report_error(error);
     }
 
-    if(event.name.starts_with(U"pointer_"))
+    if(((((event.type == control_input_type_t::pointer_enter) || (event.type == control_input_type_t::pointer_leave)) || (event.type == control_input_type_t::pointer_move)) || (event.type == control_input_type_t::pointer_down)) || (event.type == control_input_type_t::pointer_up))
     {
-        event.data.insert(U"handled", true);
+        event.handled = true;
     }
 }
 
 void design_surface::render(render_context &context) const
 {
     auto rectangle = context.get_rectangle(*this);
-    auto full = scrollpanel::get_unclipped_rectangle(*this);
+    auto full = designer_render_context::get_unclipped_rectangle(*this);
     context.fill(rectangle, CANVAS_COLOR);
     context.push_clip(rectangle);
 

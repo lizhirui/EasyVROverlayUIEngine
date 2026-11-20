@@ -1,4 +1,5 @@
 #include "authentication.h"
+#include "easyvrui/localization/require.h"
 #include "easyvrui/common/text_encoding.h"
 #include "easyvrui/localization/error.h"
 #include <Windows.h>

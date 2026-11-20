@@ -12,12 +12,14 @@ else()
     set(EASYVRUI_RIME_LINK_TYPE static)
 endif()
 
-easyvrui_add_rime_dependency("${EASYVRUI_RIME_LINK_TYPE}")
+easyvrui_pinyin_add_rime_dependency("${EASYVRUI_RIME_LINK_TYPE}")
 add_library(easyvrui_pinyin_input STATIC src/application_environment.cpp src/ime_language.cpp src/rime_engine.cpp src/rime_ime.cpp src/candidate_window.cpp src/pinyin_candidate_ui.cpp src/preedit_label.cpp)
+easyvrui_embed_language(easyvrui_pinyin_input pinyin)
+target_sources(easyvrui_pinyin_input PRIVATE src/application_support.cpp)
 target_include_directories(easyvrui_pinyin_input PUBLIC src)
-target_include_directories(easyvrui_pinyin_input SYSTEM PRIVATE "$<TARGET_PROPERTY:easyvrui_rime_core,EASYVRUI_RIME_PRIVATE_INCLUDE_DIRECTORY>")
+target_include_directories(easyvrui_pinyin_input SYSTEM PRIVATE "$<TARGET_PROPERTY:easyvrui_pinyin_rime_core,EASYVRUI_RIME_PRIVATE_INCLUDE_DIRECTORY>")
 easyvrui_link_selected_api(easyvrui_pinyin_input)
-target_link_libraries(easyvrui_pinyin_input PRIVATE easyvrui_rime_core)
+target_link_libraries(easyvrui_pinyin_input PRIVATE easyvrui_pinyin_rime_core)
 target_compile_features(easyvrui_pinyin_input PUBLIC cxx_std_20)
 target_compile_options(easyvrui_pinyin_input PRIVATE /W4 /permissive- /utf-8 /EHsc /bigobj)
 
@@ -27,6 +29,7 @@ target_link_libraries(easyvrui_pinyin_rime_deployer PRIVATE easyvrui_pinyin_inpu
 target_compile_options(easyvrui_pinyin_rime_deployer PRIVATE /W4 /permissive- /utf-8 /EHsc)
 easyvrui_deploy_runtime(easyvrui_pinyin_rime_deployer "${EASYVRUI_API_LINK_SHARED}")
 add_executable(easyvrui_ime_chinese_pinyin src/main.cpp utf8.manifest)
+set_property(TARGET easyvrui_ime_chinese_pinyin PROPERTY EASYVRUI_INSTALL_BUILD_RESOURCE_LIST "rime/chinese_pinyin")
 target_sources(easyvrui_ime_chinese_pinyin PRIVATE src/driver/process_instance.cpp)
 easyvrui_link_selected_api(easyvrui_ime_chinese_pinyin)
 target_link_libraries(easyvrui_ime_chinese_pinyin PRIVATE easyvrui_pinyin_input)
@@ -65,9 +68,6 @@ endfunction()
 
 easyvrui_pinyin_deploy_rime_resource(easyvrui_ime_chinese_pinyin "${CMAKE_CURRENT_LIST_DIR}/resources" "rime/chinese_pinyin" "easyvrui_pinyin")
 
-include("${CMAKE_CURRENT_LIST_DIR}/cmake/DeployLanguage.cmake")
-easyvrui_deploy_pinyin_language(easyvrui_ime_chinese_pinyin)
-add_dependencies(easyvrui_pinyin_input easyvrui_ime_chinese_pinyin_language_resource)
 
 
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pinyin_candidate_ui.easyvruifrm")

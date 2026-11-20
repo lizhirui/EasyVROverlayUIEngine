@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine_interface_api.h"
+#include "easyvrui/serialization/wire_value.h"
 #include "easyvrui/common/value.h"
 #include <cstdint>
 #include <functional>
@@ -17,7 +18,7 @@ namespace easyvrui
     class control_base;
     class control;
     class window;
-    struct event_data_t;
+    struct control_input_event_args_t;
 
     class binding_support
     {
@@ -25,7 +26,7 @@ namespace easyvrui
             static text_engine &get_text_engine();
 
         public:
-            ENGINE_INTERFACE_API static void process_input(control_base &source, event_data_t &event);
+            ENGINE_INTERFACE_API static void process_input(control_base &source, control_input_event_args_t &event);
             ENGINE_INTERFACE_API static rectangle_t get_input_rectangle(const control &source);
             ENGINE_INTERFACE_API static double get_content_top(const control &source);
             ENGINE_INTERFACE_API static void shutdown_application();

@@ -9,6 +9,7 @@
 
 using std::optional;
 using std::unique_ptr;
+class process_watch;
 
 class openvr_runtime
 {
@@ -28,6 +29,7 @@ class openvr_runtime
         vr::IVROverlay *get_overlay() const;
         vr::IVRInput *get_input() const;
         bool wait_frame_sync(uint32_t timeout_millisecond);
+        static unique_ptr<process_watch> find_running_server();
         static optional<pose_t> create_from_tracking(const vr::TrackedDevicePose_t &tracking);
         static vr::HmdMatrix34_t get_matrix(const vec3_t &position, const vec3_t &x, const vec3_t &y, const vec3_t &z);
         static vr::HmdMatrix34_t get_matrix(const pose_t &transform);

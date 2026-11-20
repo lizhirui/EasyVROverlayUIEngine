@@ -1,4 +1,7 @@
 #include "serialization/property_encode.h"
+#include "easyvrui/serialization/wire_value.h"
+#include "easyvrui/common/text_encoding.h"
+#include "easyvrui/common/require.h"
 #include "easyvrui/internal/value_support.h"
 #include "control/tabcontrol.h"
 #include "control/grid.h"

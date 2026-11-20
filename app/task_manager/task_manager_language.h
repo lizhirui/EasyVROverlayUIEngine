@@ -1,7 +1,7 @@
 #pragma once
 
-#include <filesystem>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 class task_manager_language
@@ -9,7 +9,7 @@ class task_manager_language
     private:
         std::unordered_map<std::u32string, std::u32string> text_map;
 
-        static std::unordered_map<std::u32string, std::u32string> load_language(const std::filesystem::path &path);
+        static std::unordered_map<std::u32string, std::u32string> load_language(std::string_view code);
 
     public:
         task_manager_language();

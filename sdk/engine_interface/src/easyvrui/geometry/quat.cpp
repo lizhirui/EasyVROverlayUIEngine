@@ -1,4 +1,5 @@
 #include "quat.h"
+#include "easyvrui/common/require.h"
 #include "vec3.h"
 #include "common/error.h"
 #include <algorithm>

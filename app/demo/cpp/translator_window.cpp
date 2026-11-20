@@ -1,4 +1,5 @@
 #include "translator_window.h"
+#include "application_support.h"
 #include "toolbar_demo_page.h"
 #include "drawing_control.h"
 #include "meter_control.h"
@@ -19,7 +20,7 @@ using namespace easyvrui;
 void translator_window::replace_blank_control(const u32string &name, const shared_ptr<control> &item)
 {
     auto &tab = dynamic_cast<tabcontrol &>(get_control_list()[U"tabcontrol_local"]);
-    auto &collection = tab.page_list[U"tabpage_custom"].get_control_list();
+    auto &collection = tab.get_page_list()[U"tabpage_custom"].get_control_list();
     auto &placeholder = collection[name];
     size_t index = collection.get_index(placeholder);
     item->set_rect(placeholder.get_rect());
@@ -28,80 +29,58 @@ void translator_window::replace_blank_control(const u32string &name, const share
     removed->dispose();
 }
 
-void translator_window::listview_column_click(event_data_t &event)
+void translator_window::listview_column_click(listview_column_event_args_t &event)
 {
-    uint64_t column = event.data.get_property<uint64_t>(U"column_index");
+    uint64_t column = event.index;
 
-    if(column >= listview_sample->get_column_list().size())
+    if(column >= listview_sample->get_column_list().get_size())
     {
         return;
     }
 
     sort_ascending = (sorted_column == static_cast<int64_t>(column)) ? !sort_ascending : true;
     sorted_column = static_cast<int64_t>(column);
-    int64_t previous_index = listview_sample->get_selected_index();
-    const auto &previous_row_list = listview_sample->get_row_list();
-    optional<uint64_t> selected_id;
+    auto &collection = listview_sample->get_item_list();
+    vector<shared_ptr<listview_item>> item_list;
+    item_list.reserve(collection.get_size());
 
-    if((previous_index >= 0) && (static_cast<size_t>(previous_index) < previous_row_list.size()))
+    for(size_t index = 0u;index < collection.get_size();index++)
     {
-        selected_id = previous_row_list[static_cast<size_t>(previous_index)].id;
+        item_list.push_back(collection[index]);
     }
 
-    auto row_list = listview_sample->get_row_list();
-
-    stable_sort(row_list.begin(), row_list.end(), [column, this](const listview_row_t &left, const listview_row_t &right)
+    stable_sort(item_list.begin(), item_list.end(), [column, this](const shared_ptr<listview_item> &left, const shared_ptr<listview_item> &right)
     {
-        const u32string &left_text = left.cell_list[static_cast<size_t>(column)];
-        const u32string &right_text = right.cell_list[static_cast<size_t>(column)];
+        const auto &left_text = left->get_cell_list()[static_cast<size_t>(column)];
+        const auto &right_text = right->get_cell_list()[static_cast<size_t>(column)];
         return sort_ascending ? (left_text < right_text) : (right_text < left_text);
     });
 
-    listview_sample->set_row_list(move(row_list));
-    const auto &sorted_row_list = listview_sample->get_row_list();
-    int64_t sorted_index = -1;
-
-    if(selected_id)
-    {
-        auto selected = find_if(sorted_row_list.begin(), sorted_row_list.end(), [selected_id](const listview_row_t &item)
-        {
-            return item.id == (*selected_id);
-        });
-
-        if(selected != sorted_row_list.end())
-        {
-            sorted_index = static_cast<int64_t>(distance(sorted_row_list.begin(), selected));
-        }
-    }
-
-    if(listview_sample->get_selected_index() != sorted_index)
-    {
-        listview_sample->set_selected_index(sorted_index);
-    }
+    collection.assign(move(item_list));
 }
 
-void translator_window::grid_edit_changed(event_data_t &event)
+void translator_window::grid_edit_changed(grid_cell_event_args_t &event)
 {
-    bool failed = event.name == U"edit_failed";
+    bool failed = !event.error.empty();
     label_grid_status->set_text(failed ? grid_sample->get_edit_error() : u32string{});
     label_grid_status->set_visible(failed);
 }
 
 void translator_window::open_font_dialog()
 {
-    auto owner = dynamic_pointer_cast<window>(shared_from_this());
+    auto dialog_owner = dynamic_pointer_cast<window>(shared_from_this());
     auto caption = label_caption;
-    auto selected = font_dialog(caption->get_font(), {}, owner.get(), font_t{});
+    auto selected = font_dialog(caption->get_font(), {}, font_t{}, dialog_owner.get());
 
-    if((selected && !owner->get_closed()) && !caption->get_disposed())
+    if((selected && !dialog_owner->get_closed()) && !caption->get_disposed())
     {
         caption->set_font(*selected);
     }
 }
 
-void translator_window::menu_item_click(event_data_t &event)
+void translator_window::menu_item_click(control_base &source)
 {
-    const auto &name = event.source.get_name();
+    const auto &name = source.get_name();
 
     if(name == U"menuitem_close")
     {
@@ -118,11 +97,11 @@ void translator_window::menu_item_click(event_data_t &event)
     if(name == U"menuitem_grid")
     {
         auto &tab = dynamic_cast<tabcontrol &>(get_control_list()[U"tabcontrol_local"]);
-        tab.set_selected_index(static_cast<int64_t>(tab.page_list.get_index(tab.page_list[U"tabpage_grid"])));
+        tab.set_selected_index(static_cast<int64_t>(tab.get_page_list().get_index(tab.get_page_list()[U"tabpage_grid"])));
     }
     else
     {
-        bool checked = dynamic_cast<menuitem &>(event.source).get_checked();
+        bool checked = dynamic_cast<menuitem &>(source).get_checked();
 
         if(name == U"menuitem_multi")
         {
@@ -135,7 +114,7 @@ void translator_window::menu_item_click(event_data_t &event)
     }
 }
 
-void translator_window::combobox_frame_selection_changed(event_data_t &)
+void translator_window::combobox_frame_selection_changed(event_args_t &)
 {
     if(!get_loaded())
     {
@@ -156,7 +135,7 @@ void translator_window::combobox_frame_selection_changed(event_data_t &)
     }
     catch(const engine_error &error)
     {
-        label_error->set_text(convert_str_to_u32str(error.what()));
+        label_error->set_text(demo_support::convert_str_to_u32str(error.what()));
         label_error->set_visible(true);
         auto iterator = find(FRAME_ORDER.begin(), FRAME_ORDER.end(), get_reference_object().type);
 
@@ -176,7 +155,7 @@ translator_window::translator_window(const u32string &name) : translator_window_
     auto progress_control = this->progressbar_value;
     weak_ptr<slider> slider_source = slider_control;
 
-    slider_control->on_value_changed += [progress_control, slider_source](control_base &, event_data_t &)
+    slider_control->on_value_changed += [progress_control, slider_source](control_base &, event_args_t &)
     {
         if(auto item = slider_source.lock(); item && !item->get_disposed())
         {
@@ -184,9 +163,9 @@ translator_window::translator_window(const u32string &name) : translator_window_
         }
     };
 
-    treeview_view->set_node_expanded(U"project", true);
+    treeview_view->get_node_list()[0u]->expand();
 
-    listview_sample->on_column_click += [this](control_base &, event_data_t &event)
+    listview_sample->on_column_click += [this](control_base &, listview_column_event_args_t &event)
     {
         listview_column_click(event);
     };
@@ -204,7 +183,7 @@ translator_window::translator_window(const u32string &name) : translator_window_
 
     for(auto signal : {&grid_sample->on_edit_started, &grid_sample->on_edit_committed, &grid_sample->on_edit_cancelled, &grid_sample->on_edit_failed})
     {
-        *signal += [this](control_base &, event_data_t &event)
+        *signal += [this](control_base &, grid_cell_event_args_t &event)
         {
             grid_edit_changed(event);
         };
@@ -217,13 +196,13 @@ translator_window::translator_window(const u32string &name) : translator_window_
 
     for(control *item : {&file.get_control_list()[U"menuitem_close"], &view.get_control_list()[U"menuitem_grid"], &selection.get_control_list()[U"menuitem_multi"], &selection.get_control_list()[U"menuitem_row"], &tools.get_control_list()[U"menuitem_font"]})
     {
-        item->on_click += [this](control_base &, event_data_t &event)
+        item->on_click += [this](control_base &source, event_args_t &)
         {
-            menu_item_click(event);
+            menu_item_click(source);
         };
     }
 
-    combobox_frame->on_selection_changed += [this](control_base &, event_data_t &event)
+    combobox_frame->on_selection_changed += [this](control_base &, event_args_t &event)
     {
         combobox_frame_selection_changed(event);
     };

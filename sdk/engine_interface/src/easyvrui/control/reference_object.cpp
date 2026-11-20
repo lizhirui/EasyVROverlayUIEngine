@@ -1,4 +1,5 @@
 #include "reference_object.h"
+#include "easyvrui/common/require.h"
 #include "common/error.h"
 #include <cstdint>
 #include <string>

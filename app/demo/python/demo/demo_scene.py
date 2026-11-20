@@ -1,6 +1,6 @@
 from weakref import WeakKeyDictionary, ref
 from easyvrui import parse_reference_object_type, reference_object, reference_object_type
-from easyvrui.common.error import create_language_error
+from easyvrui.common.error import get_localized_error
 from easyvrui.geometry.pose import pose
 from easyvrui.geometry.quat import quat
 from easyvrui.geometry.vec3 import vec3
@@ -21,7 +21,6 @@ class demo_scene:
         self.counter = 0
         self._screen_window_count = 0
         self._duplicate_count_map = WeakKeyDictionary()
-        self._dialog_map = WeakKeyDictionary()
         self._screen_window_map = WeakKeyDictionary()
 
     def create_window(self, frame = "world", position = None, rotation = None, startup = None, physical_scale = None, lock_world = False):
@@ -40,7 +39,7 @@ class demo_scene:
 
             frame = reference_object(frame_type)
             window_instance.title = "Translator %02d" % number
-            window_instance.get_control_list()["combobox_frame"].selected_index = [reference_object_type.world, reference_object_type.left, reference_object_type.right, reference_object_type.head, reference_object_type.body,].index(frame_type)
+            window_instance.control_list["combobox_frame"].selected_index = [reference_object_type.world, reference_object_type.left, reference_object_type.right, reference_object_type.head, reference_object_type.body,].index(frame_type)
             window_instance.reference_object = frame
 
             if startup is not None:
@@ -59,38 +58,38 @@ class demo_scene:
             scene_reference = ref(self)
             window_reference = ref(window_instance)
 
-            def button_dialog_click(event):
+            def button_dialog_click(source, event):
                 scene = scene_reference()
                 owner = window_reference()
 
                 if (scene is not None) and (owner is not None):
                     scene.show_configuration_dialog(owner)
 
-            def button_duplicate_click(event):
+            def button_duplicate_click(source, event):
                 scene = scene_reference()
                 owner = window_reference()
 
                 if (scene is not None) and (owner is not None):
                     scene.duplicate_window(owner)
 
-            def button_screen_viewer_click(event):
+            def button_screen_viewer_click(source, event):
                 scene = scene_reference()
                 owner = window_reference()
 
                 if (scene is not None) and (owner is not None):
                     scene.show_screen_window(owner)
 
-            def window_instance_closed(event):
+            def window_instance_closed(source, event):
                 scene = scene_reference()
                 owner = window_reference()
 
                 if (scene is not None) and (owner is not None):
                     scene.close_screen_window(owner)
 
-            window_instance.get_control_list()["button_dialog"].on_click += button_dialog_click
-            window_instance.get_control_list()["button_duplicate"].on_click += button_duplicate_click
+            window_instance.control_list["button_dialog"].on_click += button_dialog_click
+            window_instance.control_list["button_duplicate"].on_click += button_duplicate_click
             window_instance.get_screen_viewer_button().on_click += button_screen_viewer_click
-            file = window_instance.menu.get_control_list()["menuitem_file"].get_control_list()
+            file = window_instance.menu.control_list["menuitem_file"].control_list
             file["menuitem_new"].on_click += button_duplicate_click
             file["menuitem_settings"].on_click += button_dialog_click
             file["menuitem_screen"].on_click += button_screen_viewer_click
@@ -98,7 +97,7 @@ class demo_scene:
 
             if lock_world:
                 window_instance.reparent("world", keep_world = True)
-                window_instance.get_control_list()["combobox_frame"].selected_index = 0
+                window_instance.control_list["combobox_frame"].selected_index = 0
 
             window_instance.show()
         except Exception:
@@ -115,9 +114,9 @@ class demo_scene:
 
     def duplicate_window(self, source):
         if not isinstance(source, window):
-            raise create_language_error(TypeError, "window_source_required")
+            raise TypeError(get_localized_error("window_source_required"))
 
-        if source.get_world_transform() is None:
+        if source.world_transform is None:
             return None
 
         count = self._duplicate_count_map.get(source, 0) + 1
@@ -128,7 +127,7 @@ class demo_scene:
             gap = source.physical_width + self.DUPLICATE_GAP
             source_pose = pose(source.position, quat.create_from_euler(source.rotation))
             initial_pose = source_pose * pose(vec3(gap * count, 0.0, self.DUPLICATE_DEPTH), quat())
-            window_instance = self.create_window(source.reference_object, initial_pose.position, initial_pose.rotation.get_euler_angle_vector(), startup = startup_position.none, physical_scale = source.physical_scale, lock_world = True,)
+            window_instance = self.create_window(source.reference_object, initial_pose.position, initial_pose.rotation.euler, startup = startup_position.none, physical_scale = source.physical_scale, lock_world = True,)
         except Exception:
             if window_instance is not None:
                 try:
@@ -146,38 +145,18 @@ class demo_scene:
         return window_instance
 
     def show_configuration_dialog(self, owner):
-        existing_reference = self._dialog_map.get(owner)
-        existing = existing_reference() if (existing_reference is not None) else None
-
-        if (existing is not None) and (not existing.closed):
-            return existing
-
         window_dialog = configuration_window("configuration")
         owner_pose = pose(owner.position, quat.create_from_euler(owner.rotation))
         initial_pose = owner_pose * pose(self.DIALOG_POSITION, quat())
         window_dialog.startup_position = startup_position.none
         window_dialog.reference_object = owner.reference_object
         window_dialog.position = initial_pose.position
-        window_dialog.rotation = initial_pose.rotation.get_euler_angle_vector()
+        window_dialog.rotation = initial_pose.rotation.euler
         window_dialog.physical_scale = owner.physical_scale
-        self._dialog_map[owner] = ref(window_dialog)
-        scene_reference = ref(self)
-        owner_reference = ref(owner)
-
-        def window_dialog_finished(event):
-            scene = scene_reference()
-            window_owner = owner_reference()
-
-            if (scene is not None) and (window_owner is not None):
-                scene._dialog_map.pop(window_owner, None)
-
-        window_dialog.on_dialog_finished += window_dialog_finished
 
         try:
             window_dialog.show_dialog(owner)
         except Exception:
-            self._dialog_map.pop(owner, None)
-
             try:
                 window_dialog.dispose()
             except Exception:
@@ -214,7 +193,7 @@ class demo_scene:
         scene_reference = ref(self)
         owner_reference = ref(owner)
 
-        def screen_window_closed(event):
+        def screen_window_closed(source, event):
             scene = scene_reference()
             window_owner = owner_reference()
 
@@ -223,7 +202,7 @@ class demo_scene:
 
         try:
             viewer.title = "Screen viewer " + number
-            owner_pose = owner.get_world_transform()
+            owner_pose = owner.world_transform
             viewer.physical_scale = owner.physical_scale
             viewer.reference_object = "world"
 
@@ -233,7 +212,7 @@ class demo_scene:
                 viewer.startup_position = startup_position.none
                 viewer.reference_object = owner.reference_object
                 viewer.position = initial_pose.position
-                viewer.rotation = initial_pose.rotation.get_euler_angle_vector()
+                viewer.rotation = initial_pose.rotation.euler
                 viewer.reparent("world", keep_world = True)
             else:
                 viewer.startup_position = startup_position.center

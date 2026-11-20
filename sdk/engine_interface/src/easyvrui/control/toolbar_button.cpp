@@ -1,5 +1,4 @@
 #include "toolbar_button.h"
-#include "tooltip.h"
 #include "core/ui_runtime.h"
 #include "drawing_image.h"
 #include "render/render_context.h"
@@ -24,7 +23,6 @@ namespace easyvrui
             static constexpr uint64_t SEPARATOR_WIDTH = 8u;
             shared_ptr<const drawing_image> icon;
             bool separator = false;
-            u32string tooltip_text;
 
         public:
             implementation() = default;
@@ -62,7 +60,7 @@ namespace easyvrui
 
         state->icon = move(value);
         invalidate();
-        event_data_t event{*this, {}, U"icon_changed"};
+        event_args_t event;
         on_icon_changed.call(*this, event);
     }
 
@@ -84,19 +82,6 @@ namespace easyvrui
         state->separator = value;
         get_runtime().cancel_control(get_id());
         notify_property_changed(U"separator", previous, state->separator);
-    }
-
-    const u32string &toolbar_button::get_tooltip_text() const
-    {
-        return state->tooltip_text;
-    }
-
-    void toolbar_button::set_tooltip_text(const u32string &value)
-    {
-        auto retained = get_retained_owner();
-        auto previous = state->tooltip_text;
-        state->tooltip_text = value;
-        notify_property_changed(U"tooltip_text", previous, state->tooltip_text);
     }
 
     void toolbar_button::render_separator(render_context &context) const
@@ -170,13 +155,5 @@ namespace easyvrui
 
         context.outline(rectangle, focus ? render_style::FOCUSED_OUTLINE_COLOR : (hover ? render_style::HOVERED_OUTLINE_COLOR : render_style::NORMAL_OUTLINE_COLOR), focus ? render_style::FOCUSED_OUTLINE_THICKNESS : render_style::NORMAL_OUTLINE_THICKNESS);
         context.pop_clip();
-    }
-
-    void toolbar_button::render_overlay(render_context &context) const
-    {
-        if(!state->separator)
-        {
-            tooltip::render_tip(context, *this, state->tooltip_text, get_font(), get_foreground_color(), tooltip::BACKGROUND_COLOR);
-        }
     }
 }

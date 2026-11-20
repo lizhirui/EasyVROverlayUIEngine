@@ -1,4 +1,5 @@
 #include "discovery.h"
+#include "easyvrui/localization/require.h"
 #include "easyvrui/serialization/protocol_key.h"
 #include "wire.h"
 #include "json_encode.h"
@@ -334,7 +335,9 @@ namespace wire
 
         if(executable.empty())
         {
-            executable = get_module_path().parent_path() / ENGINE_FILE_NAME;
+            auto module_directory = get_module_path().parent_path();
+            auto installation = easyvrui::get_installation_directory(module_directory);
+            executable = installation.empty() ? (module_directory / ENGINE_FILE_NAME) : ((installation / "bin") / ENGINE_FILE_NAME);
 
             if(!filesystem::is_regular_file(executable))
             {

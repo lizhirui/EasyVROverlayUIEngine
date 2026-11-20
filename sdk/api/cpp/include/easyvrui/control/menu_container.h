@@ -28,8 +28,8 @@ namespace easyvrui
             ENGINE_INTERFACE_API void render_overlay(render_context &context) const override;
 
         public:
-            event_container<event_data_t &> on_item_added;
-            event_container<event_data_t &> on_item_removed;
+            event_container<menu_item_event_args_t> on_item_added;
+            event_container<menu_item_event_args_t> on_item_removed;
 
             ENGINE_INTERFACE_API virtual menubar *get_menubar() const;
     };

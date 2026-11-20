@@ -15,8 +15,8 @@ designer_toolbox_button::designer_toolbox_button(const u32string &name, function
 
 void designer_toolbox_button::render(render_context &context) const
 {
-    auto full = scrollpanel::get_unclipped_rectangle(*this);
-    auto visible_rectangle = scrollpanel::get_clipped_rectangle(*this);
+    auto full = designer_render_context::get_unclipped_rectangle(*this);
+    auto visible_rectangle = designer_render_context::get_clipped_rectangle(*this);
     render_rectangle_t row_clip_rectangle{static_cast<double>(visible_rectangle.left), static_cast<double>(visible_rectangle.top), static_cast<double>(visible_rectangle.width), static_cast<double>(visible_rectangle.height)};
     designer_render_context clipped(context, 0.0, 0.0, 1.0, {});
     clipped.push_clip(row_clip_rectangle);

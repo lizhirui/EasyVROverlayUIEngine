@@ -87,7 +87,7 @@ namespace easyvrui
             void rebuild_column_offset();
             void clamp_view();
             void update_hover(double left, double top);
-            void emit_cell_event(event_container<event_data_t &> &handler, const std::u32string &name, grid_cell_t cell, const grid_value_t *value = nullptr);
+            void emit_cell_event(event_container<grid_cell_event_args_t> &handler, grid_cell_t cell, const std::u32string &error = {});
             bool fail_edit(const std::u32string &message);
             bool fail_edit(error_key_t key, const std::source_location &location = std::source_location::current());
             void set_user_edit_text(const std::u32string &value);
@@ -102,6 +102,10 @@ namespace easyvrui
             void activate_cell(grid_cell_t cell, bool extend, bool toggle);
             void render_scrollbar(render_context &context, const render_rectangle_t &rectangle, bool vertical) const;
             void render_header_text(render_context &context, const std::u32string &text, const render_rectangle_t &rectangle) const;
+            ENGINE_INTERFACE_API virtual bool begin_scrollbar_drag(double local_left, double local_top);
+            ENGINE_INTERFACE_API virtual void update_scrollbar_drag(double local_left, double local_top);
+            ENGINE_INTERFACE_API virtual void end_scrollbar_drag();
+            void reveal_row(uint64_t index);
 
         protected:
             ENGINE_INTERFACE_API void refresh_layout() override;
@@ -123,7 +127,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API rectangle_t get_input_rectangle() const override;
             ENGINE_INTERFACE_API text_editor *get_editor() override;
             ENGINE_INTERFACE_API const text_editor *get_editor() const override;
-            ENGINE_INTERFACE_API void process_input(event_data_t &event) override;
+            ENGINE_INTERFACE_API void process_input(control_input_event_args_t &event) override;
             ENGINE_INTERFACE_API void render(render_context &context) const override;
             ENGINE_INTERFACE_API void render_overlay(render_context &context) const override;
 
@@ -132,20 +136,18 @@ namespace easyvrui
             using value_writer_t = std::function<bool(uint64_t, uint64_t, const grid_value_t &, std::u32string &)>;
             using cell_renderer_t = std::function<void(render_context &, const grid_cell_render_t &)>;
             using edit_validator_t = std::function<bool(grid_cell_t, const grid_value_t &, std::u32string &)>;
-            event_container<event_data_t &> on_column_list_changed;
-            event_container<event_data_t &> on_column_width_changed;
-            event_container<event_data_t &> on_column_click;
-            event_container<event_data_t &> on_selection_changed;
-            event_container<event_data_t &> on_cell_double_click;
-            event_container<event_data_t &> on_cell_value_changed;
-            event_container<event_data_t &> on_scroll_offset_changed;
-            event_container<event_data_t &> on_horizontal_scroll_offset_changed;
-            event_container<event_data_t &> on_row_height_changed;
-            event_container<event_data_t &> on_header_height_changed;
-            event_container<event_data_t &> on_edit_started;
-            event_container<event_data_t &> on_edit_committed;
-            event_container<event_data_t &> on_edit_cancelled;
-            event_container<event_data_t &> on_edit_failed;
+            event_container<event_args_t> on_column_list_changed;
+            event_container<grid_column_event_args_t> on_column_width_changed;
+            event_container<grid_column_event_args_t> on_column_click;
+            event_container<event_args_t> on_selection_changed;
+            event_container<grid_cell_event_args_t> on_cell_double_click;
+            event_container<grid_cell_event_args_t> on_cell_value_changed;
+            event_container<event_args_t> on_row_height_changed;
+            event_container<event_args_t> on_header_height_changed;
+            event_container<grid_cell_event_args_t> on_edit_started;
+            event_container<grid_cell_event_args_t> on_edit_committed;
+            event_container<grid_cell_event_args_t> on_edit_cancelled;
+            event_container<grid_cell_event_args_t> on_edit_failed;
 
             ENGINE_INTERFACE_API explicit grid(const std::u32string &name);
             ENGINE_INTERFACE_API ~grid() override;
@@ -182,9 +184,6 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual bool get_vertical_scrollbar_visible() const;
             ENGINE_INTERFACE_API virtual bool get_horizontal_scrollbar_visible() const;
             ENGINE_INTERFACE_API virtual void set_column_width(uint64_t column, uint64_t value);
-            ENGINE_INTERFACE_API virtual bool begin_scrollbar_drag(double local_left, double local_top);
-            ENGINE_INTERFACE_API virtual void update_scrollbar_drag(double local_left, double local_top);
-            ENGINE_INTERFACE_API virtual void end_scrollbar_drag();
             ENGINE_INTERFACE_API virtual bool get_read_only() const;
             ENGINE_INTERFACE_API virtual void set_read_only(bool value);
             ENGINE_INTERFACE_API virtual bool get_editing() const;
@@ -198,9 +197,5 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual void cancel_edit();
             ENGINE_INTERFACE_API void set_visible(bool value) override;
             ENGINE_INTERFACE_API void set_enabled(bool value) override;
-            ENGINE_INTERFACE_API virtual void scroll_into_view(uint64_t index);
-            ENGINE_INTERFACE_API view_state capture_view_state() const override;
-            ENGINE_INTERFACE_API void restore_view_state(const view_state &value) override;
-            ENGINE_INTERFACE_API virtual uint64_t get_first_visible_index() const;
     };
 }

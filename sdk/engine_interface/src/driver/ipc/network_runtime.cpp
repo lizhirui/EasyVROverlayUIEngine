@@ -1,4 +1,5 @@
 #include "network_runtime.h"
+#include "easyvrui/localization/require.h"
 #include "wire.h"
 #include "easyvrui/localization/error.h"
 #include <winsock2.h>

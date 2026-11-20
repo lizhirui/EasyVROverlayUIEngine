@@ -1,4 +1,6 @@
 #include "drawing_buffer.h"
+#include "easyvrui/serialization/wire_value.h"
+#include "easyvrui/common/require.h"
 #include "drawing_path.h"
 #include "easyvrui/common/drawing_validation.h"
 #include "easyvrui/common/error.h"

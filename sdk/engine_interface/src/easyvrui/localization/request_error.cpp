@@ -1,4 +1,5 @@
 #include "request_error.h"
+#include "easyvrui/localization/require.h"
 #include "error.h"
 #include "language_pack.h"
 #include <utility>

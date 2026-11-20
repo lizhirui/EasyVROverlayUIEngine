@@ -76,7 +76,7 @@ class python_blank_trampoline : public easyvrui::blank, public python_control_ho
             return true;
         }
 
-        void process_input(easyvrui::event_data_t &event) override
+        void process_input(easyvrui::control_input_event_args_t &event) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "process_input");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -395,34 +395,7 @@ class python_blank_trampoline : public easyvrui::blank, public python_control_ho
             base_type::cancel_pointer_capture(hand);
         }
 
-        easyvrui::view_state capture_view_state() const override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "capture_view_state");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                return this->template convert_override_value<easyvrui::view_state>(python_override_callback());
-            }
-
-            return base_type::capture_view_state();
-        }
-
-        void restore_view_state(const easyvrui::view_state &value) override
-        {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "restore_view_state");
-            const auto &python_override_callback = python_override_guard.get_callback();
-
-            if(python_override_callback)
-            {
-                python_override_callback(this->convert_override_argument(value));
-                return;
-            }
-
-            base_type::restore_view_state(value);
-        }
-
-        void call_base_process_input(easyvrui::event_data_t &event)
+        void call_base_process_input(easyvrui::control_input_event_args_t &event)
         {
             base_type::process_input(event);
         }

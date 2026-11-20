@@ -8,5 +8,5 @@
 namespace easyvrui
 {
     class window;
-    ENGINE_INTERFACE_API std::optional<uint32_t> color_dialog(uint32_t color, const std::u32string &title = U"", window *owner = nullptr, std::optional<uint32_t> default_color = std::nullopt);
+    ENGINE_INTERFACE_API std::optional<uint32_t> color_dialog(uint32_t color = 0x000000ffu, const std::u32string &title = U"", uint32_t default_color = 0x000000ffu, window *owner = nullptr);
 }

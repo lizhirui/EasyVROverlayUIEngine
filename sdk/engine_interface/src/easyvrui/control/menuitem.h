@@ -19,14 +19,14 @@ namespace easyvrui
             bool separator = false;
 
         public:
-            event_container<event_data_t &> on_text_changed;
-            event_container<event_data_t &> on_icon_changed;
-            event_container<event_data_t &> on_shortcut_changed;
-            event_container<event_data_t &> on_checkable_changed;
-            event_container<event_data_t &> on_checked_changed;
-            event_container<event_data_t &> on_separator_changed;
-            event_container<event_data_t &> on_opening;
-            event_container<event_data_t &> on_closed;
+            event_container<event_args_t> on_text_changed;
+            event_container<event_args_t> on_icon_changed;
+            event_container<event_args_t> on_shortcut_changed;
+            event_container<event_args_t> on_checkable_changed;
+            event_container<event_args_t> on_checked_changed;
+            event_container<event_args_t> on_separator_changed;
+            event_container<event_args_t> on_opening;
+            event_container<event_args_t> on_closed;
 
             ENGINE_INTERFACE_API explicit menuitem(const std::u32string &name);
             ENGINE_INTERFACE_API virtual const std::u32string &get_text() const;

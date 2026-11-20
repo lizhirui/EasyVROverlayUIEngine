@@ -21,9 +21,9 @@ class screen_window : public screen_window_ui
 
         void update_layout();
         void update_screen_selection();
-        void combobox_display_selection_changed(easyvrui::event_data_t &event);
-        void screen_view_restored(easyvrui::event_data_t &event);
-        void screen_view_unavailable(easyvrui::event_data_t &event);
+        void combobox_display_selection_changed(easyvrui::event_args_t &event);
+        void screen_view_restored(easyvrui::event_args_t &event);
+        void screen_view_unavailable(easyvrui::event_args_t &event);
 
     public:
         explicit screen_window(const std::u32string &name);

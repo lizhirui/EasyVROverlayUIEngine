@@ -51,7 +51,7 @@ class drawing_control(control):
         context.draw_circle(left + self.CIRCLE_CENTER[0], top + self.CIRCLE_CENTER[1], self.CIRCLE_RADIUS, self.CIRCLE_OUTLINE_COLOR,)
         context.draw_image(self._image, (left + self.IMAGE_ORIGIN[0], top + self.IMAGE_ORIGIN[1], self.IMAGE_EXTENT, self.IMAGE_EXTENT,), opacity = self.IMAGE_OPACITY,)
         path = drawing_path()
-        path.set_fill_rule(drawing_fill_rule.even_odd)
+        path.fill_rule = drawing_fill_rule.even_odd
         path.move_to(left + self.PATH_START[0], top + self.PATH_START[1])
         path.line_to(left + self.PATH_LINE_END[0], top + self.PATH_LINE_END[1])
         path.quadratic_to(left + self.PATH_QUADRATIC_CONTROL[0], top + self.PATH_QUADRATIC_CONTROL[1], left + self.PATH_QUADRATIC_END[0], top + self.PATH_QUADRATIC_END[1],)

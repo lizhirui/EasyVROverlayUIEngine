@@ -10,7 +10,7 @@
 
 namespace easyvrui
 {
-    enum class application_category_t
+    enum class application_type_t
     {
         application,
         ime,
@@ -34,7 +34,7 @@ namespace easyvrui
         application_runtime_t runtime = application_runtime_t::native;
         std::filesystem::path script;
         std::vector<std::u32string> argument_list;
-        application_category_t category = application_category_t::application;
+        application_type_t type = application_type_t::application;
     };
 
     struct application_window_t

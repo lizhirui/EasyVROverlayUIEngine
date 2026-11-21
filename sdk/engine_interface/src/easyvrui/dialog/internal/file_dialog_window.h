@@ -17,7 +17,7 @@ namespace easyvrui
     class listview;
     class textbox;
     class combobox;
-    class shell_catalog;
+    class shell_management;
     class shell_file_loader;
     struct shell_file_batch_t;
     struct grid_cell_render_t;
@@ -48,7 +48,7 @@ namespace easyvrui
             static constexpr uint64_t COLUMN_SCROLLBAR_RESERVE = 16u;
             static constexpr uint64_t ROW_HEIGHT = 40u;
             static constexpr uint64_t HEADER_HEIGHT = 40u;
-            std::unique_ptr<shell_catalog> catalog;
+            std::unique_ptr<shell_management> management;
             std::unique_ptr<shell_file_loader> loader;
             uint64_t entry_generation = 0u;
             uint64_t place_generation = 0u;

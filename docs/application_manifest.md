@@ -13,7 +13,7 @@
         "zh": "示例",
         "ja": "サンプル"
     },
-    "category": "application",
+    "type": "application",
     "icon":
     {
         "path": "example.ico"
@@ -31,7 +31,7 @@
 |---|---|
 |`id`|应用标识；省略时取清单文件名（不含扩展名）|
 |`name`|多语言名称对象，必须包含非空的`en`字段|
-|`category`|可选`application`、`desktop`、`layout`或`ime`，默认为`application`|
+|`type`|可选`application`、`desktop`、`layout`或`ime`，默认为`application`|
 |`icon`|可选图标对象，需包含`path`或`base64`之一|
 |`launch`|必填启动配置对象|
 
@@ -85,7 +85,7 @@
 }
 ```
 
-SDK会调用PATH中的`python.exe`执行`python.exe -B <主脚本> <参数列表>`（要求主脚本必须存在）。应用入口需自行导入Python API，可参考`repo/app/demo/python/main.py`。启动子进程时，SDK会自动注入`EASYVRUI_NATIVE_DIR`（指向当前原生框架目录）以及`PYTHONDONTWRITEBYTECODE=1`（禁止生成字节码缓存）。
+SDK调用PATH中的`python.exe`执行`python.exe -B <主脚本> <参数列表>`。清单指定的主脚本须存在，应用可直接导入`easyvrui`，例如[Python Demo](../app/demo/python/main.py)。启动已安装应用时，SDK将安装目录下的`sdk/api/python`前置到子进程的`PYTHONPATH`，保留其原值。SDK还将当前原生框架目录通过`EASYVRUI_NATIVE_DIR`传给子进程，并设置`PYTHONDONTWRITEBYTECODE=1`。
 
 ## 参数与连接信息
 

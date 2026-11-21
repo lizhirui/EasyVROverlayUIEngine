@@ -5,7 +5,7 @@
 #include "common/text_encoding.h"
 #include "common/error.h"
 #include "control/image.h"
-#include "driver/shell/shell_catalog.h"
+#include "driver/shell/shell_management.h"
 #include "control/button.h"
 #include "control/control_collection.h"
 #include "control/textbox.h"
@@ -435,7 +435,7 @@ namespace easyvrui
 
         if(value != messagebox_icon_t::none)
         {
-            icon_image->set_source(shell_catalog::get_dialog_icon(system_icon, static_cast<uint32_t>(ICON_SIZE)));
+            icon_image->set_source(shell_management::get_dialog_icon(system_icon, static_cast<uint32_t>(ICON_SIZE)));
         }
         else
         {

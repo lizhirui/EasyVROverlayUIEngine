@@ -54,7 +54,7 @@ namespace easyvrui
             dispatcher_t dispatcher;
             receiver_t receiver;
             shell_file_provider_t provider;
-            shell_catalog catalog;
+            shell_management management;
 
             bool get_is_current(const shell_file_batch_t &batch) const
             {
@@ -76,7 +76,7 @@ namespace easyvrui
                 }
 
                 vector<shell_file_entry_t> result;
-                auto visibility = catalog.get_visibility_setting();
+                auto visibility = management.get_visibility_setting();
                 error_code error;
                 filesystem::directory_iterator iterator(directory, filesystem::directory_options::none, error);
 
@@ -90,7 +90,7 @@ namespace easyvrui
                     error_code entry_error;
                     bool directory_entry = iterator->is_directory(entry_error);
 
-                    if(!entry_error && catalog.is_path_visible(iterator->path(), visibility))
+                    if(!entry_error && management.is_path_visible(iterator->path(), visibility))
                     {
                         shell_file_entry_t entry;
                         entry.path = iterator->path();
@@ -114,7 +114,7 @@ namespace easyvrui
 
                 vector<shell_file_entry_t> result;
 
-                for(const auto &path : catalog.get_place_path_list())
+                for(const auto &path : management.get_place_path_list())
                 {
                     shell_file_entry_t entry;
                     entry.path = path;
@@ -133,7 +133,7 @@ namespace easyvrui
                 }
 
                 shell_file_entry_t result = entry;
-                result.information = catalog.get_item_info(entry.path, ICON_SIZE, entry.directory);
+                result.information = management.get_item_info(entry.path, ICON_SIZE, entry.directory);
 
                 if(entry.place)
                 {
@@ -145,7 +145,7 @@ namespace easyvrui
 
                 if(!error)
                 {
-                    result.modified_text = catalog.get_modified_text(write_time);
+                    result.modified_text = management.get_modified_text(write_time);
                 }
 
                 if(!entry.directory)
@@ -155,7 +155,7 @@ namespace easyvrui
 
                     if(!error)
                     {
-                        result.size_text = catalog.get_size_text(size);
+                        result.size_text = management.get_size_text(size);
                     }
                 }
 
@@ -386,7 +386,7 @@ namespace easyvrui
 
                         if(place || (request.generation != cached_generation))
                         {
-                            catalog.clear_item_cache();
+                            management.clear_item_cache();
                             cached_generation = place ? 0u : request.generation;
                         }
 

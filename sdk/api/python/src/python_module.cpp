@@ -22,7 +22,7 @@
 #include "python_render_context.h"
 #include "python_value_binding.h"
 #include "easyvrui/application.h"
-#include "easyvrui/application_catalog.h"
+#include "easyvrui/application_management.h"
 #include "easyvrui/common/error.h"
 #include "easyvrui/control/tabcontrol.h"
 #include "easyvrui/control/window.h"

@@ -103,7 +103,7 @@ u32string file_manager_window::get_drive_type_text(const drive_entry_t &drive) c
 
 u32string file_manager_window::get_size_text(uint64_t byte_count) const
 {
-    return file_manager_support::convert_wstr_to_u32str(drive_catalog::get_byte_count_text(byte_count));
+    return file_manager_support::convert_wstr_to_u32str(drive_management::get_byte_count_text(byte_count));
 }
 
 u32string file_manager_window::get_modified_text(const filesystem::path &path) const
@@ -553,7 +553,7 @@ void file_manager_window::show_computer()
         selected_path = entry_list[static_cast<size_t>(selected)].path;
     }
 
-    auto next_drive = drive_catalog::get_drive_list();
+    auto next_drive = drive_management::get_drive_list();
 
     for(auto &drive : next_drive)
     {
@@ -597,7 +597,7 @@ void file_manager_window::show_computer()
 
         if(drive.capacity_available)
         {
-            entry.detail = language.get_text("drive_capacity", {file_manager_support::convert_wstr_to_u32str(drive_catalog::get_byte_count_text(drive.free_byte_count)), file_manager_support::convert_wstr_to_u32str(drive_catalog::get_byte_count_text(drive.total_byte_count))});
+            entry.detail = language.get_text("drive_capacity", {file_manager_support::convert_wstr_to_u32str(drive_management::get_byte_count_text(drive.free_byte_count)), file_manager_support::convert_wstr_to_u32str(drive_management::get_byte_count_text(drive.total_byte_count))});
         }
 
         entry_list.push_back(move(entry));
@@ -944,7 +944,7 @@ void file_manager_window::process_shell_request(stop_token stop)
             {
                 drive_entry_t drive;
                 drive.path = request.path;
-                drive_catalog::refresh_drive_volume(drive, stop);
+                drive_management::refresh_drive_volume(drive, stop);
                 result.drive = move(drive);
             }
             else
@@ -1013,7 +1013,7 @@ void file_manager_window::process_volume_request(stop_token stop)
         {
             drive_entry_t drive;
             drive.path = request.path;
-            drive_catalog::refresh_drive_volume(drive, stop);
+            drive_management::refresh_drive_volume(drive, stop);
             {
                 lock_guard guard(shell_lock);
                 shell_result_t result;
@@ -1129,7 +1129,7 @@ void file_manager_window::request_directory_refresh()
 void file_manager_window::refresh_computer_metadata()
 {
     shell.clear_item_cache();
-    auto drive_list = drive_catalog::get_drive_list();
+    auto drive_list = drive_management::get_drive_list();
 
     if(!current_directory)
     {
@@ -1797,7 +1797,7 @@ void file_manager_window::textbox_path_key_down(key_event_args_t &event)
     }
 }
 
-file_manager_window::file_manager_window(const u32string &name) : file_manager_window_ui(name), executable_directory(drive_catalog::get_executable_directory())
+file_manager_window::file_manager_window(const u32string &name) : file_manager_window_ui(name), executable_directory(drive_management::get_executable_directory())
 {
     set_startup_position(startup_position_t::center);
     auto placeholder_rectangle = blank_iconview_entry->get_rect();

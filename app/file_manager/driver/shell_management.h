@@ -22,15 +22,15 @@ struct shell_visibility_t
     bool show_system = false;
 };
 
-class shell_catalog
+class shell_management
 {
     private:
         class implementation;
         std::unique_ptr<implementation> state;
 
     public:
-        shell_catalog();
-        ~shell_catalog();
+        shell_management();
+        ~shell_management();
         void clear_item_cache();
         std::shared_ptr<const drawing_image> get_default_icon(bool directory, bool drive, uint32_t icon_size);
         shell_item_info_t get_item_info(const std::filesystem::path &path, uint32_t icon_size);

@@ -1,11 +1,11 @@
 #pragma once
 
 #include "file_manager_window_ui.h"
-#include "driver/drive_catalog.h"
+#include "driver/drive_management.h"
 #include "driver/filesystem_watcher.h"
 #include "driver/file_manager_language.h"
 #include "icon_view.h"
-#include "driver/shell_catalog.h"
+#include "driver/shell_management.h"
 #include <easyvrui.h>
 #include <atomic>
 #include <chrono>
@@ -94,7 +94,7 @@ class file_manager_window : public file_manager_window_ui
         std::shared_ptr<icon_view> icon_view_entry;
         std::filesystem::path executable_directory;
         file_manager_language language;
-        shell_catalog shell;
+        shell_management shell;
         std::optional<std::filesystem::path> current_directory;
         std::unordered_map<std::wstring, std::filesystem::path> association_map;
         std::unordered_map<std::wstring, file_view_mode_t> folder_view_mode_map;

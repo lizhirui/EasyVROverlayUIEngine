@@ -33,6 +33,7 @@ run("example")
 |---|---|
 |`easyvrui`|控件、值类型、事件、绘图、对话框、应用函数和输入组件|
 |`easyvrui.application`|`run`、`set_application_name`、`pump`、输入界面及应用管理函数|
+|`easyvrui.application_management`|应用清单、启动、运行快照及会话与窗口管理|
 |`easyvrui.control`|控件及其集合|
 |`easyvrui.common.color/rect/font`|颜色、矩形和字体|
 |`easyvrui.common.error`|语言选择和本地化异常|
@@ -46,7 +47,7 @@ run("example")
 
 |名称|名称|名称|名称|
 |---|---|---|---|
-|`application_category`|`application_entry`|`application_runtime`|`application_snapshot`|
+|`application_entry`|`application_runtime`|`application_snapshot`|`application_type`|
 |`application_window`|`blank`|`button`|`cancel_event_args`|
 |`checkbox`|`close_application_window`|`color`|`color_dialog`|
 |`combobox`|`combobox_dropdown_style`|`container_control`|`control`|
@@ -643,6 +644,8 @@ Python接入适配允许`reference_object`赋值及`reparent()`参数使用refer
 
 `world_transform`返回窗口表面中心对应的世界位姿；`position`配置的是左上角偏移，两者的参考点不同。直接赋`reference_object`按新的参考系解释现有偏移；需要保持世界位置时用`reparent(reference, keep_world = True)`。`show_dialog(owner_window)`要求所有者是同应用中可交互的其他窗口，待显示的对话框须尚未显示、尚未关闭，且未处于另一段模态显示中。
 
+在按钮或菜单回调中调用`show_dialog(owner_window)`时，SDK在UI线程继续分派消息并提交界面，直到当前对话框结束。对话框的回调也可以打开下一层。每层结束后恢复其直接所有者的交互，再返回调用点。请在普通事件回调中打开对话框，绘制及窗口提交阶段禁止进行模态等待。
+
 首次显示普通新窗口时，仅在未显式设置`physical_scale`时，依次从同session的模态owner、当前事件分发窗口、正在执行on_load的窗口、当前输入窗口、活动窗口和最近可见普通窗口中确定来源并继承其缩放。显式设置的值优先，包括1.0；显示后可再次设置比例。相同倍率下，相同逻辑尺寸的控件具有相同物理尺寸；`set_size()`改变逻辑画布及对应的物理尺寸。
 
 |参考对象|用途|
@@ -979,6 +982,8 @@ Python派生集合可覆盖`insert(self, index, item)`、`remove(self, index)`�
 
 菜单使用与普通容器相同的`control_collection`，支持按名称或索引查找，以及`add/insert/remove/clear`。多级菜单由菜单项嵌套组成。`separator = True`显示分隔线；`checkable/checked`控制勾选；`shortcut`记录快捷键，`&A`或`(&A)`表示助记键。
 
+按住`Alt`或进入菜单键盘导航时显示助记符下划线。单独按下再松开`Alt`可切换键盘导航。`Alt+Shift`切换输入语言时保留文本编辑焦点。
+
 ## 6.强类型事件
 
 ### 6.1.订阅方式与event_container
@@ -1009,6 +1014,8 @@ button_ok.on_click -= button_ok_click
 ### 6.2.事件参数
 
 参数类可从`easyvrui`或`easyvrui.event`导入。回调期间将`event.cancel`或`event.handled`设为`True`即可取消相应操作或消费输入。集合及树节点参数提供可读取的对象引用，索引从0开始。
+
+下表中18个带字段的事件参数类均继承`event_args`，例如`issubclass(cancel_event_args, event_args)`返回`True`。
 
 |参数类型|字段|用途|
 |---|---|---|
@@ -1219,12 +1226,13 @@ python my_vr_app.py --easyvrui-host=192.0.2.10 --easyvrui-port=49537 --easyvrui-
 
 连接与证书验证失败通过异常报告。应用层使用窗口、绘图及输入接口即可；完整消息字段定义见`repo/docs/engine.md`。
 
-### 8.3.应用列表与结束
+### 8.3.应用清单与会话管理
 
-清单读取与进程启动在调用进程所在机器上完成，因此应用与引擎可以位于不同机器；单实例由应用自身实现。应用管理快照包含经验证的引擎本机会话及其窗口，包含Desktop，过滤输入组件。查询和结束操作要求经验证的引擎本机会话，Desktop和输入组件受结束操作保护。
+可从`easyvrui`或`easyvrui.application_management`导入以下接口。清单读取和应用启动在调用进程所在机器上完成。单实例由应用自身实现。经验证的引擎本机会话可以查询普通应用与Desktop的窗口快照，并管理普通应用会话及其窗口。
 
 |签名|用途|
 |---|---|
+|`read_application_entry(manifest_path: str \| Path, language: str = "") -> application_entry`|读取清单，按指定语言选择名称。语言为空时采用系统语言，缺失匹配项时回退`en`|
 |`launch_application(manifest_path: str, extra_argument_list: Sequence[str] \| None = None) -> int`|读取`.easyvrui`清单并在本机启动该应用，返回新进程PID；`extra_argument_list`追加到清单声明的参数之后。清单缺失或启动失败抛出异常|
 |`get_application_snapshot_list() -> list[application_snapshot]`|查询引擎返回的会话快照列表|
 |`terminate_application(session_id: int) -> bool`|结束目标会话对应的进程，返回引擎给出的操作结果|
@@ -1234,6 +1242,19 @@ python my_vr_app.py --easyvrui-host=192.0.2.10 --easyvrui-port=49537 --easyvrui-
 |`request_close_application_window(session_id, window_id, completion) -> None`|异步请求正常关闭窗口。|
 
 完成回调在应用UI线程执行，接收`(result, error)`。快照查询结果为列表，结束应用或关闭窗口的结果为布尔值。成功时`error`为`None`。
+
+#### `application_entry`
+
+`application_entry()`创建记录。`read_application_entry()`读取清单并填充以下读写属性，路径以清单所在目录为基准。字段定义参见[应用清单](../application_manifest.md)。
+
+|属性|用途|
+|---|---|
+|`id: str`、`name: str`|应用标识和已经匹配语言的显示名称|
+|`icon_path: Path \| None`、`icon_data: bytes`|外部图标路径和内嵌图标的文件字节|
+|`runtime: application_runtime`|`native`启动本机程序，`python`启动Python主脚本。默认`native`|
+|`executable: Path \| None`、`script: Path \| None`|解析后的原生程序路径与Python脚本路径|
+|`argument_list: list[str]`|清单声明的启动参数|
+|`type: application_type`|应用类型，取值为`application`、`desktop`、`layout`或`ime`，默认`application`|
 
 #### `application_snapshot`
 
@@ -1301,7 +1322,7 @@ path = easyvrui.file_save_dialog(title = "保存", initial_filename = "window1",
 
 ### 9.2.language_pack
 
-`language_pack.current`取得SDK当前语言包，`language_pack.load_directory(path)`从指定目录加载独立语言包。目录使用`en.json`提供基础文字，其它语言文件以语言代码命名。
+`language_pack.current`读取编入原生扩展的SDK语言包，默认根据系统语言选择。`language_pack.load_directory(path)`从指定目录加载独立语言包。目录使用`en.json`提供基础文字，其它语言文件以语言代码命名。
 
 |属性或操作|用途|
 |---|---|

@@ -7,6 +7,7 @@ endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../sdk/engine_interface/cmake/EngineInterfaceApplication.cmake")
 file(GLOB_RECURSE EASYVRUI_DESIGNER_SOURCE CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+list(FILTER EASYVRUI_DESIGNER_SOURCE EXCLUDE REGEX "/form_designer/build/")
 list(APPEND EASYVRUI_DESIGNER_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/designer_blank_preview.cpp")
 list(REMOVE_DUPLICATES EASYVRUI_DESIGNER_SOURCE)
 add_executable(easyvrui_form_designer ${EASYVRUI_DESIGNER_SOURCE})

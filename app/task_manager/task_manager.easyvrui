@@ -6,7 +6,7 @@
         "zh": "任务管理器",
         "ja": "タスクマネージャー"
     },
-    "category": "application",
+    "type": "application",
     "launch":
     {
         "runtime": "native",

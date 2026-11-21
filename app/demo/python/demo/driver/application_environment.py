@@ -2,15 +2,15 @@ import os
 import sys
 from pathlib import Path
 APPLICATION_DIRECTORY = Path(__file__).resolve().parents[2]
-_installation_directory = next((parent for parent in APPLICATION_DIRECTORY.parents if ((parent / "installation.json").is_file() and (parent / "bin/easyvrui_engine.exe").is_file())), None,)
-_repository_directory = next((parent for parent in APPLICATION_DIRECTORY.parents if (parent / "repo/sdk/api/python/easyvrui/__init__.py").is_file()), None,)
+_application_root = APPLICATION_DIRECTORY.parent.parent.parent
 _api_candidate_list = [APPLICATION_DIRECTORY]
+_repository_directory = None
 
-if _installation_directory is not None:
-    _api_candidate_list.insert(0, _installation_directory / "sdk/api/python")
+if APPLICATION_DIRECTORY == (_application_root / "app/demo/python"):
+    _api_candidate_list.insert(0, _application_root / "sdk/api/python")
 
-if _repository_directory is not None:
-    _api_candidate_list.append(_repository_directory / "repo/sdk/api/python")
+    if (_application_root / "sdk/api/python/CMakeLists.txt").is_file():
+        _repository_directory = _application_root
 
 API_DIRECTORY = next((candidate for candidate in _api_candidate_list if (candidate / "easyvrui/__init__.py").is_file()), None)
 
@@ -33,9 +33,8 @@ if _configured_native_directory:
 
 _native_candidate_list.extend((API_DIRECTORY, APPLICATION_DIRECTORY))
 
-if (_repository_directory is not None) and not any(any(candidate.glob("engine_interface_native*.pyd")) for candidate in _native_candidate_list):
-    _native_file_list = sorted((_repository_directory / "build").glob("*/bin/engine_interface_native*.pyd"), key = lambda item: item.stat().st_mtime_ns, reverse = True,)
-    _native_candidate_list.extend(item.parent for item in _native_file_list)
+if _repository_directory is not None:
+    _native_candidate_list.append(_repository_directory / "sdk/api/python/build/bin")
 
 NATIVE_DIRECTORY = next((candidate for candidate in _native_candidate_list if any(candidate.glob("engine_interface_native*.pyd"))), None,)
 

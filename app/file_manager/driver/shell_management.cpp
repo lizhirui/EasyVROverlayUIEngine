@@ -1,4 +1,4 @@
-#include "shell_catalog.h"
+#include "shell_management.h"
 #include "../application_support.h"
 #include <easyvrui.h>
 #include <Windows.h>
@@ -22,7 +22,7 @@
 
 using namespace std;
 
-class shell_catalog::implementation
+class shell_management::implementation
 {
     private:
         static constexpr size_t MAXIMUM_CACHE_ENTRY_COUNT = 256u;
@@ -506,38 +506,38 @@ class shell_catalog::implementation
         }
 };
 
-shell_catalog::shell_catalog() : state(make_unique<implementation>())
+shell_management::shell_management() : state(make_unique<implementation>())
 {
 }
 
-shell_catalog::~shell_catalog() = default;
+shell_management::~shell_management() = default;
 
-void shell_catalog::clear_item_cache()
+void shell_management::clear_item_cache()
 {
     state->clear_item_cache();
 }
 
-shared_ptr<const drawing_image> shell_catalog::get_default_icon(bool directory, bool drive, uint32_t icon_size)
+shared_ptr<const drawing_image> shell_management::get_default_icon(bool directory, bool drive, uint32_t icon_size)
 {
     return state->get_default_icon(directory, drive, icon_size);
 }
 
-shell_item_info_t shell_catalog::get_item_info(const filesystem::path &path, uint32_t icon_size)
+shell_item_info_t shell_management::get_item_info(const filesystem::path &path, uint32_t icon_size)
 {
     return state->get_item_info(path, icon_size);
 }
 
-optional<shell_item_info_t> shell_catalog::get_cached_item_info(const filesystem::path &path, uint32_t icon_size)
+optional<shell_item_info_t> shell_management::get_cached_item_info(const filesystem::path &path, uint32_t icon_size)
 {
     return state->get_cached_item_info(path, icon_size);
 }
 
-shell_visibility_t shell_catalog::get_visibility_setting() const
+shell_visibility_t shell_management::get_visibility_setting() const
 {
     return state->get_visibility_setting();
 }
 
-bool shell_catalog::is_path_visible(const filesystem::path &path, const shell_visibility_t &setting) const
+bool shell_management::is_path_visible(const filesystem::path &path, const shell_visibility_t &setting) const
 {
     return state->is_path_visible(path, setting);
 }

@@ -1,4 +1,4 @@
-#include "drive_catalog.h"
+#include "drive_management.h"
 #include "volume_query.h"
 #include <Windows.h>
 #include <Shlwapi.h>
@@ -16,12 +16,12 @@
 
 using namespace std;
 
-void drive_catalog::refresh_drive_volume(drive_entry_t &drive, stop_token stop)
+void drive_management::refresh_drive_volume(drive_entry_t &drive, stop_token stop)
 {
     volume_query::refresh_volume(drive, stop, get_executable_directory() / L"easyvrui_volume_query.exe");
 }
 
-wstring drive_catalog::get_byte_count_text(uint64_t byte_count)
+wstring drive_management::get_byte_count_text(uint64_t byte_count)
 {
     static constexpr uint64_t UNIT_BASE = 1024u;
     static constexpr const wchar_t *UNIT_LIST[] = {L"B", L"KB", L"MB", L"GB", L"TB", L"PB", L"EB"};
@@ -57,7 +57,7 @@ wstring drive_catalog::get_byte_count_text(uint64_t byte_count)
     return (to_wstring(byte_count / divisor) + L" ") + UNIT_LIST[unit_index];
 }
 
-vector<drive_entry_t> drive_catalog::get_drive_list()
+vector<drive_entry_t> drive_management::get_drive_list()
 {
     DWORD required = GetLogicalDriveStringsW(0u, nullptr);
 
@@ -137,7 +137,7 @@ vector<drive_entry_t> drive_catalog::get_drive_list()
     return drive_list;
 }
 
-filesystem::path drive_catalog::get_executable_directory()
+filesystem::path drive_management::get_executable_directory()
 {
     vector<wchar_t> buffer(static_cast<size_t>(MAX_PATH) + size_t{1u}, L'\0');
     size_t maximum_size = min(buffer.max_size(), static_cast<size_t>(numeric_limits<DWORD>::max()));

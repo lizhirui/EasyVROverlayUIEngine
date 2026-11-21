@@ -62,7 +62,7 @@ class synchronize_sdk_tree:
         if (target == source) or target.is_relative_to(source) or source.is_relative_to(target):
             raise ValueError("SDK target must be separate from the source tree")
 
-        if (protected is not None) and ((target == protected) or target.is_relative_to(protected)):
+        if ((protected is not None) and target.is_relative_to(protected) and (not target.is_relative_to(protected / "api/python/build"))):
             raise ValueError("SDK source repository cannot be a replacement target")
 
         if target.name not in {"easyvrui", "include", "public_include"}:

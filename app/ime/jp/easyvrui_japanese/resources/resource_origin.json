@@ -358,27 +358,27 @@
         "evidence_list":
         [
             {
-                "kind": "direct_upstream_unit_test_assertion",
+                "type": "direct_upstream_unit_test_assertion",
                 "source_url": "https://github.com/google/mozc/blob/d918f30063999d4ca250f76ced8b92169a0e0b25/src/composer/char_chunk_test.cc#L477-L484",
                 "assertion": "AddInputInternal(\"n\") leaves conversion empty, pending=\"n\", ambiguous=\"ん\"."
             },
             {
-                "kind": "direct_upstream_unit_test_assertion",
+                "type": "direct_upstream_unit_test_assertion",
                 "source_url": "https://github.com/google/mozc/blob/d918f30063999d4ca250f76ced8b92169a0e0b25/src/composer/table_test.cc#L92-L120",
                 "assertion": "LookUp test expects nn to have output ん and empty pending."
             },
             {
-                "kind": "implementation_branch",
+                "type": "implementation_branch",
                 "source_url": "https://github.com/google/mozc/blob/d918f30063999d4ca250f76ced8b92169a0e0b25/src/composer/char_chunk.cc#L387-L398",
                 "assertion": "A resolved rule appends its result and replaces pending with the rule pending."
             },
             {
-                "kind": "implementation_branch",
+                "type": "implementation_branch",
                 "source_url": "https://github.com/google/mozc/blob/d918f30063999d4ca250f76ced8b92169a0e0b25/src/composer/char_chunk.cc#L260-L266",
                 "assertion": "Empty pending makes a chunk fixed and not appendable."
             },
             {
-                "kind": "source_trace_inference",
+                "type": "source_trace_inference",
                 "source_url": "https://github.com/google/mozc/blob/d918f30063999d4ca250f76ced8b92169a0e0b25/src/data/preedit/romanji-hiragana.tsv#L167-L175",
                 "assertion": "nni→んい follows nn output with empty pending plus independent i→い. No direct nni whole-string assertion was found in the inspected upstream composer tests."
             }

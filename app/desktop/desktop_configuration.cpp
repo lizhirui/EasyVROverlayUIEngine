@@ -38,7 +38,7 @@ optional<u32string> desktop_configuration::get_application_id(const filesystem::
         const auto ENTRY = easyvrui::read_application_entry(path);
         const auto &LAUNCH_PATH = (ENTRY.runtime == easyvrui::application_runtime_t::python) ? ENTRY.script : ENTRY.executable;
 
-        if((ENTRY.category != easyvrui::application_category_t::application) || !filesystem::is_regular_file(LAUNCH_PATH))
+        if((ENTRY.type != easyvrui::application_type_t::application) || !filesystem::is_regular_file(LAUNCH_PATH))
         {
             return nullopt;
         }

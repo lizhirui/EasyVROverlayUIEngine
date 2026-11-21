@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.24)
+project(easyvrui_python LANGUAGES CXX)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(EASYVRUI_ENGINE_INTERFACE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../engine_interface/build" CACHE PATH "Prebuilt EngineInterface")
+find_package(EngineInterface CONFIG REQUIRED PATHS "${EASYVRUI_ENGINE_INTERFACE_ROOT}/lib/cmake/EngineInterface" NO_DEFAULT_PATH)
+include("${CMAKE_CURRENT_SOURCE_DIR}/../../engine_interface/cmake/EngineInterfacePythonBinding.cmake")
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/python_version.txt" CONTENT "${Python3_VERSION_MAJOR} ${Python3_VERSION_MINOR}\n")

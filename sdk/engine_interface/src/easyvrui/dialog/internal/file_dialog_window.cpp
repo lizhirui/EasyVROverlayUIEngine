@@ -10,7 +10,7 @@
 #include "control/listview.h"
 #include "control/textbox.h"
 #include "common/value.h"
-#include "driver/shell/shell_catalog.h"
+#include "driver/shell/shell_management.h"
 #include "driver/shell/shell_file_loader.h"
 #include "core/ui_runtime.h"
 #include "client/connection.h"
@@ -53,7 +53,7 @@ namespace easyvrui
     {
         filesystem::path value(convert_u32str_to_wstr(filename_textbox->get_text()));
 
-        if(!catalog->is_file_path_valid(value))
+        if(!management->is_file_path_valid(value))
         {
             return {};
         }
@@ -511,7 +511,7 @@ namespace easyvrui
 
     file_dialog_window::file_dialog_window(const u32string &name, const u32string &title, const u32string &action_text) : dialog_window(name)
     {
-        catalog = make_unique<shell_catalog>();
+        management = make_unique<shell_management>();
         set_title(title);
         set_rect(rectangle_t{0u, 0u, WINDOW_WIDTH, WINDOW_HEIGHT});
         uint64_t entry_left = (CONTENT_MARGIN + PLACE_WIDTH) + PLACE_GAP;
@@ -859,7 +859,7 @@ namespace easyvrui
 
         for(const auto &pattern : filter_list[filter_index].pattern_list)
         {
-            if(catalog->is_filename_match(value, pattern))
+            if(management->is_filename_match(value, pattern))
             {
                 return true;
             }

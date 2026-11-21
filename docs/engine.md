@@ -2,7 +2,7 @@
 
 Engine的可执行文件为`easyvrui_engine.exe`。Engine负责VR跟踪、激光命中、窗口表面、图形资源和输入路由。SDK管理控件、记录绘图指令并分派应用事件。
 
-SDK在调用进程所在机器读取应用清单并启动程序，入口为`launch_application()`。Engine提供`application_list`和`application_terminate`管理会话。应用在握手中提供非空`name`，并自行协调单实例。
+SDK在调用进程所在机器读取[应用清单](application_manifest.md)并启动程序，入口为`launch_application()`。Engine提供`application_list`查询会话和窗口，并通过`application_terminate`结束应用或请求关闭指定窗口。应用在握手中提供非空`name`。单实例由应用自身实现。
 
 示例中尖括号包裹的字符串为占位符，接入时替换为实际配置及握手数据。
 
@@ -32,6 +32,8 @@ Engine配置片段：
 #### 本机SDK连接
 
 SDK默认通过本机命名管道发现Engine，取得实际端口、接入凭据、公钥指纹和PID，随后连接本机TCP/TLS服务。
+
+SDK接收线程按消息类型分流。同步请求按`id`等待并领取自己的响应。异步响应和服务端事件进入独立队列，UI线程按收包顺序分派两队列中的消息，并处理投递到UI线程的回调。同步请求期间的事件和异步回调留待下一次UI分派。这一顺序使输入排空前到达的按键或文字提交先于关闭完成回调交给应用。
 
 #### 远程SDK连接
 
@@ -1808,7 +1810,7 @@ Engine在事件排空完成并切换输入路径后，向相关组件和窗口SD
 
 输入区关闭时，Engine将按键直接发给当前窗口所属SDK；输入区开启时，Engine先将layout或实体键盘的按键发给IME，再将IME转发的按键或`ime_submit`文本发给当前窗口SDK。发给应用SDK的事件包含该会话局部`window`，按连接内顺序交给对应窗口。
 
-`Alt`独立按下后松开时，Engine在该释放事件补充`alt_tap=true`。按下其他键、快捷键切换以及排空产生的释放不携带该标志。输入组件自动转发按键时保留该字段。SDK在按下期间显示菜单助记符，在符合条件的释放时切换菜单导航。
+Engine在独立按下再松开`Alt`的释放事件上设置`alt_tap=true`。组合键和排空释放按普通事件处理。输入组件自动转发时保留该字段。SDK在按住`Alt`或菜单键盘导航期间显示助记符下划线，收到有效的独立`Alt`释放后切换菜单导航。指针操作、焦点切换及输入状态变化会取消待定的菜单激活，因此`Alt+Shift`切换输入语言时保留原编辑焦点。
 
 输入区关闭，Engine → 当前窗口SDK：
 
@@ -2262,6 +2264,12 @@ Engine → 本机SDK：
 互斥体使用Windows默认安全属性。
 
 ## 生命周期与审计边界
+
+### SteamVR断开与恢复
+
+Engine以`vrserver.exe`的进程标识和创建时间识别SteamVR实例。进程退出、帧同步调用失败或OpenVR连接失效时，Engine释放旧Overlay、手柄输入和OpenVR连接，暂停VR跟踪，并继续提供IPC服务和维护现有应用、Desktop、layout及IME会话。断开期间提交的窗口状态仍由Engine保存。
+
+收到`VREvent_Quit`时，Engine先确认退出，再释放旧OpenVR连接。Engine等候该实例退出和新实例启动后才重新初始化OpenVR。恢复时重新加载动作清单，按需切换图形适配器，从当前窗口状态重建可见Overlay并恢复纹理、可见性、位姿、曲率以及激光追踪。关闭SteamVR后可重新启动SteamVR以恢复显示。
 
 ### 会话与进程归属
 

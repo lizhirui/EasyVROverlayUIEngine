@@ -6,7 +6,7 @@
         "zh": "窗体设计器",
         "ja": "フォームデザイナー"
     },
-    "category": "application",
+    "type": "application",
     "launch":
     {
         "runtime": "native",

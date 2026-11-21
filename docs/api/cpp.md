@@ -150,7 +150,7 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 |模块|头文件|
 |---|---|
 |绘图|`drawing_image.h`、`drawing_path.h`、`easyvrui/render/render_context.h`、`easyvrui/render/render_style.h`|
-|应用入口|`easyvrui/application.h`、`easyvrui/application_catalog.h`|
+|应用入口|`easyvrui/application.h`、`easyvrui/application_management.h`|
 |模态窗口结果|`easyvrui/dialog/dialog_result.h`|
 |基础值与文字工具|`easyvrui/common/color.h`、`easyvrui/common/error.h`、`easyvrui/common/error_diagnostic.h`、`easyvrui/common/keyboard_key.h`、`easyvrui/common/u32string_hash.h`、`easyvrui/common/value.h`|
 |标准对话框|`easyvrui/dialog/color_dialog.h`、`easyvrui/dialog/file_open_dialog.h`、`easyvrui/dialog/file_save_dialog.h`、`easyvrui/dialog/font_dialog.h`、`easyvrui/dialog/inputbox.h`、`easyvrui/dialog/messagebox.h`|
@@ -186,9 +186,10 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 |`void run(const std::u32string &application_name)`|以必填的非空名称注册会话，并运行窗口应用的事件循环。窗口全部结束或运行环境停止时返回。|
 |`bool pump(uint64_t timeout_millisecond = 0u)`|分派消息和回调，提交待更新窗口，并按需等待指定毫秒。返回false表示循环结束。|
 |`std::filesystem::path get_application_directory()`|返回应用目录，可据此定位资源。|
+|`std::string get_preferred_ui_language()`|读取首选界面语言代码。|
 |`double measure_text(const std::u32string &text, const font_t &font)`|按指定字体测量文本宽度，单位为逻辑像素。|
 
-### `easyvrui/application_catalog.h`
+### `easyvrui/application_management.h`
 
 `application_entry_t.name`保存匹配后的名称，`icon_path`保存图标路径，`icon_data`保存内嵌图片的原始文件字节。`language`为空时匹配系统语言并回退`en`。清单字段见[应用清单](../application_manifest.md)。
 
@@ -211,11 +212,11 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 
 异步回调在应用UI线程执行。快照回调接收快照列表和`exception_ptr`，操作回调接收布尔结果和`exception_ptr`。成功时异常指针为空，失败时可重新抛出以取得诊断。
 
-#### `application_category_t`
+#### `application_type_t`
 
-声明：`enum class application_category_t`。
+声明：`enum class application_type_t`。
 
-应用清单的类别：application为普通应用，ime/layout为输入组件，desktop为桌面。
+应用清单的`type`字段对应此枚举，省略时使用`application`。
 
 |声明|用途与调用语义|
 |---|---|
@@ -251,7 +252,7 @@ native使用本机可执行文件，python使用Python主脚本。
 |`application_runtime_t runtime = application_runtime_t::native`|启动运行时，默认native。|
 |`std::filesystem::path script`|Python主脚本路径。|
 |`std::vector<std::u32string> argument_list`|追加给目标程序的参数列表。|
-|`application_category_t category = application_category_t::application`|应用类别，默认application。|
+|`application_type_t type = application_type_t::application`|应用类别，默认application。|
 
 #### `application_window_t`
 
@@ -476,6 +477,8 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |`using event_container = event_signal<control_base, argument_type_list...>`|template<typename... argument_type_list>的别名，事件源固定为control_base。|
 
 ### `easyvrui/event/event_args.h`
+
+`event_args_t`是以下18种带字段事件参数的公开基类。事件回调接收来源对象和具体参数类型的可变引用。
 
 |参数类型|字段|用途|
 |---|---|---|
@@ -1648,6 +1651,8 @@ window_main->set_menu(menubar_main);
 
 菜单栏，默认font为font_t{}、row_height=32。主菜单及各层子菜单均通过get_control_list()维护。open/close管理菜单交互，重复点击展开的主菜单会收起；激光展开时初始无子项高亮，指向具体项后高亮。窗口通过set_menu关联菜单，也可将menubar作为实际元素加入窗口control_list。
 
+按住`Alt`或进入菜单键盘导航时显示助记符下划线。单独按下再松开`Alt`可切换键盘导航。`Alt+Shift`切换输入语言时保留文本编辑焦点。
+
 |声明|用途与调用语义|
 |---|---|
 |`event_container<event_args_t> on_font_changed`|字体变化时触发。|
@@ -1946,7 +1951,7 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 
 继承container_control。默认rect={0,0,640,360}、visible=false、title=name、标题字体Segoe UI/20、physical_scale=1.0倍、position和rotation全0、reference_object为world；标题栏、关闭按钮、移动和缩放均开启，跟踪菜单默认包含world/body/left/right/head。顶层窗口的空间位置由`position`和参考对象确定。窗口展开宽度为`rect.width * physical_scale / 1000`米，高度为`rect.height * physical_scale / 1000`米。可移动且尺寸足够时，正文外侧预留控制环；派生窗口可通过受保护的get_content_top()安排正文。普通单手侧握执行远距离移动与旋转，双手分别抓住两个控制环块执行受约束旋转。通过`get_closed()`查询窗口是否已关闭。
 
-首次show仅在未显式调用set_physical_scale时继承SDK确定的同session创建来源窗口的缩放。显式设置的值优先，包括1.0。show_dialog只禁用直接父窗口；取消关闭时保持模态关系，成功关闭后恢复父窗口交互。模态窗口在World中置于前方，可独立拖动。
+首次`show()`使用显式设置的`physical_scale`，未设置时继承SDK确定的同会话来源窗口的缩放。`show_dialog(owner)`在UI线程启动一个嵌套事件循环，只禁用直接所有者。按钮或菜单回调可以打开对话框，对话框还可打开下一层。每层结束后恢复其所有者交互，调用继续执行。取消关闭时保持当前模态关系。模态窗口在World中置于前方，可独立拖动。请在普通事件回调中打开对话框，绘制及窗口提交阶段禁止进行模态等待。
 
 继承`container_control`的全部public属性访问、方法和事件；下表列出本类型自身声明或覆盖的成员。
 
@@ -2683,7 +2688,7 @@ on_input的回调签名为void(input_provider &source, input_event_t &event)。p
 
 声明：`class language_pack`。
 
-`get_current()`取得SDK当前语言包，默认根据系统语言选择。`load_directory(path)`从指定目录加载独立语言包，使用`en.json`提供基础文字。
+`get_current()`读取SDK编入静态库和DLL的语言包，默认根据系统语言选择。`load_directory(path)`从指定目录加载独立语言包，使用`en.json`提供基础文字。
 
 |声明|用途与调用语义|
 |---|---|

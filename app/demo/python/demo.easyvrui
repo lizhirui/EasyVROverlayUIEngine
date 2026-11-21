@@ -6,7 +6,7 @@
         "zh": "Python演示",
         "ja": "Pythonデモ"
     },
-    "category": "application",
+    "type": "application",
     "launch":
     {
         "runtime": "python",

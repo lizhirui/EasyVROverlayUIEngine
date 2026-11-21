@@ -1,4 +1,4 @@
-#include "application_catalog.h"
+#include "application_management.h"
 #include "easyvrui/serialization/wire_value.h"
 #include "easyvrui/common/require.h"
 #include "easyvrui/application.h"
@@ -49,7 +49,7 @@ namespace easyvrui
         REQUIRE(source.is_open(), error_key_t::operation_failed);
         json description = json::parse(source);
         REQUIRE(description.is_object(), error_key_t::operation_failed);
-        static constexpr array MANIFEST_FIELD_LIST{string_view{"id"}, string_view{"name"}, string_view{"category"}, string_view{"icon"}, string_view{"launch"}};
+        static constexpr array MANIFEST_FIELD_LIST{string_view{"id"}, string_view{"name"}, string_view{"type"}, string_view{"icon"}, string_view{"launch"}};
 
         for(const auto &field : description.items())
         {
@@ -128,26 +128,26 @@ namespace easyvrui
         result.name = (selected == name_map.end()) ? name_map.at("en") : selected->second;
         REQUIRE(!result.id.empty(), error_key_t::operation_failed);
 
-        if(description.contains("category"))
+        if(description.contains("type"))
         {
-            string category = read_text(description.at("category"));
+            string type = read_text(description.at("type"));
 
-            if(category == "application")
+            if(type == "application")
             {
-                result.category = application_category_t::application;
+                result.type = application_type_t::application;
             }
-            else if(category == "ime")
+            else if(type == "ime")
             {
-                result.category = application_category_t::ime;
+                result.type = application_type_t::ime;
             }
-            else if(category == "layout")
+            else if(type == "layout")
             {
-                result.category = application_category_t::layout;
+                result.type = application_type_t::layout;
             }
             else
             {
-                REQUIRE(category == "desktop", error_key_t::operation_failed);
-                result.category = application_category_t::desktop;
+                REQUIRE(type == "desktop", error_key_t::operation_failed);
+                result.type = application_type_t::desktop;
             }
         }
 

@@ -9,7 +9,7 @@ set(ENGINE_INTERFACE_HEADER_LIST
     drawing_path.h
     easyvrui.h
     easyvrui/application.h
-    easyvrui/application_catalog.h
+    easyvrui/application_management.h
     easyvrui/dialog/dialog_result.h
     easyvrui/common/color.h
     easyvrui/common/error.h

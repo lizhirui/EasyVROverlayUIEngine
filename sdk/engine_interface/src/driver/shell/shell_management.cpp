@@ -1,4 +1,4 @@
-#include "shell_catalog.h"
+#include "shell_management.h"
 #include "easyvrui/common/require.h"
 #include "drawing_image.h"
 #include "easyvrui/common/error.h"
@@ -31,7 +31,7 @@ using namespace std;
 
 namespace easyvrui
 {
-    class shell_catalog::implementation
+    class shell_management::implementation
     {
         private:
             static constexpr size_t MAXIMUM_CACHE_ENTRY_COUNT = 256u;
@@ -129,7 +129,7 @@ namespace easyvrui
             map<pair<filesystem::path, uint32_t>, shell_item_info_t> item_cache;
             mutex cache_lock;
             uint64_t cache_epoch = 0u;
-            friend class shell_catalog;
+            friend class shell_management;
 
             static shared_ptr<const drawing_image> convert_icon(HICON icon, uint32_t size)
             {
@@ -549,38 +549,38 @@ namespace easyvrui
             }
     };
 
-    shell_catalog::shell_catalog() : state(make_unique<implementation>())
+    shell_management::shell_management() : state(make_unique<implementation>())
     {
     }
 
-    shell_catalog::~shell_catalog() = default;
+    shell_management::~shell_management() = default;
 
-    shell_item_info_t shell_catalog::get_item_info(const filesystem::path &path, uint32_t icon_size, bool directory_hint)
+    shell_item_info_t shell_management::get_item_info(const filesystem::path &path, uint32_t icon_size, bool directory_hint)
     {
         return state->get_item_info(path, icon_size, directory_hint);
     }
 
-    optional<shell_item_info_t> shell_catalog::get_cached_item_info(const filesystem::path &path, uint32_t icon_size)
+    optional<shell_item_info_t> shell_management::get_cached_item_info(const filesystem::path &path, uint32_t icon_size)
     {
         return state->get_cached_item_info(path, icon_size);
     }
 
-    shell_visibility_t shell_catalog::get_visibility_setting() const
+    shell_visibility_t shell_management::get_visibility_setting() const
     {
         return state->get_visibility_setting();
     }
 
-    bool shell_catalog::is_path_visible(const filesystem::path &path, const shell_visibility_t &setting) const
+    bool shell_management::is_path_visible(const filesystem::path &path, const shell_visibility_t &setting) const
     {
         return state->is_path_visible(path, setting);
     }
 
-    void shell_catalog::clear_item_cache()
+    void shell_management::clear_item_cache()
     {
         state->clear_item_cache();
     }
 
-    vector<filesystem::path> shell_catalog::get_place_path_list() const
+    vector<filesystem::path> shell_management::get_place_path_list() const
     {
         vector<filesystem::path> result;
 
@@ -610,7 +610,7 @@ namespace easyvrui
         return result;
     }
 
-    bool shell_catalog::is_file_path_valid(const filesystem::path &path) const
+    bool shell_management::is_file_path_valid(const filesystem::path &path) const
     {
         if(path.empty())
         {
@@ -658,7 +658,7 @@ namespace easyvrui
         return true;
     }
 
-    wstring shell_catalog::get_modified_text(filesystem::file_time_type value) const
+    wstring shell_management::get_modified_text(filesystem::file_time_type value) const
     {
         auto time = chrono::system_clock::to_time_t(chrono::system_clock::now() + (value - chrono::file_clock::now()));
         tm local{};
@@ -686,7 +686,7 @@ namespace easyvrui
         return (wstring(date_buffer) + L" ") + time_buffer;
     }
 
-    wstring shell_catalog::get_size_text(uintmax_t value) const
+    wstring shell_management::get_size_text(uintmax_t value) const
     {
         static constexpr uintmax_t KILOBYTE = 1024u;
         uintmax_t count = (value / KILOBYTE) + (((value % KILOBYTE) == 0u) ? uintmax_t{0u} : uintmax_t{1u});
@@ -712,7 +712,7 @@ namespace easyvrui
         return text + L" KB";
     }
 
-    bool shell_catalog::is_filename_match(const filesystem::path &value, const u32string &pattern) const
+    bool shell_management::is_filename_match(const filesystem::path &value, const u32string &pattern) const
     {
         wstring filename = value.filename().wstring();
         wstring mask = convert_u32str_to_wstr(pattern);
@@ -760,7 +760,7 @@ namespace easyvrui
         return mask_index == mask.size();
     }
 
-    shared_ptr<const drawing_image> shell_catalog::get_dialog_icon(shell_dialog_icon_t value, uint32_t size)
+    shared_ptr<const drawing_image> shell_management::get_dialog_icon(shell_dialog_icon_t value, uint32_t size)
     {
         REQUIRE((size > 0u) && (size <= static_cast<uint32_t>(numeric_limits<int32_t>::max())), error_key_t::invalid_drawing_image);
         LPCWSTR resource = IDI_INFORMATION;

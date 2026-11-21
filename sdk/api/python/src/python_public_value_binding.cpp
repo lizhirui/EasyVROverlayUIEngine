@@ -2,7 +2,7 @@
 #include "python_diagnostic_binding.h"
 #include "python_error.h"
 #include "python_property_binding.h"
-#include "easyvrui/application_catalog.h"
+#include "easyvrui/application_management.h"
 #include "easyvrui/common/error.h"
 #include "easyvrui/common/error_diagnostic.h"
 #include "easyvrui/common/keyboard_key.h"
@@ -139,11 +139,11 @@ void python_public_value_binding::bind_keyboard_value(py::module_ &module)
 
 void python_public_value_binding::bind_application_value(py::module_ &module)
 {
-    py::enum_<easyvrui::application_category_t>(module, "application_category")
-    .value("application", easyvrui::application_category_t::application)
-    .value("ime", easyvrui::application_category_t::ime)
-    .value("layout", easyvrui::application_category_t::layout)
-    .value("desktop", easyvrui::application_category_t::desktop);
+    py::enum_<easyvrui::application_type_t>(module, "application_type")
+    .value("application", easyvrui::application_type_t::application)
+    .value("ime", easyvrui::application_type_t::ime)
+    .value("layout", easyvrui::application_type_t::layout)
+    .value("desktop", easyvrui::application_type_t::desktop);
     py::enum_<easyvrui::application_runtime_t>(module, "application_runtime")
     .value("native", easyvrui::application_runtime_t::native)
     .value("python", easyvrui::application_runtime_t::python);
@@ -194,7 +194,7 @@ void python_public_value_binding::bind_application_value(py::module_ &module)
     })
 
     .def_readwrite("argument_list", &easyvrui::application_entry_t::argument_list)
-    .def_readwrite("category", &easyvrui::application_entry_t::category);
+    .def_readwrite("type", &easyvrui::application_entry_t::type);
     module.def("read_application_entry", &easyvrui::read_application_entry, py::arg("manifest_path"), py::arg("language") = U"");
 }
 

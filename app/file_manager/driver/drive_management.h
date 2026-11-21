@@ -29,7 +29,7 @@ struct drive_entry_t
     bool volume_query_completed = false;
 };
 
-class drive_catalog
+class drive_management
 {
     public:
         static std::wstring get_byte_count_text(uint64_t byte_count);

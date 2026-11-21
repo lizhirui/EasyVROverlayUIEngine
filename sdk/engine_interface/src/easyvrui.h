@@ -3,7 +3,7 @@
 #include "drawing_image.h"
 #include "drawing_path.h"
 #include "easyvrui/application.h"
-#include "easyvrui/application_catalog.h"
+#include "easyvrui/application_management.h"
 #include "easyvrui/dialog/dialog_result.h"
 #include "easyvrui/common/color.h"
 #include "easyvrui/common/error.h"

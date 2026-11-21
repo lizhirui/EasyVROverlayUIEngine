@@ -114,7 +114,16 @@ namespace easyvrui
     {
         uint64_t id = next_id++;
         object_record_map.emplace(&item, object_record_t{id, 0u});
-        object_map.emplace(id, shared_ptr<control_base>(shared_ptr<control_base>{}, &item));
+
+        try
+        {
+            object_map.emplace(id, shared_ptr<control_base>(shared_ptr<control_base>{}, &item));
+        }
+        catch(...)
+        {
+            object_record_map.erase(&item);
+            throw;
+        }
     }
 
     void ui_runtime::unregister_control(control_base &item)

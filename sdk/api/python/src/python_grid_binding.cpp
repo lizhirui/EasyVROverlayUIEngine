@@ -16,6 +16,61 @@ using namespace std;
 
 namespace py = pybind11;
 
+class python_grid_binding::callback_slot
+{
+    private:
+        static constexpr char CALLBACK_MAP_ATTRIBUTE[] = "_grid_callback_map";
+        shared_ptr<PyObject> wrapper;
+        shared_ptr<PyObject> key;
+
+        py::object get_callback_map() const
+        {
+            auto owner = py::reinterpret_borrow<py::object>(wrapper.get())();
+            return owner.is_none() ? py::none() : py::getattr(owner, CALLBACK_MAP_ATTRIBUTE, py::none());
+        }
+
+    public:
+        callback_slot(py::handle owner, py::handle handler) : wrapper(retain_object(py::weakref(owner))), key(retain_object(py::int_(reinterpret_cast<uintptr_t>(this))))
+        {
+            auto map = get_callback_map();
+
+            if(map.is_none())
+            {
+                map = py::dict();
+                py::setattr(owner, CALLBACK_MAP_ATTRIBUTE, map);
+            }
+
+            map[py::handle(key.get())] = handler;
+        }
+
+        ~callback_slot()
+        {
+            if(Py_IsInitialized())
+            {
+                py::gil_scoped_acquire lock;
+
+                try
+                {
+                    auto map = get_callback_map();
+
+                    if(!map.is_none())
+                    {
+                        map.attr("pop")(py::handle(key.get()), py::none());
+                    }
+                }
+                catch(const py::error_already_set &)
+                {
+                }
+            }
+        }
+
+        py::object get_handler() const
+        {
+            auto map = get_callback_map();
+            return map.is_none() ? py::none() : map.attr("get")(py::handle(key.get()));
+        }
+};
+
 python_grid_hook &python_grid_binding::get_hook(easyvrui::grid &self)
 {
     auto hook = dynamic_cast<python_grid_hook *>(&self);
@@ -302,38 +357,42 @@ void python_grid_binding::bind_type_list(py::module_ &module)
         get_hook(self).render_cell_base(context, cell);
     });
 
-    type.def("set_data_provider", [](native_type &self, uint64_t count, py::object reader, py::object writer)
+    type.def("set_data_provider", [](py::object owner, uint64_t count, py::object reader, py::object writer)
     {
         if((PyCallable_Check(reader.ptr()) == 0) || (!writer.is_none() && (PyCallable_Check(writer.ptr()) == 0)))
         {
             python_error::raise_error(py::handle(PyExc_TypeError), "callable_required", {"reader/writer"});
         }
 
-        auto read = retain_object(reader);
+        auto read = make_shared<callback_slot>(owner, reader);
         native_type::value_writer_t write;
 
         if(!writer.is_none())
         {
-            auto retained = retain_object(writer);
+            auto retained = make_shared<callback_slot>(owner, writer);
 
             write = [retained](uint64_t row, uint64_t column, const easyvrui::grid_value_t &value, u32string &error)
             {
                 py::gil_scoped_acquire lock;
-                return get_write_result(py::reinterpret_borrow<py::object>(retained.get())(row, column, py::cast(value)), error);
+                auto handler = retained->get_handler();
+                return !handler.is_none() && get_write_result(handler(row, column, py::cast(value)), error);
             };
         }
 
-        self.set_data_provider(count, [read](uint64_t row, uint64_t column)
+        owner.cast<native_type &>().set_data_provider(count, [read](uint64_t row, uint64_t column)
         {
             py::gil_scoped_acquire lock;
-            return get_value(py::reinterpret_borrow<py::object>(read.get())(row, column));
+            auto handler = read->get_handler();
+            return handler.is_none() ? easyvrui::grid_value_t{u32string{}} : get_value(handler(row, column));
         },
         move(write));
     },
     py::arg("row_count"), py::arg("reader"), py::arg("writer") = py::none());
 
-    type.def("set_cell_renderer", [](native_type &self, py::object callback)
+    type.def("set_cell_renderer", [](py::object owner, py::object callback)
     {
+        auto &self = owner.cast<native_type &>();
+
         if(callback.is_none())
         {
             self.set_cell_renderer({});
@@ -345,18 +404,25 @@ void python_grid_binding::bind_type_list(py::module_ &module)
             python_error::raise_error(py::handle(PyExc_TypeError), "callable_required", {"renderer"});
         }
 
-        auto retained = retain_object(callback);
+        auto retained = make_shared<callback_slot>(owner, callback);
 
         self.set_cell_renderer([retained, &self](easyvrui::render_context &context, const easyvrui::grid_cell_render_t &cell)
         {
             py::gil_scoped_acquire lock;
-            invoke_renderer(py::handle(retained.get()), context, self, cell);
+            auto handler = retained->get_handler();
+
+            if(!handler.is_none())
+            {
+                invoke_renderer(handler, context, self, cell);
+            }
         });
     },
     py::arg("renderer"));
 
-    type.def("set_edit_validator", [](native_type &self, py::object callback)
+    type.def("set_edit_validator", [](py::object owner, py::object callback)
     {
+        auto &self = owner.cast<native_type &>();
+
         if(callback.is_none())
         {
             self.set_edit_validator({});
@@ -368,12 +434,13 @@ void python_grid_binding::bind_type_list(py::module_ &module)
             python_error::raise_error(py::handle(PyExc_TypeError), "callable_required", {"validator"});
         }
 
-        auto retained = retain_object(callback);
+        auto retained = make_shared<callback_slot>(owner, callback);
 
         self.set_edit_validator([retained](easyvrui::grid_cell_t cell, const easyvrui::grid_value_t &value, u32string &error)
         {
             py::gil_scoped_acquire lock;
-            return get_write_result(py::reinterpret_borrow<py::object>(retained.get())(cell, py::cast(value)), error);
+            auto handler = retained->get_handler();
+            return handler.is_none() || get_write_result(handler(cell, py::cast(value)), error);
         });
     },
     py::arg("validator"));

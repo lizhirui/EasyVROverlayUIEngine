@@ -27,13 +27,32 @@ shared_ptr<const drawing_image> desktop_icon::load(const filesystem::path &path,
     }
 
     HRESULT initialization = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    bool uninitialize = SUCCEEDED(initialization);
 
     if(FAILED(initialization) && (initialization != RPC_E_CHANGED_MODE))
     {
         return {};
     }
 
+    class apartment_scope
+    {
+        private:
+            bool initialized;
+
+        public:
+            explicit apartment_scope(bool initialized) : initialized(initialized)
+            {
+            }
+
+            ~apartment_scope()
+            {
+                if(initialized)
+                {
+                    CoUninitialize();
+                }
+            }
+    };
+
+    apartment_scope apartment(SUCCEEDED(initialization));
     shared_ptr<const drawing_image> result;
     Microsoft::WRL::ComPtr<IWICImagingFactory> factory;
     Microsoft::WRL::ComPtr<IWICBitmapDecoder> decoder;
@@ -111,18 +130,6 @@ shared_ptr<const drawing_image> desktop_icon::load(const filesystem::path &path,
                 result = make_shared<drawing_image>(target_width, target_height, move(pixel_data));
             }
         }
-    }
-
-    converter.Reset();
-    scaler.Reset();
-    frame.Reset();
-    decoder.Reset();
-    stream.Reset();
-    factory.Reset();
-
-    if(uninitialize)
-    {
-        CoUninitialize();
     }
 
     return result;

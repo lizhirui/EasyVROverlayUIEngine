@@ -18,6 +18,7 @@ namespace easyvrui
     class control_collection
     {
         private:
+            friend class control_access;
             container_control *owner;
             std::unordered_map<control *, std::shared_ptr<control>> ownership;
             vector<control *> entry_list;

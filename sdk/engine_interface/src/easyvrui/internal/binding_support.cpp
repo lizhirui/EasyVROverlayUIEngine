@@ -32,6 +32,16 @@ namespace easyvrui
         control_access::process_input(source, event);
     }
 
+    int32_t binding_support::visit_owned_control(const control_base &source, int32_t (*visit)(const std::shared_ptr<control> &, void *), void *context)
+    {
+        return control_access::visit_owned_control(source, visit, context);
+    }
+
+    int32_t binding_support::visit_owned_control(const control_collection &source, int32_t (*visit)(const std::shared_ptr<control> &, void *), void *context)
+    {
+        return control_access::visit_owned_control(source, visit, context);
+    }
+
     rectangle_t binding_support::get_input_rectangle(const control &source)
     {
         return control_access::get_input_rectangle(source);

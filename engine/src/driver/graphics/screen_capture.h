@@ -46,5 +46,6 @@ class screen_capture
         screen_capture &operator=(const screen_capture &) = delete;
         vector<screen_info_t> get_screen_list() const;
         void refresh_screen_list();
+        void release_screen(uint64_t screen_id);
         screen_surface_t capture_screen(uint64_t screen_id);
 };

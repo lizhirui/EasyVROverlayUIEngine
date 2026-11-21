@@ -680,8 +680,21 @@ namespace wire
 
     channel::channel() = default;
 
-    channel::channel(uintptr_t native) : state(make_unique<implementation>(static_cast<SOCKET>(native)))
+    channel::channel(uintptr_t native)
     {
+        SOCKET socket = static_cast<SOCKET>(native);
+
+        auto close_socket = [](const SOCKET *value)
+        {
+            if(*value != INVALID_SOCKET)
+            {
+                closesocket(*value);
+            }
+        };
+
+        unique_ptr<const SOCKET, decltype(close_socket)> socket_owner(&socket, close_socket);
+        state = make_unique<implementation>(socket);
+        socket_owner.release();
         set_timeout(implementation::DEFAULT_SOCKET_TIMEOUT_MILLISECOND);
     }
 
@@ -704,11 +717,12 @@ namespace wire
         addrinfo *address_list = nullptr;
         string service = to_string(port);
         int32_t address_error = getaddrinfo(host.c_str(), service.c_str(), &address_hint, &address_list);
+        unique_ptr<addrinfo, decltype(&freeaddrinfo)> address_owner(address_list, &freeaddrinfo);
         easyvrui::REQUIRE_TRANSPORT(address_error == 0, easyvrui::language_key_t::service_connection_failed, vector<string>{to_string(address_error)});
         SOCKET connected = INVALID_SOCKET;
         int32_t connection_error = 0;
 
-        for(addrinfo *address = address_list;address != nullptr;address = address->ai_next)
+        for(addrinfo *address = address_owner.get();address != nullptr;address = address->ai_next)
         {
             SOCKET candidate = ::socket(address->ai_family, address->ai_socktype, address->ai_protocol);
 
@@ -727,7 +741,6 @@ namespace wire
             closesocket(candidate);
         }
 
-        freeaddrinfo(address_list);
         easyvrui::REQUIRE_TRANSPORT(connected != INVALID_SOCKET, easyvrui::language_key_t::service_connection_failed, vector<string>{to_string(connection_error)});
         channel result(static_cast<uintptr_t>(connected));
         result.state->start_tls(host, public_key_fingerprint);

@@ -13,6 +13,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <unordered_map>
 
@@ -156,6 +157,7 @@ class keyboard_decoder::implementation
                 return {};
             }
 
+            unique_ptr<remove_pointer_t<HKEY>, decltype(&RegCloseKey)> registry_owner(registry, &RegCloseKey);
             wstring file;
 
             for(uint32_t index = 0u;;index++)
@@ -186,7 +188,6 @@ class keyboard_decoder::implementation
                 }
             }
 
-            RegCloseKey(registry);
             return file;
         }
 

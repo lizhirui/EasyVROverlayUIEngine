@@ -9,6 +9,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <winnetwk.h>
+#include <wrl/client.h>
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -470,19 +471,18 @@ namespace easyvrui
                     image_index = information.iIcon;
                 }
 
-                IShellItem *item = nullptr;
+                Microsoft::WRL::ComPtr<IShellItem> item;
 
-                if((!drive && !use_file_attribute) && SUCCEEDED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&item))))
+                if((!drive && !use_file_attribute) && SUCCEEDED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.GetAddressOf()))))
                 {
                     PWSTR display_name = nullptr;
+                    HRESULT status = item->GetDisplayName(SIGDN_NORMALDISPLAY, &display_name);
+                    unique_ptr<wchar_t, decltype(&CoTaskMemFree)> name_owner(display_name, &CoTaskMemFree);
 
-                    if(SUCCEEDED(item->GetDisplayName(SIGDN_NORMALDISPLAY, &display_name)))
+                    if(SUCCEEDED(status) && name_owner)
                     {
-                        result.display_name = display_name;
-                        CoTaskMemFree(display_name);
+                        result.display_name = name_owner.get();
                     }
-
-                    item->Release();
                 }
 
                 if((image_index < 0) && (path.root_path() == path))
@@ -587,11 +587,12 @@ namespace easyvrui
         for(const KNOWNFOLDERID &folder : {FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads})
         {
             PWSTR path = nullptr;
+            HRESULT status = SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, nullptr, &path);
+            unique_ptr<wchar_t, decltype(&CoTaskMemFree)> path_owner(path, &CoTaskMemFree);
 
-            if(SUCCEEDED(SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, nullptr, &path)))
+            if(SUCCEEDED(status) && path_owner)
             {
-                result.emplace_back(path);
-                CoTaskMemFree(path);
+                result.emplace_back(path_owner.get());
             }
         }
 

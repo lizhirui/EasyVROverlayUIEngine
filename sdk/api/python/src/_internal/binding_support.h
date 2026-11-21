@@ -5,6 +5,7 @@
 #include <json.hpp>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@ namespace easyvrui
     struct provider_info_t;
     class control_base;
     class control;
+    class control_collection;
     class window;
     struct control_input_event_args_t;
 
@@ -28,6 +30,8 @@ namespace easyvrui
 
         public:
             ENGINE_INTERFACE_API static void process_input(control_base &source, control_input_event_args_t &event);
+            ENGINE_INTERFACE_API static int32_t visit_owned_control(const control_base &source, int32_t (*visit)(const std::shared_ptr<control> &, void *), void *context);
+            ENGINE_INTERFACE_API static int32_t visit_owned_control(const control_collection &source, int32_t (*visit)(const std::shared_ptr<control> &, void *), void *context);
             ENGINE_INTERFACE_API static rectangle_t get_input_rectangle(const control &source);
             ENGINE_INTERFACE_API static double get_content_top(const control &source);
             ENGINE_INTERFACE_API static void shutdown_application();

@@ -5,6 +5,7 @@
 #include "easyvrui/control/control_base.h"
 #include "easyvrui/render/render_context.h"
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -28,6 +29,8 @@ namespace easyvrui
             ENGINE_INTERFACE_API static rectangle_t get_input_rectangle(const control &source);
             ENGINE_INTERFACE_API static double get_content_top(const control &source);
             ENGINE_INTERFACE_API static bool is_modal(const window &source);
+            static int32_t visit_owned_control(const control_base &source, int32_t (*visit)(const std::shared_ptr<control> &, void *), void *context);
+            static int32_t visit_owned_control(const control_collection &source, int32_t (*visit)(const std::shared_ptr<control> &, void *), void *context);
             ENGINE_INTERFACE_API static std::vector<control *> get_active_control_list(const container_control &source);
             ENGINE_INTERFACE_API static bool is_control_active(const container_control &source, const control &item);
             ENGINE_INTERFACE_API static std::optional<rectangle_t> get_managed_control_rectangle(const container_control &source, const control &item, const rectangle_t &rectangle);

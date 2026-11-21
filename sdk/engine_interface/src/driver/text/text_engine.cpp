@@ -41,6 +41,7 @@ class text_engine::implementation
         static constexpr char32_t SUPPLEMENTARY_FIRST = 0x10000u;
         static constexpr char32_t SURROGATE_PAYLOAD_MASK = 0x3ffu;
         static constexpr uint32_t SURROGATE_PAYLOAD_BIT_COUNT = 10u;
+        static constexpr size_t MAXIMUM_FORMAT_COUNT = 128u;
         mutex state_mutex;
         ComPtr<IDWriteFactory> factory;
         map<tuple<u32string, uint64_t, bool, bool>, ComPtr<IDWriteTextFormat>> format_cache;
@@ -143,6 +144,12 @@ class text_engine::implementation
                 auto font_family = convert_text(family);
                 CHECK_RESULT(factory->CreateTextFormat(font_family.c_str(), nullptr, bold ? DWRITE_FONT_WEIGHT_BOLD : DWRITE_FONT_WEIGHT_NORMAL, italic ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, static_cast<float>(size), L"", format.GetAddressOf()));
                 CHECK_RESULT(format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP));
+
+                if(format_cache.size() >= MAXIMUM_FORMAT_COUNT)
+                {
+                    format_cache.clear();
+                }
+
                 found = format_cache.emplace(move(key), move(format)).first;
             }
 

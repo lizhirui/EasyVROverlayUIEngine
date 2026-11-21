@@ -129,6 +129,7 @@ class graphics_renderer::implementation
         static constexpr chrono::milliseconds INITIAL_RECOVERY_DELAY{250};
         static constexpr chrono::milliseconds MAXIMUM_RECOVERY_DELAY{4000};
         static constexpr char CHECK_DEVICE_OPERATION[] = "ID3D11Device::GetDeviceRemovedReason";
+        static constexpr size_t MAXIMUM_FORMAT_COUNT = 128u;
         int32_t adapter;
         device_mode_t mode;
         bool recovery_pending = false;
@@ -170,6 +171,28 @@ class graphics_renderer::implementation
             return found->second;
         }
 
+        void discard_unused_screen_list(const vector<uint64_t> &screen_id_list)
+        {
+            for(uint64_t id : screen_id_list)
+            {
+                bool used = any_of(window_screen_id_map.begin(), window_screen_id_map.end(), [id](const auto &window)
+                {
+                    return find(window.second.begin(), window.second.end(), id) != window.second.end();
+                });
+
+                if(!used)
+                {
+                    screen_bitmap_map.erase(id);
+                    frame_screen_map.erase(id);
+
+                    if(capture != nullptr)
+                    {
+                        capture->release_screen(id);
+                    }
+                }
+            }
+        }
+
         bool update_window_screen_state(const window_surface_t &item)
         {
             bool source_changed = !window_source_revision_map.contains(item.id) || (window_source_revision_map.at(item.id) != item.revision);
@@ -192,7 +215,9 @@ class graphics_renderer::implementation
                 }
 
                 auto &id_list = window_screen_id_map[item.id];
-                id_list.assign(screen_id_set.begin(), screen_id_set.end());
+                vector<uint64_t> previous(screen_id_set.begin(), screen_id_set.end());
+                id_list.swap(previous);
+                discard_unused_screen_list(previous);
                 window_source_revision_map[item.id] = item.revision;
             }
 
@@ -359,6 +384,12 @@ class graphics_renderer::implementation
             ComPtr<IDWriteTextFormat> result;
             CHECK_HRESULT(writing->CreateTextFormat(family.c_str(), nullptr, face.bold ? DWRITE_FONT_WEIGHT_BOLD : DWRITE_FONT_WEIGHT_NORMAL, face.italic ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, static_cast<float>(face.size), DEFAULT_TEXT_LOCALE, (&result)), CREATE_TEXT_FORMAT_OPERATION);
             result->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+
+            if(format_cache.size() >= MAXIMUM_FORMAT_COUNT)
+            {
+                format_cache.clear();
+            }
+
             format_cache.emplace(face, result);
             return result;
         }
@@ -873,9 +904,9 @@ class graphics_renderer::implementation
             release_device();
         }
 
-        void set_capture(screen_capture &value)
+        void set_capture(screen_capture *value)
         {
-            capture = &value;
+            capture = value;
         }
 
         bool is_recovery_pending() const
@@ -1027,7 +1058,12 @@ class graphics_renderer::implementation
             target_map.erase(window);
             window_node_cache.erase(window);
             window_screen_map.erase(window);
-            window_screen_id_map.erase(window);
+
+            if(auto removed = window_screen_id_map.extract(window); removed)
+            {
+                discard_unused_screen_list(removed.mapped());
+            }
+
             window_source_revision_map.erase(window);
             format_cache.clear();
         }
@@ -1091,7 +1127,22 @@ class graphics_renderer::implementation
             size_t height = description.Height;
             vector<uint8_t> result(get_texture_byte_count(width, height));
             D3D11_MAPPED_SUBRESOURCE mapped{};
-            CHECK_HRESULT(gpu_context->Map(copy.Get(), 0u, D3D11_MAP_READ, 0u, &mapped), READ_WINDOW_TEXTURE_OPERATION);
+            HRESULT status = gpu_context->Map(copy.Get(), 0u, D3D11_MAP_READ, 0u, &mapped);
+
+            try
+            {
+                CHECK_HRESULT(status, READ_WINDOW_TEXTURE_OPERATION);
+            }
+            catch(...)
+            {
+                if(SUCCEEDED(status))
+                {
+                    gpu_context->Unmap(copy.Get(), 0u);
+                }
+
+                throw;
+            }
+
             size_t row_size = width * TEXTURE_PIXEL_BYTE_COUNT;
             size_t row_pitch = mapped.RowPitch;
 
@@ -1108,7 +1159,7 @@ class graphics_renderer::implementation
 
 graphics_renderer::graphics_renderer(int32_t adapter, device_mode_t mode) : state(make_unique<implementation>(adapter, mode)), capture(make_unique<screen_capture>(*this))
 {
-    state->set_capture(*capture);
+    state->set_capture(capture.get());
 }
 
 graphics_renderer::~graphics_renderer() = default;
@@ -1122,6 +1173,7 @@ bool graphics_renderer::prepare_frame()
 {
     if(state->is_recovery_pending())
     {
+        state->set_capture(nullptr);
         capture.reset();
     }
 
@@ -1130,7 +1182,7 @@ bool graphics_renderer::prepare_frame()
     if(ready && !capture)
     {
         capture = make_unique<screen_capture>(*this);
-        state->set_capture(*capture);
+        state->set_capture(capture.get());
     }
 
     return ready;

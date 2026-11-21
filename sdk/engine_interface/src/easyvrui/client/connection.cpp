@@ -81,14 +81,16 @@ namespace easyvrui
 
                 if(type == message_type_key_t::response)
                 {
-                    if(synchronous_id == message.value(get_common_key(common_key_t::id), uint64_t{0u}))
+                    uint64_t id = message.value(get_common_key(common_key_t::id), uint64_t{0u});
+
+                    if(synchronous_id == id)
                     {
                         if(!synchronous_response)
                         {
                             synchronous_response.emplace(move(message));
                         }
                     }
-                    else
+                    else if(pending.contains(id))
                     {
                         response_list.push_back({next_sequence++, move(message)});
                     }
@@ -413,6 +415,7 @@ namespace easyvrui
 
         auto retired = state;
         deque<implementation::queued_callback_t> abandoned;
+        decltype(retired->pending) pending;
         {
             lock_guard lock(retired->gate);
             retired->accept_callback_flag = false;
@@ -420,11 +423,10 @@ namespace easyvrui
             retired->session_generation++;
             retired->clear_receive_queue();
             abandoned.swap(retired->callback_list);
+            pending.swap(retired->pending);
         }
 
         retired->ready.notify_all();
-        auto pending = move(retired->pending);
-        retired->pending.clear();
         abandoned.clear();
         pending.clear();
         event_callback = {};
@@ -475,6 +477,7 @@ namespace easyvrui
 
         if(completion)
         {
+            lock_guard lock(state->gate);
             state->pending.emplace(id, move(completion));
         }
 
@@ -484,7 +487,12 @@ namespace easyvrui
         }
         catch(...)
         {
-            state->pending.erase(id);
+            decltype(state->pending)::node_type abandoned;
+            {
+                lock_guard lock(state->gate);
+                abandoned = state->pending.extract(id);
+            }
+
             throw;
         }
 
@@ -605,6 +613,7 @@ namespace easyvrui
         for(;;)
         {
             json message;
+            function<void(const json &)> completion;
             bool response;
             {
                 lock_guard lock(owner->gate);
@@ -624,22 +633,29 @@ namespace easyvrui
 
                 message = move(queue.front().message);
                 queue.pop_front();
-            }
 
-            if(response)
-            {
-                auto found = owner->pending.find(message.value(get_common_key(common_key_t::id), uint64_t{}));
-
-                if(found != owner->pending.end())
+                if(response)
                 {
-                    auto callback = move(found->second);
-                    owner->pending.erase(found);
-                    callback(message);
+                    auto found = owner->pending.find(message.value(get_common_key(common_key_t::id), uint64_t{}));
+
+                    if(found != owner->pending.end())
+                    {
+                        completion = move(found->second);
+                        owner->pending.erase(found);
+                    }
                 }
             }
-            else if(auto callback = event_callback)
+
+            if(completion)
             {
-                callback(message);
+                completion(message);
+            }
+            else if(!response)
+            {
+                if(auto callback = event_callback)
+                {
+                    callback(message);
+                }
             }
         }
 
@@ -752,8 +768,11 @@ namespace easyvrui
                     error = json{{get_common_key(common_key_t::language_key), get_language_key(error_key_t::operation_failed)}};
                 }
 
-                auto pending = move(owner->pending);
-                owner->pending.clear();
+                decltype(owner->pending) pending;
+                {
+                    lock_guard lock(owner->gate);
+                    pending.swap(owner->pending);
+                }
 
                 for(auto &[id, callback] : pending)
                 {

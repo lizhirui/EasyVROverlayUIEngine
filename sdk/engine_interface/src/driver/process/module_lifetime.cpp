@@ -53,14 +53,22 @@ class module_lifetime::implementation
             }
         }
 
-        void schedule_release()
+        static void schedule_release(unique_ptr<implementation> pending) noexcept
         {
-            if(DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &thread, SYNCHRONIZE, FALSE, 0u) == FALSE)
+            if(DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &pending->thread, SYNCHRONIZE, FALSE, 0u) == FALSE)
             {
-                return;
+                pending->thread = OpenThread(SYNCHRONIZE, FALSE, GetCurrentThreadId());
+
+                if(pending->thread == nullptr)
+                {
+                    // Keep the DLL loaded while this thread can still run its cleanup code.
+                    pending->module = nullptr;
+                    return;
+                }
             }
 
-            SetThreadpoolWait(wait, thread, nullptr);
+            auto release = pending.release();
+            SetThreadpoolWait(release->wait, release->thread, nullptr);
         }
 };
 
@@ -70,6 +78,5 @@ module_lifetime::module_lifetime() : state(make_unique<implementation>())
 
 module_lifetime::~module_lifetime()
 {
-    auto pending = state.release();
-    pending->schedule_release();
+    implementation::schedule_release(move(state));
 }

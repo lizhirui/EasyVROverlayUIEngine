@@ -22,9 +22,9 @@ namespace easyvrui
     control_base::control_base(const u32string &name, const u32string &type) : NAME(name), TYPE(type), owner_runtime(&ui_runtime::get_current()), owner_thread(this_thread::get_id()), runtime_lifetime(owner_runtime->lifetime), dispatch_lifetime(make_shared<uint8_t>(uint8_t{})), dispatch_token(dispatch_lifetime)
     {
         validate_name(this->NAME);
+        owner_dispatcher = owner_runtime->get_connection().get_dispatcher();
         owner_runtime->register_control(*this);
         object_id = owner_runtime->get_id(*this);
-        owner_dispatcher = owner_runtime->get_connection().get_dispatcher();
     }
 
     const u32string &control_base::get_name() const

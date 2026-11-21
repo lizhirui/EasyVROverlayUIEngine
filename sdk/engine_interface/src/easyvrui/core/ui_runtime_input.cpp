@@ -534,7 +534,12 @@ namespace easyvrui
             emit_event(*old, control_input_type_t::focus_out, old->on_focus_out);
         }
 
-        if((((current && (old != current)) && (state->window_focus_map[window] == id)) && (state->window_focus_revision_map[window] == revision)) && is_interactable(*current))
+        auto selected = state->window_focus_map.find(window);
+        auto updated = state->window_focus_revision_map.find(window);
+        bool same_focus = (selected != state->window_focus_map.end()) && (selected->second == id);
+        bool same_revision = (updated != state->window_focus_revision_map.end()) && (updated->second == revision);
+
+        if(((current && (old != current)) && (same_focus && same_revision)) && is_interactable(*current))
         {
             notify_changed(*current);
             emit_event(*current, control_input_type_t::focus_in, current->on_focus_in);

@@ -1,13 +1,74 @@
 #include "control_access.h"
+#include "easyvrui/control/menubar.h"
 #include "easyvrui/control/numericupdown.h"
 #include "easyvrui/control/tabcontrol.h"
 #include "easyvrui/control/window.h"
 #include <cstddef>
 #include <memory>
+#include <thread>
 #include <vector>
 
 namespace easyvrui
 {
+    int32_t control_access::visit_owned_control(const control_base &source, int32_t (*visit)(const std::shared_ptr<control> &, void *), void *context)
+    {
+        if(source.owner_thread != std::this_thread::get_id())
+        {
+            return 0;
+        }
+
+        if(auto surface = dynamic_cast<const window *>(&source); surface && (surface->menu.use_count() == 1L))
+        {
+            int32_t status = visit(surface->menu, context);
+
+            if(status != 0)
+            {
+                return status;
+            }
+        }
+
+        const control_collection *collection = nullptr;
+
+        if(auto tabs = dynamic_cast<const tabcontrol *>(&source))
+        {
+            collection = &tabs->page_list;
+        }
+        else if(auto owner = dynamic_cast<const container_control *>(&source))
+        {
+            collection = owner->control_list.get();
+        }
+
+        return collection ? visit_owned_control(*collection, visit, context) : 0;
+    }
+
+    int32_t control_access::visit_owned_control(const control_collection &source, int32_t (*visit)(const std::shared_ptr<control> &, void *), void *context)
+    {
+        if(source.owner->owner_thread != std::this_thread::get_id())
+        {
+            return 0;
+        }
+
+        const auto *surface = dynamic_cast<const window *>(source.owner);
+
+        for(const auto &[item, owned] : source.ownership)
+        {
+            bool same_menu_owner = ((surface && (surface->control_list.get() == &source)) && (surface->menu.get() == item)) && (!surface->menu.owner_before(owned) && !owned.owner_before(surface->menu));
+            // The window's menu field and control list can share one trampoline reference.
+
+            if(owned.use_count() == (same_menu_owner ? 2L : 1L))
+            {
+                int32_t status = visit(owned, context);
+
+                if(status != 0)
+                {
+                    return status;
+                }
+            }
+        }
+
+        return 0;
+    }
+
     bool control_access::is_modal(const window &source)
     {
         return source.dialog;

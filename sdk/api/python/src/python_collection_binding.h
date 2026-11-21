@@ -2,6 +2,13 @@
 
 #include <pybind11/pybind11.h>
 #include <cstddef>
+#include <cstdint>
+#include <memory>
+
+namespace easyvrui
+{
+    class control;
+}
 
 class python_collection_binding
 {
@@ -11,6 +18,7 @@ class python_collection_binding
 
         static std::size_t get_index(pybind11::ssize_t index, std::size_t count, bool inserting = false);
         static bool get_python_dictionary_visited(PyObject *self, traverseproc callback);
+        static int32_t visit_trampoline(const std::shared_ptr<easyvrui::control> &item, void *state);
 
     public:
         static void configure_gc_type(PyHeapTypeObject *type);

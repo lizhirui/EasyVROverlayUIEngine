@@ -307,14 +307,16 @@ class screen_capture::implementation
                 }
             }
 
-            HRESULT result = item.output->DuplicateOutput(item.capture_device.Get(), (&item.duplication));
+            ComPtr<IDXGIOutputDuplication> duplication;
+            HRESULT result = item.output->DuplicateOutput(item.capture_device.Get(), (&duplication));
 
             if(SUCCEEDED(result))
             {
                 DXGI_OUTDUPL_DESC description{};
-                item.duplication->GetDesc(&description);
-                item.rotation = description.Rotation;
+                duplication->GetDesc(&description);
                 item.pointer = make_unique<screen_pointer>(share_device());
+                item.rotation = description.Rotation;
+                item.duplication = move(duplication);
             }
 
             return static_cast<int32_t>(result);
@@ -530,6 +532,19 @@ class screen_capture::implementation
             create_output_list();
         }
 
+        void release_screen(uint64_t screen_id)
+        {
+            if(screen_id < static_cast<uint64_t>(output_list.size()))
+            {
+                auto &item = output_list[static_cast<size_t>(screen_id)];
+                set_unavailable(item, 0);
+                item.capture_context.Reset();
+                item.capture_device.Reset();
+                vector<uint8_t>{}.swap(item.pointer_buffer);
+                item.retry_after = {};
+            }
+        }
+
         screen_surface_t capture_screen(uint64_t screen_id)
         {
             if(screen_id >= static_cast<uint64_t>(output_list.size()))
@@ -667,6 +682,11 @@ vector<screen_info_t> screen_capture::get_screen_list() const
 void screen_capture::refresh_screen_list()
 {
     state->refresh_screen_list();
+}
+
+void screen_capture::release_screen(uint64_t screen_id)
+{
+    state->release_screen(screen_id);
 }
 
 screen_surface_t screen_capture::capture_screen(uint64_t screen_id)

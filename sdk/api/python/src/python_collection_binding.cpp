@@ -10,6 +10,7 @@
 #include "easyvrui/control/tabpage.h"
 #include "easyvrui/control/tabpage_collection.h"
 #include "easyvrui/control/tabcontrol.h"
+#include "_internal/binding_support.h"
 #include <Python.h>
 #include <pybind11/stl.h>
 #include <algorithm>
@@ -18,6 +19,7 @@
 #include <memory>
 #include <string>
 #include <type_traits>
+#include <utility>
 
 namespace py = pybind11;
 using namespace std;
@@ -41,6 +43,14 @@ bool python_collection_binding::get_python_dictionary_visited(PyObject *self, tr
     return ((base != nullptr) && (base != type)) && (type->tp_dictoffset != base->tp_dictoffset);
 }
 
+int32_t python_collection_binding::visit_trampoline(const shared_ptr<easyvrui::control> &item, void *state)
+{
+    // A trampoline's shared-pointer deleter holds one reference to its Python object.
+    auto *owner = get_deleter<py::detail::smart_holder_type_caster_support::shared_ptr_trampoline_self_life_support>(item);
+    const auto &traversal = *static_cast<pair<visitproc, void *> *>(state);
+    return owner ? traversal.first(owner->self, traversal.second) : 0;
+}
+
 int python_collection_binding::traverse_owner(PyObject *self, visitproc visit, void *argument)
 {
     // Python subtype_traverse visits its managed dictionary before the base slot.
@@ -49,6 +59,39 @@ int python_collection_binding::traverse_owner(PyObject *self, visitproc visit, v
     if(result != 0)
     {
         return result;
+    }
+
+    auto *instance = reinterpret_cast<py::detail::instance *>(self);
+    pair<visitproc, void *> context{visit, argument};
+
+    for(auto &value : py::detail::values_and_holders(instance))
+    {
+        if(!value || !value.holder_constructed())
+        {
+            continue;
+        }
+
+        const auto &type = *value.type->cpptype;
+        const easyvrui::control_collection *collection = nullptr;
+
+        if(type == typeid(easyvrui::control_collection))
+        {
+            collection = value.value_ptr<easyvrui::control_collection>();
+        }
+        else if(type == typeid(easyvrui::tabpage_collection))
+        {
+            collection = value.value_ptr<easyvrui::tabpage_collection>();
+        }
+
+        if(collection && !value.holder<py::smart_holder>().vptr_is_using_noop_deleter)
+        {
+            int32_t status = easyvrui::binding_support::visit_owned_control(*collection, &visit_trampoline, &context);
+
+            if(status != 0)
+            {
+                return status;
+            }
+        }
     }
 
     return py::detail::with_internals([&](py::detail::internals &state)
@@ -74,7 +117,29 @@ int python_collection_binding::traverse_owner(PyObject *self, visitproc visit, v
 
 int python_collection_binding::traverse_control_owner(PyObject *self, visitproc visit, void *argument)
 {
-    return get_python_dictionary_visited(self, &traverse_control_owner) ? visit(reinterpret_cast<PyObject *>(Py_TYPE(self)), argument) : py::detail::pybind11_traverse(self, visit, argument);
+    int32_t status = get_python_dictionary_visited(self, &traverse_control_owner) ? visit(reinterpret_cast<PyObject *>(Py_TYPE(self)), argument) : py::detail::pybind11_traverse(self, visit, argument);
+
+    if(status != 0)
+    {
+        return status;
+    }
+
+    py::detail::make_caster<easyvrui::control_base> instance;
+
+    if(!instance.load(py::handle(self), false))
+    {
+        return 0;
+    }
+
+    auto *source = py::detail::cast_op<easyvrui::control_base *>(instance);
+
+    if(source == nullptr)
+    {
+        return 0;
+    }
+
+    pair<visitproc, void *> context{visit, argument};
+    return easyvrui::binding_support::visit_owned_control(*source, &visit_trampoline, &context);
 }
 
 int python_collection_binding::clear_owner(PyObject *self)

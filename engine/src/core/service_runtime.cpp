@@ -659,7 +659,7 @@ json service_runtime::present(uint64_t session, const json &request)
         }
         else
         {
-            REQUIRE(reference.has_value(), error_key_t::invalid_reference_object_type);
+            REQUIRE(reference.has_value(), error_key_t::invalid_reference_object);
             next->reference = *reference;
         }
 
@@ -888,8 +888,29 @@ json service_runtime::dispatch(uint64_t session, const json &request, process_id
 
         auto lock_position = request.find(get_common_key(common_key_t::lock_position));
         REQUIRE((lock_position == request.end()) || lock_position->is_boolean(), error_key_t::control_focus_failed);
-        pointer.capture = pointer.hover;
-        pointer.capture_lock_position = request.value(get_common_key(common_key_t::lock_position), false);
+        bool locked = request.value(get_common_key(common_key_t::lock_position), false);
+        auto capture = *pointer.hover;
+        const auto &surface = *surface_map.at(id);
+        auto read_anchor = [&](common_key_t key, double position, double extent) -> optional<surface_hit_t::anchor_t>
+        {
+            auto value = request.find(get_common_key(key));
+
+            if(value == request.end())
+            {
+                return nullopt;
+            }
+
+            REQUIRE(locked && value->is_string(), error_key_t::control_focus_failed);
+            const auto &name = value->get_ref<const string &>();
+            REQUIRE(((name == "min") || (name == "center")) || (name == "max"), error_key_t::control_focus_failed);
+            double fraction = (name == "center") ? 0.5 : ((name == "max") ? 1.0 : 0.0);
+            return surface_hit_t::anchor_t{fraction, position - (extent * fraction)};
+        };
+
+        capture.anchor_x = read_anchor(common_key_t::lock_anchor_x, capture.left, static_cast<double>(surface.width));
+        capture.anchor_y = read_anchor(common_key_t::lock_anchor_y, capture.top, static_cast<double>(surface.height));
+        pointer.capture = capture;
+        pointer.capture_lock_position = locked;
         return nullptr;
     }
 
@@ -1302,7 +1323,14 @@ service_frame_t service_runtime::get_frame_snapshot() const
             continue;
         }
 
-        vec3_t local = get_surface_local_point(*surface, get_physical_width(*surface), pointer.capture->left, pointer.capture->top);
+        auto project_axis = [](double position, double extent, const optional<surface_hit_t::anchor_t> &anchor)
+        {
+            return anchor ? clamp((extent * anchor->fraction) + anchor->offset, 0.0, nextafter(extent, 0.0)) : position;
+        };
+
+        double left = project_axis(pointer.capture->left, static_cast<double>(surface->width), pointer.capture->anchor_x);
+        double top = project_axis(pointer.capture->top, static_cast<double>(surface->height), pointer.capture->anchor_y);
+        vec3_t local = get_surface_local_point(*surface, get_physical_width(*surface), left, top);
         vec3_t delta = transform->transform_point(local) - pointer.origin;
         double distance = delta.get_length();
 
@@ -1312,6 +1340,8 @@ service_frame_t service_runtime::get_frame_snapshot() const
         }
 
         pointer.direction = delta * (1.0 / distance);
+        pointer.capture->left = left;
+        pointer.capture->top = top;
         pointer.capture->distance = distance;
         pointer.hover = pointer.capture;
     }

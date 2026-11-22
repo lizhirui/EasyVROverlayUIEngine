@@ -29,10 +29,12 @@ japanese_candidate_ui::japanese_candidate_ui(const std::u32string &name) : easyv
     this->set_position(easyvrui::vec3_t{0.0, 0.0, 0.0});
     this->set_rect(easyvrui::rectangle_t{0ull, 0ull, 1360ull, 48ull});
     this->set_resizable(false);
+    this->set_rotatable(false);
+    this->set_scalable(false);
     this->set_show_close_button(false);
     this->set_show_title_bar(false);
     this->set_title(std::u32string{U"EasyVRUI\U000065e5\U0000672c\U00008a9e", std::size_t{11u}});
-    this->set_tracking_mode_set(std::set<easyvrui::reference_object_type_t>{});
+    this->set_tracking_mode_set(std::set<easyvrui::reference_object_t>{});
     this->blank_label_preedit->set_rect(easyvrui::rectangle_t{4ull, 0ull, 920ull, 24ull});
     this->button_mode->set_background_color(uint32_t{472926719u});
     this->button_mode->set_font(easyvrui::font_t{std::u32string{U"Yu Gothic UI", std::size_t{12u}}, 18ull, false, false});

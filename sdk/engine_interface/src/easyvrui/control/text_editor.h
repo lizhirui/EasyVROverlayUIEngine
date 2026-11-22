@@ -2,6 +2,7 @@
 
 #include "engine_interface_api.h"
 #include "text_control.h"
+#include "text_layout.h"
 #include "render/render_context.h"
 #include "event/event_container.h"
 #include <cstddef>
@@ -9,6 +10,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace easyvrui
@@ -22,13 +24,6 @@ namespace easyvrui
             friend class textbox;
             friend class ui_runtime;
             friend class control_access;
-
-            struct line_layout_t
-            {
-                size_t start = 0u;
-                size_t end = 0u;
-                double width = 0.0;
-            };
 
             struct edit_record_t
             {
@@ -57,6 +52,10 @@ namespace easyvrui
             bool read_only = false;
             bool selectable = true;
             double trailing_width = 0.0;
+            bool align_text = false;
+            horizontal_alignment_t horizontal_alignment = horizontal_alignment_t::left;
+            vertical_alignment_t vertical_alignment = vertical_alignment_t::center;
+            bool caret_at_wrapped_end = false;
             bool multiline = false;
             bool horizontal_scrollbar_visible = false;
             bool vertical_scrollbar_visible = false;
@@ -64,8 +63,10 @@ namespace easyvrui
             std::function<double(const u32string &, const font_t &)> measure_handler;
             std::function<uint64_t(const u32string &, const font_t &, double)> hit_test_handler;
             mutable render_context *measure_context = nullptr;
-            mutable std::vector<line_layout_t> line_list;
+            mutable std::vector<text_line_t> line_list;
             mutable font_t layout_font;
+            mutable double layout_width = 0.0;
+            mutable double layout_height = 0.0;
             mutable bool layout_dirty = true;
             mutable double content_width = 0.0;
             mutable double scroll_x = 0.0;
@@ -87,9 +88,18 @@ namespace easyvrui
             bool restore_edit(bool forward);
             const std::vector<uint64_t> &get_boundary_list() const;
             void update_edited_boundary_list(size_t start, const u32string &value);
+            bool get_wrap_enabled() const;
             void update_layout() const;
+            double get_caret_offset(const text_line_t &line, size_t position) const;
+            double get_line_left(size_t line, double viewport_width) const;
+            double get_block_top(double viewport_height) const;
+            rectangle_t get_input_rectangle() const;
             render_rectangle_t get_text_viewport() const;
             size_t get_line_index(uint64_t position) const;
+            size_t get_caret_line() const;
+            bool is_wrapped_line_end(size_t line, uint64_t position) const;
+            std::pair<uint64_t, bool> get_text_hit(double local_x, double local_y) const;
+            void apply_selection(uint64_t anchor, uint64_t active, bool at_wrapped_end);
             uint64_t get_line_text_index(size_t line, double x) const;
             void clamp_scroll() const;
             void ensure_caret_visible() const;

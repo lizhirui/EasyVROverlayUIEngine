@@ -1,4 +1,4 @@
-from easyvrui import get_reference_object_type_name
+from easyvrui import get_user_error_message, reference_object
 from weakref import ref
 from easyvrui.common.font import font
 from easyvrui.dialog.font_dialog import font_dialog
@@ -10,6 +10,8 @@ from demo.drawing_control import drawing_control
 from demo.meter_control import meter_control
 
 class translator_window(translator_window_ui):
+    FRAME_ORDER = (reference_object.world, reference_object.left, reference_object.right, reference_object.head, reference_object.body,)
+
     def __init__(self, name):
         super().__init__(name)
         self._listview_sort_column = -1
@@ -148,7 +150,7 @@ class translator_window(translator_window_ui):
         if not self.loaded:
             return
 
-        frame_list = ("world", "left", "right", "head", "body")
+        frame_list = self.FRAME_ORDER
         selected_index = self.control_list["combobox_frame"].selected_index
 
         if (selected_index < 0) or (selected_index >= len(frame_list)):
@@ -160,7 +162,7 @@ class translator_window(translator_window_ui):
             self.reparent(frame, keep_world = True)
             self.control_list["label_error"].visible = False
         except (ValueError, RuntimeError) as exc:
-            self.control_list["label_error"].text = str(exc)
+            self.control_list["label_error"].text = get_user_error_message(exc)
             self.control_list["label_error"].visible = True
-            previous_frame = get_reference_object_type_name(self.reference_object.type)
+            previous_frame = self.reference_object
             self.control_list["combobox_frame"].selected_index = (frame_list.index(previous_frame) if (previous_frame in frame_list) else (-1))

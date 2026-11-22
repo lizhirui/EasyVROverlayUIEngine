@@ -28,6 +28,8 @@ namespace easyvrui
 
     on_text_input(editor->on_text_input)
     {
+        set_background_color(render_style::INPUT_BACKGROUND_COLOR);
+        editor->align_text = true;
         initialize_text_editor(*editor);
 
         editor->on_selection_changed += [this](control_base &, event_args_t &event)
@@ -251,6 +253,51 @@ namespace easyvrui
         auto previous = editor->get_max_length();
         editor->set_max_length(value);
         notify_property_changed(U"max_length", previous, editor->get_max_length(), &on_max_length_changed);
+    }
+
+    horizontal_alignment_t textbox::get_horizontal_alignment() const
+    {
+        return editor->horizontal_alignment;
+    }
+
+    void textbox::set_horizontal_alignment(horizontal_alignment_t value)
+    {
+        auto retained_owner = get_retained_owner();
+
+        if(editor->horizontal_alignment == value)
+        {
+            return;
+        }
+
+        editor->horizontal_alignment = value;
+        editor->caret_visibility_pending = true;
+        editor->vertical_navigation_active = false;
+        notify_property_changed(U"horizontal_alignment", true, &on_horizontal_alignment_changed);
+    }
+
+    vertical_alignment_t textbox::get_vertical_alignment() const
+    {
+        return editor->vertical_alignment;
+    }
+
+    void textbox::set_vertical_alignment(vertical_alignment_t value)
+    {
+        auto retained_owner = get_retained_owner();
+
+        if(editor->vertical_alignment == value)
+        {
+            return;
+        }
+
+        editor->vertical_alignment = value;
+        editor->caret_visibility_pending = true;
+        editor->vertical_navigation_active = false;
+        notify_property_changed(U"vertical_alignment", true, &on_vertical_alignment_changed);
+    }
+
+    rectangle_t textbox::get_input_rectangle() const
+    {
+        return editor->get_input_rectangle();
     }
 
     void textbox::render(render_context &context) const

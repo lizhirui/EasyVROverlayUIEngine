@@ -65,6 +65,7 @@ namespace easyvrui
 
     listbox::listbox(const u32string &name) : item_control(name, U"listbox")
     {
+        set_background_color(render_style::INPUT_BACKGROUND_COLOR);
         set_row_height(DEFAULT_ROW_HEIGHT);
     }
 

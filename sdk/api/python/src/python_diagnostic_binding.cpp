@@ -221,6 +221,22 @@ void python_diagnostic_binding::bind_diagnostic_type(py::module_ &module)
         return python_error::get_caller_diagnostic().get_message({}, py::str(error).cast<string>());
     },
     py::arg("error"));
+
+    module.def("get_user_error_message", [](py::object error)
+    {
+        if(PyExceptionInstance_Check(error.ptr()) && py::hasattr(error, KEY_LANGUAGE))
+        {
+            auto key = error.attr(KEY_LANGUAGE);
+
+            if(py::isinstance<py::str>(key))
+            {
+                return easyvrui::get_user_error_message(key.cast<string>());
+            }
+        }
+
+        return easyvrui::get_user_error_message();
+    },
+    py::arg("error"));
 }
 
 void python_diagnostic_binding::bind_exception_type(py::module_ &module)
@@ -275,6 +291,7 @@ void python_diagnostic_binding::bind_style_type(py::module_ &module)
     type.def(py::init<>());
     type.def_static("get_disabled_color", &easyvrui::render_style::get_disabled_color, py::arg("color"));
     type.attr("CONTROL_BACKGROUND_COLOR") = easyvrui::render_style::CONTROL_BACKGROUND_COLOR;
+    type.attr("INPUT_BACKGROUND_COLOR") = easyvrui::render_style::INPUT_BACKGROUND_COLOR;
     type.attr("TEXT_FOREGROUND_COLOR") = easyvrui::render_style::TEXT_FOREGROUND_COLOR;
     type.attr("SELECTED_TEXT_FOREGROUND_COLOR") = easyvrui::render_style::SELECTED_TEXT_FOREGROUND_COLOR;
     type.attr("WINDOW_BACKGROUND_COLOR") = easyvrui::render_style::WINDOW_BACKGROUND_COLOR;

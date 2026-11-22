@@ -423,26 +423,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "key": 25,
-                                "name": "menuitem_separator_zoom",
-                                "property_map":
-                                {
-                                    "separator":
-                                    {
-                                        "type": "bool",
-                                        "value": true
-                                    },
-                                    "text":
-                                    {
-                                        "type": "string",
-                                        "value": "separator_zoom"
-                                    }
-                                },
-                                "type": "menuitem"
-                            },
-                            {
-                                "child_list": [],
-                                "collection_name": "control_list",
                                 "key": 26,
                                 "name": "menuitem_zoom_in",
                                 "property_map":

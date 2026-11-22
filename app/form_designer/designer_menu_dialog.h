@@ -71,6 +71,7 @@ class designer_menu_dialog : public designer_menu_dialog_ui
         virtual void combobox_value_changed(easyvrui::combobox &option);
         virtual std::shared_ptr<easyvrui::textbox> bind_textbox(const std::u32string &name);
         virtual void bind_option(const std::u32string &name);
+        virtual std::u32string get_entry_validation_error() const;
         virtual void validate_entry_list() const;
         virtual void confirm_edit();
         virtual void execute_action(const std::u32string &action);

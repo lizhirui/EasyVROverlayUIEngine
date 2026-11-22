@@ -58,6 +58,7 @@ class design_document
         const design_node_t &get_node(uint64_t key) const;
         bool contains_node(uint64_t key) const;
         uint64_t get_parent_key(uint64_t key) const;
+        std::u32string get_rename_error(uint64_t key, const std::u32string &name) const;
         uint64_t add_control(uint64_t parent_key, const std::u32string &type, const std::u32string &name, const std::u32string &collection_name = U"control_list", const std::u32string &page_text = {});
         void remove_node(uint64_t key);
         void rename_node(uint64_t key, const std::u32string &name);
@@ -84,4 +85,6 @@ class design_document
         void save(const std::filesystem::path &path);
         void move_file(const std::filesystem::path &path);
         void load(const std::filesystem::path &path);
+        std::u32string load_for_designer(const std::filesystem::path &path);
+        static std::u32string get_save_error(const std::filesystem::path &path);
 };

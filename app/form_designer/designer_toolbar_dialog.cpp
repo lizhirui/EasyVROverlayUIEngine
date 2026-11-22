@@ -210,6 +210,25 @@ void designer_toolbar_dialog::confirm_edit()
 {
     try
     {
+        set<u32string> name_set;
+
+        for(const auto &entry : entry_list)
+        {
+            const auto &name = entry.value.name;
+
+            if(name.empty() || (name.find(U'\0') != u32string::npos))
+            {
+                label_error->set_text(language.get_text(U"designer_invalid_name"));
+                return;
+            }
+
+            if(!name_set.insert(name).second)
+            {
+                label_error->set_text(language.get_text(U"designer_duplicate_name"));
+                return;
+            }
+        }
+
         static_cast<void>(get_button_list());
         u32string error;
 
@@ -223,7 +242,7 @@ void designer_toolbar_dialog::confirm_edit()
     }
     catch(const exception &failure)
     {
-        label_error->set_text(form_designer_support::convert_str_to_u32str(get_error_message(failure)));
+        label_error->set_text(language.get_error_text(failure));
     }
 }
 

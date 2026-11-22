@@ -21,7 +21,7 @@ namespace easyvrui
         return magic_enum::enum_name(value);
     }
 
-    static_assert(magic_enum::enum_count<common_key_t>() == 83u);
+    static_assert(magic_enum::enum_count<common_key_t>() == 85u);
 
     string_view get_common_key(common_key_t value)
     {

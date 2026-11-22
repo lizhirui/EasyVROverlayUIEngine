@@ -285,12 +285,18 @@ namespace easyvrui
         context.pop_clip();
     }
 
+    uint32_t combobox::get_popup_background_color() const
+    {
+        const uint32_t COLOR = get_background_color();
+        return (COLOR == render_style::CONTROL_BACKGROUND_COLOR) ? render_style::INPUT_BACKGROUND_COLOR : COLOR;
+    }
+
     void combobox::render_overlay(render_context &context) const
     {
         if(expanded)
         {
             auto rectangle = context.get_popup_rectangle(*this);
-            context.fill(rectangle, get_background_color());
+            context.fill(rectangle, get_popup_background_color());
             context.push_clip(rectangle);
             double row = static_cast<double>(get_row_height());
             const auto &value_list = get_item_list().get_item_list();

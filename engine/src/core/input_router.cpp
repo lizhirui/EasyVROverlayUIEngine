@@ -608,11 +608,12 @@ optional<pose_t> input_router::get_reference_pose(const window_surface_t &surfac
         return nullopt;
     }
 
-    double scale = window->physical_scale / service_runtime::LOGICAL_PIXELS_PER_METER;
-    double center = rectangle.at(get_common_key(common_key_t::left)).get<double>() + (rectangle.at(get_common_key(common_key_t::width)).get<double>() * 0.5);
-    double left = (center * scale) - (runtime.get_physical_width(surface) * 0.5);
-    double top = (rectangle.at(get_common_key(common_key_t::top)).get<double>() + rectangle.at(get_common_key(common_key_t::height)).get<double>()) * scale;
     auto role = runtime.provider.get_role(surface.session);
+    bool at_window_corner = physical && !role.has_value();
+    double scale = window->physical_scale / service_runtime::LOGICAL_PIXELS_PER_METER;
+    double column = at_window_corner ? static_cast<double>(window->width) : (rectangle.at(get_common_key(common_key_t::left)).get<double>() + (rectangle.at(get_common_key(common_key_t::width)).get<double>() * 0.5));
+    double bottom = at_window_corner ? static_cast<double>(window->height) : (rectangle.at(get_common_key(common_key_t::top)).get<double>() + rectangle.at(get_common_key(common_key_t::height)).get<double>());
+    double top = bottom * scale;
 
     for(uint64_t id : runtime.window_list)
     {
@@ -620,7 +621,7 @@ optional<pose_t> input_router::get_reference_pose(const window_surface_t &surfac
         auto candidate_role = runtime.provider.get_role(candidate.session);
         bool preceding = (candidate.session == surface.session) && (candidate.id < surface.id);
         bool ime_before_layout = (role == provider_role_key_t::layout) && (candidate_role == provider_role_key_t::ime);
-        bool application_before_provider = role.has_value() && !candidate_role;
+        bool application_before_provider = (!physical && role.has_value()) && !candidate_role;
 
         if(((candidate.auxiliary && candidate.visible) && is_input_ui_surface_active(candidate)) && ((preceding || ime_before_layout) || application_before_provider))
         {
@@ -628,7 +629,21 @@ optional<pose_t> input_router::get_reference_pose(const window_surface_t &surfac
         }
     }
 
-    double depth = INPUT_UI_DEPTH_OFFSET;
+    vec3_t position{column * scale, -top, 0.0};
+    quat_t rotation;
+
+    if(physical && (window->curvature != 0.0))
+    {
+        double owner_width = runtime.get_physical_width(*window);
+        auto attachment = runtime.get_surface_local_point(*window, owner_width, column, bottom);
+        double half_angle = ((column * scale) - (owner_width * 0.5)) * (window->curvature * -0.5);
+        // The surface point is centered on the overlay. The reference pose starts at its top left.
+        position.x = attachment.x + (owner_width * 0.5);
+        position.z = attachment.z;
+        rotation = quat_t{0.0, sin(half_angle), 0.0, cos(half_angle)};
+    }
+
+    double depth = at_window_corner ? 0.0 : INPUT_UI_DEPTH_OFFSET;
     auto head = runtime.frame_map.find(service_runtime::HEAD_REFERENCE);
 
     if((head != runtime.frame_map.end()) && head->second)
@@ -639,7 +654,9 @@ optional<pose_t> input_router::get_reference_pose(const window_surface_t &surfac
         }
     }
 
-    pose_t reference = (*anchor) * pose_t{vec3_t{left, -top, depth}, quat_t{}};
+    double width = runtime.get_physical_width(surface);
+    double offset = at_window_corner ? -width : (width * -0.5);
+    pose_t reference = (*anchor) * pose_t{position + rotation.rotate(vec3_t{offset, 0.0, depth}), rotation};
     return reference.is_finite() ? optional<pose_t>{reference} : nullopt;
 }
 

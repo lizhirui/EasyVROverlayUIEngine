@@ -17,6 +17,7 @@ namespace easyvrui
 
     slider::slider(const u32string &name) : control(name, U"slider")
     {
+        set_background_color(0u);
     }
 
     bool slider::is_focusable() const

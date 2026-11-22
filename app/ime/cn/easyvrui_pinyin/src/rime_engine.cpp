@@ -21,6 +21,8 @@
 
 using namespace std;
 
+extern void rime_require_module_octagram();
+
 class rime_engine::implementation
 {
     private:
@@ -210,6 +212,7 @@ class rime_engine::implementation
             bool expected = false;
             PINYIN_IME_REQUIRE(instance_active.compare_exchange_strong(expected, true), easyvrui::error_key_t::operation_failed, SINGLE_INSTANCE_OPERATION);
             runtime_claimed = true;
+            rime_require_module_octagram();
             api = rime_get_api();
             PINYIN_IME_REQUIRE(api != nullptr, easyvrui::error_key_t::operation_failed, INITIALIZE_OPERATION);
             PINYIN_IME_REQUIRE(RIME_API_AVAILABLE(api, change_page), easyvrui::error_key_t::operation_failed, INITIALIZE_OPERATION);
@@ -227,6 +230,7 @@ class rime_engine::implementation
             setup_started = true;
             api->setup(&traits);
             api->initialize(&traits);
+            PINYIN_IME_REQUIRE(api->find_module("octagram") != nullptr, easyvrui::error_key_t::operation_failed, "rime_octagram_module");
             api->deployer_initialize(&traits);
             bool deployed = api->deploy() != False;
             api->join_maintenance_thread();

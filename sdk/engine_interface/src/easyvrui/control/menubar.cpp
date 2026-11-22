@@ -75,15 +75,33 @@ namespace easyvrui
     vector<shared_ptr<menuitem>> menubar::get_visible_item_list(const menu_container &owner, bool selectable) const
     {
         vector<shared_ptr<menuitem>> result;
+        shared_ptr<menuitem> separator;
 
         for(auto child : owner.get_control_list().get_item_list())
         {
             auto item = dynamic_pointer_cast<menuitem>(get_runtime().get_widget(child->get_id()));
 
-            if(((item && !item->get_disposed()) && item->get_visible()) && (!selectable || (item->get_enabled() && !item->get_separator())))
+            if((!item || item->get_disposed()) || (!item->get_visible() || (selectable && !item->get_enabled())))
             {
-                result.push_back(move(item));
+                continue;
             }
+
+            if(item->get_separator())
+            {
+                if((!selectable && !result.empty()) && !separator)
+                {
+                    separator = move(item);
+                }
+
+                continue;
+            }
+
+            if(separator)
+            {
+                result.push_back(move(separator));
+            }
+
+            result.push_back(move(item));
         }
 
         return result;
@@ -260,18 +278,33 @@ namespace easyvrui
         return isfinite(value) ? ceil(max(0.0, value)) : 0.0;
     }
 
-    menubar::layout_t menubar::get_layout() const
+    shared_ptr<const menubar::layout_t> menubar::get_layout() const
     {
-        layout_t result;
         auto surface = get_runtime().get_owning_window(*this);
 
         if((!surface || !get_visible()) || get_disposed())
         {
-            return result;
+            return make_shared<layout_t>();
         }
 
         auto body = surface->get_body_rectangle();
-        auto rectangle = surface->get_menu_rectangle();
+        auto header = surface->get_menu_rectangle();
+        array<double, 8u> rectangle{body.left, body.top, body.width, body.height, header.left, header.top, header.width, header.height};
+        uint64_t current_revision = get_runtime().get_revision(*this);
+
+        if((!layout_cache || (layout_revision != current_revision)) || (layout_rectangle != rectangle))
+        {
+            layout_cache = make_shared<layout_t>(calculate_layout(body, header));
+            layout_revision = current_revision;
+            layout_rectangle = rectangle;
+        }
+
+        return layout_cache;
+    }
+
+    menubar::layout_t menubar::calculate_layout(const render_rectangle_t &body, const render_rectangle_t &rectangle) const
+    {
+        layout_t result;
         double right = rectangle.left + rectangle.width;
         double left = min(right, rectangle.left + TEXT_PADDING);
         auto header_list = get_visible_item_list(*this, false);
@@ -281,11 +314,17 @@ namespace easyvrui
         for(size_t index = offset;index < header_list.size();index++)
         {
             const auto &item = header_list[index];
+
+            if(item->get_separator() && (index == offset))
+            {
+                continue;
+            }
+
             double wanted = item->get_separator() ? SEPARATOR_HEIGHT : (get_text_width(get_label(item->get_text())) + (TEXT_PADDING * 2.0));
             wanted += item->get_icon() ? ICON_EXTENT : 0.0;
             double width = min(wanted, max(0.0, right - left));
 
-            if(width <= 0.0)
+            if((width <= 0.0) || (item->get_separator() && (width >= (right - left))))
             {
                 break;
             }
@@ -365,10 +404,16 @@ namespace easyvrui
             for(size_t index = offset;index < child_list.size();index++)
             {
                 const auto &item = child_list[index];
+
+                if(item->get_separator() && (top == popup_top))
+                {
+                    continue;
+                }
+
                 double extent = item->get_separator() ? SEPARATOR_HEIGHT : static_cast<double>(row_height);
                 double visible_height = min(extent, max(0.0, (popup_top + height) - top));
 
-                if(visible_height <= 0.0)
+                if((visible_height <= 0.0) || (item->get_separator() && (visible_height >= ((popup_top + height) - top))))
                 {
                     break;
                 }
@@ -383,7 +428,9 @@ namespace easyvrui
 
     render_rectangle_t menubar::get_item_rectangle(const menuitem &item) const
     {
-        for(const auto &row : get_layout().row_list)
+        auto layout = get_layout();
+
+        for(const auto &row : layout->row_list)
         {
             if(row.item.get() == &item)
             {
@@ -396,7 +443,9 @@ namespace easyvrui
 
     render_rectangle_t menubar::get_popup_rectangle(const menuitem &item) const
     {
-        for(const auto &popup : get_layout().popup_list)
+        auto layout = get_layout();
+
+        for(const auto &popup : layout->popup_list)
         {
             if(popup.item.get() == &item)
             {
@@ -416,7 +465,7 @@ namespace easyvrui
 
         auto layout = get_layout();
 
-        for(auto iterator = layout.row_list.rbegin();iterator != layout.row_list.rend();iterator++)
+        for(auto iterator = layout->row_list.rbegin();iterator != layout->row_list.rend();iterator++)
         {
             const auto &rectangle = iterator->rectangle;
 
@@ -448,7 +497,9 @@ namespace easyvrui
             return true;
         }
 
-        for(const auto &popup : get_layout().popup_list)
+        auto layout = get_layout();
+
+        for(const auto &popup : layout->popup_list)
         {
             if(contains(popup.rectangle))
             {
@@ -685,7 +736,6 @@ namespace easyvrui
         open_path.clear();
         opened_item_map.clear();
         highlighted = 0u;
-        hovered_header = 0u;
         menu_mode = false;
         revision++;
         uint64_t focus_target = exchange(previous_focus, 0u);
@@ -753,10 +803,8 @@ namespace easyvrui
         if(!item.get_control_list().is_empty())
         {
             bool header = item.get_parent() == this;
-            bool toggle_closed = (header && get_is_submenu_open(item)) && (hovered_header != item.get_id());
-            hovered_header = 0u;
 
-            if(toggle_closed)
+            if(header && get_is_submenu_open(item))
             {
                 close();
                 return;
@@ -814,13 +862,7 @@ namespace easyvrui
                 }
             }
 
-            bool switched_header = (item.get_parent() == this) && !get_is_submenu_open(item);
             open_item(item, false);
-
-            if(switched_header && get_is_submenu_open(item))
-            {
-                hovered_header = item.get_id();
-            }
         }
     }
 
@@ -1053,6 +1095,7 @@ namespace easyvrui
     void menubar::notify_structure_changed()
     {
         auto retained_bar = weak_from_this().lock();
+        layout_cache.reset();
         invalidate();
 
         for(auto id : open_path)
@@ -1168,8 +1211,9 @@ namespace easyvrui
         auto rectangle = surface->get_menu_rectangle();
         context.push_clip(rectangle);
         context.fill(rectangle, get_background_color());
+        auto layout = get_layout();
 
-        for(const auto &row : get_layout().row_list)
+        for(const auto &row : layout->row_list)
         {
             if(row.header)
             {
@@ -1184,12 +1228,12 @@ namespace easyvrui
     {
         auto layout = get_layout();
 
-        for(const auto &popup : layout.popup_list)
+        for(const auto &popup : layout->popup_list)
         {
             context.push_clip(popup.rectangle);
             context.fill(popup.rectangle, get_background_color());
 
-            for(const auto &row : layout.row_list)
+            for(const auto &row : layout->row_list)
             {
                 if(!row.header && (row.item->get_parent() == popup.item.get()))
                 {

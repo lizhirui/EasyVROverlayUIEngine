@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <unordered_map>
 
 namespace easyvrui
 {
@@ -36,10 +37,13 @@ namespace easyvrui
             std::vector<render_node_t> node_list;
             std::vector<render_rectangle_t> clip_list;
             std::size_t clip_floor = 0u;
+            mutable std::unordered_map<uint64_t, render_rectangle_t> rectangle_cache;
+            mutable uint64_t rectangle_revision = 0u;
 
             static uint64_t get_node_id(uint64_t object_id, uint64_t segment);
             void begin_node(uint64_t id);
             void finish_node();
+            render_rectangle_t calculate_rectangle(const control &item) const;
 
         public:
             ENGINE_INTERFACE_API command_renderer(ui_runtime &runtime, const window &surface, bool blink);

@@ -141,6 +141,7 @@ namespace easyvrui
 
     grid::grid(const u32string &name, const u32string &type) : selection_control(name, type), state(make_unique<implementation>(*this))
     {
+        set_background_color(render_style::INPUT_BACKGROUND_COLOR);
         initialize_text_editor(state->editor);
     }
 
@@ -399,7 +400,7 @@ namespace easyvrui
 
         if(state->reader)
         {
-            error = convert_str_to_u32str(engine_error(error_key_t::grid_provider_read_only).what());
+            error = get_user_error_message(get_language_key(error_key_t::grid_provider_read_only));
             return false;
         }
 
@@ -1344,9 +1345,9 @@ namespace easyvrui
         return false;
     }
 
-    bool grid::fail_edit(error_key_t key, const source_location &location)
+    bool grid::fail_edit(error_key_t key)
     {
-        return fail_edit(convert_str_to_u32str(engine_error(key, {}, location).what()));
+        return fail_edit(get_user_error_message(get_language_key(key)));
     }
 
     bool grid::commit_edit()
@@ -1463,7 +1464,7 @@ namespace easyvrui
         }
         catch(const exception &failure)
         {
-            return fail_edit(convert_str_to_u32str(get_error_message(failure)));
+            return fail_edit(get_user_error_message(failure));
         }
 
         if(!accepted)

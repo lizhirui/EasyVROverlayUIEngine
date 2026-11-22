@@ -46,14 +46,18 @@ function(easyvrui_pinyin_deploy_rime_resource target resource_directory resource
     set(stamp_file "${CMAKE_CURRENT_BINARY_DIR}/${target}_rime_resource.stamp")
     set(resource_manifest "${CMAKE_CURRENT_BINARY_DIR}/${target}_rime_resource.list")
     file(GLOB_RECURSE resource_dependency_list CONFIGURE_DEPENDS "${resource_directory}/*")
+    set(grammar_script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cmake/AssembleGrammar.cmake")
+    set(grammar_directory "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/grammar")
+    file(GLOB grammar_part_list CONFIGURE_DEPENDS "${grammar_directory}/*.part")
     file(GENERATE OUTPUT "${resource_manifest}" CONTENT "${resource_dependency_list}")
     add_custom_command(OUTPUT "${stamp_file}"
-        BYPRODUCTS "${cache_directory}/build/${schema_id}.schema.yaml"
+        BYPRODUCTS "${cache_directory}/build/${schema_id}.schema.yaml" "${cache_directory}/wanxiang-lts-zh-hans.gram"
         COMMAND ${CMAKE_COMMAND} -E rm -rf "${cache_directory}" "${user_directory}"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${resource_directory}" "${cache_directory}"
+        COMMAND ${CMAKE_COMMAND} "-DPART_DIRECTORY=${grammar_directory}" "-DOUTPUT_DIRECTORY=${cache_directory}" -P "${grammar_script}"
         COMMAND $<TARGET_FILE:easyvrui_pinyin_rime_deployer> "${cache_directory}" "${user_directory}" "${schema_id}"
         COMMAND ${CMAKE_COMMAND} -E touch "${stamp_file}"
-        DEPENDS easyvrui_pinyin_rime_deployer "${resource_manifest}" ${resource_dependency_list}
+        DEPENDS easyvrui_pinyin_rime_deployer "${resource_manifest}" "${grammar_script}" ${resource_dependency_list} ${grammar_part_list}
         COMMENT "Precompiling Rime resource ${schema_id}"
         VERBATIM)
     add_custom_target(${target}_rime_resource DEPENDS "${stamp_file}")

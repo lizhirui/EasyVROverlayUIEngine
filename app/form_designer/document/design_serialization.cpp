@@ -67,7 +67,7 @@ nlohmann::json design_serialization::encode_property(const design_property_value
         }
         else if constexpr(is_same_v<value_type, reference_object_t>)
         {
-            return nlohmann::json{{"type", form_designer_support::convert_u32str_to_str(get_reference_object_type_name(item.type))}};
+            return form_designer_support::convert_u32str_to_str(get_reference_object_name(item));
         }
         else if constexpr(is_same_v<value_type, tab_position_t>)
         {
@@ -111,9 +111,9 @@ nlohmann::json design_serialization::encode_property(const design_property_value
                 {
                     result.push_back(form_designer_support::convert_u32str_to_str(entry));
                 }
-                else if constexpr(is_same_v<entry_type, reference_object_type_t>)
+                else if constexpr(is_same_v<entry_type, reference_object_t>)
                 {
-                    result.push_back(form_designer_support::convert_u32str_to_str(get_reference_object_type_name(entry)));
+                    result.push_back(form_designer_support::convert_u32str_to_str(get_reference_object_name(entry)));
                 }
                 else
                 {
@@ -134,6 +134,43 @@ nlohmann::json design_serialization::encode_property(const design_property_value
     },
     value);
     return nlohmann::json{{"type", TYPE_LIST.at(value.index())}, {"value", move(raw)}};
+}
+
+u32string design_serialization::get_tracking_mode_error(const nlohmann::json &value)
+{
+    if(!value.is_array())
+    {
+        return U"designer_array";
+    }
+
+    static constexpr string_view MODE_LIST[]{"world", "body", "head", "left", "right"};
+    set<ptrdiff_t> mode_set;
+    bool ordered = true;
+
+    for(const auto &item : value)
+    {
+        if(!item.is_string())
+        {
+            return U"designer_enum";
+        }
+
+        auto mode = ranges::find(MODE_LIST, string_view(item.get_ref<const string &>()));
+
+        if(mode == ranges::end(MODE_LIST))
+        {
+            return U"designer_enum";
+        }
+
+        ptrdiff_t index = mode - ranges::begin(MODE_LIST);
+        ordered = ordered && (mode_set.empty() || (index > (*mode_set.rbegin())));
+
+        if(!mode_set.insert(index).second)
+        {
+            return U"designer_tracking_duplicate";
+        }
+    }
+
+    return ordered ? u32string{} : u32string{U"designer_tracking_order"};
 }
 
 design_property_value_t design_serialization::decode_property(const nlohmann::json &value)
@@ -325,7 +362,7 @@ design_property_value_t design_serialization::decode_property(const nlohmann::js
     }
     else if(type == "reference")
     {
-        result = reference_object_t{parse_reference_object_type(form_designer_support::convert_str_to_u32str(raw.at("type").get<string>()))};
+        result = parse_reference_object(form_designer_support::convert_str_to_u32str(raw.get<string>()));
     }
     else if(type == "tab_position")
     {
@@ -376,11 +413,18 @@ design_property_value_t design_serialization::decode_property(const nlohmann::js
     }
     else if(type == "reference_set")
     {
-        set<reference_object_type_t> entry_set;
+        auto error = get_tracking_mode_error(raw);
+
+        if(!error.empty())
+        {
+            throw designer_error(error, "reference modes are valid, unique and in canonical order");
+        }
+
+        set<reference_object_t> entry_set;
 
         for(const auto &entry : read_vector.operator()<u32string>(raw))
         {
-            entry_set.insert(parse_reference_object_type(entry));
+            entry_set.insert(parse_reference_object(entry));
         }
 
         result = move(entry_set);

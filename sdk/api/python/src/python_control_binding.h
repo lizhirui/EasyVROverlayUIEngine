@@ -67,14 +67,14 @@ class python_control_binding : private python_override_support
             {
                 return python_property_binding::get_reference(value);
             }
-            else if constexpr(std::is_same_v<value_type, std::set<easyvrui::reference_object_type_t>>)
+            else if constexpr(std::is_same_v<value_type, std::set<easyvrui::reference_object_t>>)
             {
                 PYTHON_REQUIRE(pybind11::isinstance<pybind11::set>(value) || (PyFrozenSet_Check(value.ptr()) != 0), easyvrui::error_key_t::property_type_mismatch);
-                std::set<easyvrui::reference_object_type_t> result;
+                std::set<easyvrui::reference_object_t> result;
 
                 for(auto item : pybind11::reinterpret_borrow<pybind11::iterable>(value))
                 {
-                    result.insert(python_property_binding::get_reference(item).type);
+                    result.insert(python_property_binding::get_reference(item));
                 }
 
                 return result;
@@ -600,11 +600,7 @@ class python_control_binding : private python_override_support
                     auto owner = pybind11::cast(&self, pybind11::return_value_policy::reference).template cast<std::shared_ptr<easyvrui::control>>();
                     return pybind11::cast(python_rect(owner));
                 }
-                else if constexpr(std::is_same_v<value_type, easyvrui::reference_object_t>)
-                {
-                    return python_property_binding::get_reference_value(std::invoke(getter, self));
-                }
-                else if constexpr(std::is_same_v<value_type, std::set<easyvrui::reference_object_type_t>>)
+                else if constexpr(std::is_same_v<value_type, std::set<easyvrui::reference_object_t>>)
                 {
                     return python_property_binding::encode_value(python_property_value_t(std::invoke(getter, self)));
                 }

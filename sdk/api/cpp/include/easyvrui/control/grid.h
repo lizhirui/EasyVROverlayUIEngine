@@ -89,7 +89,7 @@ namespace easyvrui
             void update_hover(double left, double top);
             void emit_cell_event(event_container<grid_cell_event_args_t> &handler, grid_cell_t cell, const std::u32string &error = {});
             bool fail_edit(const std::u32string &message);
-            bool fail_edit(error_key_t key, const std::source_location &location = std::source_location::current());
+            bool fail_edit(error_key_t key);
             void set_user_edit_text(const std::u32string &value);
             bool begin_choice(uint64_t row, uint64_t column);
             bool commit_choice(int64_t index);

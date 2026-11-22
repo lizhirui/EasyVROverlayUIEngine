@@ -26,6 +26,61 @@
 using namespace std;
 using namespace easyvrui;
 
+class propertygrid::runtime_button : public button
+{
+    private:
+        bool apply;
+        bool locked = false;
+
+    protected:
+        void render(render_context &context) const override
+        {
+            button::render(context);
+            auto area = context.get_rectangle(*this);
+            double x = area.left + (area.width * 0.5);
+            double y = area.top + (area.height * 0.5);
+            uint32_t color = context.get_foreground(*this);
+            context.push_clip(area);
+
+            if(apply)
+            {
+                context.draw_line(x, y - 8.0, x, y + 3.0, color);
+                context.draw_line(x - 4.0, y - 1.0, x, y + 3.0, color);
+                context.draw_line(x, y + 3.0, x + 4.0, y - 1.0, color);
+                context.draw_line(x - 7.0, y + 3.0, x - 7.0, y + 7.0, color);
+                context.draw_line(x - 7.0, y + 7.0, x + 7.0, y + 7.0, color);
+                context.draw_line(x + 7.0, y + 7.0, x + 7.0, y + 3.0, color);
+            }
+            else
+            {
+                context.outline({x - 6.0, y, 12.0, 9.0}, color);
+                context.draw_line(x, y + 3.0, x, y + 6.0, color);
+                double shift = locked ? 0.0 : 4.0;
+                context.draw_line((x - 4.0) - shift, y - (locked ? 0.0 : 3.0), (x - 4.0) - shift, y - 6.0, color);
+                context.draw_line((x - 4.0) - shift, y - 6.0, (x - 2.0) - shift, y - 8.0, color);
+                context.draw_line((x - 2.0) - shift, y - 8.0, x + 2.0, y - 8.0, color);
+                context.draw_line(x + 2.0, y - 8.0, x + 4.0, y - 6.0, color);
+                context.draw_line(x + 4.0, y - 6.0, x + 4.0, y, color);
+            }
+
+            context.pop_clip();
+        }
+
+    public:
+        runtime_button(const u32string &name, bool write_property) : button(name), apply(write_property)
+        {
+        }
+
+        void set_locked(bool value)
+        {
+            if(locked != value)
+            {
+                locked = value;
+                invalidate();
+            }
+        }
+};
+
 class propertygrid::property_textbox : public textbox
 {
     private:
@@ -83,6 +138,7 @@ class propertygrid::checked_dropdown : public combobox
         static constexpr double CHECK_END_X_RATIO = 0.82;
         static constexpr double CHECK_END_Y_RATIO = 0.2;
         vector<u32string> checked_list;
+        function<bool(const checked_dropdown &)> commit_handler;
         bool reopen_requested = false;
         int64_t keyboard_index = 0;
 
@@ -93,31 +149,50 @@ class propertygrid::checked_dropdown : public combobox
                 return;
             }
 
-            auto value = get_item_list()[static_cast<size_t>(index)];
-            auto found = ranges::find(checked_list, value);
+            auto retained = get_retained_owner();
+            vector<u32string> ordered;
+            auto option = get_item_list()[static_cast<size_t>(index)];
 
-            if(found == checked_list.end())
+            for(const auto &value : get_item_list().get_item_list())
             {
-                checked_list.push_back(value);
+                bool checked = ranges::find(checked_list, value) != checked_list.end();
+
+                if(checked != (value == option))
+                {
+                    ordered.push_back(value);
+                }
             }
-            else
+
+            auto previous = exchange(checked_list, move(ordered));
+
+            if(!commit_handler(*this))
             {
-                checked_list.erase(found);
+                checked_list = move(previous);
             }
 
             invalidate();
         }
 
     public:
-        explicit checked_dropdown(const u32string &name) : combobox(name)
+        checked_dropdown(const u32string &name, function<bool(const checked_dropdown &)> handler) : combobox(name), commit_handler(move(handler))
         {
         }
 
         void set_checked_list(const vector<u32string> &value)
         {
-            if(checked_list != value)
+            vector<u32string> ordered;
+
+            for(const auto &option : get_item_list().get_item_list())
             {
-                checked_list = value;
+                if(ranges::find(value, option) != value.end())
+                {
+                    ordered.push_back(option);
+                }
+            }
+
+            if(checked_list != ordered)
+            {
+                checked_list = move(ordered);
                 invalidate();
             }
         }
@@ -216,7 +291,7 @@ class propertygrid::checked_dropdown : public combobox
             }
 
             auto rectangle = context.get_popup_rectangle(*this);
-            context.fill(rectangle, get_background_color());
+            context.fill(rectangle, get_popup_background_color());
             context.push_clip(rectangle);
             int64_t hover = context.get_hovered_item(*this);
             const auto &value_list = get_item_list().get_item_list();
@@ -275,7 +350,14 @@ void propertygrid::add_property(const designer_property_t &property)
             choice_list = {true, false};
         }
 
-        row_list.push_back(row_t{property.name, property.value, field, read_only, property.mixed, move(choice_list), property.action, editor == designer_editor_type_t::multi_choice, property.default_value, type, editor});
+        bool differs = false;
+
+        if(property.design_value)
+        {
+            differs = field.empty() ? (property.value != (*property.design_value)) : (design_serialization::encode_property(property.value).at("value").at(field) != design_serialization::encode_property(*property.design_value).at("value").at(field));
+        }
+
+        row_list.push_back(row_t{property.name, property.value, field, read_only, property.mixed, move(choice_list), property.action, editor == designer_editor_type_t::multi_choice, property.default_value, type, editor, property.design_value.has_value(), differs});
     };
 
     bool structure = property.editor == designer_editor_type_t::structure;
@@ -300,10 +382,6 @@ void propertygrid::add_property(const designer_property_t &property)
             append_row(field, property.read_only, designer_value_type_t::number, designer_editor_type_t::number);
         }
     }
-    else if(property.type == designer_value_type_t::reference_object)
-    {
-        append_row("type", property.read_only, designer_value_type_t::text, designer_editor_type_t::choice);
-    }
     else
     {
         throw designer_error(U"designer_property_type", "structured Designer property has declared fields");
@@ -327,9 +405,27 @@ grid_value_t propertygrid::read_cell_value(uint64_t row, uint64_t column) const
 
     auto value = get_raw_value(item);
 
-    if(get_is_action_row(static_cast<size_t>(row)) && !get_is_color_row(static_cast<size_t>(row)))
+    if(!read_only_source && (get_is_action_row(static_cast<size_t>(row)) && !get_is_color_row(static_cast<size_t>(row))))
     {
         return u32string(U"...");
+    }
+
+    if(read_only_source && (item.editor == designer_editor_type_t::font))
+    {
+        const auto &face = get<font_t>(item.value);
+        auto result = (face.family + U", ") + form_designer_support::convert_str_to_u32str(to_string(face.size));
+
+        if(face.bold)
+        {
+            result += U" · " + language.get_text(U"font_bold");
+        }
+
+        if(face.italic)
+        {
+            result += U" · " + language.get_text(U"font_italic");
+        }
+
+        return result;
     }
 
     if(item.field.empty() && value.is_object())
@@ -379,12 +475,19 @@ bool propertygrid::write_cell_value(size_t row, const grid_value_t &value, u32st
         }
         else
         {
-            parsed = nlohmann::json::parse(text);
+            parsed = nlohmann::json::parse(text, nullptr, false);
+        }
+
+        if(parsed.is_discarded() || (raw.is_number() && !parsed.is_number()))
+        {
+            error = language.get_text(raw.is_number_integer() ? U"designer_integer" : (raw.is_number() ? U"designer_number" : U"designer_property_value"));
+            return false;
         }
 
         if((raw.is_number_unsigned() && !parsed.is_number_unsigned()) || ((raw.is_number_integer() && !raw.is_number_unsigned()) && (!parsed.is_number_integer() || (parsed.is_number_unsigned() && (parsed.get<uint64_t>() > static_cast<uint64_t>(numeric_limits<int64_t>::max()))))))
         {
-            throw designer_error(U"designer_number", "numeric property value fits its integer type");
+            error = raw.is_number_unsigned() ? get_user_error_message("unsigned_integer_required") : language.get_text(U"designer_integer");
+            return false;
         }
 
         auto encoded = design_serialization::encode_property(item.value);
@@ -425,7 +528,7 @@ bool propertygrid::write_cell_value(size_t row, const grid_value_t &value, u32st
     }
     catch(const exception &failure)
     {
-        error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
+        error = language.get_error_text(failure);
         return false;
     }
 }
@@ -447,7 +550,7 @@ propertygrid::propertygrid(const u32string &name) : container_control(name, U"pr
     table->set_rect(slot.get_rect());
     static constexpr uint64_t PROPERTY_WIDTH = 264u;
     static constexpr uint64_t VALUE_WIDTH = 220u;
-    table->set_column_list({grid_column_t{language.get_text(U"property_name"), PROPERTY_WIDTH, false}, grid_column_t{language.get_text(U"design_property_value_t"), VALUE_WIDTH, false}});
+    table->set_column_list({grid_column_t{language.get_text(U"property_name"), PROPERTY_WIDTH, false}, grid_column_t{language.get_text(U"property_value"), VALUE_WIDTH, false}});
     table->set_read_only(true);
     value_column_width = VALUE_WIDTH;
     auto placeholder = design_layout->get_control_list().remove(slot);
@@ -460,6 +563,21 @@ propertygrid::propertygrid(const u32string &name) : container_control(name, U"pr
     }
 
     design_layout->dispose();
+    runtime_status = make_shared<label>(U"label_runtime_inspector");
+    runtime_lock = make_shared<runtime_button>(U"button_runtime_lock", false);
+    runtime_status->hide();
+    runtime_lock->hide();
+    get_control_list().add(runtime_status);
+    get_control_list().add(runtime_lock);
+
+    runtime_lock->on_click += [this, token = weak_ptr<uint8_t>(callback_lifetime)](control_base &, event_args_t &)
+    {
+        if((!token.expired() && read_only_source) && toggle_runtime_lock)
+        {
+            auto callback = toggle_runtime_lock;
+            callback();
+        }
+    };
 
     table->set_data_provider(0u, [this, token = weak_ptr<uint8_t>(callback_lifetime)](uint64_t row, uint64_t column)
     {
@@ -469,6 +587,27 @@ propertygrid::propertygrid(const u32string &name) : container_control(name, U"pr
         }
 
         return read_cell_value(row, column);
+    });
+
+    table->set_cell_renderer([this, token = weak_ptr<uint8_t>(callback_lifetime)](render_context &context, const grid_cell_render_t &cell)
+    {
+        if(token.expired())
+        {
+            return;
+        }
+
+        double left_padding = render_style::TEXT_HORIZONTAL_PADDING;
+        double right_padding = render_style::TEXT_HORIZONTAL_PADDING;
+
+        if((read_only_source && (cell.cell.column == VALUE_COLUMN)) && (cell.cell.row < row_list.size()))
+        {
+            size_t row = static_cast<size_t>(cell.cell.row);
+            left_padding += get_is_color_row(row) ? COLOR_CELL_RESERVE : 0.0;
+            right_padding += row_list[row].can_apply ? APPLY_BUTTON_WIDTH : 0.0;
+        }
+
+        auto rectangle = context.get_inset_rectangle(cell.rectangle, left_padding, right_padding);
+        context.draw_text(grid::get_value_text(cell.value), table->get_font(), rectangle, context.get_foreground(*table));
     });
 
     table->on_pointer_down.add([this](control_base &, pointer_event_args_t &event)
@@ -657,12 +796,17 @@ bool propertygrid::validate_editor_text(textbox &input, const u32string &text)
         return true;
     }
 
-    edit_error = language.get_text(U"designer_number");
+    report_edit_error(*row, language.get_text(U"designer_number"));
+    return false;
+}
+
+void propertygrid::report_edit_error(size_t row, u32string message)
+{
+    edit_error = move(message);
     error_row = row;
     update_error_ui();
     grid_cell_event_args_t event{{}, 0u, 0u, edit_error};
     on_edit_failed.call(*this, event);
-    return false;
 }
 
 void propertygrid::editor_focus_in(control &input)
@@ -810,7 +954,10 @@ void propertygrid::rebuild_editor_list()
                 }
                 else if(item.multi_choice)
                 {
-                    input = make_shared<checked_dropdown>(name);
+                    input = make_shared<checked_dropdown>(name, [this, token = weak_ptr<uint8_t>(callback_lifetime)](const checked_dropdown &source)
+                    {
+                        return ((!token.expired() && !configuring) && (get_edit_control() == &source)) && commit_editor();
+                    });
                 }
                 else if(choice)
                 {
@@ -919,6 +1066,11 @@ const u32string &propertygrid::get_edit_error() const
 
 uint64_t propertygrid::get_scrollbar_width(uint64_t height) const
 {
+    if(read_only_source)
+    {
+        height -= min(height, RUNTIME_BAR_HEIGHT);
+    }
+
     uint64_t body_height = height - min(height, table->get_header_height());
     uint64_t visible_count = max(uint64_t{1u}, body_height / table->get_row_height());
     return (table->get_row_count() > visible_count) ? convert_to_design_coordinate(render_style::SCROLLBAR_WIDTH) : uint64_t{0u};
@@ -1063,9 +1215,126 @@ void propertygrid::render_overlay(render_context &context) const
 void propertygrid::set_rect(const rectangle_t &value)
 {
     container_control::set_rect(value);
-    table->set_rect({0u, 0u, value.width, value.height});
+    uint64_t bar = read_only_source ? min(RUNTIME_BAR_HEIGHT, value.height - min(uint64_t{1u}, value.height)) : 0u;
+    table->set_rect({0u, bar, value.width, value.height - bar});
+
+    if(bar != 0u)
+    {
+        uint64_t width = min(value.width, RUNTIME_BAR_HEIGHT);
+        runtime_status->set_rect({0u, 0u, value.width - width, bar});
+        runtime_lock->set_rect({value.width - width, 0u, width, bar});
+    }
+
     update_column_width();
     update_editor_rectangle();
+}
+
+void propertygrid::apply_runtime_row(size_t row)
+{
+    if((!read_only_source || !runtime_writer) || (row >= row_list.size()))
+    {
+        return;
+    }
+
+    auto item = row_list[row];
+
+    if(!item.can_apply || !item.differs)
+    {
+        return;
+    }
+
+    const auto retained = get_retained_owner();
+    auto callback = runtime_writer;
+    auto source = runtime_apply_button_list[row];
+    u32string error;
+
+    try
+    {
+        if(callback(item.name, item.value, item.field, error))
+        {
+            return;
+        }
+    }
+    catch(const exception &failure)
+    {
+        error = language.get_error_text(failure);
+    }
+
+    source->set_tooltip_text(error.empty() ? language.get_text(U"runtime_inspector_read_only") : error);
+}
+
+void propertygrid::update_runtime_buttons()
+{
+    size_t count = read_only_source ? row_list.size() : 0u;
+
+    for(size_t row = count;row < runtime_apply_button_list.size();row++)
+    {
+        auto &item = runtime_apply_button_list[row];
+
+        if(item)
+        {
+            get_control_list().remove(*item);
+        }
+    }
+
+    runtime_apply_button_list.resize(count);
+
+    for(size_t row = 0u;row < count;row++)
+    {
+        auto &item = runtime_apply_button_list[row];
+
+        if(row_list[row].can_apply && !item)
+        {
+            item = make_shared<runtime_button>(U"button_apply_property_" + form_designer_support::convert_str_to_u32str(to_string(row)), true);
+            item->hide();
+
+            item->on_click += [this, token = weak_ptr<uint8_t>(callback_lifetime), row](control_base &, event_args_t &)
+            {
+                if(!token.expired())
+                {
+                    apply_runtime_row(row);
+                }
+            };
+
+            get_control_list().add(item);
+        }
+
+        if(item)
+        {
+            item->set_enabled(row_list[row].can_apply && row_list[row].differs);
+            item->set_tooltip_text(language.get_text(U"runtime_inspector_apply"));
+        }
+    }
+
+    place_runtime_buttons();
+}
+
+void propertygrid::place_runtime_buttons()
+{
+    const auto &viewport = table->get_rect();
+    double limit = static_cast<double>(viewport.width) - (table->get_vertical_scrollbar_visible() ? render_style::SCROLLBAR_WIDTH : 0.0);
+
+    for(size_t row = 0u;row < min(runtime_apply_button_list.size(), row_list.size());row++)
+    {
+        auto &item = runtime_apply_button_list[row];
+
+        if(!item)
+        {
+            continue;
+        }
+
+        auto cell = table->get_cell_rectangle(static_cast<uint64_t>(row), VALUE_COLUMN);
+        double right = min(limit, cell.left + cell.width);
+        double left = max(cell.left, right - APPLY_BUTTON_WIDTH);
+        bool button_visible = ((row_list[row].can_apply && (right > left)) && (cell.top >= static_cast<double>(table->get_header_height()))) && ((cell.top + cell.height) <= static_cast<double>(viewport.height));
+
+        if(button_visible)
+        {
+            item->set_rect({convert_to_design_coordinate(left), viewport.top + convert_to_design_coordinate(cell.top), convert_to_design_coordinate(right - left), convert_to_design_coordinate(cell.height)});
+        }
+
+        item->set_visible(button_visible);
+    }
 }
 
 void propertygrid::update_editor_rectangle()
@@ -1114,6 +1383,7 @@ void propertygrid::update_editor_rectangle()
     }
 
     updating_rectangle = false;
+    place_runtime_buttons();
 
     if(active_hidden)
     {
@@ -1199,7 +1469,7 @@ void propertygrid::apply_action_value(const u32string &name, design_property_val
     }
     catch(const exception &failure)
     {
-        error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
+        error = language.get_error_text(failure);
     }
 
     if(accepted)
@@ -1317,10 +1587,14 @@ void propertygrid::open_font_picker(size_t row)
             retained->apply_action_value(item.name, *selected, item.field, revision, callback);
         }
     }
-    catch(...)
+    catch(const exception &error)
     {
         retained->font_picker_open = false;
-        throw;
+
+        if(!retained->get_disposed() && (retained->source_revision == revision))
+        {
+            retained->report_edit_error(row, retained->language.get_error_text(error));
+        }
     }
 }
 
@@ -1363,10 +1637,14 @@ void propertygrid::open_color_picker(size_t row)
             retained->apply_action_value(item.name, *selected, item.field, revision, callback);
         }
     }
-    catch(...)
+    catch(const exception &error)
     {
         retained->color_picker_open = false;
-        throw;
+
+        if(!retained->get_disposed() && (retained->source_revision == revision))
+        {
+            retained->report_edit_error(row, retained->language.get_error_text(error));
+        }
     }
 }
 
@@ -1528,10 +1806,7 @@ bool propertygrid::commit_editor()
 
     if(!write_cell_value(*edit_row, value, edit_error))
     {
-        error_row = edit_row;
-        update_error_ui();
-        grid_cell_event_args_t event{{}, 0u, 0u, edit_error};
-        on_edit_failed.call(*this, event);
+        report_edit_error(*edit_row, move(edit_error));
         return false;
     }
 
@@ -1560,7 +1835,7 @@ void propertygrid::finish_editor()
 
     pending_row.reset();
 
-    if(edit_row)
+    if(edit_row && (!choice_active || (dynamic_cast<checked_dropdown *>(choice_input.get()) == nullptr)))
     {
         commit_editor();
     }
@@ -1635,8 +1910,15 @@ void propertygrid::editor_key_down(key_event_args_t &event)
     }
 }
 
-void propertygrid::set_source(const vector<designer_property_t> &property_list, function<bool(const u32string &, design_property_value_t, const string &, u32string &)> callback, const vector<uint64_t> &source_list)
+void propertygrid::set_source(const vector<designer_property_t> &property_list, function<bool(const u32string &, design_property_value_t, const string &, u32string &)> callback, const vector<uint64_t> &source_list, bool view_only)
 {
+    if(view_only && edit_row)
+    {
+        pending_row.reset();
+        cancel_requested = true;
+        close_editor();
+    }
+
     auto previous = move(row_list);
     row_list = {};
 
@@ -1653,10 +1935,36 @@ void propertygrid::set_source(const vector<designer_property_t> &property_list, 
         throw;
     }
 
-    writer = move(callback);
-
-    if((row_list == previous) && (source_list == source_id_list))
+    if(view_only)
     {
+        for(auto &row : row_list)
+        {
+            row.read_only = true;
+        }
+    }
+
+    bool same_mode = view_only == read_only_source;
+    bool refresh_only = ((view_only && same_mode) && (source_list == source_id_list)) && (row_list.size() == previous.size());
+    read_only_source = view_only;
+    writer = view_only ? writer_t{} : move(callback);
+
+    if(!view_only)
+    {
+        runtime_writer = {};
+        toggle_runtime_lock = {};
+        runtime_lock->hide();
+        runtime_status->hide();
+    }
+
+    if((same_mode && (row_list == previous)) && (source_list == source_id_list))
+    {
+        return;
+    }
+
+    if(refresh_only)
+    {
+        table->refresh_data();
+        update_runtime_buttons();
         return;
     }
 
@@ -1710,4 +2018,23 @@ void propertygrid::set_source(const vector<designer_property_t> &property_list, 
     {
         rebuild_editor_list();
     }
+
+    if(!same_mode)
+    {
+        set_rect(get_rect());
+    }
+
+    update_runtime_buttons();
+}
+
+void propertygrid::set_runtime_source(const vector<designer_property_t> &property_list, const vector<uint64_t> &source_list, bool locked, function<void()> toggle_lock, writer_t apply)
+{
+    toggle_runtime_lock = move(toggle_lock);
+    runtime_writer = move(apply);
+    set_source(property_list, {}, source_list, true);
+    runtime_status->set_text(language.get_text(locked ? U"runtime_inspector_locked" : U"runtime_inspector_live"));
+    runtime_lock->set_locked(locked);
+    runtime_lock->set_tooltip_text(language.get_text(locked ? U"runtime_inspector_unlock" : U"runtime_inspector_lock"));
+    runtime_status->show();
+    runtime_lock->show();
 }

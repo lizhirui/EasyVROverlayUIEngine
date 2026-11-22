@@ -8,7 +8,7 @@ from dictionary_entry import encode_json, normalize_code, replace_file, validate
 UPSTREAM_REPOSITORY = "amzxyz/rime-wanxiang"
 UPSTREAM_COMMIT = "6a676cfdc5718c1da08cbaecf8f4e33a26a15129"
 SOURCE_HASH_MAP = {"LICENSE": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94", "dicts/zi.dict.yaml": "14501560e6fa5d3eb018660f6e74c48a8514756de9f9a05a8b1df94a5a424472", "dicts/jichu.dict.yaml": "c3062ec40ec1142cb8f1e8621b59f77d7007876bd54bf6e20f5a61767457b0e5", "dicts/duoyin.dict.yaml": "f89a50949e93ac60746aa3058f67bc3a6bbd4a9a5c2d43652df0cb2ae973d555", "dicts/diming.dict.yaml": "34939c7ae4bcfa35b311627c0804c955c3ff30d19d4d378420e4570180c1a4e6", "dicts/mingren.dict.yaml": "c4818aeceb18c98ddb0cde4947404c329ade2de69064d9b2729f8dd1ddf1f1eb", "dicts/yiren.dict.yaml": "2fa45bf1ce6dc396e81261903d8bd50eac11c7f18b28d692c18d89790968057c",}
-RESOURCE_DIRECTORY = Path(__file__).resolve().parent.parent / "resources"
+RESOURCE_DIRECTORY = Path(__file__).resolve().parent / "wanxiang_export"
 RAW_BASE_URL = ((("https://raw.githubusercontent.com/" + UPSTREAM_REPOSITORY) + "/") + UPSTREAM_COMMIT) + "/"
 SOURCE_URL = (("https://github.com/" + UPSTREAM_REPOSITORY) + "/tree/") + UPSTREAM_COMMIT
 
@@ -117,6 +117,10 @@ def run_import():
     dictionary_data = create_dictionary(entry_map)
     origin = create_origin(source_record_list, license_data, dictionary_data, entry_map)
     manifest_data = encode_json(origin)
+
+    if not option.check:
+        RESOURCE_DIRECTORY.mkdir(parents = True, exist_ok = True)
+
     verify_resource(RESOURCE_DIRECTORY / "pinyin_simp.dict.yaml", dictionary_data, option.check)
     verify_resource(RESOURCE_DIRECTORY / "dictionary_origin.json", manifest_data, option.check)
     print(json.dumps({"checked": option.check, "entry_count": origin["entry_count"], "character_reading_count": origin["character_reading_count"], "phrase_reading_count": origin["phrase_reading_count"], "source_entry_count": origin["source_entry_count"], "merged_entry_count": origin["merged_entry_count"], "byte_count": origin["byte_count"], "sha256": origin["sha256"], "elapsed_second": round(time.perf_counter() - start, 3),}, ensure_ascii = False,))

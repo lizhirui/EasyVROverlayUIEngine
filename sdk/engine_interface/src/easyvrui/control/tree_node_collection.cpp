@@ -86,9 +86,9 @@ namespace easyvrui
         item_list.insert(item_list.begin() + static_cast<ptrdiff_t>(min(index, item_list.size())), item);
         item->owner = this;
 
-        if(auto tree = get_tree())
+        if(auto attached_tree = get_tree())
         {
-            tree->notify_node_list_changed();
+            attached_tree->notify_node_list_changed();
         }
     }
 
@@ -98,9 +98,9 @@ namespace easyvrui
         item_list.erase(item_list.begin() + static_cast<ptrdiff_t>(index));
         removed->owner = nullptr;
 
-        if(auto tree = get_tree())
+        if(auto attached_tree = get_tree())
         {
-            tree->notify_node_list_changed();
+            attached_tree->notify_node_list_changed();
         }
 
         return removed;
@@ -139,9 +139,9 @@ namespace easyvrui
 
         item_list.swap(value);
 
-        if(auto tree = get_tree())
+        if(auto attached_tree = get_tree())
         {
-            tree->notify_node_list_changed();
+            attached_tree->notify_node_list_changed();
         }
     }
 

@@ -666,7 +666,7 @@ void file_manager_window::show_directory(const filesystem::path &path)
 
     if(!filesystem::is_directory(normalized_path, operation_error))
     {
-        set_error_text(operation_error ? language.get_text("directory_error", {file_manager_support::convert_str_to_u32str(operation_error.message())}) : language.get_text("directory_unavailable"));
+        set_error_text(operation_error ? language.get_text("directory_error", {get_user_error_message(operation_error)}) : language.get_text("directory_unavailable"));
         return;
     }
 
@@ -736,7 +736,7 @@ void file_manager_window::open_path(const filesystem::path &path)
 
         if(operation_error || !filesystem::is_regular_file(path, operation_error))
         {
-            set_error_text(operation_error ? language.get_text("item_open_error", {file_manager_support::convert_str_to_u32str(operation_error.message())}) : language.get_text("item_cannot_open"));
+            set_error_text(operation_error ? language.get_text("item_open_error", {get_user_error_message(operation_error)}) : language.get_text("item_cannot_open"));
             return;
         }
 
@@ -760,7 +760,7 @@ void file_manager_window::open_path(const filesystem::path &path)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("open_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("open_failed", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1097,7 +1097,7 @@ void file_manager_window::apply_watch_change()
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("refresh_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("refresh_failed", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1258,7 +1258,7 @@ void file_manager_window::process_scan_request(stop_token stop)
 
             if(operation_error)
             {
-                result.error = operation_error.message();
+                result.error = get_user_error_message(operation_error);
             }
 
             if(stop.stop_requested() || (active_scan_generation.load() != request.generation))
@@ -1278,7 +1278,7 @@ void file_manager_window::process_scan_request(stop_token stop)
         }
         catch(const exception &operation_error)
         {
-            result.error = get_error_message(operation_error);
+            result.error = get_user_error_message(operation_error);
         }
 
         if(stop.stop_requested() || (active_scan_generation.load() != request.generation))
@@ -1375,7 +1375,7 @@ void file_manager_window::apply_scan_result()
     }
     else
     {
-        set_error_text(language.get_text(result->opened ? "directory_partial" : "directory_open_error", {file_manager_support::convert_str_to_u32str(result->error)}));
+        set_error_text(language.get_text(result->opened ? "directory_partial" : "directory_open_error", {result->error}));
     }
 
     request_visible_icon();
@@ -1611,7 +1611,7 @@ void file_manager_window::button_computer_click(event_args_t &)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("drive_list_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("drive_list_failed", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1637,7 +1637,7 @@ void file_manager_window::button_up_click(event_args_t &event)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("navigation_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("navigation_failed", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1664,7 +1664,7 @@ void file_manager_window::button_go_click(event_args_t &event)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("navigation_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("navigation_failed", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1682,7 +1682,7 @@ void file_manager_window::button_refresh_click(event_args_t &)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("refresh_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("refresh_failed", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1719,7 +1719,7 @@ void file_manager_window::combobox_view_selection_changed(event_args_t &)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("configuration_warning", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("configuration_warning", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1752,7 +1752,7 @@ void file_manager_window::listview_navigation_selection_changed(event_args_t &)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("navigation_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))}));
+        set_error_text(language.get_text("navigation_failed", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1897,7 +1897,7 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
     }
     catch(const exception &operation_error)
     {
-        startup_error = language.get_text("configuration_warning", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))});
+        startup_error = language.get_text("configuration_warning", {get_user_error_message(operation_error)});
     }
 
     try
@@ -1911,7 +1911,7 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
             startup_error += U"; ";
         }
 
-        startup_error += language.get_text("drive_list_failed", {file_manager_support::convert_str_to_u32str(get_error_message(operation_error))});
+        startup_error += language.get_text("drive_list_failed", {get_user_error_message(operation_error)});
     }
 
     if(!startup_error.empty())

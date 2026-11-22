@@ -233,9 +233,11 @@ standard_104_ui::standard_104_ui(const std::u32string &name) : easyvrui::window(
     this->set_position(easyvrui::vec3_t{0.0, 0.0, 0.0});
     this->set_rect(easyvrui::rectangle_t{0ull, 0ull, 1360ull, 372ull});
     this->set_resizable(false);
+    this->set_rotatable(false);
+    this->set_scalable(false);
     this->set_show_close_button(false);
     this->set_title(std::u32string{U"Keyboard", std::size_t{8u}});
-    this->set_tracking_mode_set(std::set<easyvrui::reference_object_type_t>{});
+    this->set_tracking_mode_set(std::set<easyvrui::reference_object_t>{});
     this->blank_key_escape->set_rect(easyvrui::rectangle_t{12ull, 56ull, 52ull, 38ull});
     this->blank_key_f1->set_rect(easyvrui::rectangle_t{92ull, 56ull, 52ull, 38ull});
     this->blank_key_f2->set_rect(easyvrui::rectangle_t{148ull, 56ull, 52ull, 38ull});

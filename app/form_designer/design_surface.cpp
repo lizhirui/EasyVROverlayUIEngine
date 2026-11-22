@@ -112,16 +112,38 @@ design_surface::menu_layout_t design_surface::get_menu_layout() const
         const auto &node = document->get_node(anchor->key);
         double width = MENU_MINIMUM_WIDTH;
         double height = 0.0;
+        vector<pair<uint64_t, shared_ptr<menuitem>>> item_list;
+        optional<pair<uint64_t, shared_ptr<menuitem>>> separator;
 
         for(const auto &child : node.child_list)
         {
             auto item = dynamic_pointer_cast<menuitem>(get_preview_control(child.key));
 
-            if(item && item->get_visible())
+            if(!item || !item->get_visible())
             {
-                width = max(width, (measure_menu_text(get_menu_label(item->get_text()), bar->get_font()) + measure_menu_text(item->get_shortcut(), bar->get_font())) + ((MENU_ICON_EXTENT * 2.0) + (MENU_TEXT_PADDING * 3.0)));
-                height += item->get_separator() ? MENU_SEPARATOR_HEIGHT : static_cast<double>(bar->get_row_height());
+                continue;
             }
+
+            if(item->get_separator())
+            {
+                if(!item_list.empty() && !separator)
+                {
+                    separator.emplace(child.key, move(item));
+                }
+
+                continue;
+            }
+
+            if(separator)
+            {
+                item_list.push_back(move(*separator));
+                separator.reset();
+                height += MENU_SEPARATOR_HEIGHT;
+            }
+
+            width = max(width, (measure_menu_text(get_menu_label(item->get_text()), bar->get_font()) + measure_menu_text(item->get_shortcut(), bar->get_font())) + ((MENU_ICON_EXTENT * 2.0) + (MENU_TEXT_PADDING * 3.0)));
+            height += static_cast<double>(bar->get_row_height());
+            item_list.emplace_back(child.key, move(item));
         }
 
         width = min(width, body.width);
@@ -139,23 +161,16 @@ design_surface::menu_layout_t design_surface::get_menu_layout() const
         result.popup_list.push_back(render_rectangle_t{left, top, width, height});
         double bottom = top + height;
 
-        for(const auto &child : node.child_list)
+        for(const auto &[child_key, item] : item_list)
         {
-            auto item = dynamic_pointer_cast<menuitem>(get_preview_control(child.key));
-
-            if(!item || !item->get_visible())
-            {
-                continue;
-            }
-
             double row_height = min(item->get_separator() ? MENU_SEPARATOR_HEIGHT : static_cast<double>(bar->get_row_height()), max(0.0, bottom - top));
 
-            if(row_height <= 0.0)
+            if((row_height <= 0.0) || (item->get_separator() && (row_height >= (bottom - top))))
             {
                 break;
             }
 
-            result.row_list.push_back(menu_row_t{child.key, depth + 1u, render_rectangle_t{left, top, width, row_height}, false});
+            result.row_list.push_back(menu_row_t{child_key, depth + 1u, render_rectangle_t{left, top, width, row_height}, false});
             top += row_height;
         }
     }
@@ -1583,13 +1598,28 @@ shared_ptr<control> design_surface::get_preview_control(uint64_t key) const
     return (found == instance_map.end()) ? shared_ptr<control>{} : found->second;
 }
 
-shared_ptr<window> design_surface::create_preview_window() const
+shared_ptr<window> design_surface::create_preview_window(unordered_map<uint64_t, weak_ptr<control>> *runtime_control_map) const
 {
     design_surface temporary(U"control_design_surface_preview_builder");
     temporary.document = document;
     temporary.registry = registry;
     FORM_DESIGNER_REQUIRE(document != nullptr, error_key_t::control_required, "designer_document");
-    return dynamic_pointer_cast<window>(temporary.build_node(document->get_root(), false));
+    auto runtime_window = dynamic_pointer_cast<window>(temporary.build_node(document->get_root(), false));
+
+    if(runtime_control_map)
+    {
+        unordered_map<uint64_t, weak_ptr<control>> result;
+        result.reserve(temporary.instance_map.size());
+
+        for(const auto &[key, item] : temporary.instance_map)
+        {
+            result.emplace(key, item);
+        }
+
+        *runtime_control_map = move(result);
+    }
+
+    return runtime_window;
 }
 
 void design_surface::nudge_selection(double dx, double dy)

@@ -24,6 +24,7 @@ namespace easyvrui
 
     tabcontrol::tabcontrol(const u32string &name) : container_control(name, U"tabcontrol"), page_list(*this)
     {
+        set_background_color(render_style::WINDOW_BACKGROUND_COLOR);
     }
 
     double tabcontrol::get_tab_extent(size_t index) const

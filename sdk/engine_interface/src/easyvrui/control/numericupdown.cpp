@@ -35,6 +35,7 @@ namespace easyvrui
 
     ARROW_WIDTH))
     {
+        set_background_color(render_style::INPUT_BACKGROUND_COLOR);
         edit_text = format_value();
         initialize_text_editor(*editor);
     }

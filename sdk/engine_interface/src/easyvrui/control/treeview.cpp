@@ -22,6 +22,7 @@ namespace easyvrui
 
     treeview::treeview(const u32string &name) : selection_control(name, U"treeview"), node_list(*this)
     {
+        set_background_color(render_style::INPUT_BACKGROUND_COLOR);
     }
 
     void treeview::append_visible_node_list(const tree_node_collection &value, size_t depth)

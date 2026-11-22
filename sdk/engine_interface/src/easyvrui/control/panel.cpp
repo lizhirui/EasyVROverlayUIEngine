@@ -11,5 +11,6 @@ namespace easyvrui
 
     panel::panel(const u32string &name, const u32string &type) : container_control(name, type)
     {
+        set_background_color(0u);
     }
 }

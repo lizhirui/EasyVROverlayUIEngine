@@ -7,6 +7,7 @@ namespace easyvrui
     {
         set_show_close_button(true);
         set_resizable(false);
+        set_scalable(false);
         set_curvature_adjustable(false);
     }
 

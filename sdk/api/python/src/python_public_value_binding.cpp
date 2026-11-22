@@ -27,39 +27,14 @@ using namespace std;
 
 void python_public_value_binding::bind_reference_value(py::module_ &module)
 {
-    py::enum_<easyvrui::reference_object_type_t>(module, "reference_object_type")
-    .value("world", easyvrui::reference_object_type_t::world)
-    .value("body", easyvrui::reference_object_type_t::body)
-    .value("head", easyvrui::reference_object_type_t::head)
-    .value("left", easyvrui::reference_object_type_t::left)
-    .value("right", easyvrui::reference_object_type_t::right);
-    py::class_<easyvrui::reference_object_t>(module, "reference_object")
-    .def(py::init<>())
-
-    .def(py::init([](easyvrui::reference_object_type_t type)
-    {
-        return easyvrui::reference_object_t{type};
-    }),
-    py::arg("type"))
-    .def_readwrite("type", &easyvrui::reference_object_t::type)
-    .def("__eq__", [](const easyvrui::reference_object_t &self, py::handle other) -> py::object
-    {
-        if(py::isinstance<easyvrui::reference_object_t>(other))
-        {
-            return py::bool_(self == other.cast<easyvrui::reference_object_t>());
-        }
-
-        return py::reinterpret_borrow<py::object>(Py_NotImplemented);
-    },
-    py::is_operator())
-
-    .def("__str__", [](const easyvrui::reference_object_t &self)
-    {
-        return easyvrui::get_reference_object_type_name(self.type);
-    });
-
-    module.def("get_reference_object_type_name", &easyvrui::get_reference_object_type_name, py::arg("value"));
-    module.def("parse_reference_object_type", &easyvrui::parse_reference_object_type, py::arg("value"));
+    py::enum_<easyvrui::reference_object_t>(module, "reference_object")
+    .value("world", easyvrui::reference_object_t::world)
+    .value("body", easyvrui::reference_object_t::body)
+    .value("head", easyvrui::reference_object_t::head)
+    .value("left", easyvrui::reference_object_t::left)
+    .value("right", easyvrui::reference_object_t::right);
+    module.def("get_reference_object_name", &easyvrui::get_reference_object_name, py::arg("value"));
+    module.def("parse_reference_object", &easyvrui::parse_reference_object, py::arg("value"));
 }
 
 void python_public_value_binding::bind_keyboard_value(py::module_ &module)
@@ -248,7 +223,7 @@ void python_public_value_binding::bind_language_value(py::module_ &module)
     .value("rotation_invalid", easyvrui::error_key_t::rotation_invalid)
     .value("combobox_item_required", easyvrui::error_key_t::combobox_item_required)
     .value("invalid_dialog_owner", easyvrui::error_key_t::invalid_dialog_owner)
-    .value("invalid_reference_object_type", easyvrui::error_key_t::invalid_reference_object_type)
+    .value("invalid_reference_object", easyvrui::error_key_t::invalid_reference_object)
     .value("reference_not_tracked", easyvrui::error_key_t::reference_not_tracked)
     .value("unknown_reference_object", easyvrui::error_key_t::unknown_reference_object)
     .value("invalid_reference_owner", easyvrui::error_key_t::invalid_reference_owner)

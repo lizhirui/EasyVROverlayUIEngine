@@ -9,7 +9,7 @@
 using namespace std;
 using namespace easyvrui;
 
-desktop_app_tile::desktop_app_tile(const u32string &name) : button(name)
+desktop_app_tile::desktop_app_tile(const u32string &name, bool removable) : button(name), user_application(removable)
 {
 }
 
@@ -25,11 +25,21 @@ void desktop_app_tile::set_icon_color(uint32_t value)
     invalidate();
 }
 
+void desktop_app_tile::set_removal_mode(bool value)
+{
+    if(removal_mode != value)
+    {
+        removal_mode = value;
+        invalidate();
+    }
+}
+
 void desktop_app_tile::render(render_context &context) const
 {
     auto rectangle = context.get_rectangle(*this);
     context.fill_rounded_rectangle(rectangle, CORNER_RADIUS, CORNER_RADIUS, get_background_color());
-    bool hovered = get_enabled() && context.is_hovered(*this);
+    bool interactive = get_enabled() && (!removal_mode || user_application);
+    bool hovered = interactive && context.is_hovered(*this);
 
     if(hovered)
     {
@@ -54,7 +64,7 @@ void desktop_app_tile::render(render_context &context) const
     }
 
     render_rectangle_t caption_rectangle{rectangle.left + CAPTION_HORIZONTAL_PADDING, rectangle.top + CAPTION_TOP, rectangle.width - (CAPTION_HORIZONTAL_PADDING * 2.0), CAPTION_HEIGHT};
-    uint32_t foreground = get_enabled() ? get_foreground_color() : render_style::get_disabled_color(get_foreground_color());
+    uint32_t foreground = interactive ? get_foreground_color() : render_style::get_disabled_color(get_foreground_color());
     const auto &tile_font = get_font();
     u32string caption = get_text();
 
@@ -110,8 +120,17 @@ void desktop_app_tile::render(render_context &context) const
         }
     }
 
+    if(removal_mode && user_application)
+    {
+        double x = (rectangle.left + rectangle.width) - REMOVE_BADGE_INSET;
+        double y = rectangle.top + REMOVE_BADGE_INSET;
+        context.fill_ellipse(x, y, REMOVE_BADGE_RADIUS, REMOVE_BADGE_RADIUS, REMOVE_BADGE_COLOR);
+        context.draw_line(x - REMOVE_MARK_EXTENT, y - REMOVE_MARK_EXTENT, x + REMOVE_MARK_EXTENT, y + REMOVE_MARK_EXTENT, FALLBACK_TEXT_COLOR, REMOVE_MARK_THICKNESS);
+        context.draw_line(x - REMOVE_MARK_EXTENT, y + REMOVE_MARK_EXTENT, x + REMOVE_MARK_EXTENT, y - REMOVE_MARK_EXTENT, FALLBACK_TEXT_COLOR, REMOVE_MARK_THICKNESS);
+    }
+
     context.pop_clip();
-    bool focused = context.is_focused(*this);
+    bool focused = interactive && context.is_focused(*this);
     uint32_t outline = focused ? render_style::FOCUSED_OUTLINE_COLOR : (hovered ? render_style::HOVERED_OUTLINE_COLOR : render_style::NORMAL_OUTLINE_COLOR);
     context.outline_rounded_rectangle(rectangle, CORNER_RADIUS, CORNER_RADIUS, outline, focused ? render_style::FOCUSED_OUTLINE_THICKNESS : render_style::NORMAL_OUTLINE_THICKNESS);
 }

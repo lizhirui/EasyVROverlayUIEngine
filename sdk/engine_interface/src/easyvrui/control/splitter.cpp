@@ -19,6 +19,7 @@ namespace easyvrui
 
     splitter::splitter(const u32string &name) : container_control(name, U"splitter")
     {
+        set_background_color(0u);
     }
 
     orientation_t splitter::get_orientation() const

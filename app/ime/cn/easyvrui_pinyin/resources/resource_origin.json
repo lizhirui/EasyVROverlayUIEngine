@@ -1,0 +1,144 @@
+{
+    "dictionary":
+    {
+        "repository": "https://github.com/iDvel/rime-ice",
+        "commit": "927e1cf1d3eeb9bf4be85e3f684dba4dd485b6f6",
+        "version": "2026-01-26",
+        "license": "GPL-3.0-only",
+        "license_file": "resources/licenses/rime-ice.txt",
+        "attribution_file": "resources/licenses/rime-ice-credits.md",
+        "change": "The root dictionary also imports EasyVRUI's local phrase and user dictionaries. The five upstream Chinese tables are unchanged.",
+        "file_list":
+        [
+            {
+                "path": "resources/rime_ice.dict.yaml",
+                "byte_count": 1445,
+                "sha256": "1856fc14f9c225d5f3c7533a5601c2c7843dba0cd12c088da5afeacba68d3396"
+            },
+            {
+                "path": "resources/cn_dicts/8105.dict.yaml",
+                "byte_count": 115728,
+                "sha256": "1f9a42b91dea6982baee2551981780271aeffd78876662b9c9f324e56b37b120"
+            },
+            {
+                "path": "resources/cn_dicts/base.dict.yaml",
+                "byte_count": 16609062,
+                "sha256": "c1f07daa4680a437a04169211e4a80b19923fd61cff322753d3ee98a7e1bffc8"
+            },
+            {
+                "path": "resources/cn_dicts/ext.dict.yaml",
+                "byte_count": 11923503,
+                "sha256": "f713d82f5a3c38bf955fef631353c6bd08c3e1ae6674d7db0c4f286480d760a1"
+            },
+            {
+                "path": "resources/cn_dicts/tencent.dict.yaml",
+                "byte_count": 17339328,
+                "sha256": "af31db5df83239e50ee6da015ab5801953be544117fcf7419988ca315f55102b"
+            },
+            {
+                "path": "resources/cn_dicts/others.dict.yaml",
+                "byte_count": 17454,
+                "sha256": "c7475d773e619f61b88d47fa8ec789aba02aa0d1c98edaed309e53487b048b32"
+            }
+        ]
+    },
+    "plugin":
+    {
+        "repository": "https://github.com/lotem/librime-octagram",
+        "commit": "57d18b9f58e5284bd891d559f6bdd16cf60341e9",
+        "license": "BSD-3-Clause",
+        "license_file": "resources/licenses/librime-octagram.txt",
+        "file_list":
+        [
+            {
+                "path": "third_party/librime-octagram/LICENSE",
+                "byte_count": 1513,
+                "sha256": "f67d27a6d2d586fcfed4b4c886a83747095396a39b6641e18e855086be2ec400"
+            },
+            {
+                "path": "third_party/librime-octagram/src/gram_db.cc",
+                "byte_count": 3206,
+                "sha256": "b3109361c079bba25f58cc85a78f72ab9e3ad43260bd6e3d7389bd0020a5d596"
+            },
+            {
+                "path": "third_party/librime-octagram/src/gram_db.h",
+                "byte_count": 1005,
+                "sha256": "57f32ab7c722b93d68637b9906eb2205b95664200c3dd70628e0529fb0c706c7"
+            },
+            {
+                "path": "third_party/librime-octagram/src/gram_encoding.cc",
+                "byte_count": 1545,
+                "sha256": "b1e5d0162e5b06dda87fd7d63d91697ada812bd5b8f94af820c5174903c7e789"
+            },
+            {
+                "path": "third_party/librime-octagram/src/gram_encoding.h",
+                "byte_count": 519,
+                "sha256": "f74738734980136322f99d542d50e3b7c684468229c876f9ff8f517a8e39099c"
+            },
+            {
+                "path": "third_party/librime-octagram/src/grammar_module.cc",
+                "byte_count": 514,
+                "sha256": "9e4571fdaf78a999575f227752b051417a37b051729553d29527377536bd53d6"
+            },
+            {
+                "path": "third_party/librime-octagram/src/octagram.cc",
+                "byte_count": 6311,
+                "sha256": "0dfe54e4fab36b733699b334f96801f6872a47f63cb1be68f5c256a6e256e11d"
+            },
+            {
+                "path": "third_party/librime-octagram/src/octagram.h",
+                "byte_count": 963,
+                "sha256": "018772555e6574120814585f9757b3377e1a0712535ff1c5be3936b24e9087d6"
+            }
+        ]
+    },
+    "model":
+    {
+        "repository": "https://github.com/amzxyz/RIME-LMDG",
+        "release": "LTS",
+        "asset_id": 763629573,
+        "asset_updated_at": "2026-11-18T14:05:43Z",
+        "url": "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram",
+        "license": "CC-BY-4.0",
+        "license_file": "resources/licenses/wanxiang-lts.txt",
+        "attribution": "Wanxiang LTS simplified Chinese grammar model by amzxyz and the Wanxiang contributors.",
+        "scope_file": "resources/licenses/wanxiang-lts-scope.md",
+        "notice_file": "resources/licenses/wanxiang-lts-notice.md",
+        "file": "wanxiang-lts-zh-hans.gram",
+        "byte_count": 390786092,
+        "sha256": "e9ddd501b7d536bc5ea1346f8f900ae49a719a05be349e0a17cb27e717143ca5",
+        "part_list":
+        [
+            {
+                "path": "grammar/wanxiang-lts-zh-hans.gram.00.part",
+                "byte_count": 67108864,
+                "sha256": "cd705bea9ef17c45b86aab9f1489a2224ecb251ace80d221edf2064b8f07ea5a"
+            },
+            {
+                "path": "grammar/wanxiang-lts-zh-hans.gram.01.part",
+                "byte_count": 67108864,
+                "sha256": "acd9b4c6e76d6a829949be4805ec6bffb23fe6de25e94a6cde87fcedf5b384b3"
+            },
+            {
+                "path": "grammar/wanxiang-lts-zh-hans.gram.02.part",
+                "byte_count": 67108864,
+                "sha256": "aed5949c982f0c89b64a2a07b9c6b6ecf4d2fe0ebe86fde07b2d6f689b1eaadc"
+            },
+            {
+                "path": "grammar/wanxiang-lts-zh-hans.gram.03.part",
+                "byte_count": 67108864,
+                "sha256": "c3406d39740a49fb2c6104d0360703bf7f057888dd0f70c29a98c7ec0fb27702"
+            },
+            {
+                "path": "grammar/wanxiang-lts-zh-hans.gram.04.part",
+                "byte_count": 67108864,
+                "sha256": "218a1873c0cb3d4bf146f0006e4cb1da1694b48f04c7c5112c53968634f4a22c"
+            },
+            {
+                "path": "grammar/wanxiang-lts-zh-hans.gram.05.part",
+                "byte_count": 55241772,
+                "sha256": "67111a4f653804d7696985ab9c85e28360a01b9d8df12495c2f48f523949587e"
+            }
+        ]
+    }
+}

@@ -5,12 +5,14 @@
 #include "designer_preview_window.h"
 #include "designer_toolbox_icon.h"
 #include "designer_error.h"
+#include "easyvrui/render/render_style.h"
 #include <easyvrui.h>
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <iterator>
 #include <memory>
+#include <numbers>
 #include <initializer_list>
 #include <set>
 #include <string>
@@ -26,6 +28,38 @@ using namespace easyvrui;
 class designer_control_registry::definition_builder
 {
     public:
+        static u32string get_runtime_collection_summary(const control &item, const u32string &name)
+        {
+            uint64_t count = 0u;
+
+            if(auto table = dynamic_cast<const grid *>(&item))
+            {
+                count = (name == U"column_list") ? static_cast<uint64_t>(table->get_column_list().size()) : table->get_row_count();
+            }
+            else if(auto list = dynamic_cast<const listview *>(&item))
+            {
+                count = static_cast<uint64_t>((name == U"column_list") ? list->get_column_list().get_size() : list->get_item_list().get_size());
+            }
+            else if(auto tabs = dynamic_cast<const tabcontrol *>(&item))
+            {
+                count = static_cast<uint64_t>(tabs->get_page_list().get_size());
+            }
+            else if(auto tree = dynamic_cast<const treeview *>(&item))
+            {
+                count = static_cast<uint64_t>(tree->get_node_list().get_size());
+            }
+            else if(auto bar = dynamic_cast<const toolbar *>(&item))
+            {
+                count = static_cast<uint64_t>(bar->get_button_list().get_size());
+            }
+            else if(auto menu = dynamic_cast<const menu_container *>(&item))
+            {
+                count = static_cast<uint64_t>(menu->get_control_list().get_size());
+            }
+
+            return form_designer_support::convert_str_to_u32str(to_string(count));
+        }
+
         template <typename native_type, typename getter_type, typename setter_type>
         static designer_property_definition_t make_property(const u32string &name, designer_value_type_t type, designer_editor_type_t editor, getter_type getter, setter_type setter, designer_property_role_t role = designer_property_role_t::none)
         {
@@ -261,6 +295,13 @@ class designer_control_registry::definition_builder
             return result;
         }
 
+        template <typename control_type>
+        static void append_text_alignment(vector<designer_property_definition_t> &result)
+        {
+            result.push_back(make_enum_property(U"horizontal_alignment", "horizontal_alignment", &control_type::get_horizontal_alignment, &control_type::set_horizontal_alignment, {{horizontal_alignment_t::left, U"left"}, {horizontal_alignment_t::center, U"center"}, {horizontal_alignment_t::right, U"right"}}));
+            result.push_back(make_enum_property(U"vertical_alignment", "vertical_alignment", &control_type::get_vertical_alignment, &control_type::set_vertical_alignment, {{vertical_alignment_t::top, U"top"}, {vertical_alignment_t::center, U"center"}, {vertical_alignment_t::bottom, U"bottom"}}));
+        }
+
         static vector<designer_property_definition_t> get_label_list()
         {
             auto result = get_text_control_list();
@@ -269,6 +310,8 @@ class designer_control_registry::definition_builder
                 result.push_back(move(property));
             }
 
+            result.push_back(make_property<label>(U"multiline", designer_value_type_t::boolean, designer_editor_type_t::boolean, &label::get_multiline, &label::set_multiline));
+            append_text_alignment<label>(result);
             return result;
         }
 
@@ -315,6 +358,7 @@ class designer_control_registry::definition_builder
                 result.push_back(move(property));
             }
 
+            append_text_alignment<textbox>(result);
             return result;
         }
 
@@ -776,12 +820,16 @@ class designer_control_registry::definition_builder
                 result.push_back(move(property));
             }
             {
-                auto property = make_property<window>(U"reference_object", designer_value_type_t::reference_object, designer_editor_type_t::structure, &window::get_reference_object, &window::set_reference_object);
-                property.choice_list["type"] = {u32string(U"world"), u32string(U"body"), u32string(U"head"), u32string(U"left"), u32string(U"right")};
+                auto property = make_property<window>(U"reference_object", designer_value_type_t::reference_object, designer_editor_type_t::choice, &window::get_reference_object, &window::set_reference_object);
+                property.choice_list[""] = {u32string(U"world"), u32string(U"body"), u32string(U"head"), u32string(U"left"), u32string(U"right")};
                 result.push_back(move(property));
             }
             {
                 auto property = make_property<window>(U"show_title_bar", designer_value_type_t::boolean, designer_editor_type_t::boolean, &window::get_show_title_bar, &window::set_show_title_bar);
+                result.push_back(move(property));
+            }
+            {
+                auto property = make_property<window>(U"show_border", designer_value_type_t::boolean, designer_editor_type_t::boolean, &window::get_show_border, &window::set_show_border);
                 result.push_back(move(property));
             }
             {
@@ -799,7 +847,15 @@ class designer_control_registry::definition_builder
                 result.push_back(move(property));
             }
             {
+                auto property = make_property<window>(U"rotatable", designer_value_type_t::boolean, designer_editor_type_t::boolean, &window::get_rotatable, &window::set_rotatable);
+                result.push_back(move(property));
+            }
+            {
                 auto property = make_property<window>(U"resizable", designer_value_type_t::boolean, designer_editor_type_t::boolean, &window::get_resizable, &window::set_resizable);
+                result.push_back(move(property));
+            }
+            {
+                auto property = make_property<window>(U"scalable", designer_value_type_t::boolean, designer_editor_type_t::boolean, &window::get_scalable, &window::set_scalable);
                 result.push_back(move(property));
             }
             {
@@ -834,23 +890,19 @@ class designer_control_registry::definition_builder
             left);
         }
 
-        static void validate_range(const control &item, const design_property_map &value, const vector<designer_property_definition_t> &definition_list)
+        static bool get_is_range_valid(const control &item, const design_property_map &value, const vector<designer_property_definition_t> &definition_list)
         {
             auto minimum_definition = get_range_definition(definition_list, designer_range_role_t::minimum);
             auto maximum_definition = get_range_definition(definition_list, designer_range_role_t::maximum);
 
             if(!minimum_definition || !maximum_definition)
             {
-                return;
+                return true;
             }
 
             auto minimum = value.contains(minimum_definition->name) ? value.get_value(minimum_definition->name) : minimum_definition->getter(item);
             auto maximum = value.contains(maximum_definition->name) ? value.get_value(maximum_definition->name) : maximum_definition->getter(item);
-
-            if(!is_value_less(minimum, maximum))
-            {
-                throw designer_error(U"designer_property_value", "minimum < maximum");
-            }
+            return is_value_less(minimum, maximum);
         }
 
         static void apply_range(control &item, const design_property_map &value, const vector<designer_property_definition_t> &definition_list)
@@ -1396,6 +1448,81 @@ const design_property_map &designer_control_registry::get_default_property_map(c
     return found->second;
 }
 
+u32string designer_control_registry::get_property_validation_error(const control &item, const design_property_map &value) const
+{
+    const auto &definition_list = get_property_definition_list(item.get_type());
+
+    for(const auto &[name, property] : value.get_item_list())
+    {
+        auto found = ranges::find(definition_list, name, &designer_property_definition_t::name);
+
+        if((found == definition_list.end()) || (found->read_only || !found->setter))
+        {
+            return U"designer_property";
+        }
+
+        if(property.index() != found->value_index)
+        {
+            return U"designer_property_type";
+        }
+
+        if(auto number = get_if<double>(&property); number && !isfinite(*number))
+        {
+            return U"designer_number";
+        }
+
+        if(auto rectangle = get_if<rectangle_t>(&property); rectangle && ((rectangle->width == 0u) || (rectangle->height == 0u)))
+        {
+            return U"designer_dimensions";
+        }
+
+        if(auto face = get_if<font_t>(&property); face && ((face->family.empty() || (face->family.find(U'\0') != u32string::npos)) || (face->size == 0u)))
+        {
+            return U"designer_font_value";
+        }
+    }
+
+    if(!definition_builder::get_is_range_valid(item, value, definition_list))
+    {
+        return U"designer_range";
+    }
+
+    auto range_value = definition_builder::get_range_definition(definition_list, designer_range_role_t::value);
+
+    if(range_value && value.contains(range_value->name))
+    {
+        auto minimum = definition_builder::get_range_definition(definition_list, designer_range_role_t::minimum);
+        auto maximum = definition_builder::get_range_definition(definition_list, designer_range_role_t::maximum);
+        auto number = value.get_value(range_value->name);
+
+        if((minimum && definition_builder::is_value_less(number, minimum->getter(item))) || (maximum && definition_builder::is_value_less(maximum->getter(item), number)))
+        {
+            return U"designer_range";
+        }
+    }
+
+    if(auto surface = dynamic_cast<const window *>(&item))
+    {
+        double scale = value.contains(U"physical_scale") ? value.get_property<double>(U"physical_scale") : surface->get_physical_scale();
+        double curvature = value.contains(U"curvature") ? value.get_property<double>(U"curvature") : surface->get_curvature();
+        auto rectangle = value.contains(U"rect") ? value.get_property<rectangle_t>(U"rect") : surface->get_rect();
+        double width = (static_cast<double>(rectangle.width) / render_style::LOGICAL_PIXELS_PER_METER) * scale;
+        double height = (static_cast<double>(rectangle.height) / render_style::LOGICAL_PIXELS_PER_METER) * scale;
+
+        if((scale <= 0.0) || ((!isfinite(width) || !isfinite(height)) || ((width <= 0.0) || (height <= 0.0))))
+        {
+            return U"designer_scale";
+        }
+
+        if((curvature < 0.0) || ((curvature * width) >= (2.0 * numbers::pi_v<double>)))
+        {
+            return U"designer_curvature";
+        }
+    }
+
+    return {};
+}
+
 void designer_control_registry::apply_property_map(control &item, const design_property_map &value, const filesystem::path &, designer_apply_phase_t phase) const
 {
     const auto &definition_list = get_property_definition_list(item.get_type());
@@ -1435,7 +1562,10 @@ void designer_control_registry::apply_property_map(control &item, const design_p
         }
     }
 
-    definition_builder::validate_range(item, value, definition_list);
+    if(!definition_builder::get_is_range_valid(item, value, definition_list))
+    {
+        throw designer_error(U"designer_range", "minimum < maximum");
+    }
 
     if(phase != designer_apply_phase_t::after_children)
     {
@@ -1476,7 +1606,7 @@ void designer_control_registry::apply_property_map(control &item, const design_p
     }
 }
 
-vector<designer_property_t> designer_control_registry::get_property_list(const control &item) const
+vector<designer_property_t> designer_control_registry::get_property_list(const control &item, bool runtime) const
 {
     const auto &default_value = get_default_property_map(item.get_type());
     vector<designer_property_t> result;
@@ -1485,7 +1615,36 @@ vector<designer_property_t> designer_control_registry::get_property_list(const c
     {
         designer_property_t property;
         property.name = definition.name;
-        property.value = definition.getter(item);
+
+        if(runtime && (definition.role == designer_property_role_t::asset))
+        {
+            shared_ptr<const drawing_image> source;
+
+            if(auto picture = dynamic_cast<const image *>(&item))
+            {
+                source = picture->get_source();
+            }
+            else if(auto surface = dynamic_cast<const window *>(&item))
+            {
+                source = surface->get_icon();
+            }
+            else if(auto menu = dynamic_cast<const menuitem *>(&item))
+            {
+                source = menu->get_icon();
+            }
+
+            property.value = source ? form_designer_support::convert_str_to_u32str((to_string(source->get_width()) + " × ") + to_string(source->get_height())) : u32string{};
+            property.runtime_asset = move(source);
+        }
+        else if(runtime && (definition.editor == designer_editor_type_t::collection))
+        {
+            property.value = definition_builder::get_runtime_collection_summary(item, definition.name);
+        }
+        else
+        {
+            property.value = definition.getter(item);
+        }
+
         property.read_only = definition.read_only;
         property.choice_list = definition.choice_list;
         property.action = definition.action;
@@ -1500,6 +1659,39 @@ vector<designer_property_t> designer_control_registry::get_property_list(const c
         }
 
         result.push_back(move(property));
+    }
+
+    if(runtime)
+    {
+        if(auto tree = dynamic_cast<const treeview *>(&item))
+        {
+            u32string path;
+
+            for(auto node = tree->get_selected_node();node != nullptr;node = node->get_parent())
+            {
+                path = path.empty() ? node->get_text() : ((node->get_text() + U" / ") + path);
+            }
+
+            result.push_back(designer_property_t{U"selected_node", move(path), true});
+        }
+        else if(auto table = dynamic_cast<const grid *>(&item))
+        {
+            u32string text;
+
+            for(const auto &cell : table->get_selected_cell_list())
+            {
+                if(!text.empty())
+                {
+                    text += U"; ";
+                }
+
+                text += form_designer_support::convert_str_to_u32str((to_string(cell.row) + ", ") + to_string(cell.column));
+            }
+
+            result.push_back(designer_property_t{U"selected_cell_list", move(text), true});
+        }
+
+        ranges::sort(result, {}, &designer_property_t::name);
     }
 
     return result;

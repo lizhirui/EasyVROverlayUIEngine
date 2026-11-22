@@ -1,5 +1,13 @@
 include_guard(GLOBAL)
 
+function(easyvrui_japanese_add_leveldb source_directory binary_directory)
+    # LevelDB's bundled project declares CMake 3.9 compatibility.
+    if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM OR CMAKE_POLICY_VERSION_MINIMUM VERSION_LESS 3.10)
+        set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+    endif()
+    add_subdirectory("${source_directory}" "${binary_directory}" EXCLUDE_FROM_ALL)
+endfunction()
+
 function(easyvrui_japanese_add_rime_dependency type)
     if(NOT COMMAND engine_interface_get_runtime)
         message(FATAL_ERROR "Include EngineInterfaceApplication.cmake before RimeDependency.cmake")
@@ -53,8 +61,15 @@ function(easyvrui_japanese_add_rime_dependency type)
     set(leveldb_source "${source_root}/leveldb")
     set(marisa_source "${source_root}/marisa-trie")
     add_subdirectory("${yaml_source}" "${binary_root}/yaml-cpp" EXCLUDE_FROM_ALL)
-    add_subdirectory("${leveldb_source}" "${binary_root}/leveldb" EXCLUDE_FROM_ALL)
+    easyvrui_japanese_add_leveldb("${leveldb_source}" "${binary_root}/leveldb")
     add_subdirectory("${marisa_source}" "${binary_root}/marisa-trie" EXCLUDE_FROM_ALL)
+
+    if(MSVC)
+        # yaml-cpp's float formatter and LevelDB's aborting singleton destructor warn in their own sources.
+        set_property(SOURCE "${yaml_source}/src/fptostring.cpp" TARGET_DIRECTORY easyvrui_japanese_yaml_cpp APPEND PROPERTY COMPILE_OPTIONS /wd4267)
+        set_property(SOURCE "${leveldb_source}/util/env_windows.cc" TARGET_DIRECTORY easyvrui_japanese_leveldb APPEND PROPERTY COMPILE_OPTIONS /wd4722)
+    endif()
+
     set_property(TARGET easyvrui_japanese_leveldb_util PROPERTY EXCLUDE_FROM_ALL TRUE)
     set_property(TARGET easyvrui_japanese_leveldb_util PROPERTY EXCLUDE_FROM_DEFAULT_BUILD TRUE)
     set(opencc_directory "${opencc_source}/src")

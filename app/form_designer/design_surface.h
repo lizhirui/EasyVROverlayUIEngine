@@ -145,5 +145,5 @@ class design_surface : public easyvrui::control
         virtual void rebuild_preview();
         virtual void refresh_node(uint64_t key);
         virtual std::shared_ptr<easyvrui::control> get_preview_control(uint64_t key) const;
-        virtual std::shared_ptr<easyvrui::window> create_preview_window() const;
+        virtual std::shared_ptr<easyvrui::window> create_preview_window(std::unordered_map<uint64_t, std::weak_ptr<easyvrui::control>> *runtime_control_map = nullptr) const;
 };

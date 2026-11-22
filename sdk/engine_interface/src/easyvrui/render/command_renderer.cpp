@@ -1,5 +1,6 @@
 #include "command_renderer.h"
 #include "hover_tip.h"
+#include "render_style.h"
 #include "easyvrui/common/require.h"
 #include "drawing_image.h"
 #include "drawing_path.h"
@@ -66,12 +67,19 @@ namespace easyvrui
     {
         REQUIRE(!rendering, error_key_t::window_render_failed);
         rendering = true;
+        rectangle_cache.clear();
 
         try
         {
             node_list.clear();
             begin_node(get_node_id(runtime.get_id(surface), 0u));
-            buffer.fill(0.0, 0.0, static_cast<double>(surface.get_rect().width), static_cast<double>(surface.get_rect().height), surface.get_background_color());
+            uint32_t background = surface.get_background_color();
+
+            if((background & render_style::COLOR_ALPHA_MASK) != 0u)
+            {
+                buffer.fill(0.0, 0.0, static_cast<double>(surface.get_rect().width), static_cast<double>(surface.get_rect().height), background);
+            }
+
             surface.render(*this);
             finish_node();
             clip_list.clear();
@@ -92,6 +100,33 @@ namespace easyvrui
     }
 
     render_rectangle_t command_renderer::get_rectangle(const control &item) const
+    {
+        if(!rendering)
+        {
+            return calculate_rectangle(item);
+        }
+
+        auto revision = runtime.get_revision(surface);
+
+        if(rectangle_revision != revision)
+        {
+            rectangle_cache.clear();
+            rectangle_revision = revision;
+        }
+
+        auto id = runtime.get_id(item);
+
+        if(auto found = rectangle_cache.find(id); found != rectangle_cache.end())
+        {
+            return found->second;
+        }
+
+        auto rectangle = calculate_rectangle(item);
+        rectangle_cache.emplace(id, rectangle);
+        return rectangle;
+    }
+
+    render_rectangle_t command_renderer::calculate_rectangle(const control &item) const
     {
         auto ancestor = dynamic_cast<const control *>(item.get_parent());
 

@@ -30,8 +30,7 @@ class python_window_trampoline : public python_container_trampoline<base_type>
         mutable std::shared_ptr<const drawing_image> get_icon_override_value{};
         mutable easyvrui::vec3_t get_position_override_value{};
         mutable easyvrui::vec3_t get_rotation_override_value{};
-        mutable easyvrui::reference_object_t get_reference_object_override_value{};
-        mutable std::set<easyvrui::reference_object_type_t> get_tracking_mode_set_override_value{};
+        mutable std::set<easyvrui::reference_object_t> get_tracking_mode_set_override_value{};
 
     protected:
         void refresh_layout() override
@@ -485,7 +484,7 @@ class python_window_trampoline : public python_container_trampoline<base_type>
             base_type::set_rotation(value);
         }
 
-        const easyvrui::reference_object_t &get_reference_object() const override
+        easyvrui::reference_object_t get_reference_object() const override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_reference_object");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -493,14 +492,13 @@ class python_window_trampoline : public python_container_trampoline<base_type>
             if(python_override_callback)
             {
                 auto python_override_result = python_override_callback();
-                get_reference_object_override_value = this->template convert_override_value<easyvrui::reference_object_t>(python_override_result);
-                return get_reference_object_override_value;
+                return this->template convert_override_value<easyvrui::reference_object_t>(python_override_result);
             }
 
             return base_type::get_reference_object();
         }
 
-        void set_reference_object(const easyvrui::reference_object_t &value) override
+        void set_reference_object(easyvrui::reference_object_t value) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "set_reference_object");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -541,7 +539,34 @@ class python_window_trampoline : public python_container_trampoline<base_type>
             base_type::set_show_title_bar(value);
         }
 
-        const std::set<easyvrui::reference_object_type_t> &get_tracking_mode_set() const override
+        bool get_show_border() const override
+        {
+            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_show_border");
+            const auto &python_override_callback = python_override_guard.get_callback();
+
+            if(python_override_callback)
+            {
+                return this->template convert_override_value<bool>(python_override_callback());
+            }
+
+            return base_type::get_show_border();
+        }
+
+        void set_show_border(bool value) override
+        {
+            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "set_show_border");
+            const auto &python_override_callback = python_override_guard.get_callback();
+
+            if(python_override_callback)
+            {
+                python_override_callback(this->convert_override_argument(value));
+                return;
+            }
+
+            base_type::set_show_border(value);
+        }
+
+        const std::set<easyvrui::reference_object_t> &get_tracking_mode_set() const override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_tracking_mode_set");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -549,14 +574,14 @@ class python_window_trampoline : public python_container_trampoline<base_type>
             if(python_override_callback)
             {
                 auto python_override_result = python_override_callback();
-                get_tracking_mode_set_override_value = this->template convert_override_value<std::set<easyvrui::reference_object_type_t>>(python_override_result);
+                get_tracking_mode_set_override_value = this->template convert_override_value<std::set<easyvrui::reference_object_t>>(python_override_result);
                 return get_tracking_mode_set_override_value;
             }
 
             return base_type::get_tracking_mode_set();
         }
 
-        void set_tracking_mode_set(const std::set<easyvrui::reference_object_type_t> &value) override
+        void set_tracking_mode_set(const std::set<easyvrui::reference_object_t> &value) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "set_tracking_mode_set");
             const auto &python_override_callback = python_override_guard.get_callback();
@@ -624,6 +649,33 @@ class python_window_trampoline : public python_container_trampoline<base_type>
             base_type::set_movable(value);
         }
 
+        bool get_rotatable() const override
+        {
+            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_rotatable");
+            const auto &python_override_callback = python_override_guard.get_callback();
+
+            if(python_override_callback)
+            {
+                return this->template convert_override_value<bool>(python_override_callback());
+            }
+
+            return base_type::get_rotatable();
+        }
+
+        void set_rotatable(bool value) override
+        {
+            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "set_rotatable");
+            const auto &python_override_callback = python_override_guard.get_callback();
+
+            if(python_override_callback)
+            {
+                python_override_callback(this->convert_override_argument(value));
+                return;
+            }
+
+            base_type::set_rotatable(value);
+        }
+
         bool get_resizable() const override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_resizable");
@@ -649,6 +701,33 @@ class python_window_trampoline : public python_container_trampoline<base_type>
             }
 
             base_type::set_resizable(value);
+        }
+
+        bool get_scalable() const override
+        {
+            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_scalable");
+            const auto &python_override_callback = python_override_guard.get_callback();
+
+            if(python_override_callback)
+            {
+                return this->template convert_override_value<bool>(python_override_callback());
+            }
+
+            return base_type::get_scalable();
+        }
+
+        void set_scalable(bool value) override
+        {
+            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "set_scalable");
+            const auto &python_override_callback = python_override_guard.get_callback();
+
+            if(python_override_callback)
+            {
+                python_override_callback(this->convert_override_argument(value));
+                return;
+            }
+
+            base_type::set_scalable(value);
         }
 
         bool get_curvature_adjustable() const override
@@ -838,7 +917,7 @@ class python_window_trampoline : public python_container_trampoline<base_type>
             base_type::set_size(width, height);
         }
 
-        void reparent(const easyvrui::reference_object_t &reference, bool keep_world) override
+        void reparent(easyvrui::reference_object_t reference, bool keep_world) override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "reparent");
             const auto &python_override_callback = python_override_guard.get_callback();

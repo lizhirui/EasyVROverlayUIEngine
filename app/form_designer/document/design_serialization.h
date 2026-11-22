@@ -14,6 +14,7 @@ class design_serialization
     public:
         static void validate_property_map(const design_node_t &node);
         static nlohmann::json encode_property(const design_property_value_t &value);
+        static std::u32string get_tracking_mode_error(const nlohmann::json &value);
         static design_property_value_t decode_property(const nlohmann::json &value);
         static nlohmann::json encode_tree_node_list(const std::vector<design_tree_node_t> &value);
         static std::vector<design_tree_node_t> decode_tree_node_list(const nlohmann::json &value);

@@ -17,6 +17,20 @@ namespace easyvrui
         vertical
     };
 
+    enum class horizontal_alignment_t
+    {
+        left,
+        center,
+        right
+    };
+
+    enum class vertical_alignment_t
+    {
+        top,
+        center,
+        bottom
+    };
+
     struct font_t
     {
         static constexpr uint64_t DEFAULT_SIZE = uint64_t{18u};

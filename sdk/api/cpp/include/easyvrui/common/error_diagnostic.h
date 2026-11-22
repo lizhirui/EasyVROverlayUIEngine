@@ -6,6 +6,7 @@
 #include <source_location>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace easyvrui
 {
@@ -42,4 +43,7 @@ namespace easyvrui
 
     ENGINE_INTERFACE_API error_diagnostic get_error_diagnostic(const std::exception &error, const std::source_location &location = std::source_location::current());
     ENGINE_INTERFACE_API std::string get_error_message(const std::exception &error, const std::source_location &location = std::source_location::current());
+    ENGINE_INTERFACE_API std::u32string get_user_error_message(std::string_view key = {});
+    ENGINE_INTERFACE_API std::u32string get_user_error_message(const std::exception &error);
+    ENGINE_INTERFACE_API std::u32string get_user_error_message(const std::error_code &error);
 }

@@ -27,6 +27,7 @@ class propertygrid : public easyvrui::container_control
         class property_table;
         class property_textbox;
         class checked_dropdown;
+        class runtime_button;
         using writer_t = std::function<bool(const std::u32string &, design_property_value_t, const std::string &, std::u32string &)>;
         static constexpr std::size_t COLOR_DIGIT_COUNT = 8u;
 
@@ -43,6 +44,8 @@ class propertygrid : public easyvrui::container_control
             design_property_value_t default_value;
             designer_value_type_t type = designer_value_type_t::text;
             designer_editor_type_t editor = designer_editor_type_t::text;
+            bool can_apply = false;
+            bool differs = false;
 
             bool operator==(const row_t &other) const = default;
         };
@@ -57,12 +60,19 @@ class propertygrid : public easyvrui::container_control
         static constexpr uint64_t PROPERTY_COLUMN = 0u;
         static constexpr uint64_t VALUE_COLUMN = 1u;
         static constexpr uint32_t ERROR_OUTLINE_COLOR = 0xe86a6affu;
+        static constexpr uint64_t RUNTIME_BAR_HEIGHT = 32u;
+        static constexpr double APPLY_BUTTON_WIDTH = 28.0;
         std::shared_ptr<uint8_t> callback_lifetime = std::make_shared<uint8_t>(uint8_t{0u});
         designer_language language;
         std::shared_ptr<designer_propertygrid_ui> design_layout;
         std::shared_ptr<property_table> table;
         std::shared_ptr<easyvrui::textbox> text_input;
         std::shared_ptr<easyvrui::combobox> choice_input;
+        std::shared_ptr<easyvrui::label> runtime_status;
+        std::shared_ptr<runtime_button> runtime_lock;
+        std::vector<std::shared_ptr<runtime_button>> runtime_apply_button_list;
+        std::function<void()> toggle_runtime_lock;
+        writer_t runtime_writer;
         std::weak_ptr<easyvrui::control_base> error_tip_owner;
 
         struct row_editor_t
@@ -77,6 +87,7 @@ class propertygrid : public easyvrui::container_control
         std::vector<uint64_t> source_id_list;
         writer_t writer;
         writer_t edit_writer;
+        bool read_only_source = false;
         std::optional<std::size_t> edit_row;
         std::optional<std::size_t> pending_row;
         std::optional<std::size_t> error_row;
@@ -109,6 +120,9 @@ class propertygrid : public easyvrui::container_control
         uint64_t get_scrollbar_width(uint64_t height) const;
         void update_column_width(std::optional<uint64_t> changed_column = {});
         void update_editor_rectangle();
+        void update_runtime_buttons();
+        void place_runtime_buttons();
+        void apply_runtime_row(std::size_t row);
         void disconnect_editor(easyvrui::control &input);
         void rebuild_editor_list();
         void configure_row_editor(std::size_t row, easyvrui::control &input);
@@ -117,6 +131,7 @@ class propertygrid : public easyvrui::container_control
         bool get_numeric_text_valid(std::size_t row, const std::u32string &text) const;
         bool validate_editor_text(easyvrui::textbox &input, const std::u32string &text);
         void update_error_ui();
+        void report_edit_error(size_t row, std::u32string message);
         void editor_click(easyvrui::control &input);
         void activate_editor(std::size_t row);
         void request_editor(std::optional<std::size_t> row);
@@ -144,5 +159,6 @@ class propertygrid : public easyvrui::container_control
         virtual const std::u32string &get_edit_error() const;
         virtual uint64_t get_minimum_width(uint64_t height) const;
         virtual void set_rect(const easyvrui::rectangle_t &value) override;
-        virtual void set_source(const std::vector<designer_property_t> &property_list, std::function<bool(const std::u32string &, design_property_value_t, const std::string &, std::u32string &)> callback, const std::vector<uint64_t> &source_list = {});
+        virtual void set_source(const std::vector<designer_property_t> &property_list, std::function<bool(const std::u32string &, design_property_value_t, const std::string &, std::u32string &)> callback, const std::vector<uint64_t> &source_list = {}, bool view_only = false);
+        virtual void set_runtime_source(const std::vector<designer_property_t> &property_list, const std::vector<uint64_t> &source_list, bool locked, std::function<void()> toggle_lock, writer_t apply);
 };

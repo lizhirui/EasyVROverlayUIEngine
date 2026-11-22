@@ -24,6 +24,10 @@ for /f "usebackq tokens=1,2" %%I in ("%INSTALL_REPO%\sdk\api\python\build\python
     set "PYTHON_MINOR=%%J"
 )
 if not defined PYTHON_MINOR exit /b 1
+if not exist "%INSTALL_REPO%\app\ime\cn\easyvrui_pinyin\build\bin\rime\chinese_pinyin\wanxiang-lts-zh-hans.gram" (
+    echo Missing install input: Chinese Pinyin Wanxiang LTS grammar model. 1>&2
+    exit /b 1
+)
 
 call :copy_file "engine\build\bin\easyvrui_engine.exe" "bin\easyvrui_engine.exe"
 if errorlevel 1 exit /b 1
@@ -76,7 +80,7 @@ call :copy_tree "app\form_designer\resources" "app\form_designer\resources"
 if errorlevel 1 exit /b 1
 call :copy_tree "app\demo\cpp\resources" "app\demo\cpp\resources"
 if errorlevel 1 exit /b 1
-call :copy_tree "app\ime\cn\easyvrui_pinyin\build\bin\rime" "app\ime\cn\easyvrui_pinyin\rime"
+call :copy_tree "app\ime\cn\easyvrui_pinyin\build\bin\rime" "app\ime\cn\easyvrui_pinyin\rime" /PURGE
 if errorlevel 1 exit /b 1
 call :copy_tree "app\ime\jp\easyvrui_japanese\build\bin\rime" "app\ime\jp\easyvrui_japanese\rime"
 if errorlevel 1 exit /b 1
@@ -150,7 +154,7 @@ if not exist "%INSTALL_REPO%\%~1\." (
     echo Missing install input: "%INSTALL_REPO%\%~1" 1>&2
     exit /b 1
 )
-robocopy "%INSTALL_REPO%\%~1" "%INSTALL_DEST%\%~2" /E /XJ /R:2 /W:1 /XD __pycache__ /XF *.pyc *.pyo *.pdb /NJH /NJS /NFL /NDL /NP /NC /NS >nul
+robocopy "%INSTALL_REPO%\%~1" "%INSTALL_DEST%\%~2" /E %~3 /XJ /R:2 /W:1 /XD __pycache__ /XF *.pyc *.pyo *.pdb /NJH /NJS /NFL /NDL /NP /NC /NS >nul
 if errorlevel 8 exit /b 1
 exit /b 0
 

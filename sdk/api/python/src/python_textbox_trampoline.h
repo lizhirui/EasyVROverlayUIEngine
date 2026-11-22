@@ -77,6 +77,26 @@ class python_textbox_trampoline : public python_text_control_trampoline<base_typ
             PYBIND11_OVERRIDE(void, base_type, set_multiline, value);
         }
 
+        easyvrui::horizontal_alignment_t get_horizontal_alignment() const override
+        {
+            PYBIND11_OVERRIDE(easyvrui::horizontal_alignment_t, base_type, get_horizontal_alignment);
+        }
+
+        void set_horizontal_alignment(easyvrui::horizontal_alignment_t value) override
+        {
+            PYBIND11_OVERRIDE(void, base_type, set_horizontal_alignment, value);
+        }
+
+        easyvrui::vertical_alignment_t get_vertical_alignment() const override
+        {
+            PYBIND11_OVERRIDE(easyvrui::vertical_alignment_t, base_type, get_vertical_alignment);
+        }
+
+        void set_vertical_alignment(easyvrui::vertical_alignment_t value) override
+        {
+            PYBIND11_OVERRIDE(void, base_type, set_vertical_alignment, value);
+        }
+
         bool get_horizontal_scrollbar_visible() const override
         {
             PYBIND11_OVERRIDE(bool, base_type, get_horizontal_scrollbar_visible);

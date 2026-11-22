@@ -1,5 +1,6 @@
 #include "design_file.h"
 #include "../designer_error.h"
+#include <drawing_image.h>
 #include <Windows.h>
 #include <algorithm>
 #include <atomic>
@@ -10,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <vector>
 
 using namespace std;
 
@@ -265,4 +267,57 @@ void design_file::move_text(const filesystem::path &source, const filesystem::pa
 
         throw;
     }
+}
+
+vector<uint8_t> design_file::encode_bitmap(const drawing_image &image)
+{
+    static constexpr size_t FILE_HEADER_SIZE = 14u;
+    static constexpr size_t DIB_HEADER_SIZE = 124u;
+    static constexpr size_t PIXEL_OFFSET = FILE_HEADER_SIZE + DIB_HEADER_SIZE;
+    const auto &pixel = image.get_pixel_data();
+    uint64_t width = image.get_width();
+    uint64_t height = image.get_height();
+
+    if(((width > static_cast<uint64_t>(numeric_limits<int32_t>::max())) || (height > static_cast<uint64_t>(numeric_limits<int32_t>::max()))) || (pixel.size() > (static_cast<size_t>(numeric_limits<uint32_t>::max()) - PIXEL_OFFSET)))
+    {
+        throw designer_error(U"designer_property_value", "image dimensions and data fit a bitmap file");
+    }
+
+    vector<uint8_t> bitmap(PIXEL_OFFSET + pixel.size(), 0u);
+
+    auto put_u32 = [&bitmap](size_t offset, uint32_t value)
+    {
+        for(uint32_t byte = 0u;byte < 4u;byte++)
+        {
+            bitmap[offset + static_cast<size_t>(byte)] = static_cast<uint8_t>(value >> (byte * 8u));
+        }
+    };
+
+    bitmap[0] = 'B';
+    bitmap[1] = 'M';
+    put_u32(2u, static_cast<uint32_t>(bitmap.size()));
+    put_u32(10u, static_cast<uint32_t>(PIXEL_OFFSET));
+    put_u32(14u, static_cast<uint32_t>(DIB_HEADER_SIZE));
+    put_u32(18u, static_cast<uint32_t>(width));
+    put_u32(22u, static_cast<uint32_t>(-static_cast<int32_t>(height)));
+    bitmap[26] = 1u;
+    bitmap[28] = 32u;
+    put_u32(30u, 3u);
+    put_u32(34u, static_cast<uint32_t>(pixel.size()));
+    // BITMAPV5HEADER stores the component masks for color and alpha.
+    put_u32(54u, 0x00ff0000u);
+    put_u32(58u, 0x0000ff00u);
+    put_u32(62u, 0x000000ffu);
+    put_u32(66u, 0xff000000u);
+    put_u32(70u, 0x73524742u);
+
+    for(size_t index = 0u;index < pixel.size();index += 4u)
+    {
+        bitmap[PIXEL_OFFSET + index] = pixel[index + 2u];
+        bitmap[(PIXEL_OFFSET + index) + 1u] = pixel[index + 1u];
+        bitmap[(PIXEL_OFFSET + index) + 2u] = pixel[index];
+        bitmap[(PIXEL_OFFSET + index) + 3u] = pixel[index + 3u];
+    }
+
+    return bitmap;
 }

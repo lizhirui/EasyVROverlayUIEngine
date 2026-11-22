@@ -79,19 +79,25 @@ void designer_image_dialog::choose_image()
             return;
         }
 
-        try
+        error_code error;
+        bool available = filesystem::is_regular_file(selected.front(), error);
+
+        if((!available || (filesystem::file_size(selected.front(), error) == 0u)) || error)
         {
-            retained->load_image(selected.front());
+            messagebox(get_user_error_message("invalid_drawing_image"), retained->language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_icon_t::error, dialog_result_t::none, retained.get());
+            return;
         }
-        catch(const exception &failure)
-        {
-            messagebox(form_designer_support::convert_str_to_u32str(get_error_message(failure)), retained->language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_icon_t::error, dialog_result_t::none, retained.get());
-        }
+
+        retained->load_image(selected.front());
     }
-    catch(...)
+    catch(const exception &failure)
     {
         retained->image_picker_open = false;
-        throw;
+
+        if(!retained->get_closed() && !retained->get_disposed())
+        {
+            messagebox(retained->language.get_error_text(failure), retained->language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_icon_t::error, dialog_result_t::none, retained.get());
+        }
     }
 }
 

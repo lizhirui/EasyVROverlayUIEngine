@@ -32,39 +32,39 @@ namespace easyvrui
 
     void tabpage_collection::notify_selection_changed(int64_t previous, int64_t next)
     {
-        auto owner = static_cast<tabcontrol *>(&get_owner());
-        auto changed = owner->notify_property_changed(U"selected_index", previous, next, &owner->on_selected_index_changed);
+        auto tab_control = static_cast<tabcontrol *>(&get_owner());
+        auto changed = tab_control->notify_property_changed(U"selected_index", previous, next, &tab_control->on_selected_index_changed);
 
         if(changed)
         {
             event_args_t event;
-            owner->on_selection_changed.call(*owner, event);
+            tab_control->on_selection_changed.call(*tab_control, event);
         }
     }
 
     void tabpage_collection::notify_control_added(control &item, size_t index)
     {
-        auto owner = static_cast<tabcontrol *>(&get_owner());
-        int64_t previous_selected = owner->get_selected_index();
-        owner->handle_page_inserted(index);
-        int64_t next_selected = owner->get_selected_index();
+        auto tab_control = static_cast<tabcontrol *>(&get_owner());
+        int64_t previous_selected = tab_control->get_selected_index();
+        tab_control->handle_page_inserted(index);
+        int64_t next_selected = tab_control->get_selected_index();
         tabpage_event_args_t event{{}, &static_cast<tabpage &>(item), index};
-        owner->on_page_added.call(*owner, event);
-        owner->refresh_layout();
+        tab_control->on_page_added.call(*tab_control, event);
+        tab_control->refresh_layout();
         notify_selection_changed(previous_selected, next_selected);
     }
 
     void tabpage_collection::notify_control_removed(control &item, size_t index, bool)
     {
-        auto owner = static_cast<tabcontrol *>(&get_owner());
+        auto tab_control = static_cast<tabcontrol *>(&get_owner());
         tabpage_event_args_t event{{}, &static_cast<tabpage &>(item), index};
-        owner->on_page_removed.call(*owner, event);
+        tab_control->on_page_removed.call(*tab_control, event);
     }
 
     tabpage_collection::~tabpage_collection()
     {
-        auto owner = static_cast<tabcontrol *>(&get_owner());
-        owner->selected_index = tabcontrol::NO_SELECTION_INDEX;
+        auto tab_control = static_cast<tabcontrol *>(&get_owner());
+        tab_control->selected_index = tabcontrol::NO_SELECTION_INDEX;
         release_control_list();
     }
 
@@ -95,13 +95,13 @@ namespace easyvrui
 
     shared_ptr<control> tabpage_collection::remove(size_t index)
     {
-        auto owner = static_cast<tabcontrol *>(&get_owner());
-        auto retained_owner = control_access::get_retained_owner(*owner);
+        auto tab_control = static_cast<tabcontrol *>(&get_owner());
+        auto retained_owner = control_access::get_retained_owner(*tab_control);
         control &page = get_control(index);
         auto retained_page = control_access::get_retained_owner(page);
-        int64_t previous_selected = owner->get_selected_index();
-        owner->handle_page_removed(index, get_size() - size_t{1u});
-        int64_t next_selected = owner->get_selected_index();
+        int64_t previous_selected = tab_control->get_selected_index();
+        tab_control->handle_page_removed(index, get_size() - size_t{1u});
+        int64_t next_selected = tab_control->get_selected_index();
         shared_ptr<control> removed_page;
         exception_ptr error;
 
@@ -116,7 +116,7 @@ namespace easyvrui
 
         try
         {
-            owner->refresh_layout();
+            tab_control->refresh_layout();
             notify_selection_changed(previous_selected, next_selected);
         }
         catch(...)
@@ -137,11 +137,11 @@ namespace easyvrui
 
     void tabpage_collection::clear()
     {
-        auto owner = static_cast<tabcontrol *>(&get_owner());
-        auto retained_owner = control_access::get_retained_owner(*owner);
-        int64_t previous_selected = owner->get_selected_index();
-        owner->handle_page_list_cleared();
-        int64_t next_selected = owner->get_selected_index();
+        auto tab_control = static_cast<tabcontrol *>(&get_owner());
+        auto retained_owner = control_access::get_retained_owner(*tab_control);
+        int64_t previous_selected = tab_control->get_selected_index();
+        tab_control->handle_page_list_cleared();
+        int64_t next_selected = tab_control->get_selected_index();
         exception_ptr error;
 
         try
@@ -155,7 +155,7 @@ namespace easyvrui
 
         try
         {
-            owner->refresh_layout();
+            tab_control->refresh_layout();
             notify_selection_changed(previous_selected, next_selected);
         }
         catch(...)

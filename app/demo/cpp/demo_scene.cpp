@@ -140,7 +140,7 @@ demo_scene::~demo_scene()
     }
 }
 
-shared_ptr<translator_window> demo_scene::create_window(const reference_object_t &reference, optional<vec3_t> position, optional<vec3_t> rotation, optional<startup_position_t> startup, optional<double> physical_scale, bool lock_world)
+shared_ptr<translator_window> demo_scene::create_window(reference_object_t reference, optional<vec3_t> position, optional<vec3_t> rotation, optional<startup_position_t> startup, optional<double> physical_scale, bool lock_world)
 {
     counter++;
     auto window_instance = make_shared<translator_window>(U"translator");
@@ -151,19 +151,19 @@ shared_ptr<translator_window> demo_scene::create_window(const reference_object_t
     {
         window_instance->set_startup_position(*startup);
     }
-    else if(position && ((reference.type == reference_object_type_t::left) || (reference.type == reference_object_type_t::right)))
+    else if(position && ((reference == reference_object_t::left) || (reference == reference_object_t::right)))
     {
         window_instance->set_startup_position(startup_position_t::none);
     }
 
     window_instance->set_position(position.value_or(vec3_t{DEFAULT_LEFT + (static_cast<double>(counter % DEFAULT_COLUMN_COUNT) * DEFAULT_HORIZONTAL_STEP), DEFAULT_TOP, DEFAULT_DEPTH}));
-    window_instance->set_rotation(rotation.value_or((reference.type == reference_object_type_t::right) ? RIGHT_ROTATION : vec3_t{}));
+    window_instance->set_rotation(rotation.value_or((reference == reference_object_t::right) ? RIGHT_ROTATION : vec3_t{}));
 
     if(physical_scale)
     {
         window_instance->set_physical_scale(*physical_scale);
     }
-    else if(reference.type == reference_object_type_t::right)
+    else if(reference == reference_object_t::right)
     {
         window_instance->set_physical_scale(RIGHT_PHYSICAL_SCALE);
     }
@@ -206,8 +206,8 @@ shared_ptr<translator_window> demo_scene::create_window(const reference_object_t
     {
         if(lock_world)
         {
-            window_instance->reparent(reference_object_t{reference_object_type_t::world}, true);
-            window_instance->select_reference_object(reference_object_t{reference_object_type_t::world});
+            window_instance->reparent(reference_object_t::world, true);
+            window_instance->select_reference_object(reference_object_t::world);
         }
 
         track_window(window_instance);
@@ -282,7 +282,7 @@ shared_ptr<screen_window> demo_scene::show_screen_window(const shared_ptr<transl
         viewer->set_title(U"Screen viewer " + number);
         auto owner_pose = owner->get_world_transform();
         viewer->set_physical_scale(owner->get_physical_scale());
-        viewer->set_reference_object(reference_object_t{reference_object_type_t::world});
+        viewer->set_reference_object(reference_object_t::world);
 
         if(owner_pose)
         {
@@ -292,7 +292,7 @@ shared_ptr<screen_window> demo_scene::show_screen_window(const shared_ptr<transl
             viewer->set_reference_object(owner->get_reference_object());
             viewer->set_position(initial_pose.position);
             viewer->set_rotation(initial_pose.rotation.get_euler_angle_vector());
-            viewer->reparent(reference_object_t{reference_object_type_t::world}, true);
+            viewer->reparent(reference_object_t::world, true);
         }
         else
         {
@@ -323,6 +323,6 @@ shared_ptr<screen_window> demo_scene::show_screen_window(const shared_ptr<transl
 
 void demo_scene::set_up_scene()
 {
-    create_window(reference_object_t{reference_object_type_t::world}, vec3_t{});
-    create_window(reference_object_t{reference_object_type_t::right}, RIGHT_POSITION, RIGHT_ROTATION, startup_position_t::none, RIGHT_PHYSICAL_SCALE);
+    create_window(reference_object_t::world, vec3_t{});
+    create_window(reference_object_t::right, RIGHT_POSITION, RIGHT_ROTATION, startup_position_t::none, RIGHT_PHYSICAL_SCALE);
 }

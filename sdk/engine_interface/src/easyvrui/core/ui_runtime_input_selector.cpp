@@ -26,6 +26,7 @@
 #include <exception>
 #include <functional>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -80,6 +81,8 @@ namespace easyvrui
         surface->set_size(WINDOW_WIDTH, WINDOW_HEIGHT);
         surface->set_movable(false);
         surface->set_resizable(false);
+        surface->set_rotatable(false);
+        surface->set_scalable(false);
         surface->set_curvature_adjustable(false);
         surface->set_tracking_mode_set({});
         auto layout_label = make_shared<label>(U"input_selector_layout_label");
@@ -275,7 +278,7 @@ namespace easyvrui
 
             begin_dialog(*surface, owner.get());
             clear_reference_pose(*surface);
-            surface->reparent(reference_object_t{reference_object_type_t::world}, get_world_pose(*surface).has_value());
+            surface->reparent(reference_object_t::world, get_world_pose(*surface).has_value());
             set_focus(get_id(*selector.layout));
         });
     }
@@ -557,28 +560,25 @@ namespace easyvrui
             return language.get_text(LANGUAGE_KEY_INPUT_PROVIDER_SELECT_FAILED);
         }
 
-        auto name = key->get<string>();
-        auto translated = language.get_text(convert_str_to_u32str(name));
+        const auto &language_key = key->get_ref<const string &>();
 
-        if((translated == convert_str_to_u32str(name)) || (name == get_language_key(error_key_t::unknown)))
+        if(language_key == "input_provider_start_failed")
         {
-            return language.get_text(LANGUAGE_KEY_INPUT_PROVIDER_SELECT_FAILED);
-        }
+            auto argument = error.find(get_common_key(common_key_t::argument_list));
 
-        vector<string> argument_list;
-
-        if(auto field = error.find(get_common_key(common_key_t::argument_list)); (field != error.end()) && field->is_array())
-        {
-            for(const auto &argument : *field)
+            if(((argument != error.end()) && (argument->is_array() && (argument->size() == 1u))) && argument->front().is_string())
             {
-                if(argument.is_string())
+                const auto &id = argument->front().get_ref<const string &>();
+                static constexpr size_t MAXIMUM_ID_LENGTH = static_cast<size_t>(numeric_limits<uint64_t>::digits10) + size_t{1u};
+
+                if((!id.empty() && (id.size() <= MAXIMUM_ID_LENGTH)) && (id.find_first_not_of("0123456789") == string::npos))
                 {
-                    argument_list.push_back(argument.get<string>());
+                    return convert_str_to_u32str(language.get_message(language_key, {id}));
                 }
             }
         }
 
-        return convert_str_to_u32str(language.get_message(name, argument_list));
+        return (language.get_text(LANGUAGE_KEY_INPUT_PROVIDER_SELECT_FAILED) + U"\n") + get_user_error_message(language_key);
     }
 
     void ui_runtime::confirm_input_selector()

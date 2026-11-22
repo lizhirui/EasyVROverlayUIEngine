@@ -233,17 +233,17 @@ namespace easyvrui
             }
             else if constexpr(is_same_v<item_type, reference_object_t>)
             {
-                return json(convert_u32str_to_str(get_reference_object_type_name(item.type)));
+                return json(convert_u32str_to_str(get_reference_object_name(item)));
             }
-            else if constexpr(is_same_v<item_type, set<reference_object_type_t>>)
+            else if constexpr(is_same_v<item_type, set<reference_object_t>>)
             {
                 json result = json::array();
 
-                for(auto mode : {reference_object_type_t::world, reference_object_type_t::body, reference_object_type_t::left, reference_object_type_t::right, reference_object_type_t::head})
+                for(auto mode : {reference_object_t::world, reference_object_t::body, reference_object_t::left, reference_object_t::right, reference_object_t::head})
                 {
                     if(item.contains(mode))
                     {
-                        result.push_back(convert_u32str_to_str(get_reference_object_type_name(mode)));
+                        result.push_back(convert_u32str_to_str(get_reference_object_name(mode)));
                     }
                 }
 

@@ -299,8 +299,7 @@ class design_exporter::implementation
 
             if(type == "reference")
             {
-                string reference = raw.at("type").get<string>();
-                return cpp ? (("easyvrui::reference_object_t{easyvrui::reference_object_type_t::" + reference) + "}") : quote_utf8(reference, false);
+                return cpp ? ("easyvrui::reference_object_t::" + raw.get<string>()) : ("easyvrui.reference_object." + raw.get<string>());
             }
 
             if(type == "tab_position")
@@ -320,7 +319,7 @@ class design_exporter::implementation
 
             if(type == "reference_set")
             {
-                string value = cpp ? "std::set<easyvrui::reference_object_type_t>{" : "{";
+                string value = cpp ? "std::set<easyvrui::reference_object_t>{" : "{";
 
                 for(size_t index = 0u;index < raw.size();index++)
                 {
@@ -329,7 +328,7 @@ class design_exporter::implementation
                         value += ", ";
                     }
 
-                    value += cpp ? ("easyvrui::reference_object_type_t::" + raw.at(index).get<string>()) : quote_utf8(raw.at(index).get<string>(), false);
+                    value += cpp ? ("easyvrui::reference_object_t::" + raw.at(index).get<string>()) : ("easyvrui.reference_object." + raw.at(index).get<string>());
                 }
 
                 return (!cpp && raw.empty()) ? "set()" : (value + "}");

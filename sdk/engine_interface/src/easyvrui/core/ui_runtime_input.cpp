@@ -180,6 +180,13 @@ namespace easyvrui
         }
 
         result.rotation_handle = item.get_rotation_handle_at(left, top);
+
+        if(result.rotation_handle && item.get_resizable())
+        {
+            result.target = interaction_target_t::resize;
+            return result;
+        }
+
         auto body = item.get_body_rectangle();
         double right = body.left + body.width;
         double bottom = body.top + body.height;
@@ -226,9 +233,9 @@ namespace easyvrui
             return result;
         }
 
-        if((item.get_resizable() && (left >= (right - min(body.width, render_style::WINDOW_RESIZE_HIT_SIZE)))) && (top >= (bottom - min(body.height, render_style::WINDOW_RESIZE_HIT_SIZE))))
+        if((item.get_scalable() && (left >= (right - min(body.width, render_style::WINDOW_RESIZE_HIT_SIZE)))) && (top >= (bottom - min(body.height, render_style::WINDOW_RESIZE_HIT_SIZE))))
         {
-            result.target = interaction_target_t::resize;
+            result.target = interaction_target_t::scale;
             return result;
         }
 
@@ -638,11 +645,16 @@ namespace easyvrui
 
     uint64_t ui_runtime::get_text_index(const control &item, double x, double y) const
     {
+        return get_text_hit(item, x, y).first;
+    }
+
+    pair<uint64_t, bool> ui_runtime::get_text_hit(const control &item, double x, double y) const
+    {
         auto editor = item.get_editor();
 
         if(editor == nullptr)
         {
-            return 0u;
+            return {};
         }
 
         auto rectangle = get_absolute_rect(item);
@@ -663,7 +675,7 @@ namespace easyvrui
             ancestor = dynamic_cast<const control *>(ancestor->get_parent());
         }
 
-        return editor->get_text_index(x - origin_left, y - origin_top);
+        return editor->get_text_hit(x - origin_left, y - origin_top);
     }
 
     void ui_runtime::activate_control(uint64_t id, const u32string &pointer, double left, double top)
@@ -738,13 +750,18 @@ namespace easyvrui
         emit_event(*c, control_input_type_t::click, c->on_click, {{"pointer", convert_u32str_to_str(pointer)}});
     }
 
+    bool ui_runtime::is_window_gesture(interaction_target_t target)
+    {
+        return ((target == interaction_target_t::move) || (target == interaction_target_t::rotate)) || (((target == interaction_target_t::resize) || (target == interaction_target_t::scale)) || (target == interaction_target_t::curvature_adjust));
+    }
+
     void ui_runtime::release(const u32string &hand, bool cancelled)
     {
         auto &p = pointer_map.at(hand);
         auto capture = p.capture;
         p.capture.reset();
 
-        if(capture && (((capture->target == interaction_target_t::move) || (capture->target == interaction_target_t::rotate)) || ((capture->target == interaction_target_t::resize) || (capture->target == interaction_target_t::curvature_adjust))))
+        if(capture && is_window_gesture(capture->target))
         {
             p.release_required = p.release_required || p.down;
             p.grip_release_required = p.grip_release_required || (cancelled && p.grip_down);
@@ -788,9 +805,9 @@ namespace easyvrui
             return;
         }
 
-        if((capture->target == interaction_target_t::move) || (capture->target == interaction_target_t::resize))
+        if(is_window_gesture(capture->target))
         {
-            auto &handler_list = (capture->target == interaction_target_t::move) ? w->on_move_end : w->on_resize_end;
+            auto &handler_list = (capture->target == interaction_target_t::move) ? w->on_move_end : ((capture->target == interaction_target_t::resize) ? w->on_resize_end : w->on_scale_end);
             emit_event(*w, control_input_type_t::none, handler_list, {{"pointer", convert_u32str_to_str(hand)}, {"cancelled", cancelled}, {"captured", true}});
             return;
         }
@@ -814,7 +831,7 @@ namespace easyvrui
             {
                 auto mode = *capture->tracking_mode;
                 w->close_tracking_popup();
-                w->reparent(reference_object_t{mode}, true);
+                w->reparent(mode, true);
             }
 
             return;
@@ -876,11 +893,31 @@ namespace easyvrui
         }
     }
 
-    void ui_runtime::change_text_selection(control &item, uint64_t anchor, uint64_t active_position)
+    void ui_runtime::change_text_selection(control &item, uint64_t anchor, uint64_t active_position, bool at_wrapped_end)
     {
         if(auto editor = item.get_editor())
         {
-            editor->set_selection(anchor, active_position);
+            editor->apply_selection(anchor, active_position, at_wrapped_end);
+        }
+    }
+
+    void ui_runtime::cancel_window_gesture(window &item, interaction_target_t target)
+    {
+        auto id = get_id(item);
+
+        for(const auto &hand : {LEFT_HAND_NAME, RIGHT_HAND_NAME})
+        {
+            auto &pointer = pointer_map.at(hand);
+
+            if((pointer.capture && (pointer.capture->window == id)) && (pointer.capture->target == target))
+            {
+                release(hand, true);
+            }
+
+            if((pointer.hover && (pointer.hover->window == id)) && ((pointer.hover->target == target) || ((target == interaction_target_t::rotate) && pointer.hover->rotation_handle)))
+            {
+                clear_hover(hand);
+            }
         }
     }
 
@@ -1118,7 +1155,7 @@ namespace easyvrui
             }
         }
 
-        if((grip_down && !was_grip_down) && (p.capture && (((p.capture->target != interaction_target_t::move) && (p.capture->target != interaction_target_t::rotate)) && ((p.capture->target != interaction_target_t::resize) && (p.capture->target != interaction_target_t::curvature_adjust)))))
+        if((grip_down && !was_grip_down) && (p.capture && !is_window_gesture(p.capture->target)))
         {
             release(hand, true);
         }
@@ -1128,8 +1165,14 @@ namespace easyvrui
             auto cap = *p.capture;
             auto w = get_window_by_id(cap.window);
             auto c = get_widget(cap.control);
+            bool valid = (w && is_interactable(*w)) && (is_eligible(*w, hand) && (!cap.control || (c && is_interactable(*c))));
 
-            if(((((!w || !is_interactable(*w)) || !is_eligible(*w, hand)) || (cap.control && (!c || !is_interactable(*c)))) || (((cap.target == interaction_target_t::move) || (cap.target == interaction_target_t::rotate)) && !w->get_movable())) || (((cap.target == interaction_target_t::resize) && !w->get_resizable()) || ((cap.target == interaction_target_t::curvature_adjust) && !w->get_curvature_adjustable())))
+            if(valid)
+            {
+                valid = (((!is_window_gesture(cap.target) || get_reference(*w)) && ((cap.target != interaction_target_t::move) || w->get_movable())) && (((cap.target != interaction_target_t::rotate) || (w->get_rotatable() && (w->get_rotation_frame_thickness() > 0.0))) && ((cap.target != interaction_target_t::resize) || (w->get_resizable() && !w->get_auxiliary())))) && (((cap.target != interaction_target_t::scale) || w->get_scalable()) && ((cap.target != interaction_target_t::curvature_adjust) || w->get_curvature_adjustable()));
+            }
+
+            if(!valid)
             {
                 release(hand, true);
             }
@@ -1155,7 +1198,18 @@ namespace easyvrui
                     release(hand, true);
                 }
             }
-            else if((cap.target == interaction_target_t::resize) || (cap.target == interaction_target_t::curvature_adjust))
+            else if(cap.target == interaction_target_t::resize)
+            {
+                if(!down)
+                {
+                    release(hand, false);
+                }
+                else if(auto reference = get_reference(*w))
+                {
+                    update_window_size(*w, cap, *reference, origin + (p.direction * cap.distance));
+                }
+            }
+            else if((cap.target == interaction_target_t::scale) || (cap.target == interaction_target_t::curvature_adjust))
             {
                 if(!down)
                 {
@@ -1197,7 +1251,8 @@ namespace easyvrui
                     {
                         double local_left = (hit && (hit->window == cap.window)) ? hit->left : (((point->y / cap.physical_width) + 0.5) * static_cast<double>(w->get_rect().width));
                         double local_top = (hit && (hit->window == cap.window)) ? hit->top : ((0.5 - (point->z / w->get_physical_height())) * static_cast<double>(w->get_rect().height));
-                        change_text_selection(*c, cap.text_anchor, get_text_index(*c, local_left, local_top));
+                        auto [position, at_wrapped_end] = get_text_hit(*c, local_left, local_top);
+                        change_text_selection(*c, cap.text_anchor, position, at_wrapped_end);
                     }
                 }
             }
@@ -1235,39 +1290,45 @@ namespace easyvrui
         if(((start_move || start_trigger) && !p.capture) && hit)
         {
             auto w = get_window_by_id(hit->window);
-            bool handle_target = (hit->target == interaction_target_t::resize) || (hit->target == interaction_target_t::curvature_adjust);
 
-            if(start_move && handle_target)
+            if((!w || !is_interactable(*w)) || !is_eligible(*w, hand))
             {
                 return;
             }
 
-            if((((!w || !is_interactable(*w)) || !is_eligible(*w, hand)) || ((start_move && !w->get_movable()) && !handle_target)) || (((hit->target == interaction_target_t::resize) && !w->get_resizable()) || ((hit->target == interaction_target_t::curvature_adjust) && !w->get_curvature_adjustable())))
-            {
-                return;
-            }
-
-            auto rotation_handle = (start_move && hit->rotation_handle) ? w->get_rotation_handle_at(hit->left, hit->top) : optional<size_t>{};
-
-            if(hit->blocked && !rotation_handle)
-            {
-                return;
-            }
-
+            bool corner_handle = (hit->target == interaction_target_t::scale) || (hit->target == interaction_target_t::curvature_adjust);
+            auto frame_handle = hit->rotation_handle;
             interaction_target_t capture_target = hit->target;
 
             if(start_move)
             {
-                capture_target = rotation_handle ? interaction_target_t::rotate : interaction_target_t::move;
+                if(corner_handle || (frame_handle ? !w->get_rotatable() : !w->get_movable()))
+                {
+                    return;
+                }
+
+                capture_target = frame_handle ? interaction_target_t::rotate : interaction_target_t::move;
             }
             else if(hit->target == interaction_target_t::move)
             {
                 capture_target = interaction_target_t::surface;
             }
 
+            if(hit->blocked && (capture_target != interaction_target_t::rotate))
+            {
+                return;
+            }
+
+            bool handle_target = corner_handle || (capture_target == interaction_target_t::resize);
+
             if(!is_internal(*w) && !w->get_auxiliary())
             {
                 activate(get_id(*w));
+            }
+
+            if(((!is_interactable(*w) || (frame_handle && (w->get_rotation_handle_at(hit->left, hit->top) != frame_handle))) || (((capture_target == interaction_target_t::rotate) && !w->get_rotatable()) || ((capture_target == interaction_target_t::resize) && !w->get_resizable()))) || (((capture_target == interaction_target_t::scale) && !w->get_scalable()) || ((capture_target == interaction_target_t::curvature_adjust) && !w->get_curvature_adjustable())))
+            {
+                return;
             }
 
             if(capture_target == interaction_target_t::curvature_adjust)
@@ -1301,12 +1362,12 @@ namespace easyvrui
                     continue;
                 }
 
-                if(((other.capture->target == interaction_target_t::rotate) && (capture_target == interaction_target_t::rotate)) && (other.capture->rotation_handle != rotation_handle))
+                if(((other.capture->target == interaction_target_t::rotate) && (capture_target == interaction_target_t::rotate)) && (other.capture->rotation_handle != frame_handle))
                 {
                     continue;
                 }
 
-                bool spatial_conflict = (((other.capture->target == interaction_target_t::move) || (other.capture->target == interaction_target_t::resize)) || ((other.capture->target == interaction_target_t::rotate) || (other.capture->target == interaction_target_t::curvature_adjust))) || (((capture_target == interaction_target_t::move) || (capture_target == interaction_target_t::resize)) || ((capture_target == interaction_target_t::rotate) || (capture_target == interaction_target_t::curvature_adjust)));
+                bool spatial_conflict = is_window_gesture(other.capture->target) || is_window_gesture(capture_target);
 
                 if(spatial_conflict || (other.capture->control == hit->control))
                 {
@@ -1342,11 +1403,41 @@ namespace easyvrui
                 return;
             }
 
+            optional<capture_state_t::resize_state_t> resize;
+
+            if(capture_target == interaction_target_t::resize)
+            {
+                auto reference = get_reference(*w);
+
+                if(!reference || !frame_handle)
+                {
+                    return;
+                }
+
+                resize = capture_state_t::resize_state_t{w->get_rect(), {w->get_position(), w->orientation}, reference->get_inverse().transform_point(origin + (p.direction * hit->distance))};
+            }
+
             double physical_width = w->get_physical_width();
-            send_request({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::pointer_capture)}, {get_common_key(common_key_t::window), get_id(*w)}, {get_common_key(common_key_t::hand), convert_u32str_to_str(hand)}, {get_common_key(common_key_t::lock_position), start_move || handle_target}});
+            json capture_request{{get_request_key(request_key_t::op), get_operation_key(operation_key_t::pointer_capture)}, {get_common_key(common_key_t::window), get_id(*w)}, {get_common_key(common_key_t::hand), convert_u32str_to_str(hand)}, {get_common_key(common_key_t::lock_position), start_move || handle_target}};
+
+            if(resize)
+            {
+                const auto &handle_direction = window::ROTATION_HANDLE_DIRECTION_LIST[*frame_handle];
+
+                auto get_anchor_name = [](double axis)
+                {
+                    return (axis < 0.0) ? "min" : ((axis > 0.0) ? "max" : "center");
+                };
+
+                capture_request[get_common_key(common_key_t::lock_anchor_x)] = get_anchor_name(handle_direction.x);
+                capture_request[get_common_key(common_key_t::lock_anchor_y)] = get_anchor_name(-handle_direction.y);
+            }
+
+            send_request(move(capture_request));
             p.capture = capture_state_t{get_id(*w), start_move ? uint64_t{0u} : hit->control, capture_target, *plane, pose_t{}, origin + (p.direction * hit->distance), physical_width, hit->distance, 0u};
             p.capture->tracking_mode = hit->tracking_mode;
-            p.capture->rotation_handle = rotation_handle;
+            p.capture->rotation_handle = frame_handle;
+            p.capture->resize = resize;
             p.capture->curvature = w->get_curvature();
 
             if(start_move || handle_target)
@@ -1386,14 +1477,14 @@ namespace easyvrui
 
                 emit_event(*w, control_input_type_t::none, w->on_curvature_adjust_start, {{"pointer", convert_u32str_to_str(hand)}});
             }
-            else if((capture_target == interaction_target_t::move) || (capture_target == interaction_target_t::resize))
+            else if(is_window_gesture(capture_target))
             {
                 if(!is_internal(*w) && !w->get_auxiliary())
                 {
                     set_focus(0);
                 }
 
-                auto &handler_list = (capture_target == interaction_target_t::move) ? w->on_move_start : w->on_resize_start;
+                auto &handler_list = (capture_target == interaction_target_t::move) ? w->on_move_start : ((capture_target == interaction_target_t::resize) ? w->on_resize_start : w->on_scale_start);
                 emit_event(*w, control_input_type_t::none, handler_list, {{"pointer", convert_u32str_to_str(hand)}});
             }
             else if(auto c = get_widget(hit->control))
@@ -1490,10 +1581,10 @@ namespace easyvrui
 
                     if((hit->left < right) && is_point_in_rectangle(rectangle, hit->left, hit->top))
                     {
-                        uint64_t position = get_text_index(*c, hit->left, hit->top);
+                        auto [position, at_wrapped_end] = get_text_hit(*c, hit->left, hit->top);
                         p.capture->text_anchor = position;
                         p.capture->text_selection = true;
-                        change_text_selection(*c, position, position);
+                        change_text_selection(*c, position, position, at_wrapped_end);
                         input_ui_requested = true;
                         sync_input_ui();
                     }
@@ -1503,7 +1594,7 @@ namespace easyvrui
             }
         }
 
-        if((!down && was_down) && (p.capture && (((p.capture->target != interaction_target_t::move) && (p.capture->target != interaction_target_t::rotate)) && ((p.capture->target != interaction_target_t::resize) && (p.capture->target != interaction_target_t::curvature_adjust)))))
+        if((!down && was_down) && (p.capture && !is_window_gesture(p.capture->target)))
         {
             release(hand, false);
         }

@@ -11,6 +11,16 @@ if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
+# OpenVR's bundled Windows sources use the ANSI Windows API.
+get_directory_property(platform_definition_list COMPILE_DEFINITIONS)
+foreach(definition UNICODE _UNICODE)
+    if(definition IN_LIST platform_definition_list)
+        list(REMOVE_ITEM platform_definition_list "${definition}")
+        list(APPEND platform_definition_list "$<$<NOT:$<STREQUAL:$<TARGET_PROPERTY:NAME>,easyvrui_openvr>>:${definition}>")
+    endif()
+endforeach()
+set_property(DIRECTORY PROPERTY COMPILE_DEFINITIONS "${platform_definition_list}")
+
 add_library(easyvrui_asio INTERFACE)
 target_include_directories(easyvrui_asio SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/asio/include")
 target_compile_definitions(easyvrui_asio INTERFACE ASIO_STANDALONE ASIO_NO_DEPRECATED)
@@ -41,8 +51,8 @@ target_compile_options(easyvrui_graphics PRIVATE /W4 /permissive- /utf-8 /EHsc)
 
 add_library(easyvrui_openvr STATIC third_party/openvr/src/openvr_api_public.cpp third_party/openvr/src/jsoncpp.cpp third_party/openvr/src/vrcore/dirtools_public.cpp third_party/openvr/src/vrcore/envvartools_public.cpp third_party/openvr/src/vrcore/pathtools_public.cpp third_party/openvr/src/vrcore/sharedlibtools_public.cpp third_party/openvr/src/vrcore/hmderrors_public.cpp third_party/openvr/src/vrcore/vrpathregistry_public.cpp third_party/openvr/src/vrcore/strtools_public.cpp)
 target_include_directories(easyvrui_openvr PUBLIC third_party/openvr PRIVATE third_party/openvr/src third_party/openvr/src/vrcore)
-target_compile_definitions(easyvrui_openvr PUBLIC OPENVR_BUILD_STATIC PRIVATE VR_API_PUBLIC VRCORE_NO_PLATFORM WIN32 WIN64 _CRT_SECURE_NO_WARNINGS _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING _SILENCE_CXX20_CODECVT_FACETS_DEPRECATION_WARNING)
-target_compile_options(easyvrui_openvr PRIVATE /W3 /utf-8 /EHsc /UUNICODE /U_UNICODE)
+target_compile_definitions(easyvrui_openvr PUBLIC OPENVR_BUILD_STATIC PRIVATE VR_API_PUBLIC VRCORE_NO_PLATFORM WIN32 WIN64 _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING _SILENCE_CXX20_CODECVT_FACETS_DEPRECATION_WARNING)
+target_compile_options(easyvrui_openvr PRIVATE /W3 /utf-8 /EHsc)
 
 add_library(easyvrui_steamvr STATIC src/driver/steamvr/openvr_runtime.cpp src/driver/steamvr/steamvr_input.cpp src/driver/steamvr/overlay_manager.cpp src/driver/steamvr/check_vr.cpp src/driver/steamvr/vr_screenshot.cpp)
 target_link_libraries(easyvrui_steamvr PUBLIC easyvrui_graphics easyvrui_process easyvrui_openvr)

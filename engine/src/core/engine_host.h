@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <filesystem>
 #include <unordered_map>
@@ -40,11 +41,16 @@ class engine_host
         static constexpr wchar_t USER_PROFILE_ENVIRONMENT_NAME[] = L"USERPROFILE";
         static constexpr wchar_t IME_CONFIGURATION_RELATIVE_PATH[] = L"easyvrui/ime.json";
         static constexpr uint32_t FRAME_SYNC_TIMEOUT_MILLISECOND = 100u;
+        static constexpr std::chrono::milliseconds INPUT_PRESENT_BUDGET{3};
         static constexpr std::chrono::milliseconds STEAMVR_RETRY_INTERVAL{500};
         static constexpr std::chrono::milliseconds IDLE_UPDATE_INTERVAL{50};
         static constexpr std::chrono::milliseconds PROVIDER_UPDATE_INTERVAL{250};
         static constexpr std::chrono::milliseconds PROVIDER_SHUTDOWN_TIMEOUT{2000};
         mutex runtime_mutex;
+        std::condition_variable present_ready;
+        uint64_t input_revision = 0u;
+        uint64_t present_revision = 0u;
+        uint64_t snapshot_revision = 0u;
         mutex error_mutex;
         exception_ptr server_failure;
         bool shutdown_complete = false;

@@ -603,7 +603,7 @@ u32string task_manager_window::format_request_error(const u32string &prefix, exc
     }
     catch(const exception &detail)
     {
-        return (prefix + U": ") + task_manager_support::convert_str_to_u32str(get_error_message(detail));
+        return (prefix + U": ") + get_user_error_message(detail);
     }
     catch(...)
     {
@@ -805,6 +805,6 @@ void task_manager_window::pump_snapshot()
             cancel_confirmation();
         }
 
-        set_error_text((language.get_text(U"status_refresh_failed") + U": ") + task_manager_support::convert_str_to_u32str(get_error_message(error)));
+        set_error_text((language.get_text(U"status_refresh_failed") + U": ") + get_user_error_message(error));
     }
 }

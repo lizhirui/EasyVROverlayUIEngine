@@ -3,6 +3,7 @@
 #include "internal/control_access.h"
 #include "window.h"
 #include "common/value.h"
+#include "core/ui_runtime.h"
 #include "render/render_context.h"
 #include "render/render_style.h"
 #include <algorithm>
@@ -29,6 +30,7 @@ namespace easyvrui
 
     scrollpanel::scrollpanel(const u32string &name) : container_control(name, U"scrollpanel")
     {
+        set_background_color(0u);
     }
 
     void scrollpanel::notify_control_added(control &child, size_t index)
@@ -43,20 +45,37 @@ namespace easyvrui
         container_control::notify_control_removed(child, index);
     }
 
-    uint64_t scrollpanel::get_content_extent(bool horizontal) const
+    const array<uint64_t, 2u> &scrollpanel::get_content_extent_list() const
     {
-        uint64_t extent = 0u;
+        auto revision = get_runtime().get_revision(*this);
 
-        for(const auto *child : get_control_list().get_item_list())
+        if(extent_revision != revision)
         {
-            const auto &rectangle = child->get_rect();
-            uint64_t origin = horizontal ? rectangle.left : rectangle.top;
-            uint64_t length = horizontal ? rectangle.width : rectangle.height;
-            uint64_t end = (origin > (numeric_limits<uint64_t>::max() - length)) ? numeric_limits<uint64_t>::max() : (origin + length);
-            extent = max(extent, end);
+            array<uint64_t, 2u> extent{};
+
+            auto get_end = [](uint64_t origin, uint64_t length)
+            {
+                return (origin > (numeric_limits<uint64_t>::max() - length)) ? numeric_limits<uint64_t>::max() : (origin + length);
+            };
+
+            for(const auto *child : get_control_list().get_item_list())
+            {
+                const auto &rectangle = child->get_rect();
+                extent.front() = max(extent.front(), get_end(rectangle.left, rectangle.width));
+                extent.back() = max(extent.back(), get_end(rectangle.top, rectangle.height));
+            }
+
+            content_extent = extent;
+            extent_revision = revision;
         }
 
-        return extent;
+        return content_extent;
+    }
+
+    uint64_t scrollpanel::get_content_extent(bool horizontal) const
+    {
+        const auto &extent = get_content_extent_list();
+        return horizontal ? extent.front() : extent.back();
     }
 
     uint64_t scrollpanel::get_viewport_extent(bool horizontal) const
@@ -231,8 +250,21 @@ namespace easyvrui
             if(auto panel = dynamic_cast<const scrollpanel *>(parent))
             {
                 const auto &local = child.get_rect();
-                uint64_t horizontal_offset = min(panel->horizontal_scroll_offset, panel->get_maximum_offset(true));
-                uint64_t vertical_offset = min(panel->vertical_scroll_offset, panel->get_maximum_offset(false));
+                uint64_t horizontal_offset = 0u;
+                uint64_t vertical_offset = 0u;
+
+                if((panel->horizontal_scroll_offset != 0u) || (panel->vertical_scroll_offset != 0u))
+                {
+                    const auto &extent = panel->get_content_extent_list();
+                    uint64_t width = static_cast<uint64_t>(parent_content.width);
+                    uint64_t height = static_cast<uint64_t>(parent_content.height);
+                    uint64_t bar = static_cast<uint64_t>(render_style::SCROLLBAR_WIDTH);
+                    uint64_t viewport_width = width - (panel->vertical_scrollbar_visible ? min(width, bar) : uint64_t{0u});
+                    uint64_t viewport_height = height - (panel->horizontal_scrollbar_visible ? min(height, bar) : uint64_t{0u});
+                    horizontal_offset = min(panel->horizontal_scroll_offset, extent.front() - min(extent.front(), viewport_width));
+                    vertical_offset = min(panel->vertical_scroll_offset, extent.back() - min(extent.back(), viewport_height));
+                }
+
                 content = render_rectangle_t{parent_content.left + (static_cast<double>(local.left) - static_cast<double>(horizontal_offset)), parent_content.top + (static_cast<double>(local.top) - static_cast<double>(vertical_offset)), static_cast<double>(local.width), static_cast<double>(local.height)};
                 clipped = intersect(clipped, panel->get_viewport_rectangle(parent_content));
             }
@@ -467,6 +499,7 @@ namespace easyvrui
 
     void scrollpanel::refresh_layout()
     {
+        extent_revision.reset();
         auto retained_owner = get_retained_owner();
         container_control::refresh_layout();
         drag_axis = drag_axis_t::none;

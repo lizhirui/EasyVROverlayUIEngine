@@ -9,6 +9,7 @@ namespace easyvrui
     {
         public:
             static constexpr uint32_t CONTROL_BACKGROUND_COLOR = 0x162738ffu;
+            static constexpr uint32_t INPUT_BACKGROUND_COLOR = 0x080f1affu;
             static constexpr uint32_t TEXT_FOREGROUND_COLOR = 0xd1def0ffu;
             static constexpr uint32_t SELECTED_TEXT_FOREGROUND_COLOR = 0xffffffffu;
             static constexpr uint32_t WINDOW_BACKGROUND_COLOR = 0x0d1624ffu;

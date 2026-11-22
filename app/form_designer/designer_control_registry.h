@@ -113,6 +113,8 @@ struct designer_property_t
     designer_value_type_t type = designer_value_type_t::text;
     designer_editor_type_t editor = designer_editor_type_t::text;
     designer_property_role_t role = designer_property_role_t::none;
+    std::optional<design_property_value_t> design_value;
+    std::shared_ptr<const drawing_image> runtime_asset;
 };
 
 struct designer_property_definition_t
@@ -182,6 +184,7 @@ class designer_control_registry
         const std::u32string &get_property_name(const std::u32string &type, designer_property_role_t role) const;
         design_property_map get_property_map(const easyvrui::control &item) const;
         const design_property_map &get_default_property_map(const std::u32string &type) const;
+        std::u32string get_property_validation_error(const easyvrui::control &item, const design_property_map &value) const;
         void apply_property_map(easyvrui::control &item, const design_property_map &value, const std::filesystem::path &base_directory = {}, designer_apply_phase_t phase = designer_apply_phase_t::all) const;
-        std::vector<designer_property_t> get_property_list(const easyvrui::control &item) const;
+        std::vector<designer_property_t> get_property_list(const easyvrui::control &item, bool runtime = false) const;
 };

@@ -49,6 +49,16 @@ namespace easyvrui
         return (((left >= rectangle_left) && (left < right)) && (top >= rectangle_top)) && (top < bottom);
     }
 
+    ::text_engine &ui_runtime::get_text_engine()
+    {
+        if(!state->text)
+        {
+            state->text = make_unique<::text_engine>();
+        }
+
+        return *state->text;
+    }
+
     ui_runtime::ui_runtime() : state(make_unique<implementation>())
     {
         frame_map = {{WORLD_FRAME_NAME, pose_t{}}, {HEAD_FRAME_NAME, nullopt}, {BODY_FRAME_NAME, nullopt}, {LEFT_HAND_NAME, nullopt}, {RIGHT_HAND_NAME, nullopt}};
@@ -62,22 +72,12 @@ namespace easyvrui
 
         measure = [this](const u32string &text, const font_t &face)
         {
-            if(!state->text)
-            {
-                state->text = make_unique<::text_engine>();
-            }
-
-            return state->text->measure(text, face.family, face.size, face.bold, face.italic);
+            return get_text_engine().measure(text, face.family, face.size, face.bold, face.italic);
         };
 
         text_hit_test = [this](const u32string &text, const font_t &face, double x)
         {
-            if(!state->text)
-            {
-                state->text = make_unique<::text_engine>();
-            }
-
-            return state->text->get_text_index(text, face.family, face.size, face.bold, face.italic, x);
+            return get_text_engine().get_text_index(text, face.family, face.size, face.bold, face.italic, x);
         };
 
         get_clipboard = [this]() -> optional<u32string>
@@ -507,14 +507,14 @@ namespace easyvrui
         }
 
         const auto &reference_object = item.get_reference_object();
-        u32string frame = get_reference_object_type_name(reference_object.type);
+        u32string frame = get_reference_object_name(reference_object);
         auto found = frame_map.find(frame);
 
         if(found != frame_map.end())
         {
             transform = found->second;
 
-            if(transform && (reference_object.type == reference_object_type_t::world))
+            if(transform && (reference_object == reference_object_t::world))
             {
                 transform = world_origin * (*transform);
             }
@@ -840,12 +840,12 @@ namespace easyvrui
         return (*transform) * pose_t{{width * 0.5, -height * 0.5, 0.0}, quat_t{}};
     }
 
-    void ui_runtime::reparent(window &item, const reference_object_t &reference_object, bool keep_world)
+    void ui_runtime::reparent(window &item, reference_object_t reference_object, bool keep_world)
     {
         auto &metadata = get_record(item);
         REQUIRE(!item.closed, error_key_t::window_closed);
-        REQUIRE(!get_reference_object_type_name(reference_object.type).empty(), error_key_t::unknown_reference_object);
-        REQUIRE(frame_map.contains(get_reference_object_type_name(reference_object.type)), error_key_t::unknown_reference_object);
+        REQUIRE(!get_reference_object_name(reference_object).empty(), error_key_t::unknown_reference_object);
+        REQUIRE(frame_map.contains(get_reference_object_name(reference_object)), error_key_t::unknown_reference_object);
         auto world = get_anchor(item);
         REQUIRE(!keep_world || world.has_value(), error_key_t::reference_not_tracked);
         auto old_reference = item.get_reference_object();
@@ -1033,14 +1033,14 @@ namespace easyvrui
             return true;
         }
 
-        reference_object_type_t type = item.get_reference_object().type;
+        reference_object_t type = item.get_reference_object();
 
-        if(type == reference_object_type_t::right)
+        if(type == reference_object_t::right)
         {
             return hand == U"left";
         }
 
-        if(type == reference_object_type_t::left)
+        if(type == reference_object_t::left)
         {
             return hand == U"right";
         }

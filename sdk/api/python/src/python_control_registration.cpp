@@ -283,6 +283,12 @@ void python_control_registration::bind_label(pybind11::module_ &module)
     python_control_binding::bind_render<native_type>(type);
     python_control_binding::bind_label_protected<native_type, alias_type>(type);
     python_control_binding::bind_attribute<native_type>(type, "text", &native_type::get_text, &native_type::set_text);
+    python_control_binding::bind_attribute<native_type>(type, "multiline", &native_type::get_multiline, &native_type::set_multiline);
+    python_control_binding::bind_attribute<native_type>(type, "horizontal_alignment", &native_type::get_horizontal_alignment, &native_type::set_horizontal_alignment);
+    python_control_binding::bind_attribute<native_type>(type, "vertical_alignment", &native_type::get_vertical_alignment, &native_type::set_vertical_alignment);
+    python_control_binding::bind_event<native_type>(type, "on_multiline_changed", &native_type::on_multiline_changed);
+    python_control_binding::bind_event<native_type>(type, "on_horizontal_alignment_changed", &native_type::on_horizontal_alignment_changed);
+    python_control_binding::bind_event<native_type>(type, "on_vertical_alignment_changed", &native_type::on_vertical_alignment_changed);
     python_control_binding::bind_event<native_type>(type, "on_text_changed", &native_type::on_text_changed);
 }
 
@@ -316,6 +322,10 @@ void python_control_registration::bind_textbox(pybind11::module_ &module)
     python_control_binding::bind_attribute<native_type>(type, "selection_start", &native_type::get_selection_start, &native_type::set_selection_start);
     python_control_binding::bind_attribute<native_type>(type, "selection_length", &native_type::get_selection_length, &native_type::set_selection_length);
     python_control_binding::bind_attribute<native_type>(type, "selected_text", &native_type::get_selected_text, &native_type::set_selected_text);
+    python_control_binding::bind_attribute<native_type>(type, "horizontal_alignment", &native_type::get_horizontal_alignment, &native_type::set_horizontal_alignment);
+    python_control_binding::bind_attribute<native_type>(type, "vertical_alignment", &native_type::get_vertical_alignment, &native_type::set_vertical_alignment);
+    python_control_binding::bind_event<native_type>(type, "on_horizontal_alignment_changed", &native_type::on_horizontal_alignment_changed);
+    python_control_binding::bind_event<native_type>(type, "on_vertical_alignment_changed", &native_type::on_vertical_alignment_changed);
     python_control_binding::bind_event<native_type>(type, "on_text_changed", &native_type::on_text_changed);
     python_control_binding::bind_event<native_type>(type, "on_read_only_changed", &native_type::on_read_only_changed);
     python_control_binding::bind_event<native_type>(type, "on_selectable_changed", &native_type::on_selectable_changed);
@@ -441,10 +451,13 @@ void python_control_registration::bind_window(pybind11::module_ &module)
     python_control_binding::bind_attribute<native_type>(type, "rotation", &native_type::get_rotation, &native_type::set_rotation);
     python_control_binding::bind_attribute<native_type>(type, "reference_object", &native_type::get_reference_object, &native_type::set_reference_object);
     python_control_binding::bind_attribute<native_type>(type, "show_title_bar", &native_type::get_show_title_bar, &native_type::set_show_title_bar);
+    python_control_binding::bind_attribute<native_type>(type, "show_border", &native_type::get_show_border, &native_type::set_show_border);
     python_control_binding::bind_attribute<native_type>(type, "tracking_mode_set", &native_type::get_tracking_mode_set, &native_type::set_tracking_mode_set);
     python_control_binding::bind_attribute<native_type>(type, "show_close_button", &native_type::get_show_close_button, &native_type::set_show_close_button);
     python_control_binding::bind_attribute<native_type>(type, "movable", &native_type::get_movable, &native_type::set_movable);
+    python_control_binding::bind_attribute<native_type>(type, "rotatable", &native_type::get_rotatable, &native_type::set_rotatable);
     python_control_binding::bind_attribute<native_type>(type, "resizable", &native_type::get_resizable, &native_type::set_resizable);
+    python_control_binding::bind_attribute<native_type>(type, "scalable", &native_type::get_scalable, &native_type::set_scalable);
     python_control_binding::bind_event<native_type>(type, "on_title_changed", &native_type::on_title_changed);
     python_control_binding::bind_event<native_type>(type, "on_title_foreground_color_changed", &native_type::on_title_foreground_color_changed);
     python_control_binding::bind_event<native_type>(type, "on_title_background_color_changed", &native_type::on_title_background_color_changed);
@@ -469,10 +482,13 @@ void python_control_registration::bind_window(pybind11::module_ &module)
     python_control_binding::bind_event<native_type>(type, "on_curvature_adjustable_changed", &native_type::on_curvature_adjustable_changed);
     python_control_binding::bind_event<native_type>(type, "on_reference_object_changed", &native_type::on_reference_object_changed);
     python_control_binding::bind_event<native_type>(type, "on_show_title_bar_changed", &native_type::on_show_title_bar_changed);
+    python_control_binding::bind_event<native_type>(type, "on_show_border_changed", &native_type::on_show_border_changed);
     python_control_binding::bind_event<native_type>(type, "on_tracking_mode_set_changed", &native_type::on_tracking_mode_set_changed);
     python_control_binding::bind_event<native_type>(type, "on_show_close_button_changed", &native_type::on_show_close_button_changed);
     python_control_binding::bind_event<native_type>(type, "on_movable_changed", &native_type::on_movable_changed);
+    python_control_binding::bind_event<native_type>(type, "on_rotatable_changed", &native_type::on_rotatable_changed);
     python_control_binding::bind_event<native_type>(type, "on_resizable_changed", &native_type::on_resizable_changed);
+    python_control_binding::bind_event<native_type>(type, "on_scalable_changed", &native_type::on_scalable_changed);
     python_control_binding::bind_event<native_type>(type, "on_load", &native_type::on_load);
     python_control_binding::bind_event<native_type>(type, "on_shown", &native_type::on_shown);
     python_control_binding::bind_event<native_type>(type, "on_hidden", &native_type::on_hidden);
@@ -486,7 +502,9 @@ void python_control_registration::bind_window(pybind11::module_ &module)
     python_control_binding::bind_event<native_type>(type, "on_move_start", &native_type::on_move_start);
     python_control_binding::bind_event<native_type>(type, "on_move_end", &native_type::on_move_end);
     python_control_binding::bind_event<native_type>(type, "on_resize_start", &native_type::on_resize_start);
+    python_control_binding::bind_event<native_type>(type, "on_scale_start", &native_type::on_scale_start);
     python_control_binding::bind_event<native_type>(type, "on_resize_end", &native_type::on_resize_end);
+    python_control_binding::bind_event<native_type>(type, "on_scale_end", &native_type::on_scale_end);
     python_control_binding::bind_event<native_type>(type, "on_curvature_adjust_start", &native_type::on_curvature_adjust_start);
     python_control_binding::bind_event<native_type>(type, "on_curvature_adjust_end", &native_type::on_curvature_adjust_end);
 
@@ -724,6 +742,14 @@ void python_control_registration::bind_screen(pybind11::module_ &module)
 
 void python_control_registration::bind_type_list(pybind11::module_ &module)
 {
+    pybind11::enum_<easyvrui::horizontal_alignment_t>(module, "horizontal_alignment")
+    .value("left", easyvrui::horizontal_alignment_t::left)
+    .value("center", easyvrui::horizontal_alignment_t::center)
+    .value("right", easyvrui::horizontal_alignment_t::right);
+    pybind11::enum_<easyvrui::vertical_alignment_t>(module, "vertical_alignment")
+    .value("top", easyvrui::vertical_alignment_t::top)
+    .value("center", easyvrui::vertical_alignment_t::center)
+    .value("bottom", easyvrui::vertical_alignment_t::bottom);
     pybind11::enum_<easyvrui::orientation_t>(module, "orientation")
     .value("horizontal", easyvrui::orientation_t::horizontal)
     .value("vertical", easyvrui::orientation_t::vertical);

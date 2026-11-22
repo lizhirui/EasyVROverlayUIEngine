@@ -8,6 +8,7 @@
 #include "../designer_error.h"
 #include <easyvrui.h>
 #include <algorithm>
+#include <fstream>
 #include <cstddef>
 #include <cstdint>
 #include <cmath>
@@ -447,6 +448,36 @@ void design_document::remove_node(uint64_t key)
     });
 }
 
+u32string design_document::get_rename_error(uint64_t key, const u32string &name) const
+{
+    if(key == state->root.key)
+    {
+        return U"designer_readonly_name";
+    }
+
+    if(name.empty() || (name.find(U'\0') != u32string::npos))
+    {
+        return U"designer_invalid_name";
+    }
+
+    auto parent = implementation::find_parent(state->root, key);
+
+    if(parent == nullptr)
+    {
+        return U"designer_missing_selection";
+    }
+
+    for(const auto &sibling : parent->child_list)
+    {
+        if((sibling.key != key) && (sibling.name == name))
+        {
+            return U"designer_duplicate_control";
+        }
+    }
+
+    return {};
+}
+
 void design_document::rename_node(uint64_t key, const u32string &name)
 {
     if(key == state->root.key)
@@ -767,4 +798,170 @@ void design_document::load(const filesystem::path &path)
     {
         throw designer_error(U"designer_format", "load_description(nlohmann::json::parse(read_text(path)))");
     }
+}
+
+u32string design_document::load_for_designer(const filesystem::path &path)
+{
+    error_code error;
+    auto target = filesystem::absolute(path, error);
+
+    if(error || !filesystem::is_regular_file(target, error))
+    {
+        return U"designer_io";
+    }
+
+    ifstream input(target, ios::binary);
+
+    if(!input)
+    {
+        return U"designer_io";
+    }
+
+    auto description = nlohmann::json::parse(input, nullptr, false);
+
+    if((!description.is_object() || !description.contains("format")) || (description.at("format") != "easyvruifrm"))
+    {
+        return U"designer_invalid_file_data";
+    }
+
+    if((!description.contains("root") || !description.contains("next_key")) || !description.at("next_key").is_number_unsigned())
+    {
+        return U"designer_invalid_file_data";
+    }
+
+    vector<const nlohmann::json *> node_list{&description.at("root")};
+    set<uint64_t> key_set;
+    uint64_t next_key = description.at("next_key").get<uint64_t>();
+
+    while(!node_list.empty())
+    {
+        const auto &node = *node_list.back();
+        node_list.pop_back();
+
+        if(!node.is_object())
+        {
+            return U"designer_tree";
+        }
+
+        for(const auto *field : {"type", "name", "collection_name"})
+        {
+            if(!node.contains(field) || !node.at(field).is_string())
+            {
+                return U"designer_tree";
+            }
+        }
+
+        if(!node.contains("key") || !node.at("key").is_number_unsigned())
+        {
+            return U"designer_key";
+        }
+
+        uint64_t key = node.at("key").get<uint64_t>();
+
+        if(((key == 0u) || (key >= next_key)) || !key_set.insert(key).second)
+        {
+            return U"designer_key";
+        }
+
+        if((!node.contains("property_map") || !node.at("property_map").is_object()) || (!node.contains("child_list") || !node.at("child_list").is_array()))
+        {
+            return U"designer_tree";
+        }
+
+        for(const auto &property : node.at("property_map"))
+        {
+            if(((!property.is_object() || (property.size() != 2u)) || (!property.contains("type") || !property.at("type").is_string())) || !property.contains("value"))
+            {
+                return U"designer_property_value";
+            }
+
+            if(property.at("type") == "reference_set")
+            {
+                auto reason = design_serialization::get_tracking_mode_error(property.at("value"));
+
+                if(!reason.empty())
+                {
+                    return reason;
+                }
+            }
+        }
+
+        set<string> name_set;
+
+        for(const auto &child : node.at("child_list"))
+        {
+            if((!child.is_object() || !child.contains("name")) || !child.at("name").is_string())
+            {
+                return U"designer_tree";
+            }
+
+            const auto &name = child.at("name").get_ref<const string &>();
+
+            if(name.empty() || (name.find('\0') != string::npos))
+            {
+                return U"designer_invalid_name";
+            }
+
+            if(!name_set.insert(name).second)
+            {
+                return U"designer_duplicate_control";
+            }
+
+            node_list.push_back(&child);
+        }
+    }
+
+    if(description.at("root").at("type") != "window")
+    {
+        return U"designer_root";
+    }
+
+    auto name = target.stem().u32string();
+
+    if(name.empty() || (name.find(U'\0') != u32string::npos))
+    {
+        return U"designer_invalid_name";
+    }
+
+    description.at("root").at("name") = form_designer_support::convert_u32str_to_str(name);
+    state->load_description(description);
+    state->path = design_file::get_actual_path(target);
+    return {};
+}
+
+u32string design_document::get_save_error(const filesystem::path &path)
+{
+    auto extension = path.extension().u32string();
+
+    ranges::transform(extension, extension.begin(), [](char32_t character)
+    {
+        return ((character >= U'A') && (character <= U'Z')) ? static_cast<char32_t>(character + (U'a' - U'A')) : character;
+    });
+
+    if(extension != U".easyvruifrm")
+    {
+        return U"designer_extension";
+    }
+
+    auto name = path.stem().u32string();
+
+    if(name.empty() || (name.find(U'\0') != u32string::npos))
+    {
+        return U"designer_invalid_name";
+    }
+
+    error_code error;
+    auto target = filesystem::absolute(path, error);
+
+    if(error || !filesystem::is_directory(target.parent_path(), error))
+    {
+        return U"designer_save_directory_missing";
+    }
+
+    if(filesystem::is_directory(target, error))
+    {
+        return U"designer_io";
+    }
+
+    return {};
 }

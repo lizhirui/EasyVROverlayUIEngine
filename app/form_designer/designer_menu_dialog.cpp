@@ -499,7 +499,7 @@ void designer_menu_dialog::bind_option(const u32string &name)
     };
 }
 
-void designer_menu_dialog::validate_entry_list() const
+u32string designer_menu_dialog::get_entry_validation_error() const
 {
     vector<size_t> parent_stack;
     set<pair<size_t, u32string>> name_set;
@@ -507,21 +507,15 @@ void designer_menu_dialog::validate_entry_list() const
     for(size_t index = 0u;index < entry_list.size();index++)
     {
         const auto &entry = entry_list[index];
-        validate_design_name(entry.node.name);
 
-        if(entry.node.property_map.contains(get_field_name(designer_property_role_t::asset)))
+        if(entry.node.name.empty() || (entry.node.name.find(U'\0') != u32string::npos))
         {
-            const auto &encoded_icon = entry.node.property_map.get_property<u32string>(get_field_name(designer_property_role_t::asset));
-
-            if(!encoded_icon.empty())
-            {
-                static_cast<void>(drawing_image::load_ico(form_designer_support::decode_base64(form_designer_support::convert_u32str_to_str(encoded_icon))));
-            }
+            return U"designer_invalid_name";
         }
 
         if(entry.depth > parent_stack.size())
         {
-            throw designer_error(U"designer_tree", "entry.depth <= parent_stack.size()");
+            return U"designer_tree";
         }
 
         parent_stack.resize(entry.depth);
@@ -529,15 +523,42 @@ void designer_menu_dialog::validate_entry_list() const
 
         if(!name_set.emplace(parent_index, entry.node.name).second)
         {
-            throw designer_error(U"designer_duplicate_name", "name_is_unique_in_parent_menu");
+            return U"designer_duplicate_name";
         }
 
         if(!parent_stack.empty() && get_entry_flag(entry_list[parent_index], get_field_name(designer_property_role_t::separator), false))
         {
-            throw designer_error(U"designer_tree", "parent_is_not_separator");
+            return U"designer_tree";
         }
 
         parent_stack.push_back(index);
+    }
+
+    return {};
+}
+
+void designer_menu_dialog::validate_entry_list() const
+{
+    auto error = get_entry_validation_error();
+
+    if(!error.empty())
+    {
+        throw designer_error(error, "menu entry structure and name are valid");
+    }
+
+    for(const auto &entry : entry_list)
+    {
+        auto asset = get_field_name(designer_property_role_t::asset);
+
+        if(entry.node.property_map.contains(asset))
+        {
+            const auto &encoded_icon = entry.node.property_map.get_property<u32string>(asset);
+
+            if(!encoded_icon.empty())
+            {
+                static_cast<void>(drawing_image::load_ico(form_designer_support::decode_base64(form_designer_support::convert_u32str_to_str(encoded_icon))));
+            }
+        }
     }
 }
 
@@ -580,6 +601,14 @@ void designer_menu_dialog::confirm_edit()
 {
     try
     {
+        auto reason = get_entry_validation_error();
+
+        if(!reason.empty())
+        {
+            messagebox(language.get_text(reason), language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_icon_t::error, dialog_result_t::none, this);
+            return;
+        }
+
         validate_entry_list();
         u32string error;
 
@@ -593,7 +622,7 @@ void designer_menu_dialog::confirm_edit()
     }
     catch(const exception &failure)
     {
-        messagebox(form_designer_support::convert_str_to_u32str(get_error_message(failure)), language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_icon_t::error, dialog_result_t::none, this);
+        messagebox(language.get_error_text(failure), language.get_text(U"error"), messagebox_button_set_t::ok, messagebox_icon_t::error, dialog_result_t::none, this);
     }
 }
 

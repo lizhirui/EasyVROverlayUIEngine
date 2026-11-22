@@ -120,6 +120,8 @@ namespace easyvrui
         language,
         desktop,
         lock_position,
+        lock_anchor_x,
+        lock_anchor_y,
         startup_position,
         startup_owner
     };

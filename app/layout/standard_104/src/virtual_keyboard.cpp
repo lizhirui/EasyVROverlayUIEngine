@@ -129,7 +129,17 @@ void virtual_keyboard::add_key(const char *name, const char *language_key, const
 
     key->on_click += [this](control_base &source, event_args_t &)
     {
-        activate_key(source.get_id());
+        auto &clicked_key = static_cast<button &>(source);
+        clicked_key.set_tooltip_text({});
+
+        try
+        {
+            activate_key(source.get_id());
+        }
+        catch(const exception &error)
+        {
+            clicked_key.set_tooltip_text(get_user_error_message(error));
+        }
     };
 
     state->key_map.emplace(key->get_id(), implementation::keyboard_key_t{key_command, key_lower, key_upper, key_language, key_alternate, raw_key, key, key->get_background_color()});

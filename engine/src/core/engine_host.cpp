@@ -137,7 +137,15 @@ void engine_host::initialize_runtime()
 
     runtime->send = [this](uint64_t session, const json &message)
     {
-        server->send(session, message);
+        if(server->send(session, message))
+        {
+            auto type = parse_event_type_key(message.value(get_common_key(common_key_t::event_type), string{}));
+
+            if((type == event_type_key_t::pointer) || ((type == event_type_key_t::key_down) || (type == event_type_key_t::key_up)))
+            {
+                input_revision++;
+            }
+        }
     };
 
     runtime->list_application = [this](uint64_t session, process_identity_t process)
@@ -518,13 +526,27 @@ bool engine_host::handle_frame()
 {
     service_frame_t frame;
     {
-        lock_guard lock(runtime_mutex);
+        unique_lock lock(runtime_mutex);
+        auto previous_input = input_revision;
+        auto deadline = chrono::steady_clock::now() + INPUT_PRESENT_BUDGET;
 
         if(!handle_tracking())
         {
             return false;
         }
 
+        if((previous_input != input_revision) && (present_revision == snapshot_revision))
+        {
+            // IPC applies a present under the same lock. Release it only for
+            // the remaining input budget, so a fast reply can use this frame.
+
+            present_ready.wait_until(lock, deadline, [this]()
+            {
+                return present_revision != snapshot_revision;
+            });
+        }
+
+        snapshot_revision = present_revision;
         frame = runtime->get_frame_snapshot();
     }
 
@@ -657,6 +679,12 @@ bool engine_host::initialize()
         application->observe_session(session, process, server->get_session_name(session));
         desktop->observe_session(session, process);
         runtime->execute(session, request, move(respond), process);
+
+        if(request.at(get_request_key(request_key_t::op)).get_ref<const string &>() == get_operation_key(operation_key_t::present))
+        {
+            present_revision++;
+            present_ready.notify_one();
+        }
     };
 
     auto disconnected_handler = [this](uint64_t session)

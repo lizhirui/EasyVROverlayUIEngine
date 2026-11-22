@@ -41,6 +41,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API const text_editor *get_editor() const override;
             ENGINE_INTERFACE_API void process_input(control_input_event_args_t &event) override;
             ENGINE_INTERFACE_API void render(render_context &context) const override;
+            ENGINE_INTERFACE_API uint32_t get_popup_background_color() const;
             ENGINE_INTERFACE_API void render_overlay(render_context &context) const override;
 
         public:

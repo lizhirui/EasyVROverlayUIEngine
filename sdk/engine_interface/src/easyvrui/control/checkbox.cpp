@@ -13,6 +13,7 @@ namespace easyvrui
 
     checkbox::checkbox(const u32string &name) : text_control(name, U"checkbox")
     {
+        set_background_color(0u);
     }
 
     bool checkbox::is_focusable() const

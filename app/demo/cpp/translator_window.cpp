@@ -130,14 +130,14 @@ void translator_window::combobox_frame_selection_changed(event_args_t &)
 
     try
     {
-        reparent(reference_object_t{FRAME_ORDER[static_cast<size_t>(selected_index)]}, true);
+        reparent(FRAME_ORDER[static_cast<size_t>(selected_index)], true);
         label_error->set_visible(false);
     }
     catch(const engine_error &error)
     {
-        label_error->set_text(demo_support::convert_str_to_u32str(error.what()));
+        label_error->set_text(get_user_error_message(error));
         label_error->set_visible(true);
-        auto iterator = find(FRAME_ORDER.begin(), FRAME_ORDER.end(), get_reference_object().type);
+        auto iterator = find(FRAME_ORDER.begin(), FRAME_ORDER.end(), get_reference_object());
 
         if(iterator != FRAME_ORDER.end())
         {
@@ -237,9 +237,9 @@ translator_window::~translator_window()
     button_duplicate->on_click.clear();
 }
 
-void translator_window::select_reference_object(const reference_object_t &reference)
+void translator_window::select_reference_object(reference_object_t reference)
 {
-    auto iterator = find(FRAME_ORDER.begin(), FRAME_ORDER.end(), reference.type);
+    auto iterator = find(FRAME_ORDER.begin(), FRAME_ORDER.end(), reference);
     combobox_frame->set_selected_index((iterator == FRAME_ORDER.end()) ? int64_t{0} : static_cast<int64_t>(distance(FRAME_ORDER.begin(), iterator)));
     set_reference_object(reference);
 }

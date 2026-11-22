@@ -287,12 +287,19 @@ native使用本机可执行文件，python使用Python主脚本。
 
 ### `easyvrui/common/value.h`
 
-字体、控件矩形和方向枚举。
+字体、控件矩形、方向与文本对齐枚举。
 
 #### 自由函数与类型别名
 
 |声明|用途与返回值|
 |---|---|
+
+#### `horizontal_alignment_t`与`vertical_alignment_t`
+
+|类型|成员|
+|---|---|
+|`horizontal_alignment_t`|`left`、`center`、`right`|
+|`vertical_alignment_t`|`top`、`center`、`bottom`|
 
 #### `font_t`
 
@@ -420,12 +427,12 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 
 |声明|用途与返回值|
 |---|---|
-|`u32string get_reference_object_type_name(reference_object_type_t value)`|把参考目标枚举转换为Unicode名称。|
-|`reference_object_type_t parse_reference_object_type(const u32string &value)`|把Unicode名称解析为参考目标；无效名称抛出异常。|
+|`u32string get_reference_object_name(reference_object_t value)`|把参考目标枚举转换为Unicode名称。|
+|`reference_object_t parse_reference_object(const u32string &value)`|把Unicode名称解析为参考目标；无效名称抛出异常。|
 
-#### `reference_object_type_t`
+#### `reference_object_t`
 
-声明：`enum class reference_object_type_t`。
+声明：`enum class reference_object_t`。
 
 |声明|用途与调用语义|
 |---|---|
@@ -434,17 +441,6 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |`head`|头显参考，跟随位置和旋转。|
 |`left`|左手柄参考。|
 |`right`|右手柄参考。|
-
-#### `reference_object_t`
-
-声明：`struct reference_object_t`。
-
-|声明|用途与调用语义|
-|---|---|
-|`reference_object_type_t type = reference_object_type_t::world`|参考目标类别。|
-|`bool operator==(const reference_object_t &other) const = default`|按对应成员值比较是否相等，返回bool。|
-
-## 事件与值容器
 
 ### `easyvrui/event/event_signal.h`
 
@@ -815,16 +811,25 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 
 声明：`class label : public text_control`。
 
-标签继承`text_control`，用于显示文本，默认文字为空。
+标签继承`text_control`，用于显示文本，默认文字为空。单行模式将文本中的换行符略过后绘制为一行。多行模式支持`\n`、`\r\n`及按内容宽度在字素边界自动折行。每行独立水平对齐，整个文本块垂直对齐，内容区域裁剪溢出的文字。
 
 继承`text_control`的全部public属性访问、方法和事件；下表列出本类型自身声明或覆盖的成员。
 
 |声明|用途与调用语义|
 |---|---|
 |`event_container<event_args_t> on_text_changed`|文本变化时触发。|
+|`event_container<event_args_t> on_multiline_changed`|多行模式变化时触发。|
+|`event_container<event_args_t> on_horizontal_alignment_changed`|文本行的水平对齐方式变化时触发。|
+|`event_container<event_args_t> on_vertical_alignment_changed`|文本块的垂直对齐方式变化时触发。|
 |`explicit label(const u32string &name)`|按不可变Unicode名称name创建实例；其他属性使用各自setter配置。|
 |`virtual const u32string &get_text() const`|读取文本内容。|
 |`virtual void set_text(const u32string &value)`|设置文本内容。|
+|`virtual bool get_multiline() const`|读取多行模式，默认`false`。|
+|`virtual void set_multiline(bool value)`|设置多行模式。|
+|`virtual horizontal_alignment_t get_horizontal_alignment() const`|读取文本行的水平对齐方式，默认`left`。|
+|`virtual void set_horizontal_alignment(horizontal_alignment_t value)`|设置文本行的水平对齐方式。|
+|`virtual vertical_alignment_t get_vertical_alignment() const`|读取文本块的垂直对齐方式，默认`center`。|
+|`virtual void set_vertical_alignment(vertical_alignment_t value)`|设置文本块的垂直对齐方式。|
 
 ##### 派生扩展成员（protected）
 
@@ -873,11 +878,15 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 
 文本输入控件，默认text为空、selectable=true，read_only=false，max_length=0，multiline=false，两条滚动条显示开关均为false，选区起点和长度均为0。multiline保留换行；单行模式移除换行。修改max_length会规范现有文本。字号和布局决定实际行高，文本索引以码点计数并对齐字素边界。
 
+多行模式下，`horizontal_scrollbar_visible=false`时按视口宽度在字素边界折行，`true`时以显式换行分行并保留横向滚动。单行及多行模式均对齐视口内放得下的行，较长的行随水平滚动移动。文本块高度适合视口时按设置垂直对齐，较高的文本块从顶部开始滚动。光标、选区、激光命中、`Up`、`Down`、`Home`、`End`和IME定位均使用分行后的坐标。
+
 继承`text_control`的全部public属性访问、方法和事件；下表列出本类型自身声明或覆盖的成员。
 
 |声明|用途与调用语义|
 |---|---|
 |`event_container<event_args_t> on_text_changed`|文本变化时触发。|
+|`event_container<event_args_t> on_horizontal_alignment_changed`|文本行的水平对齐方式变化时触发。|
+|`event_container<event_args_t> on_vertical_alignment_changed`|文本块的垂直对齐方式变化时触发。|
 |`event_container<event_args_t> on_read_only_changed`|只读状态变化时触发。|
 |`event_container<event_args_t> on_selectable_changed`|文本选择设置变化时触发。|
 |`event_container<event_args_t> on_selection_changed`|选择状态变化时触发；文本编辑器使用start/length，项目与页签使用selected。|
@@ -889,6 +898,10 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |`bool is_focusable() const override`|查询控件类型是否可接收焦点；实际焦点还受visible、enabled和窗口模态状态影响。|
 |`virtual const u32string &get_text() const`|读取文本内容。|
 |`virtual void set_text(const u32string &value)`|设置文本内容。|
+|`virtual horizontal_alignment_t get_horizontal_alignment() const`|读取文本行的水平对齐方式，默认`left`。|
+|`virtual void set_horizontal_alignment(horizontal_alignment_t value)`|设置文本行的水平对齐方式。|
+|`virtual vertical_alignment_t get_vertical_alignment() const`|读取文本块的垂直对齐方式，默认`center`。|
+|`virtual void set_vertical_alignment(vertical_alignment_t value)`|设置文本块的垂直对齐方式。|
 |`virtual bool get_read_only() const`|读取用户输入只读状态；程序仍可设置文本。|
 |`virtual void set_read_only(bool value)`|设置用户输入只读状态；程序仍可设置文本。|
 |`virtual bool get_selectable() const`|是否允许文本选择、显示光标和唤起输入界面；false时仍可接收控件焦点。|
@@ -919,6 +932,7 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 
 |声明|用途与调用语义|
 |---|---|
+|`rectangle_t get_input_rectangle() const override`|获取插入位置所在的可见视觉行输入区。插入位置滚出视口时使用最近的可见行。|
 |`virtual uint64_t get_selection_anchor() const`|读取选区锚点，保留选择方向。|
 |`virtual uint64_t get_selection_active() const`|读取选区活动端，即当前插入端。|
 |`virtual void set_selection(uint64_t anchor, uint64_t active)`|以anchor和active指定带方向的选择范围；位置限制在文本范围并对齐字素边界。|
@@ -1014,6 +1028,8 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 
 声明：`class combobox : public item_control`。
 
+组合框主体默认使用`CONTROL_BACKGROUND_COLOR`，下拉列表默认使用`INPUT_BACKGROUND_COLOR`。设置自定义`background_color`时，主体和下拉列表共用该颜色。
+
 继承`item_control`的全部public属性访问、方法和事件；下表列出本类型自身声明或覆盖的成员。
 
 |声明|用途与调用语义|
@@ -1038,6 +1054,7 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |`void refresh_item_list() override`|同步选中文字、下拉列表及布局。|
 |`void handle_item_list_changed(const vector<u32string> &previous) override`|处理项目列表变化并调整当前选择和显示。|
 |`void render(render_context &context) const override`|使用context绘制控件正文。派生类可重载以实现自定义外观。|
+|`uint32_t get_popup_background_color() const`|读取下拉列表的实际背景色。|
 |`void render_overlay(render_context &context) const override`|绘制控件浮层，例如组合框弹出菜单。|
 
 ### `easyvrui/control/listbox.h`
@@ -1957,7 +1974,9 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 
 曲率k为有限非负数，单位m⁻¹。k=0表示平面，非零时总弧度θ=k×get_physical_width()，属性和Engine校验均要求θ<2π。get_physical_width()是展开弧长，按rect.width×physical_scale/1000计算。窗口左下角交互柄和对应摇杆的安全调节上限为160°；该上限属于UI操作规则，set_curvature()仍使用前述合法域。改变rect或physical_scale也须保持曲率合法。
 
-左下角曲率柄与右下角缩放柄使用trigger，按住期间保持选中并锁定激光末端；曲率使用摇杆左右调整，缩放使用上下调整。左下角双击恢复平面。curvature_adjustable和resizable分别控制两种调节入口。
+左下角曲率柄与右下角缩放柄使用trigger，按住期间保持选中并锁定激光末端；曲率使用摇杆左右调整，缩放使用上下调整。左下角双击恢复平面。`curvature_adjustable`和`scalable`分别控制两种调节入口。
+
+普通窗口的逻辑宽高都达到96px时，开启`rotatable`或`resizable`即可显示20px控制框和8个控制块。`rotatable`允许双手用侧握键抓住不同控制块旋转。`resizable`允许扳机拖动四边单轴改尺寸，或拖动四角按起始宽高比改尺寸。拖拽期间对侧边或角保持原位，尺寸最小96px，且弯曲窗口的弧度保持小于2π。`movable`控制普通侧握抓取移动。透明窗口使用`background_color = 0x00000000`，并关闭`show_title_bar`、`show_border`、`rotatable`、`resizable`、`scalable`和`curvature_adjustable`。
 
 |声明|用途与调用语义|
 |---|---|
@@ -1973,10 +1992,13 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`event_container<event_args_t> on_curvature_adjustable_changed`|曲率交互调整开关改变时触发。|
 |`event_container<event_args_t> on_reference_object_changed`|空间参考对象变化时触发。|
 |`event_container<event_args_t> on_show_title_bar_changed`|标题栏显示设置变化时触发。|
+|`event_container<event_args_t> on_show_border_changed`|窗口主体描边开关变化时触发。|
 |`event_container<event_args_t> on_tracking_mode_set_changed`|跟踪模式选项变化时触发。|
 |`event_container<event_args_t> on_show_close_button_changed`|关闭按钮显示设置变化时触发。|
+|`event_container<event_args_t> on_rotatable_changed`|旋转交互开关变化时触发。|
 |`event_container<event_args_t> on_movable_changed`|移动开关变化时触发。|
-|`event_container<event_args_t> on_resizable_changed`|缩放开关变化时触发。|
+|`event_container<event_args_t> on_resizable_changed`|逻辑尺寸拖拽开关变化时触发。|
+|`event_container<event_args_t> on_scalable_changed`|物理缩放开关变化时触发。|
 |`event_container<event_args_t> on_load`|窗口首次显示加载时触发一次。|
 |`event_container<event_args_t> on_shown`|窗口显示时触发。|
 |`event_container<event_args_t> on_hidden`|窗口隐藏时触发。|
@@ -1989,8 +2011,10 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`event_container<event_args_t> on_deactivated`|窗口失去活动状态时触发。|
 |`event_container<event_args_t> on_move_start`|窗口交互移动或旋转开始时触发。|
 |`event_container<interaction_end_event_args_t> on_move_end`|窗口交互移动或旋转结束时触发，cancelled说明结束原因。|
-|`event_container<event_args_t> on_resize_start`|窗口交互缩放开始时触发。|
-|`event_container<interaction_end_event_args_t> on_resize_end`|窗口交互缩放结束时触发。|
+|`event_container<event_args_t> on_resize_start`|窗口逻辑尺寸拖拽开始时触发。|
+|`event_container<interaction_end_event_args_t> on_resize_end`|窗口逻辑尺寸拖拽结束时触发。|
+|`event_container<event_args_t> on_scale_start`|开始交互调整物理缩放倍数时触发。|
+|`event_container<interaction_end_event_args_t> on_scale_end`|物理缩放结束或取消时触发。|
 |`event_container<event_args_t> on_curvature_adjust_start`|开始调整窗口曲率时触发。|
 |`event_container<interaction_end_event_args_t> on_curvature_adjust_end`|结束窗口曲率调整时触发。|
 |`explicit window(const u32string &name)`|按不可变Unicode名称name创建实例；其他属性使用各自setter配置。|
@@ -2018,18 +2042,24 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`virtual void set_position(const vec3_t &value)`|设置相对reference_object的位置偏移，单位米。|
 |`virtual const vec3_t &get_rotation() const`|读取相对reference_object的XYZ欧拉旋转，单位度。|
 |`virtual void set_rotation(const vec3_t &value)`|设置相对reference_object的XYZ欧拉旋转，单位度。|
-|`virtual const reference_object_t &get_reference_object() const`|读取空间参考目标。|
-|`virtual void set_reference_object(const reference_object_t &value)`|设置空间参考目标。|
+|`virtual reference_object_t get_reference_object() const`|读取空间参考目标。|
+|`virtual void set_reference_object(reference_object_t value)`|设置空间参考目标。|
 |`virtual bool get_show_title_bar() const`|读取是否显示窗口标题栏。|
 |`virtual void set_show_title_bar(bool value)`|设置是否显示窗口标题栏。|
-|`virtual const std::set<reference_object_type_t> &get_tracking_mode_set() const`|读取标题栏跟踪菜单的模式集合；空集合隐藏切换按钮。|
-|`virtual void set_tracking_mode_set(const std::set<reference_object_type_t> &value)`|设置标题栏跟踪菜单的模式集合；空集合隐藏切换按钮。|
+|`virtual bool get_show_border() const`|读取窗口主体描边开关，默认`true`。|
+|`virtual void set_show_border(bool value)`|设置窗口主体描边的显示状态。|
+|`virtual const std::set<reference_object_t> &get_tracking_mode_set() const`|读取标题栏跟踪菜单的模式集合；空集合隐藏切换按钮。|
+|`virtual void set_tracking_mode_set(const std::set<reference_object_t> &value)`|设置标题栏跟踪菜单的模式集合；空集合隐藏切换按钮。|
 |`virtual bool get_show_close_button() const`|读取是否显示标题栏关闭按钮。|
 |`virtual void set_show_close_button(bool value)`|设置是否显示标题栏关闭按钮。|
 |`virtual bool get_movable() const`|读取是否允许交互移动和控制环旋转。|
 |`virtual void set_movable(bool value)`|设置是否允许交互移动和控制环旋转。|
+|`virtual bool get_rotatable() const`|读取旋转开关，默认`true`。|
+|`virtual void set_rotatable(bool value)`|设置控制块的侧握旋转能力。关闭时取消正在进行的旋转。|
 |`virtual bool get_resizable() const`|读取是否允许交互改变逻辑尺寸。|
 |`virtual void set_resizable(bool value)`|设置是否允许交互改变逻辑尺寸。|
+|`virtual bool get_scalable() const`|读取右下角物理缩放柄开关，默认`true`。|
+|`virtual void set_scalable(bool value)`|设置物理缩放柄的显示与交互。关闭时取消正在进行的缩放。|
 |`virtual bool get_curvature_adjustable() const`|读取曲率交互开关，默认true。|
 |`virtual void set_curvature_adjustable(bool value)`|设置左下角曲率按钮的显示与交互；关闭时立即取消当前曲率拖动和摇杆调整，重新开启后松开trigger再按可开始调整。|
 |`virtual double get_physical_width() const`|返回展开宽度，单位米：rect.width×physical_scale/1000。|
@@ -2046,8 +2076,8 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`virtual void set_dialog_result(dialog_result_t value)`|设置模态结果。模态期间，非none值触发关闭。|
 |`void set_rect(const rectangle_t &value) override`|设置逻辑矩形；宽高须为正，设置后的物理宽度仍须满足曲率合法域。|
 |`virtual void set_size(uint64_t width, uint64_t height)`|设置窗口rect.width和rect.height，单位为逻辑单位且均须大于0。|
-|`virtual void reparent(const reference_object_t &reference, bool keep_world = false)`|更换为world、body、head、left或right参考目标；传入keep_world=true时保持世界位姿。|
-|`bool get_is_tracking_available(reference_object_type_t mode) const`|查询指定参考模式当前是否可以跟踪。|
+|`virtual void reparent(reference_object_t reference, bool keep_world = false)`|更换为world、body、head、left或right参考目标；传入keep_world=true时保持世界位姿。|
+|`bool get_is_tracking_available(reference_object_t mode) const`|查询指定参考模式当前是否可以跟踪。|
 |`virtual std::optional<pose_t> get_world_transform() const`|返回窗口中心的世界位姿；参考姿态不可用时为nullopt。position属性定义的锚点位于左上角，两者相差半宽和半高。|
 |`virtual bool center_at_view(double distance)`|在视线前方指定米数处居中窗口。跟踪可用且定位成功时返回true。|
 |`virtual bool get_auxiliary() const`|查询该窗口是否为关联输入区的辅助表面。|
@@ -2071,10 +2101,11 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`vec3_t rotation`|派生类可访问的相对reference_object的XYZ欧拉旋转，单位度；常规赋值使用setter以产生变化通知。|
 |`reference_object_t reference_object`|派生类可访问的空间参考目标；常规赋值使用setter以产生变化通知。|
 |`bool show_title_bar = true`|派生类可访问的是否显示窗口标题栏；常规赋值使用setter以产生变化通知。|
-|`std::set<reference_object_type_t> tracking_mode_set{reference_object_type_t::world, reference_object_type_t::body, reference_object_type_t::left, reference_object_type_t::right, reference_object_type_t::head}`|派生类可访问的标题栏跟踪菜单的模式集合；空集合隐藏切换按钮；常规赋值使用setter以产生变化通知。|
+|`std::set<reference_object_t> tracking_mode_set{reference_object_t::world, reference_object_t::body, reference_object_t::left, reference_object_t::right, reference_object_t::head}`|派生类可访问的标题栏跟踪菜单的模式集合；空集合隐藏切换按钮；常规赋值使用setter以产生变化通知。|
 |`bool show_close_button = true`|派生类可访问的是否显示标题栏关闭按钮；常规赋值使用setter以产生变化通知。|
 |`bool movable = true`|派生类可访问的是否允许交互移动和控制环旋转；常规赋值使用setter以产生变化通知。|
 |`bool resizable = true`|派生类可访问的是否允许交互改变逻辑尺寸；常规赋值使用setter以产生变化通知。|
+|`bool scalable = true`|物理缩放柄开关。通过`set_scalable`赋值可同步取消捕获与发出变化事件。|
 |`bool curvature_adjustable = true`|曲率交互开关；派生类通过set_curvature_adjustable赋值以同步取消捕获并触发事件。|
 |`void refresh_layout() override`|刷新控件布局，派生类覆盖时保留必要的基类处理。|
 |`void validate_control(const control &item) const override`|校验窗口可接收的元素；同一窗口同时只关联一个menubar。|
@@ -2243,14 +2274,17 @@ value_list的实际使用位置由operation确定；move/line使用前2项，qua
 
 #### `render_style`
 
+`label`、`checkbox`、`radiobutton`、`image`、`panel`、`scrollpanel`、`tabpage`、`screen`、`slider`和`splitter`的默认背景为`0x00000000`，显示所在容器的底色。`tabcontrol`内容区默认使用`WINDOW_BACKGROUND_COLOR`，普通与选中页签分别使用各自的页签颜色。
+
 声明：`class render_style`。
 
 |声明|用途与调用语义|
 |---|---|
-|`static constexpr uint32_t CONTROL_BACKGROUND_COLOR = 0x162738ffu`|普通控件默认背景色。|
+|`static constexpr uint32_t CONTROL_BACKGROUND_COLOR = 0x162738ffu`|凸起控件与顶栏的背景色，用于按钮、组合框主体、菜单栏、工具栏和普通页签。|
+|`static constexpr uint32_t INPUT_BACKGROUND_COLOR = 0x080f1affu`|输入和数据槽的背景色，用于`textbox`、`numericupdown`、`listbox`、`listview`、`treeview`、`grid`、`progressbar`及组合框下拉列表。|
 |`static constexpr uint32_t TEXT_FOREGROUND_COLOR = 0xd1def0ffu`|默认文字前景色。|
 |`static constexpr uint32_t SELECTED_TEXT_FOREGROUND_COLOR = 0xffffffffu`|选中内容文字色。|
-|`static constexpr uint32_t WINDOW_BACKGROUND_COLOR = 0x0d1624ffu`|窗口默认背景色。|
+|`static constexpr uint32_t WINDOW_BACKGROUND_COLOR = 0x0d1624ffu`|窗口及`tabcontrol`内容区默认背景色。|
 |`static constexpr uint32_t WINDOW_TITLE_BACKGROUND_COLOR = 0x244565ffu`|窗口标题栏默认背景色。|
 |`static constexpr uint32_t HOVER_OVERLAY_COLOR = 0x469eff55u`|悬停叠加色。|
 |`static constexpr uint32_t FOCUSED_OUTLINE_COLOR = 0x7bc9ffffu`|焦点边框色。|
@@ -2464,6 +2498,9 @@ on_input的回调签名为void(input_provider &source, input_event_t &event)。p
 |---|---|
 |`error_diagnostic get_error_diagnostic(const std::exception &error, const std::source_location &location = std::source_location::current())`|从异常取得已有诊断；异常没有诊断时使用调用位置构造。|
 |`std::string get_error_message(const std::exception &error, const std::source_location &location = std::source_location::current())`|返回单行、带源码位置的异常诊断文字。|
+|`std::u32string get_user_error_message(std::string_view key = {})`|按错误键获取适合界面展示的本地化提示，未知键返回通用提示。|
+|`std::u32string get_user_error_message(const std::exception &error)`|按异常的已知错误类型和错误键获取界面提示。|
+|`std::u32string get_user_error_message(const std::error_code &error)`|将文件系统错误转换为本地化界面提示。|
 
 #### `error_diagnostic`
 
@@ -2546,7 +2583,7 @@ on_input的回调签名为void(input_provider &source, input_event_t &event)。p
 |`rotation_invalid`|旋转必须由有限数值组成。|
 |`combobox_item_required`|文本必须匹配组合框中的可用选项。|
 |`invalid_dialog_owner`|对话框所有者必须是可交互的窗口。|
-|`invalid_reference_object_type`|参考对象类型无效。|
+|`invalid_reference_object`|参考对象无效。|
 |`reference_not_tracked`|窗口参考对象当前未被追踪。|
 |`unknown_reference_object`|未知窗口参考对象。|
 |`invalid_reference_owner`|引用必须指向当前UI运行环境中未关闭的窗口。|

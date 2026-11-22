@@ -1,5 +1,5 @@
 from weakref import WeakKeyDictionary, ref
-from easyvrui import parse_reference_object_type, reference_object, reference_object_type
+from easyvrui import reference_object
 from easyvrui.common.error import get_localized_error
 from easyvrui.geometry.pose import pose
 from easyvrui.geometry.quat import quat
@@ -23,36 +23,27 @@ class demo_scene:
         self._duplicate_count_map = WeakKeyDictionary()
         self._screen_window_map = WeakKeyDictionary()
 
-    def create_window(self, frame = "world", position = None, rotation = None, startup = None, physical_scale = None, lock_world = False):
+    def create_window(self, frame = reference_object.world, position = None, rotation = None, startup = None, physical_scale = None, lock_world = False):
         number = self.counter + 1
         window_instance = None
 
         try:
             window_instance = translator_window("translator")
-
-            if isinstance(frame, reference_object):
-                frame_type = frame.type
-            elif isinstance(frame, str):
-                frame_type = parse_reference_object_type(frame)
-            else:
-                frame_type = frame
-
-            frame = reference_object(frame_type)
             window_instance.title = "Translator %02d" % number
-            window_instance.control_list["combobox_frame"].selected_index = [reference_object_type.world, reference_object_type.left, reference_object_type.right, reference_object_type.head, reference_object_type.body,].index(frame_type)
             window_instance.reference_object = frame
+            window_instance.control_list["combobox_frame"].selected_index = window_instance.FRAME_ORDER.index(frame)
 
             if startup is not None:
                 window_instance.startup_position = startup
-            elif (position is not None) and (frame_type in (reference_object_type.left, reference_object_type.right)):
+            elif (position is not None) and (frame in (reference_object.left, reference_object.right)):
                 window_instance.startup_position = startup_position.none
 
             window_instance.position = (position if (position is not None) else vec3((-0.45) + ((number % 3) * 0.35), 0.05, -0.15))
-            window_instance.rotation = (rotation if (rotation is not None) else (self.RIGHT_ROTATION if (frame_type == reference_object_type.right) else vec3()))
+            window_instance.rotation = (rotation if (rotation is not None) else (self.RIGHT_ROTATION if (frame == reference_object.right) else vec3()))
 
             if physical_scale is not None:
                 window_instance.physical_scale = physical_scale
-            elif frame_type == reference_object_type.right:
+            elif frame == reference_object.right:
                 window_instance.physical_scale = self.RIGHT_PHYSICAL_SCALE
 
             scene_reference = ref(self)
@@ -96,7 +87,7 @@ class demo_scene:
             window_instance.on_closed += window_instance_closed
 
             if lock_world:
-                window_instance.reparent("world", keep_world = True)
+                window_instance.reparent(reference_object.world, keep_world = True)
                 window_instance.control_list["combobox_frame"].selected_index = 0
 
             window_instance.show()
@@ -204,7 +195,7 @@ class demo_scene:
             viewer.title = "Screen viewer " + number
             owner_pose = owner.world_transform
             viewer.physical_scale = owner.physical_scale
-            viewer.reference_object = "world"
+            viewer.reference_object = reference_object.world
 
             if owner_pose is not None:
                 source_pose = pose(owner.position, quat.create_from_euler(owner.rotation))
@@ -213,7 +204,7 @@ class demo_scene:
                 viewer.reference_object = owner.reference_object
                 viewer.position = initial_pose.position
                 viewer.rotation = initial_pose.rotation.euler
-                viewer.reparent("world", keep_world = True)
+                viewer.reparent(reference_object.world, keep_world = True)
             else:
                 viewer.startup_position = startup_position.center
 

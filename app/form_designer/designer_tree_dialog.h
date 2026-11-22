@@ -42,6 +42,7 @@ class designer_tree_dialog : public designer_tree_dialog_ui
         bool editor_refresh_pending = false;
         bool confirm_pending = false;
 
+        virtual bool get_is_entry_list_valid() const;
         virtual void validate_entry_list() const;
         virtual size_t get_subtree_end(size_t index) const;
         virtual std::optional<size_t> get_previous_sibling(size_t index) const;

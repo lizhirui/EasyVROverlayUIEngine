@@ -30,7 +30,6 @@ class designer_main_ui : public easyvrui::window
         std::shared_ptr<easyvrui::menuitem> menuitem_separator_rename;
         std::shared_ptr<easyvrui::menuitem> menuitem_rename;
         std::shared_ptr<easyvrui::menuitem> menuitem_view;
-        std::shared_ptr<easyvrui::menuitem> menuitem_separator_zoom;
         std::shared_ptr<easyvrui::menuitem> menuitem_zoom_in;
         std::shared_ptr<easyvrui::menuitem> menuitem_zoom_out;
         std::shared_ptr<easyvrui::menuitem> menuitem_zoom_reset;

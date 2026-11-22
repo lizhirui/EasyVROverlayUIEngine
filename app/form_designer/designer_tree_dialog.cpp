@@ -18,7 +18,7 @@
 using namespace std;
 using namespace easyvrui;
 
-void designer_tree_dialog::validate_entry_list() const
+bool designer_tree_dialog::get_is_entry_list_valid() const
 {
     size_t maximum_depth = 0u;
 
@@ -26,10 +26,20 @@ void designer_tree_dialog::validate_entry_list() const
     {
         if(entry.depth > maximum_depth)
         {
-            throw designer_error(U"designer_tree", "node depth follows its preceding parent");
+            return false;
         }
 
         maximum_depth = entry.depth + size_t{1u};
+    }
+
+    return true;
+}
+
+void designer_tree_dialog::validate_entry_list() const
+{
+    if(!get_is_entry_list_valid())
+    {
+        throw designer_error(U"designer_tree", "node depth follows its preceding parent");
     }
 }
 
@@ -234,9 +244,15 @@ shared_ptr<textbox> designer_tree_dialog::bind_textbox(const u32string &name)
 
 void designer_tree_dialog::confirm_edit()
 {
+    if(!get_is_entry_list_valid())
+    {
+        confirm_pending = false;
+        label_error->set_text(language.get_text(U"designer_tree"));
+        return;
+    }
+
     try
     {
-        validate_entry_list();
         u32string error;
 
         if(writer && !writer(*this, error))
@@ -251,7 +267,7 @@ void designer_tree_dialog::confirm_edit()
     catch(const exception &failure)
     {
         confirm_pending = false;
-        label_error->set_text(form_designer_support::convert_str_to_u32str(get_error_message(failure)));
+        label_error->set_text(language.get_error_text(failure));
     }
 }
 

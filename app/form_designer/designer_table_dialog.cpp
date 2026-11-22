@@ -60,7 +60,7 @@ bool designer_table_dialog::validate_cell(grid_cell_t cell, const grid_value_t &
         }
     }
 
-    error = form_designer_support::convert_str_to_u32str(engine_error(error_key_t::positive_rect_required).what());
+    error = language.get_text(U"designer_column_width");
     return false;
 }
 

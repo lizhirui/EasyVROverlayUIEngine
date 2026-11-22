@@ -50,10 +50,18 @@ struct window_surface_t
 
 struct surface_hit_t
 {
+    struct anchor_t
+    {
+        double fraction;
+        double offset;
+    };
+
     uint64_t window = 0u;
     double distance = 0.0;
     double left = 0.0;
     double top = 0.0;
+    std::optional<anchor_t> anchor_x;
+    std::optional<anchor_t> anchor_y;
 };
 
 struct surface_pointer_t

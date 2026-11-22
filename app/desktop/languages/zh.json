@@ -1,4 +1,8 @@
 {
+    "manifest_unavailable": "无法读取应用清单，请选择现有文件。",
+    "manifest_invalid": "请选择含英文名称和启动方式的有效EasyVRUI应用清单。",
+    "manifest_launch_missing": "找不到清单指定的程序或脚本。",
+    "manifest_already_added": "列表中已有相同ID的应用。",
     "apps": "应用",
     "refresh": "刷新",
     "online": "网络：已连接",
@@ -9,6 +13,7 @@
     "failed": "启动失败：",
     "unavailable": "项不可用",
     "add_app": "添加应用",
-    "remove_app": "移除应用",
+    "remove_app": "删除应用",
+    "done": "完成",
     "application_rejected": "清单无效、已登记或不属于用户列表。"
 }

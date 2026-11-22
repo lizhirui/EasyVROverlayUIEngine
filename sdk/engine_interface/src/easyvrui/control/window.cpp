@@ -498,6 +498,7 @@ namespace easyvrui
 
         auto previous = physical_scale;
         physical_scale = value;
+        get_runtime().cancel_window_gesture(*this, interaction_target_t::resize);
         get_runtime().cancel_title_interaction(*this);
         auto event = notify_property_changed(U"physical_scale", previous, physical_scale, nullptr, false);
 
@@ -595,15 +596,15 @@ namespace easyvrui
         notify_property_changed(U"rotation", previous, rotation, &on_rotation_changed, false);
     }
 
-    const reference_object_t &window::get_reference_object() const
+    reference_object_t window::get_reference_object() const
     {
         return reference_object;
     }
 
-    void window::set_reference_object(const reference_object_t &value)
+    void window::set_reference_object(reference_object_t value)
     {
         auto retained = get_retained_owner();
-        REQUIRE(!get_reference_object_type_name(value.type).empty(), error_key_t::invalid_reference_object_type);
+        REQUIRE(!get_reference_object_name(value).empty(), error_key_t::invalid_reference_object);
 
         if(reference_object == value)
         {
@@ -624,6 +625,7 @@ namespace easyvrui
             get_runtime().clear_reference_pose(*this);
         }
 
+        get_runtime().cancel_window_gesture(*this, interaction_target_t::resize);
         get_runtime().cancel_title_interaction(*this);
         notify_property_changed(U"reference_object", previous, reference_object, &on_reference_object_changed, redraw);
     }
@@ -658,18 +660,34 @@ namespace easyvrui
         notify_property_changed(U"show_title_bar", previous, show_title_bar, &on_show_title_bar_changed);
     }
 
-    const set<reference_object_type_t> &window::get_tracking_mode_set() const
+    bool window::get_show_border() const
+    {
+        return show_border;
+    }
+
+    void window::set_show_border(bool value)
+    {
+        if(show_border == value)
+        {
+            return;
+        }
+
+        show_border = value;
+        notify_property_changed(U"show_border", true, &on_show_border_changed);
+    }
+
+    const set<reference_object_t> &window::get_tracking_mode_set() const
     {
         return tracking_mode_set;
     }
 
-    void window::set_tracking_mode_set(const set<reference_object_type_t> &value)
+    void window::set_tracking_mode_set(const set<reference_object_t> &value)
     {
         auto retained = get_retained_owner();
 
         for(auto mode : value)
         {
-            REQUIRE(find(TRACKING_ORDER.begin(), TRACKING_ORDER.end(), mode) != TRACKING_ORDER.end(), error_key_t::invalid_reference_object_type);
+            REQUIRE(find(TRACKING_ORDER.begin(), TRACKING_ORDER.end(), mode) != TRACKING_ORDER.end(), error_key_t::invalid_reference_object);
         }
 
         if(tracking_mode_set == value)
@@ -685,7 +703,7 @@ namespace easyvrui
 
     double window::get_rotation_frame_thickness() const
     {
-        if((!get_movable() || get_auxiliary()) || ((static_cast<double>(get_rect().width) < (ROTATION_HANDLE_MINIMUM_SIZE)) || (static_cast<double>(get_rect().height) < (ROTATION_HANDLE_MINIMUM_SIZE))))
+        if(((!get_rotatable() && !get_resizable()) || get_auxiliary()) || ((get_rect().width < ROTATION_HANDLE_MINIMUM_SIZE) || (get_rect().height < ROTATION_HANDLE_MINIMUM_SIZE)))
         {
             return 0.0;
         }
@@ -790,13 +808,18 @@ namespace easyvrui
                 hovered[*pointer.hover->rotation_handle] = true;
             }
 
-            if((!pointer.capture || (pointer.capture->window != get_id())) || ((pointer.capture->target != interaction_target_t::rotate) || (!pointer.capture->rotation_handle || ((*pointer.capture->rotation_handle) >= ROTATION_HANDLE_COUNT))))
+            if((!pointer.capture || (pointer.capture->window != get_id())) || (((pointer.capture->target != interaction_target_t::rotate) && (pointer.capture->target != interaction_target_t::resize)) || (!pointer.capture->rotation_handle || ((*pointer.capture->rotation_handle) >= ROTATION_HANDLE_COUNT))))
             {
                 continue;
             }
 
             size_t first = *pointer.capture->rotation_handle;
             selected[first] = true;
+
+            if(pointer.capture->target == interaction_target_t::resize)
+            {
+                continue;
+            }
 
             for(const auto &[other_hand, other] : get_runtime().pointer_map)
             {
@@ -887,7 +910,7 @@ namespace easyvrui
         return {left, top, width, height};
     }
 
-    optional<reference_object_type_t> window::get_tracking_mode_at(double left, double top) const
+    optional<reference_object_t> window::get_tracking_mode_at(double left, double top) const
     {
         if(((!tracking_popup_open || !get_show_title_bar()) || get_tracking_mode_set().empty()) || (!isfinite(left) || !isfinite(top)))
         {
@@ -920,16 +943,16 @@ namespace easyvrui
         return nullopt;
     }
 
-    bool window::get_is_tracking_available(reference_object_type_t mode) const
+    bool window::get_is_tracking_available(reference_object_t mode) const
     {
         const auto &frame_map = get_runtime().frame_map;
-        auto found = frame_map.find(get_reference_object_type_name(mode));
+        auto found = frame_map.find(get_reference_object_name(mode));
         return (found != frame_map.end()) && found->second.has_value();
     }
 
-    set<reference_object_type_t> window::get_available_tracking_mode_set() const
+    set<reference_object_t> window::get_available_tracking_mode_set() const
     {
-        set<reference_object_type_t> result;
+        set<reference_object_t> result;
 
         for(auto mode : get_tracking_mode_set())
         {
@@ -989,14 +1012,14 @@ namespace easyvrui
                 }
             }
 
-            if(available && (hovered || (get_reference_object().type == mode)))
+            if(available && (hovered || (get_reference_object() == mode)))
             {
                 context.fill(row, hovered ? render_style::HOVERED_ITEM_BACKGROUND_COLOR : render_style::SELECTED_ITEM_BACKGROUND_COLOR);
             }
 
             auto text_rectangle = context.get_inset_rectangle(row, render_style::TEXT_HORIZONTAL_PADDING, render_style::TEXT_HORIZONTAL_PADDING);
             uint32_t foreground = available ? get_title_foreground_color() : render_style::get_disabled_color(get_title_foreground_color());
-            context.draw_text(get_reference_object_type_name(mode), get_title_font(), text_rectangle, foreground);
+            context.draw_text(get_reference_object_name(mode), get_title_font(), text_rectangle, foreground);
             row_top += row_height;
         }
 
@@ -1043,10 +1066,40 @@ namespace easyvrui
 
         if(!value)
         {
-            get_runtime().cancel_title_interaction(*this);
+            get_runtime().cancel_window_gesture(*this, interaction_target_t::move);
         }
 
         notify_property_changed(U"movable", previous, movable, &on_movable_changed);
+    }
+
+    bool window::get_rotatable() const
+    {
+        return rotatable;
+    }
+
+    void window::set_rotatable(bool value)
+    {
+        auto retained = get_retained_owner();
+
+        if(rotatable == value)
+        {
+            return;
+        }
+
+        double previous_thickness = get_rotation_frame_thickness();
+        rotatable = value;
+
+        if(!value)
+        {
+            get_runtime().cancel_window_gesture(*this, interaction_target_t::rotate);
+        }
+
+        if(get_rotation_frame_thickness() != previous_thickness)
+        {
+            refresh_layout();
+        }
+
+        notify_property_changed(U"rotatable", true, &on_rotatable_changed);
     }
 
     bool window::get_resizable() const
@@ -1063,34 +1116,44 @@ namespace easyvrui
             return;
         }
 
-        auto previous = resizable;
+        double previous_thickness = get_rotation_frame_thickness();
         resizable = value;
 
         if(!value)
         {
-            auto &runtime = get_runtime();
-            vector<u32string> hand_list;
-
-            for(const auto &[hand, pointer] : runtime.pointer_map)
-            {
-                if((pointer.capture && (pointer.capture->window == get_id())) && (pointer.capture->target == interaction_target_t::resize))
-                {
-                    hand_list.push_back(hand);
-                }
-            }
-
-            for(const auto &hand : hand_list)
-            {
-                auto found = runtime.pointer_map.find(hand);
-
-                if((found != runtime.pointer_map.end()) && ((found->second.capture && (found->second.capture->window == get_id())) && (found->second.capture->target == interaction_target_t::resize)))
-                {
-                    runtime.release(hand, true);
-                }
-            }
+            get_runtime().cancel_window_gesture(*this, interaction_target_t::resize);
         }
 
-        notify_property_changed(U"resizable", previous, resizable, &on_resizable_changed);
+        if(get_rotation_frame_thickness() != previous_thickness)
+        {
+            refresh_layout();
+        }
+
+        notify_property_changed(U"resizable", true, &on_resizable_changed);
+    }
+
+    bool window::get_scalable() const
+    {
+        return scalable;
+    }
+
+    void window::set_scalable(bool value)
+    {
+        auto retained = get_retained_owner();
+
+        if(scalable == value)
+        {
+            return;
+        }
+
+        scalable = value;
+
+        if(!value)
+        {
+            get_runtime().cancel_window_gesture(*this, interaction_target_t::scale);
+        }
+
+        notify_property_changed(U"scalable", true, &on_scalable_changed);
     }
 
     bool window::get_curvature_adjustable() const
@@ -1167,7 +1230,7 @@ namespace easyvrui
         double bottom = body.top + body.height;
         double edge = right ? (body.left + body.width) : body.left;
         double direction = right ? -1.0 : 1.0;
-        auto target = right ? interaction_target_t::resize : interaction_target_t::curvature_adjust;
+        auto target = right ? interaction_target_t::scale : interaction_target_t::curvature_adjust;
         bool hovered = false;
         bool selected = false;
 
@@ -1283,7 +1346,7 @@ namespace easyvrui
         context.render_overlay_list(*this);
         context.pop_clip();
 
-        if(get_resizable())
+        if(get_scalable())
         {
             render_corner_handle(context, true);
         }
@@ -1293,7 +1356,11 @@ namespace easyvrui
             render_corner_handle(context, false);
         }
 
-        context.outline(context.get_inset_rectangle(body, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET), render_style::WINDOW_OUTLINE_COLOR, render_style::WINDOW_OUTLINE_THICKNESS);
+        if(get_show_border())
+        {
+            context.outline(context.get_inset_rectangle(body, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET, render_style::WINDOW_OUTLINE_INSET), render_style::WINDOW_OUTLINE_COLOR, render_style::WINDOW_OUTLINE_THICKNESS);
+        }
+
         context.pop_clip();
 
         if(spatial_handle)
@@ -1446,7 +1513,7 @@ namespace easyvrui
         set_rect(rectangle);
     }
 
-    void window::reparent(const reference_object_t &reference, bool keep_world)
+    void window::reparent(reference_object_t reference, bool keep_world)
     {
         auto retained = get_retained_owner();
         get_runtime().reparent(*this, reference, keep_world);
@@ -1488,7 +1555,7 @@ namespace easyvrui
         REQUIRE(isfinite(distance) && (distance > 0.0), error_key_t::position_invalid);
         auto retained = get_retained_owner();
         auto &runtime = get_runtime();
-        auto head = runtime.frame_map.find(get_reference_object_type_name(reference_object_type_t::head));
+        auto head = runtime.frame_map.find(get_reference_object_name(reference_object_t::head));
         auto reference = runtime.get_reference(*this);
 
         if(((head == runtime.frame_map.end()) || !head->second) || !reference)

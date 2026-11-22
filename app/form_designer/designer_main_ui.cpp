@@ -36,7 +36,6 @@ designer_main_ui::designer_main_ui(const std::u32string &name) : easyvrui::windo
     this->menuitem_separator_rename = std::make_shared<easyvrui::menuitem>(std::u32string{U"menuitem_separator_rename", std::size_t{25u}});
     this->menuitem_rename = std::make_shared<easyvrui::menuitem>(std::u32string{U"menuitem_rename", std::size_t{15u}});
     this->menuitem_view = std::make_shared<easyvrui::menuitem>(std::u32string{U"menuitem_view", std::size_t{13u}});
-    this->menuitem_separator_zoom = std::make_shared<easyvrui::menuitem>(std::u32string{U"menuitem_separator_zoom", std::size_t{23u}});
     this->menuitem_zoom_in = std::make_shared<easyvrui::menuitem>(std::u32string{U"menuitem_zoom_in", std::size_t{16u}});
     this->menuitem_zoom_out = std::make_shared<easyvrui::menuitem>(std::u32string{U"menuitem_zoom_out", std::size_t{17u}});
     this->menuitem_zoom_reset = std::make_shared<easyvrui::menuitem>(std::u32string{U"menuitem_zoom_reset", std::size_t{19u}});
@@ -116,7 +115,6 @@ designer_main_ui::designer_main_ui(const std::u32string &name) : easyvrui::windo
     this->menuitem_edit->get_control_list().add(this->menuitem_separator_rename);
     this->menuitem_edit->get_control_list().add(this->menuitem_rename);
     this->menubar_main->get_control_list().add(this->menuitem_view);
-    this->menuitem_view->get_control_list().add(this->menuitem_separator_zoom);
     this->menuitem_view->get_control_list().add(this->menuitem_zoom_in);
     this->menuitem_view->get_control_list().add(this->menuitem_zoom_out);
     this->menuitem_view->get_control_list().add(this->menuitem_zoom_reset);
@@ -202,8 +200,6 @@ designer_main_ui::designer_main_ui(const std::u32string &name) : easyvrui::windo
     this->menuitem_rename->set_shortcut(std::u32string{U"F2", std::size_t{2u}});
     this->menuitem_rename->set_text(std::u32string{U"rename", std::size_t{6u}});
     this->menuitem_view->set_text(std::u32string{U"view", std::size_t{4u}});
-    this->menuitem_separator_zoom->set_separator(true);
-    this->menuitem_separator_zoom->set_text(std::u32string{U"separator_zoom", std::size_t{14u}});
     this->menuitem_zoom_in->set_text(std::u32string{U"zoom_in", std::size_t{7u}});
     this->menuitem_zoom_out->set_text(std::u32string{U"zoom_out", std::size_t{8u}});
     this->menuitem_zoom_reset->set_shortcut(std::u32string{U"Ctrl+0", std::size_t{6u}});
@@ -337,7 +333,7 @@ designer_main_ui::designer_main_ui(const std::u32string &name) : easyvrui::windo
     this->label_object_tree->set_foreground_color(uint32_t{3521048831u});
     this->label_object_tree->set_rect(easyvrui::rectangle_t{0ull, 0ull, 240ull, 40ull});
     this->label_object_tree->set_text(std::u32string{U"Object tree", std::size_t{11u}});
-    this->treeview_object->get_node_list().clear();
+    this->treeview_object->get_node_list().assign({});
     this->treeview_object->set_clear_selection_on_blank_click(true);
     this->treeview_object->set_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 18ull, false, false});
     this->treeview_object->set_foreground_color(uint32_t{3521048831u});

@@ -2299,6 +2299,16 @@
                 "type": "bool",
                 "value": false
             },
+            "rotatable":
+            {
+                "type": "bool",
+                "value": false
+            },
+            "scalable":
+            {
+                "type": "bool",
+                "value": false
+            },
             "show_close_button":
             {
                 "type": "bool",

@@ -15,6 +15,7 @@ namespace easyvrui
 
     progressbar::progressbar(const u32string &name) : control(name, U"progressbar")
     {
+        set_background_color(render_style::INPUT_BACKGROUND_COLOR);
     }
 
     int64_t progressbar::get_minimum() const

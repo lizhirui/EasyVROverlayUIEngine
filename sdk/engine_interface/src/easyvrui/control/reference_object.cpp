@@ -8,31 +8,31 @@ namespace easyvrui
 {
     using namespace std;
 
-    u32string get_reference_object_type_name(reference_object_type_t value)
+    u32string get_reference_object_name(reference_object_t value)
     {
         switch(value)
         {
-            case reference_object_type_t::world:
+            case reference_object_t::world:
             {
                 return U"world";
             }
 
-            case reference_object_type_t::head:
+            case reference_object_t::head:
             {
                 return U"head";
             }
 
-            case reference_object_type_t::body:
+            case reference_object_t::body:
             {
                 return U"body";
             }
 
-            case reference_object_type_t::left:
+            case reference_object_t::left:
             {
                 return U"left";
             }
 
-            case reference_object_type_t::right:
+            case reference_object_t::right:
             {
                 return U"right";
             }
@@ -41,33 +41,33 @@ namespace easyvrui
         return {};
     }
 
-    reference_object_type_t parse_reference_object_type(const u32string &value)
+    reference_object_t parse_reference_object(const u32string &value)
     {
         if(value == U"world")
         {
-            return reference_object_type_t::world;
+            return reference_object_t::world;
         }
 
         if(value == U"head")
         {
-            return reference_object_type_t::head;
+            return reference_object_t::head;
         }
 
         if(value == U"body")
         {
-            return reference_object_type_t::body;
+            return reference_object_t::body;
         }
 
         if(value == U"left")
         {
-            return reference_object_type_t::left;
+            return reference_object_t::left;
         }
 
         if(value == U"right")
         {
-            return reference_object_type_t::right;
+            return reference_object_t::right;
         }
 
-        fail(error_key_t::invalid_reference_object_type);
+        fail(error_key_t::invalid_reference_object);
     }
 }

@@ -2,6 +2,7 @@
 
 #include "menu_container.h"
 #include "render/render_context.h"
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -49,12 +50,14 @@ namespace easyvrui
             bool menu_mode = false;
             bool keyboard_navigation = false;
             uint64_t highlighted = 0u;
-            uint64_t hovered_header = 0u;
             uint64_t previous_focus = 0u;
             uint64_t revision = 0u;
             std::vector<uint64_t> open_path;
             std::unordered_map<uint64_t, std::shared_ptr<menuitem>> opened_item_map;
             std::unordered_map<uint64_t, size_t> first_visible_map;
+            mutable std::shared_ptr<const layout_t> layout_cache;
+            mutable uint64_t layout_revision = 0u;
+            mutable std::array<double, 8u> layout_rectangle{};
 
             std::shared_ptr<menuitem> get_item_by_id(uint64_t id) const;
             std::vector<std::shared_ptr<menuitem>> get_visible_item_list(const menu_container &owner, bool selectable) const;
@@ -65,7 +68,8 @@ namespace easyvrui
             size_t get_mnemonic_index(const std::u32string &text) const;
             bool get_shortcut_matches(const std::u32string &shortcut, const std::u32string &key, bool shift, bool ctrl, bool alt, bool meta) const;
             double get_text_width(const std::u32string &text) const;
-            layout_t get_layout() const;
+            std::shared_ptr<const layout_t> get_layout() const;
+            layout_t calculate_layout(const render_rectangle_t &body, const render_rectangle_t &rectangle) const;
             bool begin_menu();
             void select_item(menuitem &item);
             void open_item(menuitem &item, bool select_first);

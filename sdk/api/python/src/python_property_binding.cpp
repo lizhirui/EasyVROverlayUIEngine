@@ -23,11 +23,6 @@
 
 using namespace std;
 
-pybind11::object python_property_binding::get_reference_value(const easyvrui::reference_object_t &value)
-{
-    return pybind11::cast(value);
-}
-
 easyvrui::tab_position_t python_property_binding::get_tab_position(pybind11::handle value)
 {
     if(!pybind11::isinstance<pybind11::str>(value))
@@ -76,18 +71,8 @@ easyvrui::startup_position_t python_property_binding::get_startup_position(pybin
 
 easyvrui::reference_object_t python_property_binding::get_reference(pybind11::handle value)
 {
-    if(pybind11::isinstance<easyvrui::reference_object_t>(value))
-    {
-        return value.cast<easyvrui::reference_object_t>();
-    }
-
-    if(pybind11::isinstance<easyvrui::reference_object_type_t>(value))
-    {
-        return easyvrui::reference_object_t{value.cast<easyvrui::reference_object_type_t>()};
-    }
-
-    PYTHON_REQUIRE(pybind11::isinstance<pybind11::str>(value), easyvrui::error_key_t::property_type_mismatch);
-    return easyvrui::reference_object_t{easyvrui::parse_reference_object_type(value.cast<u32string>())};
+    PYTHON_REQUIRE(pybind11::isinstance<easyvrui::reference_object_t>(value), easyvrui::error_key_t::property_type_mismatch);
+    return value.cast<easyvrui::reference_object_t>();
 }
 
 pybind11::object python_property_binding::encode_value(const python_property_value_t &value)
@@ -104,11 +89,7 @@ pybind11::object python_property_binding::encode_value(const python_property_val
         {
             return pybind11::cast(python_rect(item));
         }
-        else if constexpr(is_same_v<value_type, easyvrui::reference_object_t>)
-        {
-            return get_reference_value(item);
-        }
-        else if constexpr(is_same_v<value_type, set<easyvrui::reference_object_type_t>>)
+        else if constexpr(is_same_v<value_type, set<easyvrui::reference_object_t>>)
         {
             pybind11::set result;
 
@@ -206,11 +187,11 @@ python_property_value_t python_property_binding::decode_value(pybind11::handle v
 
     if(pybind11::isinstance<pybind11::set>(value) || (PyFrozenSet_Check(value.ptr()) != 0))
     {
-        set<easyvrui::reference_object_type_t> result;
+        set<easyvrui::reference_object_t> result;
 
         for(auto item : pybind11::reinterpret_borrow<pybind11::iterable>(value))
         {
-            result.insert(get_reference(item).type);
+            result.insert(get_reference(item));
         }
 
         return result;

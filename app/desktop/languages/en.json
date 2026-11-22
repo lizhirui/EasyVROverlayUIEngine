@@ -1,4 +1,8 @@
 {
+    "manifest_unavailable": "The manifest could not be read. Choose an existing file.",
+    "manifest_invalid": "Choose a valid EasyVRUI application manifest with an English name and a launch method.",
+    "manifest_launch_missing": "The program or script listed in the manifest could not be found.",
+    "manifest_already_added": "An application with the same ID is already listed.",
     "apps": "Apps",
     "refresh": "Refresh",
     "online": "Network: online",
@@ -10,5 +14,6 @@
     "unavailable": "unavailable",
     "add_app": "Add app",
     "remove_app": "Remove app",
+    "done": "Done",
     "application_rejected": "The manifest is unavailable, already listed, or outside the user list."
 }

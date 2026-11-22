@@ -23,7 +23,7 @@
     "font_size_invalid": "Font size must be a positive integer",
     "physical_scale_invalid": "physical_scale must be a positive, finite multiplier",
     "curvature_invalid": "curvature must be nonnegative and the full window arc must stay below one revolution",
-    "invalid_reference_object_type": "Invalid reference object type",
+    "invalid_reference_object": "Invalid reference object type",
     "startup_placement_invalid": "Invalid or unavailable startup window placement",
     "invalid_rotation": "Rotation is invalid",
     "zero_direction": "Direction must not be zero",

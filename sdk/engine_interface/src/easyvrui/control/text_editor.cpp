@@ -4,6 +4,8 @@
 #include "common/grapheme_map.h"
 #include "common/text_encoding.h"
 #include "common/error.h"
+#include "core/ui_runtime.h"
+#include "driver/text/text_engine.h"
 #include "render/render_style.h"
 #include <algorithm>
 #include <cmath>
@@ -12,6 +14,7 @@
 #include <string>
 #include <utility>
 #include <functional>
+#include <limits>
 #include <vector>
 
 namespace easyvrui
@@ -219,6 +222,11 @@ namespace easyvrui
 
     void text_editor::set_selection(uint64_t anchor, uint64_t active)
     {
+        apply_selection(anchor, active, false);
+    }
+
+    void text_editor::apply_selection(uint64_t anchor, uint64_t active, bool at_wrapped_end)
+    {
         const auto &text = get_text();
         auto retained_owner = owner.get_retained_owner();
         const auto &boundary = get_boundary_list();
@@ -255,14 +263,20 @@ namespace easyvrui
         }
 
         bool changed = (selection_anchor != anchor) || (selection_active != active);
+        bool affinity_changed = caret_at_wrapped_end != at_wrapped_end;
+        caret_at_wrapped_end = at_wrapped_end;
         selection_anchor = anchor;
         selection_active = active;
         vertical_navigation_active = false;
 
-        if(changed)
+        if(changed || affinity_changed)
         {
             caret_visibility_pending = selectable;
             owner.invalidate();
+        }
+
+        if(changed)
+        {
             event_args_t event;
             on_selection_changed.call(owner, event);
         }
@@ -518,44 +532,98 @@ namespace easyvrui
         return static_cast<double>(value.size()) * static_cast<double>(owner.get_font().size);
     }
 
+    bool text_editor::get_wrap_enabled() const
+    {
+        return align_text && (multiline && !horizontal_scrollbar_visible);
+    }
+
     void text_editor::update_layout() const
     {
-        if(!layout_dirty && (layout_font == owner.get_font()))
+        auto viewport = align_text ? get_text_viewport() : render_rectangle_t{};
+        bool width_changed = viewport.width != layout_width;
+        caret_visibility_pending = caret_visibility_pending || (align_text && (width_changed || (viewport.height != layout_height)));
+        layout_width = viewport.width;
+        layout_height = viewport.height;
+
+        if((!layout_dirty && (layout_font == owner.get_font())) && !(get_wrap_enabled() && width_changed))
         {
             return;
         }
 
-        const auto &text = get_text();
-        get_boundary_list();
-        line_list.clear();
-        content_width = 0.0;
-        size_t start = 0u;
-
-        for(size_t index = 0u;index <= text.size();index++)
+        auto measure = [this](const u32string &line)
         {
-            if((index != text.size()) && (!multiline || (text[index] != U'\n')))
-            {
-                continue;
-            }
+            return measure_text(line);
+        };
 
-            double width = measure_text(text.substr(start, index - start));
-            line_list.push_back(line_layout_t{start, index, width});
-            content_width = max(content_width, width);
-            start = index + size_t{1u};
+        const auto &text = get_text();
+        auto wrap_width = get_wrap_enabled() ? optional<double>{viewport.width} : nullopt;
+        build_text_line_list(text, multiline, wrap_width, get_boundary_list(), measure, line_list);
+        content_width = 0.0;
+
+        for(const auto &line : line_list)
+        {
+            content_width = max(content_width, line.width);
         }
 
         layout_font = owner.get_font();
         layout_dirty = false;
+        caret_visibility_pending = caret_visibility_pending || align_text;
     }
 
     double text_editor::get_line_height() const
     {
-        if(multiline)
+        if(multiline || align_text)
         {
             return max(1.0, static_cast<double>(owner.get_font().size) * render_style::TEXTBOX_LINE_HEIGHT_RATIO);
         }
 
         return max(1.0, get_text_viewport().height);
+    }
+
+    double text_editor::get_caret_offset(const text_line_t &line, size_t position) const
+    {
+        const auto &text = get_text();
+        size_t relative = position - line.start;
+
+        if(!align_text)
+        {
+            return measure_text(text.substr(line.start, relative));
+        }
+
+        const auto &font = owner.get_font();
+        u32string_view row(text.data() + line.start, line.end - line.start);
+        return owner.get_runtime().get_text_engine().get_caret_offset(row, font.family, font.size, font.bold, font.italic, static_cast<uint64_t>(relative));
+    }
+
+    double text_editor::get_line_left(size_t line, double viewport_width) const
+    {
+        if(align_text && (line_list[line].width <= viewport_width))
+        {
+            return get_text_alignment_offset(viewport_width - line_list[line].width, horizontal_alignment);
+        }
+
+        return -scroll_x;
+    }
+
+    double text_editor::get_block_top(double viewport_height) const
+    {
+        double height = static_cast<double>(line_list.size()) * get_line_height();
+        return align_text ? get_text_alignment_offset(max(0.0, viewport_height - height), vertical_alignment) : 0.0;
+    }
+
+    rectangle_t text_editor::get_input_rectangle() const
+    {
+        ensure_caret_visible();
+        auto viewport = get_text_viewport();
+        double height = get_line_height();
+        double block_top = get_block_top(viewport.height) - scroll_y;
+        double first = max(0.0, floor(-block_top / height));
+        double last = max(first, ceil((viewport.height - block_top) / height) - 1.0);
+        double row = clamp(static_cast<double>(get_caret_line()), first, last);
+        double row_top = block_top + (row * height);
+        double top = floor(clamp(row_top, 0.0, viewport.height));
+        double bottom = ceil(clamp(row_top + height, 0.0, viewport.height));
+        return rectangle_t{static_cast<uint64_t>(viewport.left), static_cast<uint64_t>(viewport.top + top), static_cast<uint64_t>(viewport.width), static_cast<uint64_t>(bottom - top)};
     }
 
     render_rectangle_t text_editor::get_text_viewport() const
@@ -599,12 +667,30 @@ namespace easyvrui
 
     size_t text_editor::get_line_index(uint64_t position) const
     {
-        auto entry = upper_bound(line_list.begin(), line_list.end(), static_cast<size_t>(position), [](size_t value, const line_layout_t &line)
+        auto entry = upper_bound(line_list.begin(), line_list.end(), static_cast<size_t>(position), [](size_t value, const text_line_t &line)
         {
             return value < line.start;
         });
 
         return (entry == line_list.begin()) ? size_t{0u} : static_cast<size_t>((entry - line_list.begin()) - ptrdiff_t{1});
+    }
+
+    size_t text_editor::get_caret_line() const
+    {
+        size_t line = get_line_index(selection_active);
+
+        if(caret_at_wrapped_end && ((line > 0u) && is_wrapped_line_end(line - size_t{1u}, selection_active)))
+        {
+            return line - size_t{1u};
+        }
+
+        return line;
+    }
+
+    bool text_editor::is_wrapped_line_end(size_t line, uint64_t position) const
+    {
+        size_t next = line + size_t{1u};
+        return (next < line_list.size()) && ((line_list[line].end == position) && (line_list[next].start == position));
     }
 
     uint64_t text_editor::get_line_text_index(size_t line, double x) const
@@ -614,7 +700,7 @@ namespace easyvrui
         auto begin = lower_bound(boundary_list.begin(), boundary_list.end(), static_cast<uint64_t>(entry.start));
         auto end = upper_bound(begin, boundary_list.end(), static_cast<uint64_t>(entry.end));
 
-        if((begin == end) || (x <= 0.0))
+        if((begin == end) || ((entry.start == entry.end) || (!align_text && (x <= 0.0))))
         {
             return static_cast<uint64_t>(entry.start);
         }
@@ -671,6 +757,12 @@ namespace easyvrui
     double text_editor::get_maximum_scroll_x() const
     {
         update_layout();
+
+        if(get_wrap_enabled() || (align_text && (content_width <= layout_width)))
+        {
+            return 0.0;
+        }
+
         return (content_width > 0.0) ? max(0.0, (content_width + render_style::TEXTBOX_SCROLL_PADDING) - get_text_viewport().width) : 0.0;
     }
 
@@ -730,19 +822,22 @@ namespace easyvrui
 
         const auto &text = get_text();
         size_t caret = min(text.size(), static_cast<size_t>(selection_active));
-        size_t index = get_line_index(static_cast<uint64_t>(caret));
+        size_t index = get_caret_line();
         const auto &line = line_list[index];
-        double x = measure_text(text.substr(line.start, caret - line.start));
+        double x = get_caret_offset(line, caret);
         auto viewport = get_text_viewport();
         double available = max(0.0, viewport.width - render_style::TEXTBOX_SCROLL_PADDING);
 
-        if(x < scroll_x)
+        if(!get_wrap_enabled() && (!align_text || (line.width > viewport.width)))
         {
-            scroll_x = x;
-        }
-        else if(x > (scroll_x + available))
-        {
-            scroll_x = x - available;
+            if(x < scroll_x)
+            {
+                scroll_x = x;
+            }
+            else if(x > (scroll_x + available))
+            {
+                scroll_x = x - available;
+            }
         }
 
         double top = static_cast<double>(index) * get_line_height();
@@ -763,17 +858,22 @@ namespace easyvrui
 
     uint64_t text_editor::get_text_index(double local_x, double local_y) const
     {
+        return get_text_hit(local_x, local_y).first;
+    }
+
+    pair<uint64_t, bool> text_editor::get_text_hit(double local_x, double local_y) const
+    {
         if(!isfinite(local_x) || !isfinite(local_y))
         {
-            return selection_active;
+            return {selection_active, caret_at_wrapped_end};
         }
 
-        update_layout();
         ensure_caret_visible();
         auto viewport = get_text_viewport();
-        double y = max(0.0, (local_y - viewport.top) + scroll_y);
-        double index = min(floor(y / get_line_height()), static_cast<double>(line_list.size() - size_t{1u}));
-        return get_line_text_index(static_cast<size_t>(index), (local_x - viewport.left) + scroll_x);
+        double y = max(0.0, ((local_y - viewport.top) + scroll_y) - get_block_top(viewport.height));
+        size_t line = static_cast<size_t>(min(floor(y / get_line_height()), static_cast<double>(line_list.size() - size_t{1u})));
+        uint64_t position = get_line_text_index(line, (local_x - viewport.left) - get_line_left(line, viewport.width));
+        return {position, is_wrapped_line_end(line, position)};
     }
 
     void text_editor::move_vertical_selection(int32_t delta, bool extend)
@@ -785,18 +885,19 @@ namespace easyvrui
             return;
         }
 
-        update_layout();
+        ensure_caret_visible();
+        auto viewport = get_text_viewport();
         uint64_t active = min(selection_active, static_cast<uint64_t>(get_text().size()));
-        size_t line = get_line_index(active);
+        size_t line = get_caret_line();
 
         if(!vertical_navigation_active)
         {
-            preferred_caret_x = measure_text(get_text().substr(line_list[line].start, static_cast<size_t>(active) - line_list[line].start));
+            preferred_caret_x = get_line_left(line, viewport.width) + get_caret_offset(line_list[line], static_cast<size_t>(active));
         }
 
-        double target = clamp(static_cast<double>(line) + static_cast<double>(delta), 0.0, static_cast<double>(line_list.size() - size_t{1u}));
-        uint64_t position = get_line_text_index(static_cast<size_t>(target), preferred_caret_x);
-        set_selection(extend ? selection_anchor : position, position);
+        size_t target = static_cast<size_t>(clamp(static_cast<double>(line) + static_cast<double>(delta), 0.0, static_cast<double>(line_list.size() - size_t{1u})));
+        uint64_t position = get_line_text_index(target, preferred_caret_x - get_line_left(target, viewport.width));
+        apply_selection(extend ? selection_anchor : position, position, is_wrapped_line_end(target, position));
         vertical_navigation_active = true;
     }
 
@@ -804,9 +905,10 @@ namespace easyvrui
     {
         auto retained_owner = owner.get_retained_owner();
         update_layout();
-        const auto &line = line_list[get_line_index(selection_active)];
+        size_t index = get_caret_line();
+        const auto &line = line_list[index];
         uint64_t position = static_cast<uint64_t>(end ? line.end : line.start);
-        set_selection(extend ? selection_anchor : position, position);
+        apply_selection(extend ? selection_anchor : position, position, is_wrapped_line_end(index, position));
     }
 
     bool text_editor::get_multiline() const
@@ -843,6 +945,8 @@ namespace easyvrui
         if(horizontal_scrollbar_visible != value)
         {
             horizontal_scrollbar_visible = value;
+            layout_dirty = true;
+            vertical_navigation_active = false;
             caret_visibility_pending = true;
             scrollbar_drag_active = false;
             owner.invalidate();
@@ -1014,10 +1118,10 @@ namespace easyvrui
         size_t selection_start = min(text.size(), static_cast<size_t>(get_selection_start()));
         size_t selection_end = min(text.size(), selection_start + static_cast<size_t>(get_selection_length()));
         size_t caret = min(text.size(), static_cast<size_t>(get_selection_active()));
-        size_t caret_line = get_line_index(static_cast<uint64_t>(caret));
+        size_t caret_line = get_caret_line();
         auto viewport = inside;
 
-        if(horizontal_scrollbar_visible || vertical_scrollbar_visible)
+        if((align_text || horizontal_scrollbar_visible) || vertical_scrollbar_visible)
         {
             viewport = get_text_viewport();
             auto origin = context.get_rectangle(owner);
@@ -1026,6 +1130,7 @@ namespace easyvrui
         }
 
         double row_height = get_line_height();
+        double block_top = get_block_top(viewport.height);
         size_t first_line = min(line_list.size() - size_t{1u}, static_cast<size_t>(floor(scroll_y / row_height)));
         bool focused = (selectable && context.is_focused(owner)) && (owner.get_editor() != nullptr);
         context.push_clip(viewport);
@@ -1033,49 +1138,84 @@ namespace easyvrui
         for(size_t index = first_line;index < line_list.size();index++)
         {
             const auto &line = line_list[index];
-            double top = viewport.top + ((static_cast<double>(index) * row_height) - scroll_y);
+            double top = (viewport.top + block_top) + ((static_cast<double>(index) * row_height) - scroll_y);
 
             if(top >= (viewport.top + viewport.height))
             {
                 break;
             }
 
-            double left = viewport.left - scroll_x;
-            render_rectangle_t row{left, top, max(viewport.width + scroll_x, line.width + render_style::TEXTBOX_TEXT_TRAILING_PADDING), row_height};
+            double offset = get_line_left(index, viewport.width);
+            double left = viewport.left + offset;
+            render_rectangle_t row{left, top, max(viewport.width - offset, line.width + render_style::TEXTBOX_TEXT_TRAILING_PADDING), row_height};
+            auto row_text = text.substr(line.start, line.end - line.start);
 
             if(focused && (selection_start < selection_end))
             {
                 size_t start = max(selection_start, line.start);
                 size_t end = min(selection_end, line.end);
+                bool selects_newline = ((line.end < text.size()) && (text[line.end] == U'\n')) && ((selection_start <= line.end) && (selection_end > line.end));
+                double padding = (multiline || align_text) ? 0.0 : render_style::TEXTBOX_SELECTION_VERTICAL_PADDING;
+                double newline_width = selects_newline ? (static_cast<double>(owner.get_font().size) * 0.5) : 0.0;
 
-                if((start < end) || ((selection_start <= line.end) && (selection_end > line.end)))
+                auto fill_span = [&](double span_left, double span_width)
                 {
-                    double first = context.measure(text.substr(line.start, start - line.start), owner.get_font());
-                    double last = context.measure(text.substr(line.start, end - line.start), owner.get_font());
+                    auto selection = context.get_inset_rectangle(render_rectangle_t{left + span_left, top, span_width, row_height}, 0.0, 0.0, padding, padding);
+                    context.fill(selection, render_style::TEXT_SELECTION_BACKGROUND_COLOR);
+                };
 
-                    if(selection_end > line.end)
+                if((start < end) && align_text)
+                {
+                    const auto &font = owner.get_font();
+                    auto span_list = owner.get_runtime().get_text_engine().get_selection_span_list(row_text, font.family, font.size, font.bold, font.italic, static_cast<uint64_t>(start - line.start), static_cast<uint64_t>(end - line.start));
+
+                    if(selects_newline && !span_list.empty())
                     {
-                        last += static_cast<double>(owner.get_font().size) * 0.5;
+                        const auto &[span_left, span_width] = span_list.back();
+
+                        if(abs((span_left + span_width) - get_caret_offset(line, line.end)) <= numeric_limits<float>::epsilon())
+                        {
+                            span_list.back().second += newline_width;
+                            newline_width = 0.0;
+                        }
                     }
 
-                    double padding = multiline ? 0.0 : render_style::TEXTBOX_SELECTION_VERTICAL_PADDING;
-                    auto selection = context.get_inset_rectangle(render_rectangle_t{left + first, top, max(0.0, last - first), row_height}, 0.0, 0.0, padding, padding);
-                    context.fill(selection, render_style::TEXT_SELECTION_BACKGROUND_COLOR);
+                    for(const auto &[span_left, span_width] : span_list)
+                    {
+                        fill_span(span_left, span_width);
+                    }
+                }
+                else if(start < end)
+                {
+                    double first = get_caret_offset(line, start);
+                    double last = get_caret_offset(line, end);
+                    fill_span(first, max(0.0, (last - first) + newline_width));
+                    newline_width = 0.0;
+                }
+
+                if(newline_width > 0.0)
+                {
+                    fill_span(get_caret_offset(line, line.end), newline_width);
                 }
             }
 
-            context.draw_text(text.substr(line.start, line.end - line.start), owner.get_font(), row, foreground);
+            context.draw_text(row_text, owner.get_font(), row, foreground);
 
             if(index != caret_line)
             {
                 continue;
             }
 
-            double caret_x = left + context.measure(text.substr(line.start, caret - line.start), owner.get_font());
-
             if(focused && context.is_blinking())
             {
-                double padding = multiline ? 0.0 : min(render_style::TEXTBOX_CARET_VERTICAL_PADDING, row_height * 0.5);
+                double caret_x = left + get_caret_offset(line, caret);
+                double padding = (multiline || align_text) ? 0.0 : min(render_style::TEXTBOX_CARET_VERTICAL_PADDING, row_height * 0.5);
+
+                if(align_text && (caret_x == (viewport.left + viewport.width)))
+                {
+                    caret_x -= render_style::TEXTBOX_CARET_THICKNESS * 0.5;
+                }
+
                 context.draw_line(caret_x, top + padding, caret_x, (top + row_height) - padding, foreground, render_style::TEXTBOX_CARET_THICKNESS);
             }
         }

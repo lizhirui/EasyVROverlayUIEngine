@@ -65,7 +65,7 @@ namespace easyvrui
         rotation_invalid,
         combobox_item_required,
         invalid_dialog_owner,
-        invalid_reference_object_type,
+        invalid_reference_object,
         reference_not_tracked,
         unknown_reference_object,
         invalid_reference_owner,

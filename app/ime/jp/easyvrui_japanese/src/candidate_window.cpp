@@ -57,9 +57,19 @@ easyvrui::font_t candidate_window::get_candidate_font() const
 
 void candidate_window::candidate_button_click(size_t index)
 {
-    if(active && candidate_handler)
+    if((active && candidate_handler) && (index < candidate_button_list.size()))
     {
-        candidate_handler(index);
+        auto source = candidate_button_list[index];
+        source->set_tooltip_text({});
+
+        try
+        {
+            candidate_handler(index);
+        }
+        catch(const exception &)
+        {
+            source->set_tooltip_text(translation_table.get_text(U"ime_action_failed"));
+        }
     }
 }
 
@@ -67,7 +77,17 @@ void candidate_window::page_button_click(bool backward)
 {
     if(active && page_handler)
     {
-        page_handler(backward);
+        auto source = backward ? button_previous : button_next;
+        source->set_tooltip_text({});
+
+        try
+        {
+            page_handler(backward);
+        }
+        catch(const exception &)
+        {
+            source->set_tooltip_text(translation_table.get_text(U"ime_action_failed"));
+        }
     }
 }
 
@@ -75,7 +95,16 @@ void candidate_window::button_mode_click()
 {
     if(active && ascii_handler)
     {
-        ascii_handler(!ascii_mode);
+        button_mode->set_tooltip_text({});
+
+        try
+        {
+            ascii_handler(!ascii_mode);
+        }
+        catch(const exception &)
+        {
+            button_mode->set_tooltip_text(translation_table.get_text(U"ime_action_failed"));
+        }
     }
 }
 
@@ -178,11 +207,16 @@ void candidate_window::set_action_handler(function<void(size_t)> select_handler,
     ascii_handler = move(change_ascii_handler);
 }
 
-void candidate_window::set_input_state(const easyvrui::input_ui_state_t &state)
+void candidate_window::update_visibility()
 {
-    active = state.active && state.rectangle.has_value();
+    bool show_candidate = active && (!physical || composing);
 
-    if(active)
+    if(show_candidate == get_visible())
+    {
+        return;
+    }
+
+    if(show_candidate)
     {
         set_position(easyvrui::vec3_t{0.0, 0.0, 0.0});
         show();
@@ -191,6 +225,13 @@ void candidate_window::set_input_state(const easyvrui::input_ui_state_t &state)
     {
         hide();
     }
+}
+
+void candidate_window::set_input_state(const easyvrui::input_ui_state_t &state)
+{
+    active = state.active && state.rectangle.has_value();
+    physical = state.physical;
+    update_visibility();
 }
 
 void candidate_window::set_context(const input_context_t &context, bool use_ascii)
@@ -234,4 +275,7 @@ void candidate_window::set_context(const input_context_t &context, bool use_asci
         candidate_button_list[index]->set_selected(context.highlight_candidate && (index == context.selected_candidate));
         left = right;
     }
+
+    composing = !context.preedit.empty() || !context.candidate_list.empty();
+    update_visibility();
 }

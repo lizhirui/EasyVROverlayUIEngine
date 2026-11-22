@@ -24,6 +24,7 @@
 #include <dwrite_3.h>
 #include <wrl/client.h>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <bit>
 #include <cstddef>
@@ -32,6 +33,8 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <map>
+#include <tuple>
 #include <memory>
 #include <source_location>
 #include <sstream>
@@ -130,6 +133,9 @@ class graphics_renderer::implementation
         static constexpr chrono::milliseconds MAXIMUM_RECOVERY_DELAY{4000};
         static constexpr char CHECK_DEVICE_OPERATION[] = "ID3D11Device::GetDeviceRemovedReason";
         static constexpr size_t MAXIMUM_FORMAT_COUNT = 128u;
+        static constexpr size_t MAXIMUM_LAYOUT_GENERATION_COUNT = 2048u;
+        static constexpr size_t MAXIMUM_CACHED_TEXT_LENGTH = 4096u;
+        using layout_key_t = tuple<u32string, u32string, uint64_t, bool, bool, float, float, bool>;
         int32_t adapter;
         device_mode_t mode;
         bool recovery_pending = false;
@@ -146,6 +152,7 @@ class graphics_renderer::implementation
         ComPtr<ID2D1SolidColorBrush> brush;
         ComPtr<IDWriteFactory3> writing;
         unordered_map<font_t, ComPtr<IDWriteTextFormat>, font_hash> format_cache;
+        array<map<layout_key_t, ComPtr<IDWriteTextLayout>, less<>>, 2u> layout_cache;
         unordered_map<uint64_t, gpu_surface_t> surface_map;
         unordered_map<uint64_t, ComPtr<ID2D1Bitmap1>> target_map;
         unordered_map<uint64_t, render_target_t> staging_target_map;
@@ -458,6 +465,51 @@ class graphics_renderer::implementation
             return layout;
         }
 
+        ComPtr<IDWriteTextLayout> get_text_layout(const draw_text_command &command)
+        {
+            const auto &face = command.FONT;
+
+            if((command.TEXT.size() > MAXIMUM_CACHED_TEXT_LENGTH) || (face.family.size() > MAXIMUM_CACHED_TEXT_LENGTH))
+            {
+                return create_text_layout(command);
+            }
+
+            float width = convert_to_d2d_scalar(max(MINIMUM_TEXT_LAYOUT_EXTENT, command.RECTANGLE.width));
+            float height = convert_to_d2d_scalar(max(MINIMUM_TEXT_LAYOUT_EXTENT, command.RECTANGLE.height));
+            auto key = make_tuple(u32string_view(command.TEXT), u32string_view(face.family), face.size, face.bold, face.italic, width, height, command.CENTER);
+            auto &current = layout_cache.front();
+            auto &previous = layout_cache.back();
+
+            if(auto found = current.find(key); found != current.end())
+            {
+                return found->second;
+            }
+
+            if(auto found = previous.find(key); found != previous.end())
+            {
+                auto entry = previous.extract(found);
+
+                if(current.size() >= MAXIMUM_LAYOUT_GENERATION_COUNT)
+                {
+                    current.swap(previous);
+                    current.clear();
+                }
+
+                return current.insert(move(entry)).position->second;
+            }
+
+            auto layout = create_text_layout(command);
+
+            if(current.size() >= MAXIMUM_LAYOUT_GENERATION_COUNT)
+            {
+                current.swap(previous);
+                current.clear();
+            }
+
+            current.emplace(layout_key_t{command.TEXT, face.family, face.size, face.bold, face.italic, width, height, command.CENTER}, layout);
+            return layout;
+        }
+
         void draw_text(const draw_text_command &command, IDWriteTextLayout *layout)
         {
             brush->SetColor(convert_to_d2d_color(command.COLOR));
@@ -648,7 +700,6 @@ class graphics_renderer::implementation
             private:
                 implementation &renderer;
                 shared_ptr<const drawing_command_list> command_list;
-                unordered_map<const draw_text_command *, ComPtr<IDWriteTextLayout>> text_layout_cache;
                 unordered_map<const draw_image_command *, ComPtr<ID2D1Bitmap1>> image_cache;
                 unordered_map<const drawing_path_t *, ComPtr<ID2D1PathGeometry>> path_cache;
                 size_t clip_depth = 0u;
@@ -702,15 +753,8 @@ class graphics_renderer::implementation
 
                 void draw_text(const draw_text_command &command) override
                 {
-                    auto found = text_layout_cache.find(&command);
-
-                    if(found == text_layout_cache.end())
-                    {
-                        auto layout = renderer.create_text_layout(command);
-                        found = text_layout_cache.emplace(&command, move(layout)).first;
-                    }
-
-                    renderer.draw_text(command, found->second.Get());
+                    auto layout = renderer.get_text_layout(command);
+                    renderer.draw_text(command, layout.Get());
                 }
 
                 void push_clip(const push_clip_command &command) override
@@ -847,6 +891,7 @@ class graphics_renderer::implementation
             window_source_revision_map.clear();
             screen_bitmap_map.clear();
             screen_state_list.clear();
+            layout_cache = {};
             format_cache.clear();
             surface_map.clear();
             target_map.clear();
@@ -1065,7 +1110,12 @@ class graphics_renderer::implementation
             }
 
             window_source_revision_map.erase(window);
-            format_cache.clear();
+
+            if(surface_map.empty())
+            {
+                layout_cache = {};
+                format_cache.clear();
+            }
         }
 
         size_t get_byte_count() const

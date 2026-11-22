@@ -1,4 +1,8 @@
 #include "error_diagnostic.h"
+#include "error.h"
+#include "localization/error.h"
+#include "localization/language_pack.h"
+#include "localization/request_error.h"
 #include <cstdint>
 #include <exception>
 #include <source_location>
@@ -151,5 +155,73 @@ namespace easyvrui
         }
 
         return error_diagnostic(location).get_message({}, error.what());
+    }
+
+    u32string get_user_error_message(string_view key)
+    {
+        static constexpr pair<string_view, const char32_t *> MESSAGE_LIST[]{{"finite_number_required", U"ui_error_number"}, {"number_required", U"ui_error_number"}, {"unsigned_integer_required", U"ui_error_unsigned"}, {"positive_rect_required", U"ui_error_dimensions"}, {"positive_row_height_required", U"ui_error_dimensions"}, {"positive_tab_size_required", U"ui_error_dimensions"}, {"name_invalid", U"ui_error_name"}, {"duplicate_control_name", U"ui_error_duplicate"}, {"duplicate_tabpage_name", U"ui_error_duplicate"}, {"font_family_invalid", U"ui_error_font"}, {"title_font_family_invalid", U"ui_error_font"}, {"tab_font_family_invalid", U"ui_error_font"}, {"font_size_invalid", U"ui_error_font_size"}, {"title_font_size_invalid", U"ui_error_font_size"}, {"tab_font_size_invalid", U"ui_error_font_size"}, {"physical_scale_invalid", U"ui_error_scale"}, {"curvature_invalid", U"ui_error_curvature"}, {"property_type_mismatch", U"ui_error_invalid_value"}, {"invalid_reference_object", U"ui_error_invalid_value"}, {"position_invalid", U"ui_error_number"}, {"rotation_invalid", U"ui_error_number"}, {"reference_not_tracked", U"ui_error_tracking"}, {"unknown_reference_object", U"ui_error_tracking"}, {"service_request_timeout", U"ui_error_timeout"}, {"heartbeat_timeout", U"ui_error_timeout"}, {"service_startup_timeout", U"ui_error_timeout"}, {"service_disconnected", U"ui_error_connection"}, {"service_connection_failed", U"ui_error_connection"}, {"remote_service_unavailable", U"ui_error_connection"}, {"service_stopped", U"ui_error_connection"}, {"window_render_failed", U"ui_error_render"}, {"process_launch_failed", U"ui_error_launch"}, {"desktop_open_failed", U"ui_error_launch"}, {"invalid_drawing_image", U"ui_error_image"}, {"drawing_image_size_overflow", U"ui_error_image"}, {"invalid_base64", U"ui_error_image"}, {"grid_value_required", U"grid_value_required"}, {"grid_boolean_required", U"grid_boolean_required"}, {"grid_integer_required", U"grid_integer_required"}, {"grid_finite_number_required", U"grid_finite_number_required"}, {"grid_cell_type_mismatch", U"grid_cell_type_mismatch"}, {"grid_provider_read_only", U"grid_cell_read_only"}, {"grid_value_rejected", U"grid_value_rejected"}};
+        auto &language = language_pack::get_current();
+
+        for(const auto &[error_key, message_key] : MESSAGE_LIST)
+        {
+            if(key == error_key)
+            {
+                return language.get_text(message_key);
+            }
+        }
+
+        return language.get_text(U"ui_error_generic");
+    }
+
+    u32string get_user_error_message(const error_code &error)
+    {
+        auto &language = language_pack::get_current();
+
+        if(error == errc::permission_denied)
+        {
+            return language.get_text(U"ui_error_access");
+        }
+
+        if((error == errc::no_such_file_or_directory) || (error == errc::not_a_directory))
+        {
+            return language.get_text(U"ui_error_missing_file");
+        }
+
+        if(error == errc::no_space_on_device)
+        {
+            return language.get_text(U"ui_error_disk_full");
+        }
+
+        return language.get_text(U"ui_error_file");
+    }
+
+    u32string get_user_error_message(const exception &error)
+    {
+        if(auto failure = dynamic_cast<const engine_error *>(&error))
+        {
+            return get_user_error_message(get_language_key(failure->get_key()));
+        }
+
+        if(auto failure = dynamic_cast<const request_error *>(&error))
+        {
+            return get_user_error_message(failure->get_language_key());
+        }
+
+        if(auto failure = dynamic_cast<const localized_invalid_argument *>(&error))
+        {
+            return get_user_error_message(get_language_key(failure->get_language_key()));
+        }
+
+        if(auto failure = dynamic_cast<const localized_runtime_error *>(&error))
+        {
+            return get_user_error_message(get_language_key(failure->get_language_key()));
+        }
+
+        if(auto failure = dynamic_cast<const system_error *>(&error))
+        {
+            return get_user_error_message(failure->code());
+        }
+
+        return get_user_error_message();
     }
 }

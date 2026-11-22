@@ -86,7 +86,7 @@ class file_manager_window : public file_manager_window_ui
         {
             scan_request_t request;
             std::vector<entry_t> entry_list;
-            std::string error;
+            std::u32string error;
             bool opened = false;
         };
 

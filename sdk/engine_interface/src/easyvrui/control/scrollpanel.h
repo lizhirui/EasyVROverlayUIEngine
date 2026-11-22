@@ -3,6 +3,7 @@
 #include "engine_interface_api.h"
 #include "container_control.h"
 #include "event/event_container.h"
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -44,7 +45,10 @@ namespace easyvrui
             drag_axis_t drag_axis = drag_axis_t::none;
             double drag_pointer_start = 0.0;
             uint64_t drag_offset_start = 0u;
+            mutable std::optional<uint64_t> extent_revision;
+            mutable std::array<uint64_t, 2u> content_extent{};
 
+            const std::array<uint64_t, 2u> &get_content_extent_list() const;
             uint64_t get_content_extent(bool horizontal) const;
             uint64_t get_viewport_extent(bool horizontal) const;
             uint64_t get_maximum_offset(bool horizontal) const;

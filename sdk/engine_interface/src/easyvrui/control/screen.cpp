@@ -10,6 +10,7 @@ namespace easyvrui
 
     screen::screen(const u32string &name) : control(name, U"screen")
     {
+        set_background_color(0u);
     }
 
     uint64_t screen::get_screen_id() const

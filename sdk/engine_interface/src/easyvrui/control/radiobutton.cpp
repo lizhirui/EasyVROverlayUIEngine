@@ -14,6 +14,7 @@ namespace easyvrui
 
     radiobutton::radiobutton(const u32string &name) : text_control(name, U"radiobutton")
     {
+        set_background_color(0u);
     }
 
     bool radiobutton::is_focusable() const

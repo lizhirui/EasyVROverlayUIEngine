@@ -23,7 +23,7 @@
     "font_size_invalid": "字体大小必须是正整数",
     "physical_scale_invalid": "physical_scale必须是有限的正数倍率",
     "curvature_invalid": "曲率必须为非负数，窗口的总弧度必须小于一整圈",
-    "invalid_reference_object_type": "参考对象类型无效",
+    "invalid_reference_object": "参考对象类型无效",
     "startup_placement_invalid": "窗口启动定位无效或暂不可用",
     "invalid_rotation": "旋转值无效",
     "zero_direction": "方向向量不能为零",

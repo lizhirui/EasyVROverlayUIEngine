@@ -234,7 +234,7 @@ class shell_management::implementation
 
                 if(SUCCEEDED(SHGetIDListFromObject(item.get(), &raw_identity)))
                 {
-                    unique_ptr<ITEMIDLIST, decltype(&CoTaskMemFree)> identity(raw_identity, &CoTaskMemFree);
+                    unique_ptr<void, decltype(&CoTaskMemFree)> identity(raw_identity, &CoTaskMemFree);
                     found = SHGetFileInfoW(reinterpret_cast<LPCWSTR>(identity.get()), 0u, &information, sizeof(information), FLAG | SHGFI_PIDL) != 0u;
                 }
             }

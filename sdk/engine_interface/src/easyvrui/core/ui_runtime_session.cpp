@@ -686,7 +686,7 @@ namespace easyvrui
                 return pose_t{position, quat_t{rotation.at(0u).get<double>(), rotation.at(1u).get<double>(), rotation.at(2u).get<double>(), rotation.at(3u).get<double>()}.get_normalized()};
             };
 
-            unordered_map<uint64_t, set<reference_object_type_t>> available_mode_map;
+            unordered_map<uint64_t, set<reference_object_t>> available_mode_map;
 
             for(auto id : window_list)
             {
@@ -1217,7 +1217,7 @@ namespace easyvrui
             }
 
             auto &metadata = found->second.metadata;
-            const bool APPLY = ((encode_vec3(item->get_position()) == metadata.at(get_common_key(common_key_t::position))) && (encode_vec3(item->get_rotation()) == metadata.at(get_common_key(common_key_t::rotation)))) && (convert_u32str_to_str(get_reference_object_type_name(item->get_reference_object().type)) == metadata.at(get_common_key(common_key_t::reference)).get_ref<const string &>());
+            const bool APPLY = ((encode_vec3(item->get_position()) == metadata.at(get_common_key(common_key_t::position))) && (encode_vec3(item->get_rotation()) == metadata.at(get_common_key(common_key_t::rotation)))) && (convert_u32str_to_str(get_reference_object_name(item->get_reference_object())) == metadata.at(get_common_key(common_key_t::reference)).get_ref<const string &>());
 
             const bool CAPTURED = ranges::any_of(pointer_map, [id](const auto &entry)
             {
@@ -1321,7 +1321,7 @@ namespace easyvrui
                 auto focused_editor = focused ? focused->get_editor() : nullptr;
                 bool caret = (focused_editor && (owner && (get_id(*owner) == id))) ? blink : false;
                 const auto &reference = item->get_reference_object();
-                auto reference_name = get_reference_object_type_name(reference.type);
+                auto reference_name = get_reference_object_name(reference);
                 json metadata{{get_common_key(common_key_t::width), item->get_rect().width}, {get_common_key(common_key_t::height), item->get_rect().height}, {get_common_key(common_key_t::physical_scale), item->get_physical_scale()}, {get_common_key(common_key_t::curvature), item->get_curvature()}, {get_common_key(common_key_t::visible), item->get_visible()}, {get_common_key(common_key_t::enabled), item->get_enabled() && !blocked}, {get_common_key(common_key_t::auxiliary), item->get_auxiliary()}, {get_common_key(common_key_t::name), convert_u32str_to_str(item->get_name())}, {get_common_key(common_key_t::title), convert_u32str_to_str(item->get_title())}, {get_common_key(common_key_t::position), encode_vec3(item->get_position())}, {get_common_key(common_key_t::rotation), encode_vec3(item->get_rotation())}, {get_common_key(common_key_t::reference), convert_u32str_to_str(reference_name)}};
                 json metadata_delta = json::object();
 

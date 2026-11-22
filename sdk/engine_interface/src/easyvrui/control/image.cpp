@@ -14,6 +14,7 @@ namespace easyvrui
 
     image::image(const u32string &name) : control(name, U"image")
     {
+        set_background_color(0u);
     }
 
     const shared_ptr<const drawing_image> &image::get_source() const

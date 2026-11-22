@@ -1,5 +1,6 @@
 #include "designer_language.h"
 #include "application_support.h"
+#include "designer_error.h"
 #include <easyvrui.h>
 #include "designer_language_data.h"
 #include <json.hpp>
@@ -26,10 +27,13 @@ void designer_language::load_language(string_view code)
     }
 }
 
-designer_language::designer_language()
+designer_language::designer_language() : designer_language(easyvrui::get_preferred_ui_language().substr(0u, 2u))
+{
+}
+
+designer_language::designer_language(string_view code)
 {
     load_language("en");
-    string code = easyvrui::get_preferred_ui_language().substr(0u, 2u);
 
     if((code == "zh") || (code == "ja"))
     {
@@ -41,4 +45,24 @@ u32string designer_language::get_text(const u32string &key) const
 {
     auto found = text_map.find(key);
     return (found == text_map.end()) ? key : found->second;
+}
+
+u32string designer_language::get_error_text(const exception &error) const
+{
+    if(auto failure = dynamic_cast<const designer_error *>(&error))
+    {
+        auto found = text_map.find(failure->get_key());
+
+        if(failure->get_key().starts_with(U"designer_") && (found != text_map.end()))
+        {
+            return found->second;
+        }
+    }
+
+    if(dynamic_cast<const nlohmann::json::exception *>(&error) != nullptr)
+    {
+        return get_text(U"designer_invalid_file_data");
+    }
+
+    return easyvrui::get_user_error_message(error);
 }

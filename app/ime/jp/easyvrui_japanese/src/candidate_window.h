@@ -37,6 +37,8 @@ class candidate_window : public japanese_candidate_ui
         std::function<void(bool)> page_handler;
         std::function<void(bool)> ascii_handler;
         bool active = false;
+        bool physical = false;
+        bool composing = false;
         bool ascii_mode = false;
         uint64_t expanded_height = 0u;
         easyvrui::rectangle_t candidate_rectangle;
@@ -47,6 +49,7 @@ class candidate_window : public japanese_candidate_ui
         void button_mode_click();
         void initialize_header();
         void refresh_candidate_list(size_t count);
+        void update_visibility();
 
     public:
         candidate_window(candidate_window_configuration_t config = {});

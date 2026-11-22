@@ -318,6 +318,12 @@ void designer_render_context::outline_path(const drawing_path &path, uint32_t co
 
 void designer_render_context::render_window(const window &item)
 {
-    fill(get_rectangle(item), item.get_background_color());
+    uint32_t background = item.get_background_color();
+
+    if((background & render_style::COLOR_ALPHA_MASK) != 0u)
+    {
+        fill(get_rectangle(item), background);
+    }
+
     render_context::render_control(item);
 }

@@ -39,7 +39,7 @@ enum class error_key_t
     font_size_invalid,
     physical_scale_invalid,
     curvature_invalid,
-    invalid_reference_object_type,
+    invalid_reference_object,
     startup_placement_invalid,
     invalid_rotation,
     zero_direction,

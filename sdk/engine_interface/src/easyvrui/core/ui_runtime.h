@@ -15,7 +15,10 @@
 #include <string>
 #include <unordered_map>
 #include <type_traits>
+#include <utility>
 #include <vector>
+
+class text_engine;
 
 namespace easyvrui
 {
@@ -34,8 +37,7 @@ namespace easyvrui
     class window;
     class menubar;
     struct provider_info_t;
-    struct reference_object_t;
-    enum class reference_object_type_t;
+    enum class reference_object_t;
 
     enum class interaction_target_t
     {
@@ -47,6 +49,7 @@ namespace easyvrui
         move,
         rotate,
         resize,
+        scale,
         curvature_adjust
     };
 
@@ -59,12 +62,19 @@ namespace easyvrui
         double top = 0.0;
         interaction_target_t target = interaction_target_t::surface;
         bool blocked = false;
-        optional<reference_object_type_t> tracking_mode;
+        optional<reference_object_t> tracking_mode;
         optional<size_t> rotation_handle;
     };
 
     struct capture_state_t
     {
+        struct resize_state_t
+        {
+            rectangle_t rectangle;
+            pose_t anchor;
+            vec3_t point;
+        };
+
         uint64_t window = 0u;
         uint64_t control = 0u;
         interaction_target_t target = interaction_target_t::surface;
@@ -78,8 +88,9 @@ namespace easyvrui
         bool scrollbar_drag = false;
         bool backside = false;
         double curvature = 0.0;
-        optional<reference_object_type_t> tracking_mode;
+        optional<reference_object_t> tracking_mode;
         optional<size_t> rotation_handle;
+        optional<resize_state_t> resize;
     };
 
     struct pointer_state_t
@@ -102,6 +113,7 @@ namespace easyvrui
     class ui_runtime
     {
         private:
+            friend class text_editor;
             friend class dialog_context;
             friend class control_base;
             friend class window;
@@ -166,6 +178,7 @@ namespace easyvrui
             double get_pointer_handle_speed(const u32string &hand) const;
             static double get_maximum_handle_curvature(double physical_width);
             void set_window_physical_width(window &item, double physical_width);
+            void update_window_size(window &item, const capture_state_t &capture, const pose_t &reference, const vec3_t &point);
             void update_pointer_handle(const u32string &hand, double amount);
             shared_ptr<control> get_pointer_scroll_target(const u32string &hand) const;
             bool get_has_pointer_scroll() const;
@@ -182,12 +195,16 @@ namespace easyvrui
             void append_descendant_list(const container_control &parent, vector<control *> &result) const;
             void clear_hover(const u32string &hand);
             void cancel_title_interaction(window &item);
+            void cancel_window_gesture(window &item, interaction_target_t target);
+            static bool is_window_gesture(interaction_target_t target);
             void change_transform(window &item, const pose_t &local, const u32string &reason);
             void apply_startup_result(const json &value);
             optional<pose_t> get_startup_center(const window &item, const pose_t &head) const;
             bool apply_startup_position(window &item);
             void dispose(shared_ptr<control_base> item);
-            void change_text_selection(control &item, uint64_t anchor, uint64_t active_position);
+            ::text_engine &get_text_engine();
+            std::pair<uint64_t, bool> get_text_hit(const control &item, double x, double y) const;
+            void change_text_selection(control &item, uint64_t anchor, uint64_t active_position, bool at_wrapped_end = false);
             void move_tab_focus(bool reverse);
             void dispatch_message(const json &message);
             void finish_input_hide(const json &response);
@@ -349,7 +366,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API int64_t get_item_at(const item_control &item, double x, double y) const;
             ENGINE_INTERFACE_API void hide(window &item);
             ENGINE_INTERFACE_API void close(shared_ptr<window> item, dialog_result_t result, const u32string &reason, bool force, reply respond = {});
-            ENGINE_INTERFACE_API void reparent(window &item, const reference_object_t &reference_object, bool keep_world);
+            ENGINE_INTERFACE_API void reparent(window &item, reference_object_t reference_object, bool keep_world);
             ENGINE_INTERFACE_API void cancel_window(uint64_t id, bool preserve_focus = false);
             ENGINE_INTERFACE_API void cancel_control(uint64_t id);
             ENGINE_INTERFACE_API void release(const u32string &hand, bool cancelled);

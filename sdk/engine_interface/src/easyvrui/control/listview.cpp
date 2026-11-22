@@ -117,9 +117,9 @@ namespace easyvrui
         auto retained = get_retained_owner();
         column_offset.resize(column_list.get_size() + size_t{1u});
 
-        for(size_t index = 0u;index < column_list.get_size();index++)
+        for(size_t column_index = 0u;column_index < column_list.get_size();column_index++)
         {
-            column_offset[index + size_t{1u}] = column_offset[index] + column_list[index]->get_width();
+            column_offset[column_index + size_t{1u}] = column_offset[column_index] + column_list[column_index]->get_width();
         }
 
         refresh_layout();
@@ -465,8 +465,8 @@ namespace easyvrui
 
             if(column && (hover_column == column))
             {
-                listview_column_event_args_t event{{}, column_list[*column], *column};
-                on_column_click.call(*this, event);
+                listview_column_event_args_t column_event{{}, column_list[*column], *column};
+                on_column_click.call(*this, column_event);
             }
             else if((row && (hover_row == row)) && ((*row) < item_list.get_size()))
             {
@@ -482,8 +482,8 @@ namespace easyvrui
 
                     if(item_list.contains(*clicked))
                     {
-                        listview_item_event_args_t event{{}, clicked, item_list.get_index(*clicked)};
-                        on_row_double_click.call(*this, event);
+                        listview_item_event_args_t row_event{{}, clicked, item_list.get_index(*clicked)};
+                        on_row_double_click.call(*this, row_event);
                     }
                 }
                 else
@@ -651,6 +651,7 @@ namespace easyvrui
 
     listview::listview(const u32string &name) : selection_control(name, U"listview"), column_list(*this), item_list(*this)
     {
+        set_background_color(render_style::INPUT_BACKGROUND_COLOR);
     }
 
     listview_column_collection &listview::get_column_list()

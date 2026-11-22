@@ -12,7 +12,7 @@ class toolbar_demo_page;
 class translator_window : public translator_window_ui
 {
     private:
-        static constexpr std::array<easyvrui::reference_object_type_t, 5u> FRAME_ORDER{easyvrui::reference_object_type_t::world, easyvrui::reference_object_type_t::left, easyvrui::reference_object_type_t::right, easyvrui::reference_object_type_t::head, easyvrui::reference_object_type_t::body};
+        static constexpr std::array<easyvrui::reference_object_t, 5u> FRAME_ORDER{easyvrui::reference_object_t::world, easyvrui::reference_object_t::left, easyvrui::reference_object_t::right, easyvrui::reference_object_t::head, easyvrui::reference_object_t::body};
         int64_t sorted_column = -1;
         bool sort_ascending = true;
         std::unique_ptr<toolbar_demo_page> toolbar_behavior;
@@ -27,6 +27,6 @@ class translator_window : public translator_window_ui
     public:
         explicit translator_window(const std::u32string &name);
         ~translator_window() override;
-        virtual void select_reference_object(const easyvrui::reference_object_t &reference);
+        virtual void select_reference_object(easyvrui::reference_object_t reference);
         virtual easyvrui::button &get_screen_viewer_button() const;
 };

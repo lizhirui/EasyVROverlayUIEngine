@@ -1,4 +1,8 @@
 {
+    "manifest_unavailable": "アプリのマニフェストを読み取れません。存在するファイルを選択してください。",
+    "manifest_invalid": "英語名と起動方法を持つ有効なEasyVRUIアプリのマニフェストを選択してください。",
+    "manifest_launch_missing": "マニフェストに指定されたプログラムまたはスクリプトが見つかりません。",
+    "manifest_already_added": "同じIDのアプリが既に一覧にあります。",
     "apps": "アプリ",
     "refresh": "更新",
     "online": "ネット：接続中",
@@ -9,6 +13,7 @@
     "failed": "起動失敗: ",
     "unavailable": "件を読み込めません",
     "add_app": "アプリを追加",
-    "remove_app": "アプリを削除",
+    "remove_app": "アプリ削除",
+    "done": "完了",
     "application_rejected": "マニフェストが無効か登録済み、またはユーザー一覧の項目ではありません。"
 }

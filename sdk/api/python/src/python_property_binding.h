@@ -15,7 +15,7 @@
 #include <variant>
 #include <vector>
 
-using python_property_value_t = std::variant<std::monostate, std::u32string, uint32_t, uint64_t, int32_t, int64_t, double, bool, std::vector<uint32_t>, std::vector<uint64_t>, std::vector<int32_t>, std::vector<int64_t>, std::vector<double>, std::vector<std::u32string>, std::list<uint32_t>, std::list<std::u32string>, easyvrui::font_t, easyvrui::rectangle_t, easyvrui::vec3_t, easyvrui::reference_object_t, easyvrui::tab_position_t, std::set<easyvrui::reference_object_type_t>, easyvrui::grid_selection_mode_t, easyvrui::startup_position_t>;
+using python_property_value_t = std::variant<std::monostate, std::u32string, uint32_t, uint64_t, int32_t, int64_t, double, bool, std::vector<uint32_t>, std::vector<uint64_t>, std::vector<int32_t>, std::vector<int64_t>, std::vector<double>, std::vector<std::u32string>, std::list<uint32_t>, std::list<std::u32string>, easyvrui::font_t, easyvrui::rectangle_t, easyvrui::vec3_t, easyvrui::reference_object_t, easyvrui::tab_position_t, std::set<easyvrui::reference_object_t>, easyvrui::grid_selection_mode_t, easyvrui::startup_position_t>;
 
 class python_property_binding
 {
@@ -24,7 +24,6 @@ class python_property_binding
         static pybind11::object convert_json_scalar(const nlohmann::json &value);
 
     public:
-        static pybind11::object get_reference_value(const easyvrui::reference_object_t &value);
         static easyvrui::tab_position_t get_tab_position(pybind11::handle value);
         static easyvrui::startup_position_t get_startup_position(pybind11::handle value);
         static easyvrui::reference_object_t get_reference(pybind11::handle value);

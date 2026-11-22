@@ -14,6 +14,7 @@
 #include "designer_toolbox_icon.h"
 #include "designer_render_context.h"
 #include "document/design_serialization.h"
+#include "driver/design_file.h"
 #include "export/design_exporter.h"
 #include "propertygrid.h"
 #include <easyvrui.h>
@@ -85,6 +86,9 @@ class designer_window::implementation
             shared_ptr<document_page> page;
             shared_ptr<window> preview;
             uint64_t preview_close_subscription = 0u;
+            unordered_map<uint64_t, weak_ptr<control>> runtime_control_map;
+            unordered_map<uint64_t, vector<designer_property_t>> runtime_snapshot;
+            bool runtime_locked = false;
         };
 
         class refresh_guard
@@ -154,6 +158,12 @@ class designer_window::implementation
         double toolbox_drag_top = 0.0;
         shared_ptr<control> toolbox_drag_preview;
         weak_ptr<design_surface> toolbox_drag_surface;
+        weak_ptr<control> watched_runtime_control;
+        vector<function<void()>> runtime_unsubscribe_list;
+        vector<designer_property_t> displayed_runtime_property_list;
+        uint64_t runtime_revision = 0u;
+        bool runtime_refresh_pending = false;
+        uint64_t owner_close_subscription = 0u;
 
         static u32string get_number_text(uint64_t value)
         {
@@ -251,8 +261,16 @@ class designer_window::implementation
 
         void stop_preview(document_view_t &document_view)
         {
+            if(get_active_view() == &document_view)
+            {
+                clear_runtime_subscription();
+            }
+
             auto preview = document_view.preview;
             document_view.preview.reset();
+            document_view.runtime_control_map.clear();
+            document_view.runtime_snapshot.clear();
+            document_view.runtime_locked = false;
 
             if(preview)
             {
@@ -264,6 +282,272 @@ class designer_window::implementation
                     preview->close(true);
                 }
             }
+        }
+
+        void clear_runtime_subscription()
+        {
+            for(const auto &unsubscribe : runtime_unsubscribe_list)
+            {
+                unsubscribe();
+            }
+
+            runtime_unsubscribe_list.clear();
+            watched_runtime_control.reset();
+            runtime_refresh_pending = false;
+            runtime_revision++;
+        }
+
+        void queue_runtime_refresh()
+        {
+            if(runtime_refresh_pending)
+            {
+                return;
+            }
+
+            runtime_refresh_pending = true;
+            uint64_t revision = runtime_revision;
+
+            defer([this, revision]()
+            {
+                if(runtime_revision != revision)
+                {
+                    return;
+                }
+
+                runtime_refresh_pending = false;
+                auto view = get_active_view();
+
+                if((view && view->preview) && !view->preview->get_closed())
+                {
+                    refresh_runtime_properties(*view);
+                }
+            });
+        }
+
+        template <typename argument_type>
+        void watch_runtime_event(const shared_ptr<control> &item, event_container<argument_type> &signal)
+        {
+            uint64_t id = signal.add([this, token = weak_ptr<uint8_t>(lifetime)](control_base &, argument_type &)
+            {
+                if(!token.expired())
+                {
+                    queue_runtime_refresh();
+                }
+            });
+
+            runtime_unsubscribe_list.push_back([weak = weak_ptr<control>(item), source = &signal, id]()
+            {
+                if(auto retained = weak.lock())
+                {
+                    source->remove(id);
+                }
+            });
+        }
+
+        void watch_runtime_control(const shared_ptr<control> &item)
+        {
+            if((item || runtime_unsubscribe_list.empty()) && (watched_runtime_control.lock() == item))
+            {
+                return;
+            }
+
+            clear_runtime_subscription();
+
+            if(!item)
+            {
+                return;
+            }
+
+            watched_runtime_control = item;
+            watch_runtime_event(item, item->on_property_changed);
+            watch_runtime_event(item, item->on_disposed);
+
+            if(auto picture = dynamic_pointer_cast<image>(item))
+            {
+                watch_runtime_event(item, picture->on_source_changed);
+            }
+            else if(auto surface = dynamic_pointer_cast<window>(item))
+            {
+                watch_runtime_event(item, surface->on_icon_changed);
+            }
+            else if(auto tree = dynamic_pointer_cast<treeview>(item))
+            {
+                watch_runtime_event(item, tree->on_selection_changed);
+                watch_runtime_event(item, tree->on_node_list_changed);
+            }
+            else if(auto table = dynamic_pointer_cast<grid>(item))
+            {
+                watch_runtime_event(item, table->on_selection_changed);
+                watch_runtime_event(item, table->on_column_list_changed);
+            }
+            else if(auto list = dynamic_pointer_cast<listview>(item))
+            {
+                watch_runtime_event(item, list->on_column_list_changed);
+                watch_runtime_event(item, list->on_item_list_changed);
+            }
+            else if(auto tabs = dynamic_pointer_cast<tabcontrol>(item))
+            {
+                watch_runtime_event(item, tabs->on_page_added);
+                watch_runtime_event(item, tabs->on_page_removed);
+            }
+            else if(auto container = dynamic_pointer_cast<container_control>(item))
+            {
+                watch_runtime_event(item, container->on_control_added);
+                watch_runtime_event(item, container->on_control_removed);
+
+                if(auto menu_item = dynamic_pointer_cast<menuitem>(item))
+                {
+                    watch_runtime_event(item, menu_item->on_icon_changed);
+                }
+            }
+        }
+
+        uint64_t get_runtime_selection(const document_view_t &view) const
+        {
+            const auto &selection = view.page->get_surface()->get_selection_list();
+            return selection.empty() ? view.document->get_root().key : selection.front();
+        }
+
+        void toggle_runtime_lock()
+        {
+            auto view = get_active_view();
+
+            if((!view || !view->preview) || view->preview->get_closed())
+            {
+                return;
+            }
+
+            if(!view->runtime_locked)
+            {
+                unordered_map<uint64_t, vector<designer_property_t>> snapshot;
+
+                for(const auto &[key, weak] : view->runtime_control_map)
+                {
+                    if(auto item = weak.lock(); item && !item->get_disposed())
+                    {
+                        snapshot.emplace(key, registry->get_property_list(*item, true));
+                    }
+                }
+
+                view->runtime_snapshot = move(snapshot);
+            }
+            else
+            {
+                view->runtime_snapshot.clear();
+            }
+
+            view->runtime_locked = !view->runtime_locked;
+            refresh_runtime_properties(*view);
+        }
+
+        static bool get_is_same_asset(const shared_ptr<const drawing_image> &first, const shared_ptr<const drawing_image> &second)
+        {
+            return (first == second) || ((first && second) && (((first->get_width() == second->get_width()) && (first->get_height() == second->get_height())) && (first->get_pixel_data() == second->get_pixel_data())));
+        }
+
+        static u32string encode_runtime_asset(const shared_ptr<const drawing_image> &image, bool icon)
+        {
+            if(!image)
+            {
+                return {};
+            }
+
+            if(icon)
+            {
+                return form_designer_support::convert_str_to_u32str(form_designer_support::encode_base64(image->encode_ico()));
+            }
+
+            return form_designer_support::convert_str_to_u32str(form_designer_support::encode_base64(design_file::encode_bitmap(*image)));
+        }
+
+        void refresh_runtime_properties(document_view_t &view)
+        {
+            uint64_t key = get_runtime_selection(view);
+            auto found = view.runtime_control_map.find(key);
+            auto item = (found == view.runtime_control_map.end()) ? shared_ptr<control>{} : found->second.lock();
+
+            if(item && item->get_disposed())
+            {
+                item.reset();
+            }
+
+            watch_runtime_control(view.runtime_locked ? shared_ptr<control>{} : item);
+            displayed_runtime_property_list.clear();
+
+            if(view.runtime_locked)
+            {
+                auto stored = view.runtime_snapshot.find(key);
+
+                if(stored != view.runtime_snapshot.end())
+                {
+                    displayed_runtime_property_list = stored->second;
+                }
+            }
+            else if(item)
+            {
+                displayed_runtime_property_list = registry->get_property_list(*item, true);
+            }
+
+            if(auto design = view.page->get_surface()->get_preview_control(key); design && view.document->contains_node(key))
+            {
+                const auto &node = view.document->get_node(key);
+                auto design_list = registry->get_property_list(*design, true);
+                const auto &definition_list = registry->get_property_definition_list(node.type);
+
+                for(auto &property : displayed_runtime_property_list)
+                {
+                    auto definition = ranges::find(definition_list, property.name, &designer_property_definition_t::name);
+                    auto counterpart = ranges::find(design_list, property.name, &designer_property_t::name);
+
+                    if(((((definition == definition_list.end()) || !definition->persisted) || definition->read_only) || !definition->setter) || (counterpart == design_list.end()))
+                    {
+                        continue;
+                    }
+
+                    if(property.role == designer_property_role_t::asset)
+                    {
+                        property.design_value = get_is_same_asset(property.runtime_asset, counterpart->runtime_asset) ? property.value : design_property_value_t{};
+                    }
+                    else
+                    {
+                        property.design_value = node.property_map.contains(property.name) ? node.property_map.get_value(property.name) : counterpart->value;
+                    }
+                }
+            }
+
+            uint64_t preview_id = view.preview->get_id();
+
+            grid_property->set_runtime_source(displayed_runtime_property_list, {preview_id, key}, view.runtime_locked, [this, token = weak_ptr<uint8_t>(lifetime)]()
+            {
+                if(!token.expired())
+                {
+                    toggle_runtime_lock();
+                }
+            },
+
+            [this, token = weak_ptr<uint8_t>(lifetime), preview_id, key](const u32string &name, design_property_value_t value, const string &field, u32string &error)
+            {
+                auto current = token.expired() ? nullptr : get_active_view();
+
+                if(((!current || !current->preview) || (current->preview->get_closed() || (current->preview->get_id() != preview_id))) || (get_runtime_selection(*current) != key))
+                {
+                    return false;
+                }
+
+                auto property = ranges::find(displayed_runtime_property_list, name, &designer_property_t::name);
+
+                if((property == displayed_runtime_property_list.end()) || !property->design_value)
+                {
+                    return false;
+                }
+
+                if(property->role == designer_property_role_t::asset)
+                {
+                    value = encode_runtime_asset(property->runtime_asset, property->type == designer_value_type_t::icon);
+                }
+
+                return write_selected_property(name, move(value), error, field, key);
+            });
         }
 
         shared_ptr<tree_node> create_tree_node(const design_node_t &node)
@@ -374,6 +658,7 @@ class designer_window::implementation
 
             refresh_guard guard(refreshing);
             auto document_view = get_active_view();
+            bool running = (document_view && document_view->preview) && !document_view->preview->get_closed();
             tree_node_map.clear();
             vector<designer_property_t> property_list;
             vector<uint64_t> source_id_list;
@@ -403,6 +688,11 @@ class designer_window::implementation
                 {
                     uint64_t key = selected.front();
                     owner.treeview_object->set_selected_node(tree_node_map.at(key));
+                }
+
+                if((!running && !selected.empty()) && document_view->document->contains_node(selected.front()))
+                {
+                    uint64_t key = selected.front();
                     const auto &node = document_view->document->get_node(key);
                     auto item = document_view->page->get_surface()->get_preview_control(key);
                     property_list = registry->get_property_list(*item);
@@ -495,15 +785,41 @@ class designer_window::implementation
                 owner.treeview_object->get_node_list().clear();
             }
 
-            grid_property->set_source(property_list, [this](const u32string &name, design_property_value_t value, const string &field, u32string &error)
+            if(running)
             {
-                return set_selected_property(name, move(value), error, field);
-            },
-            source_id_list);
+                refresh_runtime_properties(*document_view);
+            }
+            else
+            {
+                clear_runtime_subscription();
+                displayed_runtime_property_list.clear();
+
+                grid_property->set_source(property_list, [this](const u32string &name, design_property_value_t value, const string &field, u32string &error)
+                {
+                    return set_selected_property(name, move(value), error, field);
+                },
+                source_id_list);
+            }
 
             if(grid_property->get_rect().width < grid_property->get_minimum_width(grid_property->get_rect().height))
             {
                 update_layout();
+            }
+
+            auto update_enabled = [document_view](const auto &command_map)
+            {
+                for(const auto &[command, item] : command_map)
+                {
+                    item->set_enabled(document_view || ((((command == U"file") || (command == U"new_file")) || (command == U"open_file")) || (command == U"exit")));
+                }
+            };
+
+            update_enabled(command_item_map);
+            update_enabled(command_button_map);
+
+            for(const auto &item : toolbox_button_list)
+            {
+                item->set_enabled(document_view != nullptr);
             }
 
             command_item_map.at(U"undo")->set_enabled((document_view != nullptr) && document_view->document->get_can_undo());
@@ -548,7 +864,7 @@ class designer_window::implementation
 
         void report_error(const exception &error)
         {
-            show_error_message(form_designer_support::convert_str_to_u32str(get_error_message(error)));
+            show_error_message(language.get_error_text(error));
         }
 
         void refresh_document(document_view_t &document_view)
@@ -607,7 +923,7 @@ class designer_window::implementation
                     return;
                 }
 
-                auto title = language.get_text(move_file_requested ? U"move_file" : (save ? U"save_as" : U"open_file"));
+                auto dialog_title = language.get_text(move_file_requested ? U"move_file" : (save ? U"save_as" : U"open_file"));
                 vector<file_filter_t> filter_list{{language.get_text(U"design_file_filter"), {U"*.easyvruifrm"}}, {language.get_text(U"all_file_filter"), {U"*.*"}}};
                 auto initial_directory = configuration.get_last_directory();
 
@@ -643,11 +959,11 @@ class designer_window::implementation
                     if(save)
                     {
                         auto confirm_text = move_file_requested ? language.get_text(U"move") : u32string{};
-                        selected = file_save_dialog(title, *directory, filename, filter_list, *filter_index, U"easyvruifrm", !move_file_requested, confirm_text, target.get(), directory_changed, filter_changed);
+                        selected = file_save_dialog(dialog_title, *directory, filename, filter_list, *filter_index, U"easyvruifrm", !move_file_requested, confirm_text, target.get(), directory_changed, filter_changed);
                     }
                     else
                     {
-                        auto selection = file_open_dialog(title, *directory, filename, filter_list, *filter_index, false, {}, target.get(), directory_changed, filter_changed);
+                        auto selection = file_open_dialog(dialog_title, *directory, filename, filter_list, *filter_index, false, {}, target.get(), directory_changed, filter_changed);
 
                         if(!selection.empty())
                         {
@@ -684,9 +1000,14 @@ class designer_window::implementation
 
                     error_code error;
                     bool exists = filesystem::exists(*selected, error);
-                    FORM_DESIGNER_REQUIRE(!error, error_key_t::operation_failed, error.message());
-                    bool same = exists && filesystem::equivalent(document->get_path(), *selected, error);
-                    FORM_DESIGNER_REQUIRE(!error, error_key_t::operation_failed, error.message());
+                    bool same = (!error && exists) && filesystem::equivalent(document->get_path(), *selected, error);
+
+                    if(error)
+                    {
+                        close_requested = false;
+                        show_error_message(get_user_error_message(error));
+                        return;
+                    }
 
                     if(!exists || same)
                     {
@@ -719,6 +1040,15 @@ class designer_window::implementation
                         path += ".easyvruifrm";
                     }
 
+                    auto reason = design_document::get_save_error(path);
+
+                    if(!reason.empty())
+                    {
+                        close_requested = false;
+                        show_error_message(language.get_text(reason));
+                        return;
+                    }
+
                     if(move_file_requested)
                     {
                         document->move_file(path);
@@ -732,7 +1062,10 @@ class designer_window::implementation
                 }
                 else
                 {
-                    open_document(path);
+                    if(!open_document(path, true))
+                    {
+                        return;
+                    }
                 }
 
                 if(continuation)
@@ -985,12 +1318,9 @@ class designer_window::implementation
                 });
             };
 
-            document_view.page->get_surface()->on_error += [this](control_base &, render_error_event_args_t &event)
+            document_view.page->get_surface()->on_error += [this](control_base &, render_error_event_args_t &)
             {
-                if(!event.message.empty())
-                {
-                    show_error_message(form_designer_support::convert_str_to_u32str(event.message));
-                }
+                show_error_message(language.get_text(U"designer_preview_failed"));
             };
 
             refreshing = true;
@@ -1354,6 +1684,14 @@ class designer_window::implementation
                 return;
             }
 
+            auto reason = document->get_rename_error(key, *selected);
+
+            if(!reason.empty())
+            {
+                show_error_message(language.get_text(reason));
+                return;
+            }
+
             document->rename_node(key, *selected);
             refresh_all_document(document);
         }
@@ -1409,7 +1747,16 @@ class designer_window::implementation
 
             prepare_document(document, [this, document, python]()
             {
-                export_model(*document, document->get_path().parent_path(), python);
+                auto directory = document->get_path().parent_path();
+                error_code error;
+
+                if(!filesystem::is_directory(directory, error))
+                {
+                    show_error_message(language.get_text(U"designer_save_directory_missing"));
+                    return;
+                }
+
+                export_model(*document, directory, python);
                 auto target = get_dialog_owner();
 
                 if(target)
@@ -1434,17 +1781,31 @@ class designer_window::implementation
             }
 
             stop_preview(*found);
-            auto preview = found->page->get_surface()->create_preview_window();
+            auto preview = found->page->get_surface()->create_preview_window(&found->runtime_control_map);
             found->preview = preview;
             weak_ptr<uint8_t> token = lifetime;
 
-            found->preview_close_subscription = preview->on_closed.add([this, token](control_base &, event_args_t &)
+            found->preview_close_subscription = preview->on_closed.add([this, token, preview_id = preview->get_id()](control_base &, event_args_t &)
             {
                 if(!token.expired())
                 {
-                    defer([this]()
+                    defer([this, preview_id]()
                     {
-                        refresh_preview_command();
+                        auto view = ranges::find_if(document_list, [preview_id](const document_view_t &entry)
+                        {
+                            return entry.preview && (entry.preview->get_id() == preview_id);
+                        });
+
+                        if(view != document_list.end())
+                        {
+                            bool active = get_active_view() == &(*view);
+                            stop_preview(*view);
+
+                            if(active)
+                            {
+                                refresh_inspector();
+                            }
+                        }
                     });
                 }
             });
@@ -1460,7 +1821,7 @@ class designer_window::implementation
                 throw;
             }
 
-            refresh_preview_command();
+            refresh_inspector();
         }
 
         void toggle_preview()
@@ -1475,7 +1836,7 @@ class designer_window::implementation
             if(document_view->preview && !document_view->preview->get_closed())
             {
                 stop_preview(*document_view);
-                refresh_preview_command();
+                refresh_inspector();
                 return;
             }
 
@@ -1899,7 +2260,7 @@ class designer_window::implementation
                 }
                 catch(const exception &failure)
                 {
-                    error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
+                    error = language.get_error_text(failure);
                     return false;
                 }
             });
@@ -1950,7 +2311,7 @@ class designer_window::implementation
                 catch(const exception &failure)
                 {
                     document->rollback_transaction();
-                    error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
+                    error = language.get_error_text(failure);
                     return false;
                 }
             });
@@ -1986,7 +2347,7 @@ class designer_window::implementation
                 }
                 catch(const exception &failure)
                 {
-                    error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
+                    error = language.get_error_text(failure);
                     return false;
                 }
             });
@@ -2029,7 +2390,7 @@ class designer_window::implementation
                 }
                 catch(const exception &failure)
                 {
-                    error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
+                    error = language.get_error_text(failure);
                     return false;
                 }
             });
@@ -2112,7 +2473,7 @@ class designer_window::implementation
                 }
                 catch(const exception &failure)
                 {
-                    error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
+                    error = language.get_error_text(failure);
                     return false;
                 }
             });
@@ -2189,7 +2550,7 @@ class designer_window::implementation
                 }
                 catch(const exception &failure)
                 {
-                    error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
+                    error = language.get_error_text(failure);
                     return false;
                 }
             });
@@ -2457,6 +2818,22 @@ class designer_window::implementation
                 }
             };
 
+            owner_close_subscription = owner.on_closed.add([this, token = weak_ptr<uint8_t>(lifetime)](control_base &, event_args_t &)
+            {
+                if(token.expired())
+                {
+                    return;
+                }
+
+                clear_runtime_subscription();
+                displayed_runtime_property_list.clear();
+
+                for(auto &view : document_list)
+                {
+                    stop_preview(view);
+                }
+            });
+
             weak_ptr<uint8_t> layout_lifetime = lifetime;
 
             for(const auto &divider : {owner.splitter_workspace, owner.splitter_navigation, owner.splitter_editor})
@@ -2495,13 +2872,15 @@ class designer_window::implementation
         {
             create_interface();
             owner.set_title(language.get_text(U"title"));
-            create_document();
+            refresh_inspector();
         }
 
         ~implementation()
         {
             cancel_toolbox_drag();
+            clear_runtime_subscription();
             lifetime.reset();
+            owner.on_closed.remove(owner_close_subscription);
             owner.on_closing.clear();
             owner.on_size_changed.clear();
             owner.treeview_object->on_selection_changed.clear();
@@ -2569,7 +2948,7 @@ class designer_window::implementation
             add_document(make_shared<design_document>(U"form_window_" + get_number_text(next_document)));
         }
 
-        void open_document(const filesystem::path &path)
+        bool open_document(const filesystem::path &path, bool user_selection = false)
         {
             filesystem::path normalized = filesystem::weakly_canonical(path);
 
@@ -2580,14 +2959,30 @@ class designer_window::implementation
                 if(!existing.empty() && (filesystem::weakly_canonical(existing) == normalized))
                 {
                     owner.tabcontrol_document->set_selected_index(static_cast<int64_t>(index));
-                    return;
+                    return true;
                 }
             }
 
             auto document = make_shared<design_document>();
-            document->load(path);
+
+            if(user_selection)
+            {
+                auto reason = document->load_for_designer(path);
+
+                if(!reason.empty())
+                {
+                    show_error_message(language.get_text(reason));
+                    return false;
+                }
+            }
+            else
+            {
+                document->load(path);
+            }
+
             configuration.set_last_directory(filesystem::absolute(path).parent_path());
             add_document(move(document));
+            return true;
         }
 
         void save_document(const filesystem::path &path)
@@ -2614,30 +3009,62 @@ class designer_window::implementation
 
         bool set_selected_property(const u32string &name, design_property_value_t value, u32string &error, const string &field)
         {
+            if(get_is_preview_running())
+            {
+                error = language.get_text(U"runtime_inspector_read_only");
+                return false;
+            }
+
+            return write_selected_property(name, move(value), error, field);
+        }
+
+        bool write_selected_property(const u32string &name, design_property_value_t value, u32string &error, const string &field, optional<uint64_t> target = {})
+        {
             auto document_view = get_active_view();
 
-            if((document_view == nullptr) || document_view->page->get_surface()->get_selection_list().empty())
+            if((document_view == nullptr) || (!target && document_view->page->get_surface()->get_selection_list().empty()))
             {
+                error = language.get_text(U"designer_missing_selection");
                 return false;
             }
 
             auto document = document_view->document;
-            auto selected = document_view->page->get_surface()->get_selection_list();
+            auto selected = target ? vector<uint64_t>{*target} : document_view->page->get_surface()->get_selection_list();
+
+            if(document->get_transaction_active())
+            {
+                error = language.get_text(U"designer_transaction");
+                return false;
+            }
+
             document->begin_transaction();
+
+            auto reject = [&](const u32string &reason)
+            {
+                error = language.get_text(reason);
+                document->rollback_transaction();
+                return false;
+            };
 
             try
             {
                 for(uint64_t key : selected)
                 {
+                    auto actual = document_view->page->get_surface()->get_preview_control(key);
+
+                    if(!actual)
+                    {
+                        return reject(U"designer_missing_selection");
+                    }
+
                     if(name != U"menu_enabled")
                     {
-                        auto actual = document_view->page->get_surface()->get_preview_control(key);
                         auto property_list = registry->get_property_list(*actual);
                         auto descriptor = ranges::find(property_list, name, &designer_property_t::name);
 
                         if((descriptor == property_list.end()) || descriptor->read_only)
                         {
-                            throw designer_error(U"designer_property", "descriptor exists and is writable");
+                            return reject(U"readonly");
                         }
                     }
 
@@ -2645,9 +3072,9 @@ class designer_window::implementation
                     {
                         const auto &node = document->get_node(key);
 
-                        if(registry->get_registration(node.type).node_type != designer_node_type_t::surface)
+                        if((registry->get_registration(node.type).node_type != designer_node_type_t::surface) || !holds_alternative<bool>(value))
                         {
-                            throw designer_error(U"designer_property", "node.type == window");
+                            return reject(U"designer_property_value");
                         }
 
                         optional<uint64_t> menu_key;
@@ -2661,17 +3088,24 @@ class designer_window::implementation
                             }
                         }
 
-                        bool menu_enabled = get<bool>(value);
+                        const auto *menu_enabled = get_if<bool>(&value);
 
-                        if(menu_enabled && !menu_key)
+                        if(menu_enabled == nullptr)
                         {
-                            document->add_control(key, registry->get_type_name(designer_node_type_t::menu), U"menubar_main", registry->get_registration(document->get_node(key).type).collection_name);
+                            return reject(U"designer_property_type");
                         }
-                        else if(!menu_enabled && menu_key)
+
+                        if(*menu_enabled && !menu_key)
+                        {
+                            const auto &collection = registry->get_registration(node.type).collection_name;
+                            auto menu_name = get_unique_name(*document, key, U"menubar_main", collection);
+                            document->add_control(key, registry->get_type_name(designer_node_type_t::menu), menu_name, collection);
+                        }
+                        else if(!*menu_enabled && menu_key)
                         {
                             document->set_property(*menu_key, registry->get_property_name(document->get_node(*menu_key).type, designer_property_role_t::visibility), false);
                         }
-                        else if(menu_enabled && menu_key)
+                        else if(*menu_enabled && menu_key)
                         {
                             document->set_property(*menu_key, registry->get_property_name(document->get_node(*menu_key).type, designer_property_role_t::visibility), true);
                         }
@@ -2680,10 +3114,24 @@ class designer_window::implementation
                     {
                         if(selected.size() != size_t{1u})
                         {
-                            throw designer_error(U"designer_single_selection", "selection_list.size() == 1u");
+                            return reject(U"designer_single_selection");
                         }
 
-                        document->rename_node(key, get<u32string>(value));
+                        auto text = get_if<u32string>(&value);
+
+                        if(!text)
+                        {
+                            return reject(U"designer_invalid_name");
+                        }
+
+                        auto reason = document->get_rename_error(key, *text);
+
+                        if(!reason.empty())
+                        {
+                            return reject(reason);
+                        }
+
+                        document->rename_node(key, *text);
                     }
                     else
                     {
@@ -2700,7 +3148,7 @@ class designer_window::implementation
                             }
                             else
                             {
-                                auto property_list = registry->get_property_list(*document_view->page->get_surface()->get_preview_control(key));
+                                auto property_list = registry->get_property_list(*actual);
 
                                 auto found = ranges::find_if(property_list, [&name](const designer_property_t &property)
                                 {
@@ -2709,7 +3157,7 @@ class designer_window::implementation
 
                                 if(found == property_list.end())
                                 {
-                                    throw designer_error(U"designer_property", "property != property_list.end()");
+                                    return reject(U"designer_property");
                                 }
 
                                 previous = found->value;
@@ -2717,8 +3165,23 @@ class designer_window::implementation
 
                             nlohmann::json original = design_serialization::encode_property(previous);
                             nlohmann::json replacement = design_serialization::encode_property(value);
+
+                            if((original.at("type") != replacement.at("type")) || (!original.at("value").contains(field) || !replacement.at("value").contains(field)))
+                            {
+                                return reject(U"designer_property_value");
+                            }
+
                             original.at("value").at(field) = replacement.at("value").at(field);
                             updated = design_serialization::decode_property(original);
+                        }
+
+                        design_property_map pending;
+                        pending.insert(name, updated);
+                        auto reason = registry->get_property_validation_error(*actual, pending);
+
+                        if(!reason.empty())
+                        {
+                            return reject(reason);
                         }
 
                         document->set_property(key, name, move(updated));
@@ -2739,7 +3202,7 @@ class designer_window::implementation
             catch(const exception &failure)
             {
                 document->rollback_transaction();
-                error = form_designer_support::convert_str_to_u32str(get_error_message(failure));
+                error = language.get_error_text(failure);
                 return false;
             }
         }
@@ -2888,6 +3351,11 @@ class designer_window::implementation
             {
                 auto document_view = get_active_view();
 
+                if(!document_view && (((command != U"new_file") && (command != U"open_file")) && (command != U"exit")))
+                {
+                    return;
+                }
+
                 if(document_view != nullptr)
                 {
                     document_view->page->get_surface()->cancel_interaction();
@@ -2977,7 +3445,7 @@ class designer_window::implementation
                     if(document_view != nullptr)
                     {
                         stop_preview(*document_view);
-                        refresh_preview_command();
+                        refresh_inspector();
                     }
                 }
                 else if(command == U"run_preview")

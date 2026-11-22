@@ -135,10 +135,10 @@ namespace easyvrui
         }
 
         bool curvature = pointer.capture->target == interaction_target_t::curvature_adjust;
-        bool resize = pointer.capture->target == interaction_target_t::resize;
+        bool scale = pointer.capture->target == interaction_target_t::scale;
         auto item = get_window_by_id(pointer.capture->window);
 
-        if(((!curvature && !resize) || ((!item || !is_interactable(*item)) || !is_eligible(*item, hand))) || (((resize && !item->get_resizable()) || (curvature && !item->get_curvature_adjustable())) || !get_reference(*item)))
+        if(((!curvature && !scale) || ((!item || !is_interactable(*item)) || !is_eligible(*item, hand))) || (((scale && !item->get_scalable()) || (curvature && !item->get_curvature_adjustable())) || !get_reference(*item)))
         {
             return 0.0;
         }
@@ -191,9 +191,9 @@ namespace easyvrui
         auto capture = *found->second.capture;
         auto item = get_window_by_id(capture.window);
         bool curvature = capture.target == interaction_target_t::curvature_adjust;
-        bool resize = capture.target == interaction_target_t::resize;
+        bool scale = capture.target == interaction_target_t::scale;
 
-        if(((!curvature && !resize) || ((!item || !is_interactable(*item)) || !is_eligible(*item, hand))) || (((curvature && !item->get_curvature_adjustable()) || (resize && !item->get_resizable())) || !get_reference(*item)))
+        if(((!curvature && !scale) || ((!item || !is_interactable(*item)) || !is_eligible(*item, hand))) || (((curvature && !item->get_curvature_adjustable()) || (scale && !item->get_scalable())) || !get_reference(*item)))
         {
             release(hand, true);
             return;
@@ -388,7 +388,7 @@ namespace easyvrui
         for(const auto &hand : {LEFT_HAND_NAME, RIGHT_HAND_NAME})
         {
             const auto &pointer = pointer_map.at(hand);
-            bool handle_capture = pointer.capture && ((pointer.capture->target == interaction_target_t::resize) || (pointer.capture->target == interaction_target_t::curvature_adjust));
+            bool handle_capture = pointer.capture && ((pointer.capture->target == interaction_target_t::scale) || (pointer.capture->target == interaction_target_t::curvature_adjust));
 
             if(handle_capture)
             {

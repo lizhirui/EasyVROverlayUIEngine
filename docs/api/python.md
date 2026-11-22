@@ -49,41 +49,42 @@ run("example")
 |---|---|---|---|
 |`application_entry`|`application_runtime`|`application_snapshot`|`application_type`|
 |`application_window`|`blank`|`button`|`cancel_event_args`|
-|`checkbox`|`close_application_window`|`color`|`color_dialog`|
-|`combobox`|`combobox_dropdown_style`|`container_control`|`control`|
-|`control_base`|`control_collection`|`control_collection_event_args`|`control_input_event_args`|
-|`control_input_type`|`controller_event_args`|`dialog_result`|`drawing_fill_rule`|
-|`drawing_image`|`drawing_path`|`drawing_path_operation`|`drawing_path_segment`|
+|`checkbox`|`close_application_window`|`color_dialog`|`color`|
+|`combobox_dropdown_style`|`combobox`|`container_control`|`control_base`|
+|`control_collection_event_args`|`control_collection`|`control_input_event_args`|`control_input_type`|
+|`control`|`controller_event_args`|`dialog_result`|`drawing_fill_rule`|
+|`drawing_image`|`drawing_path_operation`|`drawing_path_segment`|`drawing_path`|
 |`engine_error`|`error_diagnostic`|`error_key`|`event_args`|
 |`event_container`|`file_filter`|`file_open_dialog`|`file_save_dialog`|
-|`font`|`font_dialog`|`get_application_directory`|`get_application_snapshot_list`|
+|`font_dialog`|`font`|`get_application_directory`|`get_application_snapshot_list`|
 |`get_error_diagnostic`|`get_error_language`|`get_error_message`|`get_language_key`|
-|`get_localized_error`|`get_preferred_ui_language`|`get_reference_object_type_name`|`grid`|
-|`grid_cell`|`grid_cell_event_args`|`grid_cell_render`|`grid_column`|
-|`grid_column_event_args`|`grid_selection_mode`|`hide_input_ui`|`image`|
-|`image_stretch_mode`|`input_event`|`input_event_type`|`input_provider`|
-|`input_provider_state`|`input_role`|`input_ui_state`|`inputbox`|
-|`interaction_end_event_args`|`item_collection`|`item_control`|`key_event_args`|
-|`keyboard_key`|`keyboard_modifier`|`label`|`language_key`|
-|`language_pack`|`launch_application`|`listbox`|`listview`|
-|`listview_cell_collection`|`listview_column`|`listview_column_collection`|`listview_column_event_args`|
-|`listview_item`|`listview_item_collection`|`listview_item_event_args`|`localized_invalid_argument`|
-|`localized_runtime_error`|`measure_text`|`menu_container`|`menu_item_event_args`|
-|`menubar`|`menuitem`|`messagebox`|`messagebox_button`|
-|`messagebox_button_set`|`messagebox_icon`|`numericupdown`|`orientation`|
-|`panel`|`parse_keyboard_key`|`parse_reference_object_type`|`pointer_event_args`|
-|`pose`|`progressbar`|`property_changed_event_args`|`provider_info`|
-|`pump`|`quat`|`radiobutton`|`read_application_entry`|
-|`rect`|`reference_object`|`reference_object_type`|`render_context`|
+|`get_localized_error`|`get_preferred_ui_language`|`get_reference_object_name`|`grid_cell_event_args`|
+|`grid_cell_render`|`grid_cell`|`grid_column_event_args`|`grid_column`|
+|`grid_selection_mode`|`grid`|`hide_input_ui`|`horizontal_alignment`|
+|`image_stretch_mode`|`image`|`input_event_type`|`input_event`|
+|`input_provider_state`|`input_provider`|`input_role`|`input_ui_state`|
+|`inputbox`|`interaction_end_event_args`|`item_collection`|`item_control`|
+|`key_event_args`|`keyboard_key`|`keyboard_modifier`|`label`|
+|`language_key`|`language_pack`|`launch_application`|`listbox`|
+|`listview_cell_collection`|`listview_column_collection`|`listview_column_event_args`|`listview_column`|
+|`listview_item_collection`|`listview_item_event_args`|`listview_item`|`listview`|
+|`localized_invalid_argument`|`localized_runtime_error`|`measure_text`|`menu_container`|
+|`menu_item_event_args`|`menubar`|`menuitem`|`messagebox_button_set`|
+|`messagebox_button`|`messagebox_icon`|`messagebox`|`numericupdown`|
+|`orientation`|`panel`|`parse_keyboard_key`|`parse_reference_object`|
+|`pointer_event_args`|`pose`|`progressbar`|`property_changed_event_args`|
+|`provider_info`|`pump`|`quat`|`radiobutton`|
+|`read_application_entry`|`rect`|`reference_object`|`render_context`|
 |`render_error_event_args`|`render_rectangle`|`render_style`|`request_application_snapshot_list`|
 |`request_close_application_window`|`request_error`|`request_terminate_application`|`run`|
 |`screen`|`scroll_event_args`|`scrollpanel`|`select_error_language`|
 |`selection_control`|`set_application_name`|`show_input_ui`|`slider`|
 |`splitter`|`startup_position`|`tab_position`|`tabcontrol`|
-|`tabpage`|`tabpage_collection`|`tabpage_event_args`|`terminate_application`|
-|`text_control`|`text_input_event_args`|`textbox`|`toolbar`|
-|`toolbar_button`|`toolbar_button_collection`|`tree_node`|`tree_node_collection`|
-|`tree_node_event_args`|`treeview`|`vec3`|`window`|
+|`tabpage_collection`|`tabpage_event_args`|`tabpage`|`terminate_application`|
+|`text_control`|`text_input_event_args`|`textbox`|`toolbar_button_collection`|
+|`toolbar_button`|`toolbar`|`tree_node_collection`|`tree_node_event_args`|
+|`tree_node`|`treeview`|`vec3`|`vertical_alignment`|
+|`window`||||
 
 ### 1.3.设计文件导出布局
 
@@ -295,13 +296,22 @@ Python派生类在构造函数中调用`super().__init__(name, type)`完成原�
 
 ### 3.3.control
 
+`render_style`提供默认配色常量。
+
+|区域|默认背景色|控件|
+|---|---|---|
+|透明容器与内容|`0x00000000`|`label`、`checkbox`、`radiobutton`、`image`、`panel`、`scrollpanel`、`tabpage`、`screen`、`slider`、`splitter`|
+|输入与数据槽|`INPUT_BACKGROUND_COLOR = 0x080F1AFF`|`textbox`、`numericupdown`、`listbox`、`listview`、`treeview`、`grid`、`progressbar`及`combobox`下拉列表|
+|窗口与页签内容|`WINDOW_BACKGROUND_COLOR = 0x0D1624FF`|`window`主体与`tabcontrol`内容区|
+|凸起控件与顶栏|`CONTROL_BACKGROUND_COLOR = 0x162738FF`|`button`、`toolbar_button`、`combobox`主体、`menubar`、`toolbar`和普通页签|
+
 通用可视控件，增加矩形、背景、可见性、可用性及Tab顺序。
 
 |属性|类型与初始值|用途|
 |---|---|---|
 |`rect`|`rect(0, 60, 160, 40)`|控件逻辑矩形，可修改子字段|
 |`tooltip_text`|`str = ""`|悬停提示。窗口在激光指向控件时显示文字|
-|`background_color`|`int = 0x162738FF`|背景色|
+|`background_color`|`int = 0x162738FF`|`control`的基础背景色，具体控件采用各自的默认色|
 |`visible`|`bool = True`|是否显示|
 |`enabled`|`bool = True`|是否接受交互|
 |`tab_index`|`int = 0`|Tab导航排序，使用无符号64位整数|
@@ -440,6 +450,8 @@ panel_main.control_list.add(button_removed)
 
 ## 4.具体控件
 
+`horizontal_alignment`包含`left`、`center`、`right`。`vertical_alignment`包含`top`、`center`、`bottom`。从`easyvrui`导入这两个枚举。
+
 ### 4.1.label
 
 继承`text_control`。构造：`label(name: str)`。
@@ -447,9 +459,15 @@ panel_main.control_list.add(button_removed)
 |成员|用途|
 |---|---|
 |`text: str = ""`|读写显示文字|
+|`multiline: bool = False`|读写多行模式|
+|`horizontal_alignment = horizontal_alignment.left`|读写各行的水平对齐|
+|`vertical_alignment = vertical_alignment.center`|读写文本块的垂直对齐|
 |`on_text_changed`|文字变化。参数为`event_args`。|
+|`on_horizontal_alignment_changed`|水平对齐变化时触发。参数为`event_args`。|
+|`on_vertical_alignment_changed`|垂直对齐变化时触发。参数为`event_args`。|
+|`on_multiline_changed`|多行开关变化时触发。参数为`event_args`。|
 
-标签用于显示文字，默认不参与键盘导航。
+多行模式接受`\n`、`\r\n`并按内容宽度在字素边界折行。每行分别水平对齐，整个文本块垂直对齐，溢出的内容在标签边界裁剪。
 
 ### 4.2.button
 
@@ -473,6 +491,8 @@ panel_main.control_list.add(button_removed)
 |`read_only`|`bool = False`|读写；限制交互编辑|
 |`selectable`|`bool = True`|读写；是否允许光标、选择和交互输入|
 |`multiline`|`bool = False`|读写；开启多行编辑与Enter换行|
+|`horizontal_alignment`|`horizontal_alignment.left`|读写每行的水平对齐|
+|`vertical_alignment`|`vertical_alignment.center`|读写文本块的垂直对齐|
 |`horizontal_scrollbar_visible`|`bool = False`|读写；横向滚动条显示开关|
 |`vertical_scrollbar_visible`|`bool = False`|读写；纵向滚动条显示开关|
 |`max_length`|`int = 0`|读写；码点数量上限，`0`表示不限制|
@@ -487,7 +507,7 @@ panel_main.control_list.add(button_removed)
 |`undo() -> bool`|撤销一次编辑。成功时返回`True`|
 |`redo() -> bool`|重做一次编辑。成功时返回`True`|
 
-文本设置和替换应用多行及长度约束；`\r\n`和`\r`归一化为`\n`，单行模式移除换行。过滤及截断保留完整文本边界。选区位置限制在有效范围内，非边界位置按选择方向调整。滚动条开关与`multiline`分别控制显示和换行能力。
+文本设置和替换应用多行及长度约束；`\r\n`和`\r`归一化为`\n`，单行模式移除换行。过滤及截断保留完整文本边界。选区位置限制在有效范围内，非边界位置按选择方向调整。多行模式下，`horizontal_scrollbar_visible=False`按视口宽度在字素边界折行，`True`保留显式分行和横向滚动。每一行放得下时水平对齐，超宽行随水平滚动移动。文本块放得下时整体垂直对齐，超高时从顶部滚动。点击、拖选、光标移动和IME定位均使用折行后的视觉行坐标。
 
 `read_only = True`允许保留光标、选择和复制，交互输入及删除保持文本不变。`selectable = False`时控件仍可获得焦点，文本光标、选择、输入编辑和IME/layout界面均停用；应用仍可通过`text`属性更新显示内容。
 
@@ -499,6 +519,8 @@ panel_main.control_list.add(button_removed)
 |`on_selection_changed`|选区或插入位置变化。参数为`event_args`。|
 |`on_max_length_changed`|长度限制变化。参数为`event_args`。|
 |`on_multiline_changed`|多行开关变化。参数为`event_args`。|
+|`on_horizontal_alignment_changed`|水平对齐变化时触发。参数为`event_args`。|
+|`on_vertical_alignment_changed`|垂直对齐变化时触发。参数为`event_args`。|
 |`on_horizontal_scrollbar_visible_changed`|横向滚动条开关变化。参数为`event_args`。|
 |`on_vertical_scrollbar_visible_changed`|纵向滚动条开关变化。参数为`event_args`。|
 |`on_text_input`|文本编辑输入通知|
@@ -510,6 +532,8 @@ panel_main.control_list.add(button_removed)
 ### 4.4.combobox
 
 继承`item_control`。构造：`combobox(name: str)`。
+
+默认主体为`render_style.CONTROL_BACKGROUND_COLOR`，下拉列表为`render_style.INPUT_BACKGROUND_COLOR`。设置自定义`background_color`时，主体和下拉列表共用该颜色。
 
 |属性|类型与初始值|用途|
 |---|---|---|
@@ -605,20 +629,25 @@ center首次定位与来源窗口平行、中心对齐，并沿朝向头显的�
 |`physical_scale`|`float = 1.0`|读写；逻辑像素物理尺寸的缩放倍数，须为正有限数；1倍时每逻辑像素为1毫米|
 |`position`|`vec3()`|读写；窗口左上角相对于参考对象的位置偏移，单位为米|
 |`rotation`|`vec3()`|读写；XYZ欧拉角，单位为度|
-|`reference_object`|`reference_object()`|读写；包含`type: reference_object_type`的参考目标记录，默认world|
+|`reference_object`|`reference_object.world`|读写；空间参考目标|
 |`show_title_bar`|`bool = True`|读写；是否显示标题栏|
-|`tracking_mode_set`|`set[reference_object_type]`|读写；标题栏跟踪选择器中的模式集合，初始包含`world/body/left/right/head`|
+|`show_border`|`bool = True`|读写。控制窗口主体描边的显示|
+|`tracking_mode_set`|`set[reference_object]`|读写；标题栏跟踪选择器中的模式集合，初始包含`world/body/left/right/head`|
 |`show_close_button`|`bool = True`|读写；标题栏关闭按钮|
 |`movable`|`bool = True`|读写；是否允许通过手柄移动和旋转|
-|`resizable`|`bool = True`|读写；是否允许交互缩放|
+|`resizable`|`bool = True`|读写。允许用扳机拖动外圈控制块调整逻辑尺寸，关闭时取消当前拖拽|
+|`scalable`|`bool = True`|读写。控制右下角物理缩放柄的显示和交互，关闭时取消当前缩放|
 |`startup_position`|`startup_position.center`|读写；接受枚举或`"none"/"center"`字符串。none使用初始位置和姿态；center首次显示时优先与来源窗口平行居中并向头显前移，无有效来源时按头显居中|
+|`rotatable`|`bool = True`|读写。允许用侧握键抓取外圈控制块旋转，关闭时取消当前旋转|
 |`curvature_adjustable`|`bool = True`|读写；控制左下角曲率按钮的显示和交互，关闭时立即取消当前拖动及摇杆调整，重新启用后松开trigger再按可开始调整|
+
+透明窗体使用`background_color = 0x00000000`，并将`show_title_bar`、`show_border`、`rotatable`、`resizable`、`scalable`和`curvature_adjustable`设为`False`。
 
 `physical_scale = 1.0`时每逻辑像素对应1毫米。`rect.width * physical_scale / 1000.0`是表面展开宽度，曲面窗口中对应展开弧长。`curvature`记为k、展开宽度记为W：属性合法域为有限`k >= 0`且`k * W < 2π`；设置曲率和缩放时均须满足这一关系。通过窗口左下角手柄入口交互调节时，采用160°的安全弧角上限；该交互上限与属性合法域分别处理。左右下角入口由trigger按住，直到松开保持选中和激光捕获；曲率用摇杆左右调节，大小用摇杆上下调节，左下角双击恢复平面。
 
-`reference_object_type`枚举包含`world/body/head/left/right`。`reference_object()`构造默认world记录，`reference_object(type)`接收该枚举；记录的`type`可读写。`get_reference_object_type_name(value: reference_object_type) -> str`返回名称，`parse_reference_object_type(value: str) -> reference_object_type`解析名称。两个reference_object记录按type比较；与枚举比较时使用`item.reference_object.type`，与名称比较时使用`get_reference_object_type_name(item.reference_object.type)`。
+`reference_object`枚举包含`world`、`body`、`head`、`left`、`right`。`get_reference_object_name(value: reference_object) -> str`返回名称，`parse_reference_object(value: str) -> reference_object`解析名称。
 
-Python接入适配允许`reference_object`赋值及`reparent()`参数使用reference_object记录、reference_object_type枚举或五种模式名称字符串；读取reference_object始终返回记录。`tracking_mode_set`赋值接受`set`或`frozenset`，元素可为枚举，也可使用接入适配的模式字符串或reference_object记录；读取返回枚举集合快照。空集合隐藏切换按钮，需要添加模式时整体赋回。
+`reference_object`属性和`reparent()`接收枚举成员。`tracking_mode_set`接收包含枚举成员的`set`或`frozenset`，读取时返回`set`快照。空集合隐藏标题栏的切换按钮。
 
 |其他状态属性|读写及用途|
 |---|---|
@@ -637,9 +666,9 @@ Python接入适配允许`reference_object`赋值及`reparent()`参数使用refer
 |`show_dialog(owner_window: window) -> dialog_result`|同步显示模态窗口，期间禁用直接所有者并继续分发UI事件。关闭后返回结果枚举|
 |`close(force: bool = False) -> bool`|请求关闭窗口，成功时返回`True`。force为True时跳过关闭取消回调|
 |`set_size(width: int, height: int, /) -> None`|设置逻辑矩形宽高，须大于`0`|
-|`reparent(reference: reference_object \| reference_object_type \| str, keep_world: bool = False) -> None`|更换参考对象；传入keep_world=True时保持世界位姿|
+|`reparent(reference: reference_object, keep_world: bool = False) -> None`|更换参考对象；传入keep_world=True时保持世界位姿|
 |`world_transform: pose \| None`|读取当前可解析的世界位姿；跟踪参考不可用时可为`None`|
-|`is_tracking_available(mode: reference_object_type) -> bool`|查询指定参考模式当前是否可以跟踪|
+|`is_tracking_available(mode: reference_object) -> bool`|查询指定参考模式当前是否可以跟踪|
 |`center_at_view(distance: float, /) -> bool`|在视线前方指定米数处居中窗口，定位成功时返回`True`|
 
 `world_transform`返回窗口表面中心对应的世界位姿；`position`配置的是左上角偏移，两者的参考点不同。直接赋`reference_object`按新的参考系解释现有偏移；需要保持世界位置时用`reparent(reference, keep_world = True)`。`show_dialog(owner_window)`要求所有者是同应用中可交互的其他窗口，待显示的对话框须尚未显示、尚未关闭，且未处于另一段模态显示中。
@@ -662,7 +691,7 @@ center的模态窗口使用直接父窗口；其它center窗口优先沿用SDK�
 
 `Ctrl+Alt+Pause`将Body中心及World整体布局映射到当前头显，系统报告为`Ctrl+Alt+Break`时作用相同。`Ctrl+Pause`显示或隐藏引擎配置中的Desktop应用。
 
-可移动窗口在World和Body模式支持侧握键单手抓取；双手分别抓住外围不同控制点时进行约束轴旋转。窗口前后两面均可显示及交互，背面文字为正面镜像。窗口逻辑尺寸足够大且启用移动时，外围控制环占用逻辑矩形内侧空间；布置子控件时可参考`get_content_top()`避开标题栏。
+可移动窗口在World和Body模式支持侧握键单手抓取；双手分别抓住外围不同控制点时进行约束轴旋转。窗口前后两面均可显示及交互，背面文字为正面镜像。普通窗口逻辑宽高均至少96px，且`rotatable`或`resizable`开启时，20px控制框占用逻辑矩形内侧空间。四边可单轴改变逻辑尺寸，四角按起始宽高比调整，窗口保持对侧锚点并限制曲面弧度小于2π。右下角缩放柄由`scalable`控制，通过扳机拖动或按住扳机时推动摇杆调整`physical_scale`；布置子控件时可参考`get_content_top()`避开标题栏。
 
 |事件|用途|
 |---|---|
@@ -677,10 +706,13 @@ center的模态窗口使用直接父窗口；其它center窗口优先沿用SDK�
 |`on_curvature_adjust_end`|曲率交互调整结束。参数为`interaction_end_event_args`。|
 |`on_reference_object_changed`|参考对象变化。参数为`event_args`。|
 |`on_show_title_bar_changed`|标题栏显示开关变化。参数为`event_args`。|
+|`on_show_border_changed`|窗口主体描边开关变化。参数为`event_args`。|
 |`on_tracking_mode_set_changed`|标题栏允许的模式集合变化。参数为`event_args`。|
 |`on_show_close_button_changed`|关闭按钮开关变化。参数为`event_args`。|
 |`on_movable_changed`|移动开关变化。参数为`event_args`。|
-|`on_resizable_changed`|缩放开关变化。参数为`event_args`。|
+|`on_rotatable_changed`|旋转交互开关变化。参数为`event_args`。|
+|`on_resizable_changed`|逻辑尺寸拖拽开关变化。参数为`event_args`。|
+|`on_scalable_changed`|物理缩放开关变化。参数为`event_args`。|
 |`on_startup_position_changed`|启动定位方式变化。参数为`event_args`。|
 |`on_curvature_adjustable_changed`|曲率交互调整开关变化。参数为`event_args`。|
 |`on_load`|第一次显示时加载，每个窗口一次。参数为`event_args`。|
@@ -695,8 +727,10 @@ center的模态窗口使用直接父窗口；其它center窗口优先沿用SDK�
 |`on_deactivated`|窗口失去激活。参数为`event_args`。|
 |`on_move_start`|移动或约束旋转开始。参数为`event_args`。|
 |`on_move_end`|移动或约束旋转结束。参数为`interaction_end_event_args`。|
-|`on_resize_start`|交互缩放开始。参数为`event_args`。|
-|`on_resize_end`|交互缩放结束。参数为`interaction_end_event_args`。|
+|`on_resize_start`|窗口逻辑尺寸拖拽开始。参数为`event_args`。|
+|`on_resize_end`|窗口逻辑尺寸拖拽结束。参数为`interaction_end_event_args`。|
+|`on_scale_start`|物理缩放开始。参数为`event_args`。|
+|`on_scale_end`|物理缩放结束或取消。参数为`interaction_end_event_args`。|
 
 三维位置变化使用继承的`on_moved`，物理宽度变化使用继承的`on_size_changed`。窗口隐藏或关闭会取消抓取、指针捕获及关联输入界面。关闭后需要创建新窗口实例再次显示。
 
@@ -1463,6 +1497,7 @@ ime_english.run()
 |`localized_runtime_error(key: language_key, argument_list = [], location = None, expression = "")`|本地化运行错误，继承`RuntimeError`。只读`key`是`language_key`枚举值|
 |`get_error_diagnostic(error: BaseException) -> error_diagnostic`|读取异常携带的诊断，普通异常使用调用位置生成诊断|
 |`get_error_message(error: BaseException) -> str`|读取或生成带诊断信息的单行异常文本|
+|`get_user_error_message(error: BaseException) -> str`|按已知错误键获取适合界面展示的本地化提示，未知异常返回通用提示|
 
 `error_diagnostic`和上述四种异常都提供`get_message(key = "", detail = "")`，用于根据现有来源、给定的错误键和说明格式化单行诊断。它们共享以下只读属性。
 
@@ -1529,10 +1564,13 @@ ime_english.run()
 |`window`|`rotation`|读写|
 |`window`|`reference_object`|读写|
 |`window`|`show_title_bar`|读写|
+|`window`|`show_border`|读写|
+|`window`|`rotatable`|读写|
 |`window`|`tracking_mode_set`|读写|
 |`window`|`show_close_button`|读写|
 |`window`|`movable`|读写|
 |`window`|`resizable`|读写|
+|`window`|`scalable`|读写|
 |`checkbox`|`checked`|读写|
 |`radiobutton`|`checked`|读写|
 |`numericupdown`|`value`|读写|

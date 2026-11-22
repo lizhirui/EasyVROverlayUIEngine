@@ -133,6 +133,8 @@ namespace easyvrui
             bar.surface->set_tracking_mode_set({});
             bar.surface->set_movable(false);
             bar.surface->set_resizable(false);
+            bar.surface->set_rotatable(false);
+            bar.surface->set_scalable(false);
             bar.surface->set_curvature_adjustable(false);
             bar.language = make_shared<label>(U"label_language");
             auto font = bar.language->get_font();

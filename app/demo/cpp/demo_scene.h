@@ -46,7 +46,7 @@ class demo_scene
         ~demo_scene();
         demo_scene(const demo_scene &) = delete;
         demo_scene &operator=(const demo_scene &) = delete;
-        std::shared_ptr<translator_window> create_window(const easyvrui::reference_object_t &reference = {}, std::optional<easyvrui::vec3_t> position = std::nullopt, std::optional<easyvrui::vec3_t> rotation = std::nullopt, std::optional<easyvrui::startup_position_t> startup = std::nullopt, std::optional<double> physical_scale = std::nullopt, bool lock_world = false);
+        std::shared_ptr<translator_window> create_window(easyvrui::reference_object_t reference = easyvrui::reference_object_t::world, std::optional<easyvrui::vec3_t> position = std::nullopt, std::optional<easyvrui::vec3_t> rotation = std::nullopt, std::optional<easyvrui::startup_position_t> startup = std::nullopt, std::optional<double> physical_scale = std::nullopt, bool lock_world = false);
         std::shared_ptr<translator_window> duplicate_window(translator_window &source);
         std::shared_ptr<configuration_window> show_configuration_dialog(const std::shared_ptr<translator_window> &owner);
         std::shared_ptr<screen_window> show_screen_window(const std::shared_ptr<translator_window> &owner);

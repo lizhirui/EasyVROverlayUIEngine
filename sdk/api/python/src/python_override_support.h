@@ -115,11 +115,7 @@ class python_override_support
             {
                 return python_property_binding::convert_from_json(value);
             }
-            else if constexpr(std::is_same_v<type, easyvrui::reference_object_t>)
-            {
-                return python_property_binding::get_reference_value(value);
-            }
-            else if constexpr(std::is_same_v<type, std::set<easyvrui::reference_object_type_t>>)
+            else if constexpr(std::is_same_v<type, std::set<easyvrui::reference_object_t>>)
             {
                 return python_property_binding::encode_value(python_property_value_t(value));
             }
@@ -154,13 +150,13 @@ class python_override_support
             {
                 return python_property_binding::get_reference(value);
             }
-            else if constexpr(std::is_same_v<type, std::set<easyvrui::reference_object_type_t>>)
+            else if constexpr(std::is_same_v<type, std::set<easyvrui::reference_object_t>>)
             {
-                std::set<easyvrui::reference_object_type_t> result;
+                std::set<easyvrui::reference_object_t> result;
 
                 for(auto entry : pybind11::reinterpret_borrow<pybind11::iterable>(value))
                 {
-                    result.insert(python_property_binding::get_reference(entry).type);
+                    result.insert(python_property_binding::get_reference(entry));
                 }
 
                 return result;

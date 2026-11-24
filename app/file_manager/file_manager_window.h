@@ -93,6 +93,7 @@ class file_manager_window : public file_manager_window_ui
         static constexpr std::chrono::milliseconds DOUBLE_CLICK_INTERVAL{450};
         std::shared_ptr<icon_view> icon_view_entry;
         std::filesystem::path executable_directory;
+        bool administrator = false;
         file_manager_language language;
         shell_management shell;
         std::optional<std::filesystem::path> current_directory;
@@ -163,8 +164,11 @@ class file_manager_window : public file_manager_window_ui
         void show_computer();
         void show_directory(const std::filesystem::path &path);
         void refresh_location();
-        void open_path(const std::filesystem::path &path);
-        void open_selected_entry();
+        const entry_t *get_selected_entry() const;
+        bool is_administrator_launchable(const entry_t &entry) const;
+        void update_administrator_button();
+        void open_path(const std::filesystem::path &path, bool run_as_administrator = false);
+        void open_selected_entry(bool run_as_administrator = false);
         void request_visible_icon();
         void queue_shell_request(size_t index, bool navigation);
         void process_shell_request(std::stop_token stop);
@@ -182,6 +186,7 @@ class file_manager_window : public file_manager_window_ui
         void button_up_click(easyvrui::event_args_t &event);
         void button_go_click(easyvrui::event_args_t &event);
         void button_open_click(easyvrui::event_args_t &event);
+        void button_run_as_administrator_click(easyvrui::event_args_t &event);
         void button_refresh_click(easyvrui::event_args_t &event);
         void combobox_view_selection_changed(easyvrui::event_args_t &event);
         void listview_navigation_selection_changed(easyvrui::event_args_t &event);

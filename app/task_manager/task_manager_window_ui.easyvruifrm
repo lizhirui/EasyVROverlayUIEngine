@@ -51,10 +51,10 @@
                                         "type": "rect",
                                         "value":
                                         {
-                                            "height": 350,
+                                            "height": 338,
                                             "left": 16,
                                             "top": 42,
-                                            "width": 920
+                                            "width": 904
                                         }
                                     }
                                 },
@@ -75,8 +75,8 @@
                                         {
                                             "height": 32,
                                             "left": 16,
-                                            "top": 402,
-                                            "width": 920
+                                            "top": 392,
+                                            "width": 904
                                         }
                                     },
                                     "text":
@@ -154,10 +154,10 @@
                                         "type": "rect",
                                         "value":
                                         {
-                                            "height": 350,
+                                            "height": 338,
                                             "left": 16,
                                             "top": 42,
-                                            "width": 920
+                                            "width": 904
                                         }
                                     }
                                 },
@@ -189,10 +189,10 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 478,
-                            "left": 24,
-                            "top": 64,
-                            "width": 952
+                            "height": 462,
+                            "left": 12,
+                            "top": 12,
+                            "width": 936
                         }
                     }
                 },
@@ -211,9 +211,9 @@
                         "value":
                         {
                             "height": 38,
-                            "left": 24,
-                            "top": 550,
-                            "width": 952
+                            "left": 12,
+                            "top": 482,
+                            "width": 936
                         }
                     },
                     "visible":
@@ -242,8 +242,8 @@
                         "value":
                         {
                             "height": 48,
-                            "left": 24,
-                            "top": 610,
+                            "left": 12,
+                            "top": 552,
                             "width": 220
                         }
                     },
@@ -268,8 +268,8 @@
                         "value":
                         {
                             "height": 48,
-                            "left": 756,
-                            "top": 610,
+                            "left": 728,
+                            "top": 552,
                             "width": 220
                         }
                     },
@@ -297,10 +297,10 @@
                 "type": "rect",
                 "value":
                 {
-                    "height": 700,
+                    "height": 612,
                     "left": 0,
                     "top": 0,
-                    "width": 1000
+                    "width": 960
                 }
             },
             "title":

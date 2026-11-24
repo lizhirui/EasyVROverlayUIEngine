@@ -1,4 +1,5 @@
 #include "designer_tree_dialog.h"
+#include "designer_dialog_layout.h"
 #include "application_support.h"
 #include "designer_error.h"
 #include <easyvrui.h>
@@ -446,10 +447,12 @@ designer_tree_dialog::designer_tree_dialog(const u32string &name) : designer_tre
 
     refresh_list(-1);
     refresh_editor();
+    bind_designer_dialog_layout(*this, std::array{button_add.get(), button_insert.get(), button_remove.get(), button_confirm.get(), button_cancel.get()}, label_error.get());
 }
 
 designer_tree_dialog::~designer_tree_dialog()
 {
+    on_size_changed.clear();
     lifetime.reset();
     listbox_node->on_selection_changed.clear();
     textbox_name->on_text_changed.clear();

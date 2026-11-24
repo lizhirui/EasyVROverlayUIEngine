@@ -8,6 +8,7 @@ from demo.translator_window_ui import translator_window_ui
 from demo.toolbar_demo_page import toolbar_demo_page
 from demo.drawing_control import drawing_control
 from demo.meter_control import meter_control
+from demo.window_layout import bind_window_layout
 
 class translator_window(translator_window_ui):
     FRAME_ORDER = (reference_object.world, reference_object.left, reference_object.right, reference_object.head, reference_object.body,)
@@ -34,6 +35,7 @@ class translator_window(translator_window_ui):
         tree_view.node_list[0].expand()
         self._toolbar_behavior = toolbar_demo_page(self.tabpage_toolbar)
         self._toolbar_behavior.set_dialog_owner(self)
+        bind_window_layout(self)
 
         def listview_sample_column_click(source, event):
             target = owner()

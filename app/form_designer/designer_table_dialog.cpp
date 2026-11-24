@@ -1,4 +1,5 @@
 #include "designer_table_dialog.h"
+#include "designer_dialog_layout.h"
 #include "application_support.h"
 #include <easyvrui.h>
 #include <algorithm>
@@ -231,10 +232,12 @@ designer_table_dialog::designer_table_dialog(const u32string &name) : designer_t
     bind_action(U"down");
     bind_action(U"confirm");
     bind_action(U"cancel");
+    bind_designer_dialog_layout(*this, std::array{button_add.get(), button_remove.get(), button_up.get(), button_down.get(), button_confirm.get(), button_cancel.get()}, label_error.get(), 16u);
 }
 
 designer_table_dialog::~designer_table_dialog()
 {
+    on_size_changed.clear();
     callback_lifetime.reset();
     grid_content->on_edit_failed.clear();
 

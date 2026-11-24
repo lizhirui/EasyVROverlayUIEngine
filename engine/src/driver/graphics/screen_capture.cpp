@@ -1,5 +1,6 @@
 #include "screen_capture.h"
 #include "screen_pointer.h"
+#include "screen_helper_client.h"
 #include "graphics_renderer.h"
 #include "common/text_encoding.h"
 #include <d3d11_1.h>
@@ -281,6 +282,8 @@ class screen_capture::implementation
                     item.info.name = convert_wstr_to_u32str(description.DeviceName);
                     item.info.width = static_cast<size_t>(description.DesktopCoordinates.right - description.DesktopCoordinates.left);
                     item.info.height = static_cast<size_t>(description.DesktopCoordinates.bottom - description.DesktopCoordinates.top);
+                    item.info.left = description.DesktopCoordinates.left;
+                    item.info.top = description.DesktopCoordinates.top;
                     item.same_adapter = is_same_adapter(adapter_description.AdapterLuid, renderer_luid);
                     item.adapter = adapter;
                     item.output = output1;
@@ -668,33 +671,68 @@ class screen_capture::implementation
         }
 };
 
-screen_capture::screen_capture(graphics_renderer &renderer) : state(make_unique<implementation>(renderer.get_capture_device(), renderer.get_device_generation())), renderer(renderer)
+screen_capture::screen_capture(graphics_renderer &renderer) : renderer(renderer)
 {
+    if(screen_helper_client::get_configured())
+    {
+        helper = make_unique<screen_helper_client>(renderer.get_capture_device());
+        helper_device_generation = renderer.get_device_generation();
+    }
+    else
+    {
+        state = make_unique<implementation>(renderer.get_capture_device(), renderer.get_device_generation());
+    }
 }
 
 screen_capture::~screen_capture() = default;
 
 vector<screen_info_t> screen_capture::get_screen_list() const
 {
-    return state->get_screen_list();
+    return helper ? helper->get_screen_list() : state->get_screen_list();
 }
 
 void screen_capture::refresh_screen_list()
 {
-    state->refresh_screen_list();
+    helper ? helper->refresh_screen_list() : state->refresh_screen_list();
 }
 
 void screen_capture::release_screen(uint64_t screen_id)
 {
-    state->release_screen(screen_id);
+    helper ? helper->release_screen(screen_id) : state->release_screen(screen_id);
 }
 
 screen_surface_t screen_capture::capture_screen(uint64_t screen_id)
 {
+    if(helper)
+    {
+        if(helper_device_generation != renderer.get_device_generation())
+        {
+            helper->set_device(renderer.get_capture_device());
+            helper_device_generation = renderer.get_device_generation();
+        }
+
+        return helper->capture_screen(screen_id);
+    }
+
     if(state->get_device_generation() != renderer.get_device_generation())
     {
         state = make_unique<implementation>(renderer.get_capture_device(), renderer.get_device_generation());
     }
 
     return state->capture_screen(screen_id);
+}
+
+bool screen_capture::get_helper_active() const
+{
+    return static_cast<bool>(helper);
+}
+
+bool screen_capture::send_pointer(uint64_t screen_id, double horizontal, double vertical, string_view action, int64_t steps, bool horizontal_scroll)
+{
+    return helper && helper->inject_pointer(screen_id, horizontal, vertical, action, steps, horizontal_scroll);
+}
+
+bool screen_capture::send_keyboard(uint64_t screen_id, const desktop_keyboard_command_t &command, string_view value)
+{
+    return helper && helper->inject_keyboard(screen_id, command, value);
 }

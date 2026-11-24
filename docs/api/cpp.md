@@ -92,6 +92,7 @@ control_base
     │   │   ├── listview
     │   │   └── treeview
     │   ├── label
+    │   ├── rich_label
     │   ├── numericupdown
     │   ├── radiobutton
     │   ├── textbox
@@ -116,9 +117,9 @@ control_base
 
 属性通过`get_xxx()`和`set_xxx(value)`读取与修改。各setter校验并设置属性，值变化时触发对应事件。
 
-Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面的控件。正数tab_index先按数值升序排列；0排在其后。同组按窗口绝对top升序、再按left升序排列，位置相同保留遍历顺序。Tab向前、Shift+Tab向后，首尾循环。Pause切换实体键盘拦截模式；文本焦点控制IME/layout的显示，其他可聚焦控件仍可接收按键。
+Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面的控件。正数tab_index先按数值升序排列；0排在其后。同组按窗口绝对top升序、再按left升序排列，位置相同保留遍历顺序。Tab向前、Shift+Tab向后，首尾循环。Pause切换实体键盘拦截模式；可编辑文本控件聚焦时启用虚拟键盘和IME。`screen`按自身属性启用输入组件。
 
-激活编辑控件后，输入区下方的辅助输入条显示语言、IME名称和“输入法切换”按钮。点击按钮后先排空并收起输入界面，再打开模态对话框；layout独立选择，语言列表决定IME列表的过滤范围。各语言暂选在点击“确定”后应用，取消时丢弃；关闭后返回原编辑控件。实体键盘模式且存在有效当前窗口时，Alt+Shift切换语言并恢复该语言上次使用的IME，Ctrl+Shift切换当前语言内的IME。
+聚焦启用了IME的控件后，辅助输入条显示语言、IME名称和“输入法切换”按钮。点击按钮后先排空并收起输入界面，再打开模态对话框；layout独立选择，语言列表决定IME列表的过滤范围。各语言暂选在点击“确定”后应用，取消时丢弃；关闭后返回原焦点控件。实体键盘模式且存在有效当前窗口时，Alt+Shift切换语言并恢复该语言上次使用的IME，Ctrl+Shift切换当前语言内的IME。
 
 ### 强类型事件
 
@@ -149,6 +150,7 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 
 |模块|头文件|
 |---|---|
+|富文本标签|`easyvrui/control/rich_label.h`|
 |绘图|`drawing_image.h`、`drawing_path.h`、`easyvrui/render/render_context.h`、`easyvrui/render/render_style.h`|
 |应用入口|`easyvrui/application.h`、`easyvrui/application_management.h`|
 |模态窗口结果|`easyvrui/dialog/dialog_result.h`|
@@ -170,7 +172,7 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 
 常用控件、应用、事件和绘图接口的聚合入口。普通窗口应用通常从此头文件开始。
 
-公开包含目录共有76个头文件，含聚合入口`easyvrui.h`。各接口的声明位置见下文。
+公开包含目录共有77个头文件，含聚合入口`easyvrui.h`。各接口的声明位置见下文。
 
 ### `easyvrui/application.h`
 
@@ -200,7 +202,13 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 |声明|用途与返回值|
 |---|---|
 |`application_entry_t read_application_entry(const std::filesystem::path &manifest_path, const std::u32string &language = {})`|读取`.easyvrui`清单并解析为启动描述，清单缺失或字段非法时抛出异常。|
-|`uint32_t launch_application(const std::filesystem::path &manifest_path, const std::vector<std::u32string> &extra_argument_list = {})`|在调用进程所在机器上读取清单并启动该应用，返回新进程PID；extra_argument_list追加到清单声明的参数之后。Python条目通过PATH中的python.exe执行清单指定的脚本。启动失败抛出异常。|
+|`uint32_t launch_application(const std::filesystem::path &manifest_path, const std::vector<std::u32string> &extra_argument_list = {}, bool run_as_administrator = false)`|在调用进程所在机器按清单启动应用并返回PID。管理员要求来自最后一个参数或清单。参数追加到清单参数之后，Python脚本通过PATH中的python.exe运行。|
+|`bool get_is_administrator()`|返回当前进程是否以High Integrity运行。普通权限进程请求管理员启动时，SDK抛出错误键为`administrator_privilege_required`的`engine_error`。管理员进程启动普通目标时使用普通令牌。|
+|`void open_system_path(const std::filesystem::path &path, bool run_as_administrator = false)`|用Windows Shell打开路径。显式管理员参数和文件声明的权限均参与预检。|
+|`bool get_system_path_requires_administrator(const std::filesystem::path &path)`|读取清单权限、PE内嵌`requireAdministrator`或快捷方式的管理员标志及目标属性。|
+|`std::shared_ptr<drawing_image> get_file_icon(const std::filesystem::path &path, uint32_t size = 48u, bool include_administrator_badge = true)`|返回指定大小的正方形图标。清单图标等比居中，普通文件使用Shell图标。`size`范围为1至256，读取不到清单图标时返回空指针，管理员盾牌可独立开关。|
+|`std::shared_ptr<drawing_image> get_default_file_icon(bool directory, bool drive, uint32_t size, bool administrator_badge = false)`|按文件、文件夹或驱动器类型返回Windows默认图标，可在回退图标上叠加盾牌。|
+|`bool get_file_icon_badge(const std::filesystem::path &path)`|返回该路径的图标是否应叠加管理员盾牌，供启动器绘制回退图标时使用。|
 |`std::vector<application_snapshot_t> get_application_snapshot_list()`|查询引擎返回的本机已验证应用快照列表，含会话名称与窗口列表。|
 |`bool terminate_application(uint64_t session_id)`|结束目标会话对应的进程，返回引擎给出的操作结果。|
 |`bool close_application_window(uint64_t session_id, uint64_t window_id)`|请求目标会话正常关闭指定窗口，返回事件是否送达。|
@@ -314,7 +322,21 @@ native使用本机可执行文件，python使用Python主脚本。
 |`uint64_t size = DEFAULT_SIZE`|字体逻辑字号。|
 |`bool bold = false`|是否加粗。|
 |`bool italic = false`|是否斜体。|
+|`bool underline = false`|是否绘制下划线。|
+|`bool strikethrough = false`|是否绘制删除线。|
 |`bool operator==(const font_t &other) const = default`|按对应成员值比较是否相等，返回bool。|
+
+#### `rich_text_font_t`与`rich_text_t`
+
+|类型|字段|用途|
+|---|---|---|
+|`rich_text_font_t`|`optional<u32string> family`、`optional<uint64_t> size`|覆盖字体族和逻辑字号。|
+|`rich_text_font_t`|`optional<bool> bold`、`italic`、`underline`、`strikethrough`|分别覆盖粗体、斜体、下划线和删除线。|
+|`rich_text_t`|`u32string text`|片段文字。|
+|`rich_text_t`|`optional<uint32_t> foreground_color`、`background_color`|片段的RGBA文字和背景色。|
+|`rich_text_t`|`rich_text_font_t font`|片段的字体覆盖项。|
+
+未设置的字体字段和前景色继承控件样式，未设置的背景色为透明。`false`可显式关闭继承的字体装饰。
 
 #### `rectangle_t`
 
@@ -592,7 +614,7 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |`virtual void hide()`|隐藏控件或窗口。相关焦点、捕获和输入区按窗口状态释放。|
 |`virtual void focus()`|请求将键盘焦点移到本控件。|
 |`virtual void activate()`|激活本对象所属窗口；窗口重载激活自身。|
-|`virtual rectangle_t get_absolute_rectangle() const`|返回控件在窗口内的逻辑矩形。|
+|`virtual rectangle_t get_absolute_rectangle() const`|返回相对于渲染表面左上角的逻辑矩形。窗口自身返回完整表面矩形。|
 |`virtual bool get_focused() const`|查询控件是否拥有焦点。|
 |`virtual std::shared_ptr<window> get_owning_window() const`|返回控件所属窗口，尚未归属窗口时返回空指针。|
 
@@ -838,6 +860,22 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |声明|用途与调用语义|
 |---|---|
 |`void render(render_context &context) const override`|使用context绘制控件正文。派生类可重载以实现自定义外观。|
+
+### `easyvrui/control/rich_label.h`
+
+`rich_label`继承`text_control`，通过`rich_label(const u32string &name)`创建。默认背景透明，前景色为`render_style::TEXT_FOREGROUND_COLOR`。
+
+|成员|用途|
+|---|---|
+|`get_rich_text_list() const`、`set_rich_text_list(const vector<rich_text_t> &value)`|读取或整体替换片段。字体族须非空且不含NUL，字号须大于0。值相同时保留当前绘制状态。|
+|`get_multiline() const`、`set_multiline(bool value)`|读取或设置多行模式，默认`false`。|
+|`get_horizontal_alignment() const`、`set_horizontal_alignment(horizontal_alignment_t value)`|读取或设置水平对齐，默认`left`。|
+|`get_vertical_alignment() const`、`set_vertical_alignment(vertical_alignment_t value)`|读取或设置垂直对齐，默认`center`。|
+|`on_rich_text_list_changed`、`on_multiline_changed`、`on_horizontal_alignment_changed`、`on_vertical_alignment_changed`|对应属性变化时触发，参数为`event_args_t`。|
+
+全部片段连续排版，共享行布局和基线。多行模式支持显式换行和自动折行。每一行按水平属性对齐，整个文字块按垂直属性对齐，内容裁剪在控件矩形内。禁用时，默认文字色和片段文字色均应用禁用色。
+
+窗体设计器可编辑片段顺序、文字、颜色和独立字体覆盖项，并将这些数据保存到`.easyvruifrm`或导出为C++和Python代码。
 
 ### `easyvrui/control/button.h`
 
@@ -1279,17 +1317,40 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 
 声明：`class screen : public control`。
 
-实时显示器画面控件。screen_id为uint64_t，默认0；编号按当前引擎提供的显示器枚举对应，切屏使用set_screen_id。控件矩形决定逻辑显示尺寸，设为屏幕像素尺寸可按相同逻辑尺寸显示；实际空间大小仍受所属窗口physical_scale影响。get_screen_available提供可用状态。
+实时显示器画面控件。screen_id为uint64_t，默认0；编号按当前引擎提供的显示器枚举对应，切屏使用set_screen_id。画面保持源显示器纵横比并在控件内居中，多余区域使用黑色背景。get_screen_available提供可用状态。
+
+捕获帧率按显示器统计，渲染提交帧率按所属窗口统计，单位均为FPS。两个只读值初始为`0.0`，切换显示器或捕获不可用时归零。任一值变化时触发对应事件，处理函数可以同时读取两个当前值。
+
+启用`accept_keyboard`后，点击控件可获得焦点并按属性唤起输入区。`enable_virtual_keyboard`控制虚拟模式下的layout，`enable_ime`在两种键盘模式下控制输入条、IME候选界面和IME路由。两个开关均关闭时，控件仍可聚焦并接收实体键盘按键。聚焦期间修改开关时，SDK排空原路径并更新输入区。SDK通过Engine将按键和IME提交转发给Windows前台应用。失焦、禁用、隐藏、关闭`accept_keyboard`或关闭窗口时，释放已转发的按键。
+
+服务托管时，Helper通过`inject_pointer`和`inject_keyboard`在活动输入桌面执行输入。Engine通过`screen_pointer_input`和`screen_keyboard_input`接收SDK请求。[Engine输入协议](../engine.md#操作显示器指针screen_pointer_input)
 
 |声明|用途与调用语义|
 |---|---|
 |`event_container<event_args_t> on_screen_id_changed`|显示器变化时触发。|
+|`event_container<event_args_t> on_accept_pointer_changed`|桌面指针操作开关变化时触发。|
+|`event_container<event_args_t> on_accept_keyboard_changed`|桌面键盘操作开关变化时触发。|
+|`event_container<event_args_t> on_enable_virtual_keyboard_changed`|虚拟键盘开关变化时触发。|
+|`event_container<event_args_t> on_enable_ime_changed`|IME开关变化时触发。|
 |`event_container<event_args_t> on_screen_unavailable`|显示器捕获不可用时触发。|
 |`event_container<event_args_t> on_screen_restored`|显示器捕获恢复时触发。|
+|`event_container<event_args_t> on_capture_frame_rate_changed`|桌面捕获帧率变化时触发。|
+|`event_container<event_args_t> on_render_frame_rate_changed`|窗口渲染提交帧率变化时触发。|
 |`explicit screen(const std::u32string &name)`|构造实例；参数和约束见本类型说明。|
 |`virtual uint64_t get_screen_id() const`|读取显示器编号。|
 |`virtual void set_screen_id(uint64_t value)`|设置显示器编号。|
 |`virtual bool get_screen_available() const`|读取当前显示器捕获是否可用。|
+|`virtual double get_capture_frame_rate() const`|读取当前显示器产生新捕获画面的帧率。|
+|`virtual double get_render_frame_rate() const`|读取所属窗口成功提交的帧率。|
+|`virtual bool get_accept_pointer() const`|读取桌面指针操作开关，默认`false`。|
+|`virtual void set_accept_pointer(bool value)`|设置桌面指针操作开关。关闭时释放当前桌面左键拖拽。|
+|`bool is_focusable() const override`|返回是否允许键盘操作。|
+|`virtual bool get_accept_keyboard() const`|读取桌面键盘操作开关，默认`false`。|
+|`virtual void set_accept_keyboard(bool value)`|设置桌面键盘操作开关。|
+|`virtual bool get_enable_virtual_keyboard() const`|读取虚拟键盘开关，默认`true`。|
+|`virtual void set_enable_virtual_keyboard(bool value)`|设置虚拟键盘开关。|
+|`virtual bool get_enable_ime() const`|读取IME开关，默认`false`。|
+|`virtual void set_enable_ime(bool value)`|设置IME开关。|
 
 ##### 派生扩展成员（protected）
 
@@ -1298,6 +1359,7 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |声明|用途与调用语义|
 |---|---|
 |`void render(render_context &context) const override`|派生绘制入口；使用context绘制正文。|
+|`void process_input(control_input_event_args_t &event) override`|将画面区域内的激光移动、扳机和滚动换算为归一化桌面坐标。|
 
 ### `easyvrui/control/scrollpanel.h`
 
@@ -1966,17 +2028,19 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 
 声明：`class window : public container_control`。
 
-继承container_control。默认rect={0,0,640,360}、visible=false、title=name、标题字体Segoe UI/20、physical_scale=1.0倍、position和rotation全0、reference_object为world；标题栏、关闭按钮、移动和缩放均开启，跟踪菜单默认包含world/body/left/right/head。顶层窗口的空间位置由`position`和参考对象确定。窗口展开宽度为`rect.width * physical_scale / 1000`米，高度为`rect.height * physical_scale / 1000`米。可移动且尺寸足够时，正文外侧预留控制环；派生窗口可通过受保护的get_content_top()安排正文。普通单手侧握执行远距离移动与旋转，双手分别抓住两个控制环块执行受约束旋转。通过`get_closed()`查询窗口是否已关闭。
+继承`container_control`。默认客户区为`640×360`，窗口初始隐藏，标题为控件名，标题字体为Segoe UI/20，物理缩放倍数为1.0。空间位置由`position`、`rotation`和`reference_object`确定。`position`对应完整表面的左上角。跟踪菜单默认包含`world`、`body`、`left`、`right`和`head`。
+
+`rect.width`和`rect.height`是客户区的逻辑尺寸。直属控件从客户区左上角`(0,0)`布局，停靠的`menubar`位于标题栏与客户区之间。普通窗口启用`rotatable`或`resizable`时，四周各增加20逻辑像素。可见标题栏再增加48逻辑像素，可见菜单栏再增加其行高。开关这些区域时客户区尺寸和控件局部坐标保持不变，完整表面随之扩缩。
 
 首次`show()`使用显式设置的`physical_scale`，未设置时继承SDK确定的同会话来源窗口的缩放。`show_dialog(owner)`在UI线程启动一个嵌套事件循环，只禁用直接所有者。按钮或菜单回调可以打开对话框，对话框还可打开下一层。每层结束后恢复其所有者交互，调用继续执行。取消关闭时保持当前模态关系。模态窗口在World中置于前方，可独立拖动。请在普通事件回调中打开对话框，绘制及窗口提交阶段禁止进行模态等待。
 
 继承`container_control`的全部public属性访问、方法和事件；下表列出本类型自身声明或覆盖的成员。
 
-曲率k为有限非负数，单位m⁻¹。k=0表示平面，非零时总弧度θ=k×get_physical_width()，属性和Engine校验均要求θ<2π。get_physical_width()是展开弧长，按rect.width×physical_scale/1000计算。窗口左下角交互柄和对应摇杆的安全调节上限为160°；该上限属于UI操作规则，set_curvature()仍使用前述合法域。改变rect或physical_scale也须保持曲率合法。
+曲率k为有限非负数，单位m⁻¹。k=0表示平面，总弧度为`k * get_physical_width()`，须小于2π。`get_physical_width()`按完整表面逻辑宽度乘以`physical_scale / 1000`计算。调整客户区尺寸、控制框、曲率或物理缩放时均须满足该约束。通过左下角交互柄调节时采用160°的安全弧角上限。
 
 左下角曲率柄与右下角缩放柄使用trigger，按住期间保持选中并锁定激光末端；曲率使用摇杆左右调整，缩放使用上下调整。左下角双击恢复平面。`curvature_adjustable`和`scalable`分别控制两种调节入口。
 
-普通窗口的逻辑宽高都达到96px时，开启`rotatable`或`resizable`即可显示20px控制框和8个控制块。`rotatable`允许双手用侧握键抓住不同控制块旋转。`resizable`允许扳机拖动四边单轴改尺寸，或拖动四角按起始宽高比改尺寸。拖拽期间对侧边或角保持原位，尺寸最小96px，且弯曲窗口的弧度保持小于2π。`movable`控制普通侧握抓取移动。透明窗口使用`background_color = 0x00000000`，并关闭`show_title_bar`、`show_border`、`rotatable`、`resizable`、`scalable`和`curvature_adjustable`。
+普通窗口启用`rotatable`或`resizable`时显示20逻辑像素的控制框和8个控制块。`rotatable`允许双手用侧握键抓住不同控制块旋转。`resizable`允许用扳机沿四边单轴调整客户区尺寸，或沿四角保持客户区起始宽高比。拖动时对侧边或角保持原位，客户区各轴的下限为96逻辑像素与该轴起始长度中的较小值，曲面总弧度保持小于2π。`movable`控制普通侧握抓取移动。透明窗口使用`background_color = 0x00000000`，并关闭`show_title_bar`、`show_border`、`rotatable`、`resizable`、`scalable`和`curvature_adjustable`。
 
 |声明|用途与调用语义|
 |---|---|
@@ -2062,8 +2126,8 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`virtual void set_scalable(bool value)`|设置物理缩放柄的显示与交互。关闭时取消正在进行的缩放。|
 |`virtual bool get_curvature_adjustable() const`|读取曲率交互开关，默认true。|
 |`virtual void set_curvature_adjustable(bool value)`|设置左下角曲率按钮的显示与交互；关闭时立即取消当前曲率拖动和摇杆调整，重新开启后松开trigger再按可开始调整。|
-|`virtual double get_physical_width() const`|返回展开宽度，单位米：rect.width×physical_scale/1000。|
-|`virtual double get_physical_height() const`|返回高度，单位米：rect.height×physical_scale/1000。|
+|`virtual double get_physical_width() const`|返回完整表面的展开宽度，单位米。|
+|`virtual double get_physical_height() const`|返回完整表面的高度，单位米。|
 |`~window() override`|析构对象，结束其资源或引用的生命周期。|
 |`virtual void show()`|显示窗口；首次显示触发load，显示状态变化触发shown。|
 |`virtual void hide()`|隐藏窗口并释放相关捕获、焦点和输入界面；保留控件对象供再次显示。|
@@ -2075,7 +2139,7 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`virtual dialog_result_t get_dialog_result() const`|读取当前模态结果，进入模态时重置为none。|
 |`virtual void set_dialog_result(dialog_result_t value)`|设置模态结果。模态期间，非none值触发关闭。|
 |`void set_rect(const rectangle_t &value) override`|设置逻辑矩形；宽高须为正，设置后的物理宽度仍须满足曲率合法域。|
-|`virtual void set_size(uint64_t width, uint64_t height)`|设置窗口rect.width和rect.height，单位为逻辑单位且均须大于0。|
+|`virtual void set_size(uint64_t width, uint64_t height)`|设置客户区逻辑宽度和高度，均须大于0。|
 |`virtual void reparent(reference_object_t reference, bool keep_world = false)`|更换为world、body、head、left或right参考目标；传入keep_world=true时保持世界位姿。|
 |`bool get_is_tracking_available(reference_object_t mode) const`|查询指定参考模式当前是否可以跟踪。|
 |`virtual std::optional<pose_t> get_world_transform() const`|返回窗口中心的世界位姿；参考姿态不可用时为nullopt。position属性定义的锚点位于左上角，两者相差半宽和半高。|
@@ -2113,12 +2177,13 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`void notify_control_removed(control &item, size_t index) override`|元素实际移除后同步menu关联，并按原真实index发出容器事件。|
 |`void notify_control_list_cleared() override`|集合清空后同步窗口的menu关联。|
 |`virtual render_rectangle_t get_menu_rectangle() const`|读取当前窗口内菜单栏的实际逻辑矩形。|
+|`render_rectangle_t get_client_rectangle() const`|读取客户区在完整渲染表面中的矩形，适用于按表面坐标进行自绘的派生窗口。|
 |`virtual void render_window_frame(render_context &context, bool spatial_handle) const`|绘制窗口边框、标题及按spatial_handle控制的空间操作柄。|
 |`std::optional<rectangle_t> get_managed_control_rectangle(const control &item, const rectangle_t &rectangle) const override`|为菜单安排标题栏下方的矩形；普通控件沿用自身矩形。|
 |`double get_content_top() const override`|读取正文起始的逻辑top偏移。|
 |`void render(render_context &context) const override`|使用context绘制控件正文。派生类可重载以实现自定义外观。|
 
-参考目标为world、body、head、left、right五种；tracking_mode_set配置标题栏可选目标。world/body下可执行普通窗口抓取。派生窗口布局可通过受保护的get_content_top()适配标题栏、菜单和控制环。
+参考目标为`world`、`body`、`head`、`left`和`right`。`tracking_mode_set`配置标题栏可选目标。单手侧握可在`world`和`body`模式下抓取窗口，双手抓住两个控制块可执行受约束旋转。
 
 ### `easyvrui/dialog/dialog_result.h`
 
@@ -2167,6 +2232,7 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`virtual void outline(const render_rectangle_t &rectangle, uint32_t color, double thickness = render_style::NORMAL_OUTLINE_THICKNESS) = 0`|绘制矩形轮廓，thickness为正线宽。|
 |`virtual void draw_line(double x1, double y1, double x2, double y2, uint32_t color, double thickness = render_style::FOCUSED_OUTLINE_THICKNESS) = 0`|绘制(x1,y1)到(x2,y2)的线段，使用color和正线宽thickness。|
 |`virtual void draw_text(const u32string &value, const font_t &font, const render_rectangle_t &rectangle, uint32_t color, bool center = false) = 0`|在给定矩形中绘制文本；center为true时居中，字体、字号和样式由对应参数指定。|
+|`virtual void draw_rich_text(const vector<rich_text_t> &value, const font_t &font, const render_rectangle_t &rectangle, uint32_t color, bool multiline, horizontal_alignment_t horizontal, vertical_alignment_t vertical)`|使用指定字体、默认前景色和对齐方式绘制一组富文本片段。|
 |`virtual void push_clip(const render_rectangle_t &rectangle) = 0`|压入矩形裁剪范围；后续绘图受当前裁剪范围约束。|
 |`virtual void pop_clip() = 0`|弹出最近压入的裁剪范围；须与push_clip成对使用。|
 |`virtual void render_control_list(const window &item) = 0`|按窗口当前集合顺序绘制控件。|
@@ -2892,7 +2958,7 @@ std::vector<std::filesystem::path> file_open_dialog(const std::u32string &title 
 std::optional<std::filesystem::path> file_save_dialog(const std::u32string &title = U"", const std::filesystem::path &initial_directory = {}, const std::u32string &initial_filename = U"", const std::vector<file_filter_t> &filter_list = {}, std::size_t filter_index = 0u, const std::u32string &default_extension = U"", bool confirm_overwrite = true, const std::u32string &confirm_text = U"", window *owner = nullptr, std::function<void(const std::filesystem::path &)> directory_changed = {}, std::function<void(std::size_t)> filter_changed = {});
 ```
 
-`initial_directory`为空时使用记忆目录。`initial_filename`用于预填文件名。筛选列表为空时采用默认筛选，`filter_index`从0开始。`file_filter_t`的`pattern_list`支持`*`和`?`。`confirm_text`为空时使用本地化确认按钮。目录和筛选回调在UI线程收到初始值及后续变化。
+`initial_directory`为空时使用记忆目录。`initial_filename`用于预填文件名。打开后焦点位于文件名输入框，预填文件名的主名处于选中状态。筛选列表为空时采用默认筛选，`filter_index`从0开始。`file_filter_t`的`pattern_list`支持`*`和`?`。`confirm_text`为空时使用本地化确认按钮。目录和筛选回调在UI线程收到初始值及后续变化。
 
 打开返回所选路径列表，取消返回空列表。启用`multi_select`可以选择多个文件。保存返回目标路径，取消返回`std::nullopt`。`default_extension`为空时按当前筛选推导，`confirm_overwrite`控制覆盖确认。
 

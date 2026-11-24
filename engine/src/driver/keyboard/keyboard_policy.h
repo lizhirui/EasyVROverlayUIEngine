@@ -85,6 +85,8 @@ class keyboard_policy
         std::optional<bool> pending_physical;
         bool body_reset_requested = false;
         bool desktop_requested = false;
+        bool pause_control_down = false;
+        bool pause_control_released = false;
         bool screenshot_requested = false;
         keyboard_lease_t screenshot_owner;
 
@@ -108,6 +110,9 @@ class keyboard_policy
         bool consume_desktop_request();
         bool consume_screenshot_request(uint64_t now);
         void reset_delivered_key();
+        void reset_transient_key_state();
+        bool is_key_captured(uint32_t key) const;
+        void forget_passed_key(uint32_t key);
         bool is_key_delivered(uint32_t key) const;
         bool should_deliver_key(const keyboard_packet_t &packet);
         bool filter(keyboard_packet_t packet, uint64_t now, bool (*offer)(void *, const keyboard_packet_t &), void *context);

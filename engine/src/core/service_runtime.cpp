@@ -1,4 +1,5 @@
 #include "service_runtime.h"
+#include "driver/keyboard/desktop_keyboard_input.h"
 #include "core/input_router.h"
 #include "common/error.h"
 #include "common/text_encoding.h"
@@ -322,8 +323,27 @@ void service_runtime::release_surface_pointer(uint64_t id)
     }
 }
 
+bool service_runtime::release_screen_keyboard(uint64_t id)
+{
+    if((id == 0u) || (keyboard_window != id))
+    {
+        return true;
+    }
+
+    if(!inject_screen_keyboard || !inject_screen_keyboard(keyboard_screen, {}, {}))
+    {
+        next_keyboard_release = chrono::steady_clock::now() + KEYBOARD_RELEASE_INTERVAL;
+        return false;
+    }
+
+    keyboard_window = 0u;
+    next_keyboard_release = {};
+    return true;
+}
+
 void service_runtime::close_surface(uint64_t id)
 {
+    release_screen_keyboard(id);
     auto item = get_surface_by_id(id);
 
     if(!item)
@@ -927,6 +947,104 @@ json service_runtime::dispatch(uint64_t session, const json &request, process_id
         return nullptr;
     }
 
+    if(operation == operation_key_t::screen_keyboard_input)
+    {
+        REQUIRE(!provider.get_role(session).has_value(), error_key_t::invalid_input_provider_role);
+        REQUIRE(static_cast<bool>(inject_screen_keyboard), error_key_t::unknown_protocol_operation);
+        uint64_t id = find_surface(session, read_unsigned(request.at(get_common_key(common_key_t::window)), get_common_key(common_key_t::window)));
+        uint64_t screen_id = read_unsigned(request.at(get_common_key(common_key_t::screen_id)), get_common_key(common_key_t::screen_id));
+
+        if(request.value(get_common_key(common_key_t::action), string{}) == "release")
+        {
+            return (keyboard_screen != screen_id) || release_screen_keyboard(id);
+        }
+
+        REQUIRE((id != 0u) && (id == get_current_window_id()), error_key_t::control_focus_failed);
+        auto type = parse_event_type_key(request.value(get_common_key(common_key_t::event_type), string{}));
+        desktop_keyboard_command_t command;
+        string_view value;
+
+        if(type == event_type_key_t::ime_submit)
+        {
+            command.action = desktop_keyboard_action_t::submit_text;
+            const auto &text = request.at(get_common_key(common_key_t::text));
+            REQUIRE(text.is_string(), error_key_t::string_required);
+            value = text.get_ref<const string &>();
+            REQUIRE(value.size() <= desktop_keyboard_command_t::MAXIMUM_TEXT_SIZE, error_key_t::string_required);
+        }
+        else
+        {
+            REQUIRE((type == event_type_key_t::key_down) || (type == event_type_key_t::key_up), error_key_t::unknown_protocol_operation);
+            command.action = (type == event_type_key_t::key_down) ? desktop_keyboard_action_t::key_down : desktop_keyboard_action_t::key_up;
+            auto scan_name = get_common_key(common_key_t::scan_code);
+
+            if(request.contains(scan_name))
+            {
+                uint64_t scan_code = read_unsigned(request.at(scan_name), scan_name);
+                REQUIRE((scan_code != 0u) && (scan_code <= 0xffffu), error_key_t::number_required);
+                REQUIRE(!request.contains(get_common_key(common_key_t::key)), error_key_t::unknown_protocol_operation);
+                command.scan_code = static_cast<uint32_t>(scan_code);
+            }
+            else
+            {
+                const auto &key = request.at(get_common_key(common_key_t::key));
+                REQUIRE(key.is_string(), error_key_t::string_required);
+                value = key.get_ref<const string &>();
+                REQUIRE(!value.empty() && (value.size() <= desktop_keyboard_command_t::MAXIMUM_KEY_SIZE), error_key_t::string_required);
+            }
+
+            command.modifier_mask = (request.value(get_common_key(common_key_t::shift), false) ? desktop_keyboard_command_t::SHIFT : 0u) | (request.value(get_common_key(common_key_t::ctrl), false) ? desktop_keyboard_command_t::CONTROL : 0u);
+            command.modifier_mask |= (request.value(get_common_key(common_key_t::alt), false) ? desktop_keyboard_command_t::ALT : 0u) | (request.value(get_common_key(common_key_t::meta), false) ? desktop_keyboard_command_t::META : 0u);
+        }
+
+        if((next_keyboard_release != chrono::steady_clock::time_point{}) && !release_screen_keyboard(keyboard_window))
+        {
+            return false;
+        }
+
+        bool owns_keyboard = (keyboard_window == id) && (keyboard_screen == screen_id);
+
+        if(command.action == desktop_keyboard_action_t::key_up)
+        {
+            return !owns_keyboard || inject_screen_keyboard(screen_id, command, value);
+        }
+
+        if(!owns_keyboard && !release_screen_keyboard(keyboard_window))
+        {
+            return false;
+        }
+
+        if(command.action == desktop_keyboard_action_t::key_down)
+        {
+            keyboard_window = id;
+            keyboard_screen = screen_id;
+        }
+
+        return inject_screen_keyboard(screen_id, command, value);
+    }
+
+    if(operation == operation_key_t::screen_pointer_input)
+    {
+        REQUIRE(!provider.get_role(session).has_value(), error_key_t::invalid_input_provider_role);
+        REQUIRE(static_cast<bool>(inject_screen_pointer), error_key_t::unknown_protocol_operation);
+        uint64_t id = find_surface(session, read_unsigned(request.at(get_common_key(common_key_t::window)), get_common_key(common_key_t::window)));
+        auto surface = get_surface_by_id(id);
+        REQUIRE((surface && surface->visible) && surface->enabled, error_key_t::unknown_object);
+        uint64_t screen_id = read_unsigned(request.at(get_common_key(common_key_t::screen_id)), get_common_key(common_key_t::screen_id));
+        double horizontal = read_number(request.at(get_common_key(common_key_t::x)), get_common_key(common_key_t::x));
+        double vertical = read_number(request.at(get_common_key(common_key_t::y)), get_common_key(common_key_t::y));
+        REQUIRE(((horizontal >= 0.0) && (horizontal <= 1.0)) && ((vertical >= 0.0) && (vertical <= 1.0)), error_key_t::number_required);
+        const auto &action = request.at(get_common_key(common_key_t::action));
+        REQUIRE(action.is_string(), error_key_t::string_required);
+        auto name = action.get_ref<const string &>();
+        REQUIRE(((name == "move") || (name == "down")) || ((name == "up") || (name == "scroll")), error_key_t::unknown_protocol_operation);
+        const auto &step_value = request.value(get_common_key(common_key_t::steps), json(int64_t{}));
+        REQUIRE(step_value.is_number_integer(), error_key_t::number_required);
+        int64_t steps = step_value.get<int64_t>();
+        bool horizontal_scroll = request.value(get_common_key(common_key_t::horizontal), false);
+        return inject_screen_pointer(screen_id, horizontal, vertical, name, steps, horizontal_scroll);
+    }
+
     if(operation == operation_key_t::input_provider_list)
     {
         return provider.get_provider_list(provider.get_role(session) ? 0u : session);
@@ -1241,6 +1359,7 @@ void service_runtime::disconnect(uint64_t session)
 
 void service_runtime::shutdown()
 {
+    release_screen_keyboard(keyboard_window);
     input->shutdown();
     provider.shutdown();
     surface_map.clear();
@@ -1495,7 +1614,7 @@ void service_runtime::handle_pointer_lost(const u32string &hand)
     pointer = surface_pointer_t{};
 }
 
-void service_runtime::update_pointer(const u32string &hand, vec3_t origin, vec3_t direction, const controller_input_t &controller, quat_t rotation)
+void service_runtime::update_pointer(const u32string &hand, vec3_t origin, vec3_t direction, const controller_input_t &controller, quat_t rotation, optional<chrono::steady_clock::time_point> sampled)
 {
     bool down = controller.trigger;
     bool grip_down = controller.grip;
@@ -1621,17 +1740,69 @@ void service_runtime::update_pointer(const u32string &hand, vec3_t origin, vec3_
     if(!hit)
     {
         pointer.previous = nullptr;
+        pointer.filter.reset_pointer();
+        pointer.pinned = false;
     }
 
     if(hit)
     {
         auto surface = surface_map.at(hit->window);
         auto transform = get_center_pose(*surface, pose_cache);
+        int32_t wheel_step = 0;
+
+        if(sampled && transform)
+        {
+            auto sample = pointer.filter.update_pointer(surface->id, {hit->left, hit->top}, down && !pointer.needs_release, controller.trigger_value, *sampled);
+            hit->left = sample.position.left;
+            hit->top = sample.position.top;
+            vec3_t local = get_surface_local_point(*surface, get_physical_width(*surface), hit->left, hit->top);
+            vec3_t point = transform->transform_point(local);
+            vec3_t beam = point - origin;
+            double beam_distance = beam.get_length();
+
+            if((sample.pinned && down) && ((beam_distance > 0.0) && isfinite(beam_distance)))
+            {
+                pointer.direction = beam * (1.0 / beam_distance);
+                pointer.hover = hit;
+                pointer.hover->distance = beam_distance;
+            }
+
+            if(sample.pinned)
+            {
+                if(!pointer.pinned || changed_target)
+                {
+                    pointer.pinned_origin = origin;
+                    pointer.pinned_rotation = rotation;
+                }
+
+                origin = pointer.pinned_origin;
+                rotation = pointer.pinned_rotation;
+            }
+
+            pointer.pinned = sample.pinned && down;
+            vec3_t ray = point - origin;
+            double distance = ray.get_length();
+
+            if((distance > 0.0) && isfinite(distance))
+            {
+                direction = ray * (1.0 / distance);
+                hit->distance = distance;
+            }
+
+            uint64_t wheel_target = ((down || grip_down) || pointer.capture) ? uint64_t{} : surface->id;
+            wheel_step = pointer.filter.update_wheel(wheel_target, controller.joystick_y, *sampled);
+        }
+
         json message{{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::event)}, {get_common_key(common_key_t::event_type), get_event_type_key(event_type_key_t::pointer)}, {get_common_key(common_key_t::window), surface->local_id}, {get_common_key(common_key_t::hand), convert_u32str_to_str(hand)}, {get_common_key(common_key_t::left), hit->left}, {get_common_key(common_key_t::top), hit->top}, {get_common_key(common_key_t::distance), hit->distance}, {get_common_key(common_key_t::trigger), down && !pointer.needs_release}, {get_common_key(common_key_t::origin), encode_vec3(origin)}, {get_common_key(common_key_t::direction), encode_vec3(direction)}, {get_common_key(common_key_t::rotation), encode_quat(rotation)}};
         message[get_common_key(common_key_t::grip)] = grip_down && !pointer.grip_needs_release;
         message[get_common_key(common_key_t::joystick)] = {{get_common_key(common_key_t::x), controller.joystick_x}, {get_common_key(common_key_t::y), controller.joystick_y}, {get_common_key(common_key_t::pressed), controller.joystick_pressed}};
         message[get_common_key(common_key_t::primary)] = controller.primary;
         message[get_common_key(common_key_t::secondary)] = controller.secondary;
+
+        if(sampled)
+        {
+            message["scroll"] = 0;
+        }
 
         if(transform)
         {
@@ -1647,10 +1818,16 @@ void service_runtime::update_pointer(const u32string &hand, vec3_t origin, vec3_
             input->select_window(surface->id);
         }
 
-        if(message != pointer.previous)
+        if((wheel_step != 0) || (message != pointer.previous))
         {
+            pointer.previous = message;
+
+            if(wheel_step != 0)
+            {
+                message["scroll"] = wheel_step;
+            }
+
             input->deliver_pointer(surface->id, message);
-            pointer.previous = move(message);
         }
     }
 
@@ -1667,6 +1844,36 @@ void service_runtime::update_pointer(const u32string &hand, vec3_t origin, vec3_
     }
 }
 
+bool service_runtime::is_pointer_interacting(const u32string &hand, vec3_t origin, vec3_t direction) const
+{
+    const auto &pointer = pointer_map.at(hand);
+
+    if(pointer.capture)
+    {
+        auto surface = get_surface_by_id(pointer.capture->window);
+
+        if((surface && surface->visible) && (surface->enabled && get_world_pose(*surface)))
+        {
+            return true;
+        }
+    }
+
+    unordered_map<uint64_t, optional<pose_t>> pose_cache;
+    unordered_map<uint64_t, bool> eligibility_cache;
+
+    for(auto id : window_list)
+    {
+        const auto &surface = *surface_map.at(id);
+
+        if((surface.visible && is_eligible(surface, hand, eligibility_cache)) && intersect(surface, origin, direction, false, pose_cache))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 uint64_t service_runtime::get_current_window_id() const
 {
     return input->get_current_window_id();
@@ -1680,6 +1887,11 @@ bool service_runtime::is_physical_mode() const
 void service_runtime::update_input()
 {
     input->update();
+
+    if((next_keyboard_release != chrono::steady_clock::time_point{}) && (chrono::steady_clock::now() >= next_keyboard_release))
+    {
+        release_screen_keyboard(keyboard_window);
+    }
 }
 
 void service_runtime::set_physical_mode(bool enabled)
@@ -1700,6 +1912,11 @@ void service_runtime::switch_language()
 void service_runtime::select_window(uint64_t id)
 {
     input->select_window(id);
+}
+
+void service_runtime::reset_keyboard_state()
+{
+    input->reset_keyboard_state();
 }
 
 void service_runtime::release_key_state(const u32string &key)
@@ -1726,8 +1943,10 @@ void service_runtime::report_render_error(const window_surface_t &surface, const
     send(surface.session, message);
 }
 
-void service_runtime::report_screen_state(const window_surface_t &surface, uint64_t screen_id, bool available)
+void service_runtime::report_screen_state(const window_surface_t &surface, uint64_t screen_id, bool available, size_t width, size_t height, double capture_frame_rate, double render_frame_rate)
 {
-    json message = {{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::event)}, {get_common_key(common_key_t::event_type), get_event_type_key(event_type_key_t::screen_state)}, {get_common_key(common_key_t::window), surface.local_id}, {get_common_key(common_key_t::screen_id), screen_id}, {get_common_key(common_key_t::available), available}};
+    json message = {{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::event)}, {get_common_key(common_key_t::event_type), get_event_type_key(event_type_key_t::screen_state)}, {get_common_key(common_key_t::window), surface.local_id}, {get_common_key(common_key_t::screen_id), screen_id}, {get_common_key(common_key_t::available), available}, {get_common_key(common_key_t::width), width}, {get_common_key(common_key_t::height), height}};
+    message[get_common_key(common_key_t::capture_frame_rate)] = capture_frame_rate;
+    message[get_common_key(common_key_t::render_frame_rate)] = render_frame_rate;
     send(surface.session, message);
 }

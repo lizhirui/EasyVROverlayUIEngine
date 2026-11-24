@@ -8,6 +8,9 @@
 #include "core/ui_runtime.h"
 #include "driver/process/application_environment.h"
 #include "driver/process/process_launcher.h"
+#include "driver/image/image_decoder.h"
+#include "driver/shell/shell_management.h"
+#include "drawing_image.h"
 #include "serialization/protocol_key.h"
 #include <json.hpp>
 #include <exception>
@@ -156,9 +159,15 @@ namespace easyvrui
         REQUIRE((runtime == "native") || (runtime == "python"), error_key_t::operation_failed);
         result.runtime = (runtime == "python") ? application_runtime_t::python : application_runtime_t::native;
 
+        if(auto value = launch.find("run_as_administrator"); value != launch.end())
+        {
+            REQUIRE(value->is_boolean(), error_key_t::operation_failed);
+            result.run_as_administrator = value->get<bool>();
+        }
+
         if(result.runtime == application_runtime_t::python)
         {
-            static constexpr array PYTHON_FIELD_LIST{string_view{"runtime"}, string_view{"script"}, string_view{"argument_list"}};
+            static constexpr array PYTHON_FIELD_LIST{string_view{"runtime"}, string_view{"script"}, string_view{"argument_list"}, string_view{"run_as_administrator"}};
 
             for(const auto &field : launch.items())
             {
@@ -171,7 +180,7 @@ namespace easyvrui
         }
         else
         {
-            static constexpr array NATIVE_FIELD_LIST{string_view{"runtime"}, string_view{"executable"}, string_view{"argument_list"}};
+            static constexpr array NATIVE_FIELD_LIST{string_view{"runtime"}, string_view{"executable"}, string_view{"argument_list"}, string_view{"run_as_administrator"}};
 
             for(const auto &field : launch.items())
             {
@@ -212,9 +221,11 @@ namespace easyvrui
         return result;
     }
 
-    uint32_t launch_application(const filesystem::path &manifest_path, const vector<u32string> &extra_argument_list)
+    uint32_t launch_application(const filesystem::path &manifest_path, const vector<u32string> &extra_argument_list, bool run_as_administrator)
     {
         application_entry_t entry = read_application_entry(manifest_path);
+        bool need_administrator = run_as_administrator || entry.run_as_administrator;
+        REQUIRE(!need_administrator || get_is_administrator(), error_key_t::administrator_privilege_required);
         vector<u32string> argument_list = entry.argument_list;
         argument_list.insert(argument_list.end(), extra_argument_list.begin(), extra_argument_list.end());
 
@@ -246,6 +257,7 @@ namespace easyvrui
         }
 
         process_launch_option_t option;
+        option.run_as_administrator = need_administrator;
         option.working_directory = filesystem::absolute(manifest_path).lexically_normal().parent_path();
         REQUIRE(filesystem::is_directory(option.working_directory), error_key_t::operation_failed);
         filesystem::path program = entry.executable;
@@ -285,6 +297,85 @@ namespace easyvrui
         }
 
         return launch_process(entry.executable, argument_list, option);
+    }
+
+    void open_system_path(const filesystem::path &path, bool run_as_administrator)
+    {
+        bool need_administrator = run_as_administrator || get_system_path_requires_administrator(path);
+        REQUIRE(!need_administrator || get_is_administrator(), error_key_t::administrator_privilege_required);
+        open_process_path(path, need_administrator);
+    }
+
+    bool get_is_administrator()
+    {
+        return get_process_is_administrator();
+    }
+
+    static bool is_application_manifest(const filesystem::path &path)
+    {
+        auto extension = path.extension().wstring();
+
+        ranges::transform(extension, extension.begin(), [](wchar_t value)
+        {
+            return static_cast<wchar_t>(towlower(value));
+        });
+
+        if(extension != L".easyvrui")
+        {
+            return false;
+        }
+
+        error_code error;
+        return !filesystem::is_directory(path, error);
+    }
+
+    bool get_system_path_requires_administrator(const filesystem::path &path)
+    {
+        return is_application_manifest(path) ? read_application_entry(path).run_as_administrator : get_path_requires_administrator(path);
+    }
+
+    bool get_file_icon_badge(const filesystem::path &path)
+    {
+        try
+        {
+            return (is_application_manifest(path) || !shell_management::is_remote_icon_path(path)) && get_system_path_requires_administrator(path);
+        }
+        catch(const exception &)
+        {
+            return false;
+        }
+    }
+
+    shared_ptr<drawing_image> get_file_icon(const filesystem::path &source, uint32_t size, bool include_administrator_badge)
+    {
+        static constexpr uint32_t MAXIMUM_ICON_SIZE = 256u;
+        REQUIRE((size > 0u) && (size <= MAXIMUM_ICON_SIZE), error_key_t::invalid_drawing_image);
+        auto path = filesystem::absolute(source).lexically_normal();
+
+        if(is_application_manifest(path))
+        {
+            try
+            {
+                auto entry = read_application_entry(path);
+                auto artwork = entry.icon_data.empty() ? (entry.icon_path.empty() ? nullptr : drawing_image::load_file(entry.icon_path)) : drawing_image::load_memory(entry.icon_data);
+                return artwork ? image_decoder::render_file_icon(*artwork, size, include_administrator_badge && entry.run_as_administrator) : nullptr;
+            }
+            catch(const exception &)
+            {
+                return {};
+            }
+        }
+
+        auto image = shell_management::load_file_icon(path, size);
+        return ((image && include_administrator_badge) && get_file_icon_badge(path)) ? image_decoder::render_file_icon(*image, size, true) : image;
+    }
+
+    shared_ptr<drawing_image> get_default_file_icon(bool directory, bool drive, uint32_t size, bool administrator_badge)
+    {
+        static constexpr uint32_t MAXIMUM_ICON_SIZE = 256u;
+        REQUIRE((size > 0u) && (size <= MAXIMUM_ICON_SIZE), error_key_t::invalid_drawing_image);
+        auto icon = shell_management::load_default_file_icon(directory, drive, size);
+        return (icon && administrator_badge) ? image_decoder::render_file_icon(*icon, size, true) : icon;
     }
 
     class application_request

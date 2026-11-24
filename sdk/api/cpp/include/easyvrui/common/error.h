@@ -113,7 +113,8 @@ namespace easyvrui
         grid_value_rejected,
         grid_value_type_required,
         grid_write_result_invalid,
-        process_launch_failed
+        process_launch_failed,
+        administrator_privilege_required
     };
 
     class engine_error : public error_diagnostic, public runtime_error

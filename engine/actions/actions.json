@@ -59,12 +59,26 @@
             "name": "/actions/easyvrui/in/secondary",
             "requirement": "optional",
             "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvrui/in/trigger_value",
+            "requirement": "optional",
+            "type": "vector1"
+        },
+        {
+            "name": "/actions/easyvrui_pose/in/pointer_pose",
+            "requirement": "optional",
+            "type": "pose"
         }
     ],
     "action_sets":
     [
         {
             "name": "/actions/easyvrui",
+            "usage": "leftright"
+        },
+        {
+            "name": "/actions/easyvrui_pose",
             "usage": "leftright"
         }
     ],
@@ -78,7 +92,9 @@
             "/actions/easyvrui/in/joystick": "UI joystick",
             "/actions/easyvrui/in/joystick_pressed": "UI joystick press",
             "/actions/easyvrui/in/primary": "UI primary button (X/A)",
-            "/actions/easyvrui/in/secondary": "UI secondary button (Y/B)"
+            "/actions/easyvrui/in/secondary": "UI secondary button (Y/B)",
+            "/actions/easyvrui/in/trigger_value": "Trigger travel",
+            "/actions/easyvrui_pose/in/pointer_pose": "Laser tip pose"
         },
         {
             "language_tag": "zh_cn",
@@ -88,7 +104,9 @@
             "/actions/easyvrui/in/joystick": "界面摇杆",
             "/actions/easyvrui/in/joystick_pressed": "界面摇杆按压",
             "/actions/easyvrui/in/primary": "界面主按钮（X/A）",
-            "/actions/easyvrui/in/secondary": "界面副按钮（Y/B）"
+            "/actions/easyvrui/in/secondary": "界面副按钮（Y/B）",
+            "/actions/easyvrui/in/trigger_value": "扳机行程",
+            "/actions/easyvrui_pose/in/pointer_pose": "激光尖端姿态"
         },
         {
             "language_tag": "ja_jp",
@@ -98,7 +116,9 @@
             "/actions/easyvrui/in/joystick": "UIジョイスティック",
             "/actions/easyvrui/in/joystick_pressed": "UIジョイスティック押下",
             "/actions/easyvrui/in/primary": "UIプライマリボタン（X/A）",
-            "/actions/easyvrui/in/secondary": "UIセカンダリボタン（Y/B）"
+            "/actions/easyvrui/in/secondary": "UIセカンダリボタン（Y/B）",
+            "/actions/easyvrui/in/trigger_value": "トリガーの移動量",
+            "/actions/easyvrui_pose/in/pointer_pose": "レーザー先端の姿勢"
         }
     ]
 }

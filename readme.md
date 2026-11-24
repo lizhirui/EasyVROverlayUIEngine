@@ -146,21 +146,21 @@ build.bat --configuration Release --parallel 8
 ### 安装
 
 ```cmd
-install.bat "D:\Tools\EasyVRUI"
+install.bat "D:\Tools\EasyVRUI" --no-service
 start "" "D:\Tools\EasyVRUI\bin\easyvrui_engine.exe"
 ```
 
-省略安装路径时，`install.bat`提示输入。脚本读取各组件成功完成的构建，并检查它们使用同一配置。安装目录由`installation.json`标识。
+安装时须显式指定目录。服务模式通过Windows管理员确认注册并启动`EasyVROverlayUIEngine`，使用管理员保护的专用目录。`--no-service`支持在自定义本地目录创建便携安装。脚本检查各组件的构建配置，安装目录由`installation.json`标识。
 
 |路径|内容|
 |---|---|
-|`bin/`|`easyvrui_engine.exe`、SteamVR动作资源和Engine的`config.json`|
+|`bin/`|`easyvrui_engine.exe`、`easyvrui_service.exe`、`easyvrui_screen_helper.exe`、SteamVR动作资源和Engine的`config.json`|
 |`app/`|各应用的可执行文件、Python脚本、`.easyvrui`清单与运行资源|
 |`sdk/api/cpp/include/`|C++公开头文件|
 |`sdk/api/python/`|Python SDK包、静态链接的原生扩展和`requirements.txt`|
 |`sdk/engine_interface/`|公开头文件、静态库、DLL导入库、CMake包与`bin/engine_interface.dll`|
 
-首次安装建立`bin/config.json`，Engine首次启动时生成接入凭据。重装保留现有Engine配置。Engine以`bin/`为基准解析Desktop、layout和IME的启动路径。Desktop按应用ID合并系统清单和用户配置，系统清单位于`app/desktop/config.json`，用户配置位于`%USERPROFILE%\easyvrui\desktop\config.json`。界面中的添加和移除操作更新用户配置。
+首次安装建立`bin/config.json`，重装保留现有Engine配置。独立Engine首次启动时生成并保存接入凭据。服务托管的Engine读取配置中的凭据，缺省时为本次运行生成凭据。Engine以`bin/`为基准解析Desktop、layout和IME的启动路径。Desktop按应用ID合并系统清单和用户配置，系统清单位于`app/desktop/config.json`，用户配置位于`%USERPROFILE%\easyvrui\desktop\config.json`。界面中的添加和移除操作更新用户配置。
 
 Engine、SDK与内置应用把语言包编入程序和库。内置C++应用及Python原生扩展使用静态SDK。使用SDK DLL的第三方应用须使用与DLL一致的构建配置和动态CRT。C++应用可通过`#include <easyvrui.h>`引入公开接口。
 

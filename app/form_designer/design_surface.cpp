@@ -93,10 +93,7 @@ design_surface::menu_layout_t design_surface::get_menu_layout() const
         }
     }
 
-    auto window_rectangle = preview->get_rect();
-    auto menu_rectangle = designer_render_context::get_menu_area_rectangle(*preview);
-    double menu_bottom = menu_rectangle.top + menu_rectangle.height;
-    render_rectangle_t body{0.0, menu_bottom, static_cast<double>(window_rectangle.width), max(0.0, static_cast<double>(window_rectangle.height) - menu_bottom)};
+    auto body = designer_render_context::get_client_rectangle(*preview);
 
     for(size_t depth = 0u;depth < menu_path.size();depth++)
     {
@@ -479,6 +476,11 @@ render_rectangle_t design_surface::get_node_rectangle(uint64_t key) const
     return designer_render_context::get_unclipped_rectangle(*item);
 }
 
+render_rectangle_t design_surface::get_node_content_rectangle(uint64_t key) const
+{
+    return (key == document->get_root().key) ? designer_render_context::get_client_rectangle(*preview) : get_node_rectangle(key);
+}
+
 render_rectangle_t design_surface::get_resize_handle_rectangle(uint64_t key, size_t index) const
 {
     auto rectangle = get_node_rectangle(key);
@@ -492,6 +494,12 @@ render_rectangle_t design_surface::get_selection_clip_rectangle(uint64_t key) co
     double margin = MARGIN / zoom;
     auto root = get_node_rectangle(document->get_root().key);
     render_rectangle_t result{-margin, -margin, root.width + (margin * 2.0), root.height + (margin * 2.0)};
+
+    if(key != document->get_root().key)
+    {
+        result = get_node_content_rectangle(document->get_root().key);
+    }
+
     uint64_t parent_key = document->get_parent_key(key);
 
     while((parent_key != 0u) && (parent_key != document->get_root().key))
@@ -524,7 +532,7 @@ uint64_t design_surface::get_hit_node(const design_node_t &node, double left, do
         return 0u;
     }
 
-    auto rectangle = get_node_rectangle(node.key);
+    auto rectangle = container_only ? get_node_content_rectangle(node.key) : get_node_rectangle(node.key);
     bool inside = ((left >= rectangle.left) && (left <= (rectangle.left + rectangle.width))) && ((top >= rectangle.top) && (top <= (rectangle.top + rectangle.height)));
 
     if(!inside)
@@ -554,6 +562,16 @@ uint64_t design_surface::get_hit_node(const design_node_t &node, double left, do
     }
 
     auto container = dynamic_pointer_cast<container_control>(item);
+
+    if(!container_only && (node.key == document->get_root().key))
+    {
+        auto client = get_node_content_rectangle(node.key);
+
+        if(((left < client.left) || (left >= (client.left + client.width))) || ((top < client.top) || (top >= (client.top + client.height))))
+        {
+            return node.key;
+        }
+    }
 
     if(auto panel = dynamic_pointer_cast<scrollpanel>(container))
     {
@@ -826,7 +844,7 @@ void design_surface::render_selection(render_context &context, uint64_t key, con
         render_rectangle_t outline{(full.left + MARGIN) + (selected.left * zoom), (full.top + MARGIN) + (selected.top * zoom), selected.width * zoom, selected.height * zoom};
         context.outline(outline, SELECTION_COLOR, 2.0);
 
-        if(registry->get_registration(document->get_node(key).type).node_type != designer_node_type_t::menu)
+        if(registry->get_registration(node.type).node_type != designer_node_type_t::page)
         {
             for(size_t index = 0u;index < HANDLE_DIRECTION_LIST.size();index++)
             {
@@ -855,6 +873,7 @@ void design_surface::reset_drag_state()
     snapped_drag_x = 0.0;
     snapped_drag_y = 0.0;
     marquee_parent_key = 0u;
+    pending_click_key = 0u;
     extend_selection = false;
     drag_selection_list.clear();
 }
@@ -873,8 +892,9 @@ void design_surface::refresh_extent()
         auto panel = static_cast<scrollpanel *>(get_parent());
         auto parent_rectangle = panel->get_rect();
         auto viewport = designer_render_context::get_viewport_rectangle(*panel, render_rectangle_t{0.0, 0.0, static_cast<double>(parent_rectangle.width), static_cast<double>(parent_rectangle.height)});
-        extent.width = max(convert_to_design_coordinate(viewport.width), convert_to_design_coordinate(ceil((static_cast<double>(preview->get_rect().width) * zoom) + (MARGIN * 2.0))));
-        extent.height = max(convert_to_design_coordinate(viewport.height), convert_to_design_coordinate(ceil((static_cast<double>(preview->get_rect().height) * zoom) + (MARGIN * 2.0))));
+        auto bounds = preview->get_absolute_rectangle();
+        extent.width = max(convert_to_design_coordinate(viewport.width), convert_to_design_coordinate(ceil((static_cast<double>(bounds.width) * zoom) + (MARGIN * 2.0))));
+        extent.height = max(convert_to_design_coordinate(viewport.height), convert_to_design_coordinate(ceil((static_cast<double>(bounds.height) * zoom) + (MARGIN * 2.0))));
         set_rect(extent);
     }
 }
@@ -922,7 +942,7 @@ void design_surface::begin_drag(control_input_event_args_t &event)
     active_hand = event.hand;
     resize_handle = -1;
     drag_rectangle_map.clear();
-    extend_selection = event.ctrl;
+    extend_selection = event.ctrl || event.shift;
 
     if(!tool_type.empty())
     {
@@ -957,7 +977,7 @@ void design_surface::begin_drag(control_input_event_args_t &event)
             document->add_control(key, registry->get_registration(tool_type).default_child_type, U"tabpage_1", registry->get_registration(container->get_type()).collection_name, U"tabpage_1");
         }
 
-        auto parent_rectangle = get_node_rectangle(parent_key);
+        auto parent_rectangle = get_node_content_rectangle(parent_key);
         rectangle_t rectangle{convert_to_design_coordinate(snap_coordinate(drag_start.x - parent_rectangle.left)), convert_to_design_coordinate(snap_coordinate(drag_start.y - parent_rectangle.top)), DEFAULT_CONTROL_WIDTH, DEFAULT_CONTROL_HEIGHT};
         document->set_property(key, registry->get_property_name(document->get_node(key).type, designer_property_role_t::geometry), rectangle);
         selection_list = {key};
@@ -968,35 +988,42 @@ void design_surface::begin_drag(control_input_event_args_t &event)
         return;
     }
 
-    if(!extend_selection && (((selection_list.size() == 1u) && get_is_node_visible(selection_list.front())) && ((registry->get_registration(document->get_node(selection_list.front()).type).node_type != designer_node_type_t::menu) && (registry->get_registration(document->get_node(selection_list.front()).type).node_type != designer_node_type_t::menu))))
+    if((!extend_selection && (selection_list.size() == 1u)) && get_is_node_visible(selection_list.front()))
     {
-        auto rectangle = get_node_rectangle(selection_list.front());
-        auto clip = get_selection_clip_rectangle(selection_list.front());
-        bool inside = ((drag_start.x >= rectangle.left) && (drag_start.x <= (rectangle.left + rectangle.width))) && ((drag_start.y >= rectangle.top) && (drag_start.y <= (rectangle.top + rectangle.height)));
-        double padding = inside ? 0.0 : (HANDLE_HIT_PADDING / zoom);
-        double closest_distance = numeric_limits<double>::max();
+        auto node_type = registry->get_registration(document->get_node(selection_list.front()).type).node_type;
 
-        for(size_t index = 0u;index < HANDLE_DIRECTION_LIST.size();index++)
+        if((node_type != designer_node_type_t::menu) && (node_type != designer_node_type_t::page))
         {
-            auto handle = get_resize_handle_rectangle(selection_list.front(), index);
+            auto rectangle = get_node_rectangle(selection_list.front());
+            auto clip = get_selection_clip_rectangle(selection_list.front());
+            bool inside = ((drag_start.x >= rectangle.left) && (drag_start.x <= (rectangle.left + rectangle.width))) && ((drag_start.y >= rectangle.top) && (drag_start.y <= (rectangle.top + rectangle.height)));
+            double padding = inside ? 0.0 : (HANDLE_HIT_PADDING / zoom);
+            double closest_distance = numeric_limits<double>::max();
 
-            if((((drag_start.x >= clip.left) && (drag_start.y >= clip.top)) && ((drag_start.x <= (clip.left + clip.width)) && (drag_start.y <= (clip.top + clip.height)))) && (((drag_start.x >= (handle.left - padding)) && (drag_start.x <= ((handle.left + handle.width) + padding))) && ((drag_start.y >= (handle.top - padding)) && (drag_start.y <= ((handle.top + handle.height) + padding)))))
+            for(size_t index = 0u;index < HANDLE_DIRECTION_LIST.size();index++)
             {
-                double distance = hypot(drag_start.x - (handle.left + (handle.width * 0.5)), drag_start.y - (handle.top + (handle.height * 0.5)));
+                auto handle = get_resize_handle_rectangle(selection_list.front(), index);
 
-                if(distance < closest_distance)
+                if((((drag_start.x >= clip.left) && (drag_start.y >= clip.top)) && ((drag_start.x <= (clip.left + clip.width)) && (drag_start.y <= (clip.top + clip.height)))) && (((drag_start.x >= (handle.left - padding)) && (drag_start.x <= ((handle.left + handle.width) + padding))) && ((drag_start.y >= (handle.top - padding)) && (drag_start.y <= ((handle.top + handle.height) + padding)))))
                 {
-                    closest_distance = distance;
-                    resize_handle = static_cast<int64_t>(index);
+                    double distance = hypot(drag_start.x - (handle.left + (handle.width * 0.5)), drag_start.y - (handle.top + (handle.height * 0.5)));
+
+                    if(distance < closest_distance)
+                    {
+                        closest_distance = distance;
+                        resize_handle = static_cast<int64_t>(index);
+                    }
                 }
             }
         }
     }
 
     uint64_t hit = get_hit_node(document->get_root(), drag_start.x, drag_start.y, false);
-    extend_selection = event.ctrl;
+    bool in_group = (!extend_selection && (selection_list.size() > 1u)) && (ranges::find(selection_list, hit) != selection_list.end());
+    auto hit_control = get_preview_control(hit);
+    bool movable_container = ((dynamic_pointer_cast<panel>(hit_control) || dynamic_pointer_cast<scrollpanel>(hit_control)) || dynamic_pointer_cast<tabcontrol>(hit_control)) || dynamic_pointer_cast<tabpage>(hit_control);
 
-    if(((resize_handle < 0) && (hit != 0u)) && dynamic_pointer_cast<container_control>(get_preview_control(hit)))
+    if((resize_handle < 0) && ((hit == document->get_root().key) || (((!extend_selection && !in_group) && !movable_container) && dynamic_pointer_cast<container_control>(hit_control))))
     {
         marquee_parent_key = hit;
         drag_mode = drag_mode_t::marquee;
@@ -1030,6 +1057,11 @@ void design_surface::begin_drag(control_input_event_args_t &event)
         {
             return;
         }
+
+        if(in_group)
+        {
+            pending_click_key = hit;
+        }
     }
     else if((resize_handle < 0) && (hit == 0u))
     {
@@ -1045,6 +1077,16 @@ void design_surface::begin_drag(control_input_event_args_t &event)
 
     for(uint64_t key : selection_list)
     {
+        if(registry->get_registration(document->get_node(key).type).node_type == designer_node_type_t::page)
+        {
+            if((extend_selection || (key != hit)) || (selection_list.size() != 1u))
+            {
+                continue;
+            }
+
+            key = document->get_parent_key(key);
+        }
+
         auto item = get_preview_control(key);
 
         if(item)
@@ -1257,7 +1299,13 @@ void design_surface::finish_drag()
         committed = document->commit_transaction();
     }
 
+    uint64_t clicked = drag_threshold_crossed ? 0u : pending_click_key;
     reset_drag_state();
+
+    if(clicked != 0u)
+    {
+        set_selection_list({clicked});
+    }
 
     if(committed)
     {
@@ -1343,7 +1391,8 @@ const vector<uint64_t> &design_surface::get_selection_list() const
 
 render_rectangle_t design_surface::get_design_rectangle() const
 {
-    return render_rectangle_t{MARGIN, MARGIN, preview ? (static_cast<double>(preview->get_rect().width) * zoom) : 0.0, preview ? (static_cast<double>(preview->get_rect().height) * zoom) : 0.0};
+    auto bounds = preview ? preview->get_absolute_rectangle() : rectangle_t{};
+    return render_rectangle_t{MARGIN, MARGIN, static_cast<double>(bounds.width) * zoom, static_cast<double>(bounds.height) * zoom};
 }
 
 void design_surface::set_selection_list(vector<uint64_t> value)
@@ -1432,7 +1481,7 @@ bool design_surface::get_control_placement(const u32string &type, double local_l
         }
     }
 
-    auto parent_rectangle = get_node_rectangle(parent_key);
+    auto parent_rectangle = get_node_content_rectangle(parent_key);
     auto container = dynamic_pointer_cast<container_control>(get_preview_control(parent_key));
 
     if((((!container || (registry->get_registration(type).node_type == designer_node_type_t::surface)) || (registry->get_registration(type).node_type == designer_node_type_t::menu)) || (registry->get_registration(type).node_type == designer_node_type_t::menu)) || ((registry->get_registration(type).node_type == designer_node_type_t::page) != (dynamic_pointer_cast<tabcontrol>(container) != nullptr)))
@@ -1634,8 +1683,9 @@ void design_surface::nudge_selection(double dx, double dy)
     for(uint64_t key : selection_list)
     {
         const auto &node = document->get_node(key);
+        auto node_type = registry->get_registration(node.type).node_type;
 
-        if(((key == document->get_root().key) || (registry->get_registration(node.type).node_type == designer_node_type_t::menu)) || (registry->get_registration(node.type).node_type == designer_node_type_t::menu))
+        if(((key == document->get_root().key) || (node_type == designer_node_type_t::menu)) || (node_type == designer_node_type_t::page))
         {
             continue;
         }

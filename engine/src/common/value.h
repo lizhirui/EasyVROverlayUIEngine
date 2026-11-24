@@ -3,6 +3,8 @@
 #include "error.h"
 #include <json.hpp>
 #include <cstdint>
+#include <compare>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -20,6 +22,7 @@ struct controller_input_t
     bool joystick_pressed = false;
     bool primary = false;
     bool secondary = false;
+    std::optional<double> trigger_value{};
 
     bool operator==(const controller_input_t &other) const = default;
 };
@@ -35,6 +38,42 @@ struct controller_button_state_t
     bool operator==(const controller_button_state_t &other) const = default;
 };
 
+enum class horizontal_alignment_t
+{
+    left,
+    center,
+    right
+};
+
+enum class vertical_alignment_t
+{
+    top,
+    center,
+    bottom
+};
+
+struct rich_text_font_t
+{
+    std::optional<std::u32string> family;
+    std::optional<uint64_t> size;
+    std::optional<bool> bold;
+    std::optional<bool> italic;
+    std::optional<bool> underline;
+    std::optional<bool> strikethrough;
+
+    auto operator<=>(const rich_text_font_t &other) const = default;
+};
+
+struct rich_text_t
+{
+    std::u32string text;
+    std::optional<uint32_t> foreground_color;
+    std::optional<uint32_t> background_color;
+    rich_text_font_t font;
+
+    auto operator<=>(const rich_text_t &other) const = default;
+};
+
 struct font_t
 {
     static constexpr uint64_t DEFAULT_SIZE = uint64_t{18u};
@@ -42,6 +81,8 @@ struct font_t
     uint64_t size = DEFAULT_SIZE;
     bool bold = false;
     bool italic = false;
+    bool underline = false;
+    bool strikethrough = false;
 
     bool operator==(const font_t &other) const = default;
 };

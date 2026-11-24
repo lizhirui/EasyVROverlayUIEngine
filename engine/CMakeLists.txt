@@ -25,7 +25,7 @@ add_library(easyvrui_asio INTERFACE)
 target_include_directories(easyvrui_asio SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/asio/include")
 target_compile_definitions(easyvrui_asio INTERFACE ASIO_STANDALONE ASIO_NO_DEPRECATED)
 
-add_library(easyvrui_core STATIC src/common/error.cpp src/common/error_diagnostic.cpp src/common/value.cpp src/common/text_encoding.cpp src/localization/language_pack.cpp src/localization/error_language.cpp src/serialization/frame_encode.cpp src/serialization/json_encode.cpp src/serialization/error_encode.cpp src/serialization/geometry_encode.cpp src/core/service_runtime.cpp src/core/input_router.cpp src/geometry/vec3.cpp src/geometry/quat.cpp src/geometry/pose.cpp src/render/drawing_reader.cpp src/render/command/drawing_command.cpp src/render/command/fill_rectangle_command.cpp src/render/command/outline_rectangle_command.cpp src/render/command/draw_line_command.cpp src/render/command/draw_text_command.cpp src/render/command/push_clip_command.cpp src/render/command/pop_clip_command.cpp src/render/drawing_context.cpp src/render/command/fill_ellipse_command.cpp src/render/command/outline_ellipse_command.cpp src/render/command/fill_rounded_rectangle_command.cpp src/render/command/outline_rounded_rectangle_command.cpp src/render/command/draw_image_command.cpp src/render/command/draw_screen_command.cpp src/render/command/fill_path_command.cpp src/render/command/outline_path_command.cpp)
+add_library(easyvrui_core STATIC src/common/error.cpp src/common/error_diagnostic.cpp src/common/value.cpp src/common/text_encoding.cpp src/localization/language_pack.cpp src/localization/error_language.cpp src/serialization/frame_encode.cpp src/serialization/json_encode.cpp src/serialization/error_encode.cpp src/serialization/geometry_encode.cpp src/core/service_runtime.cpp src/core/input_router.cpp src/geometry/vec3.cpp src/geometry/quat.cpp src/geometry/pose.cpp src/render/drawing_reader.cpp src/render/command/drawing_command.cpp src/render/command/fill_rectangle_command.cpp src/render/command/outline_rectangle_command.cpp src/render/command/draw_line_command.cpp src/render/command/draw_text_command.cpp src/render/command/draw_rich_text_command.cpp src/render/command/push_clip_command.cpp src/render/command/pop_clip_command.cpp src/render/drawing_context.cpp src/render/command/fill_ellipse_command.cpp src/render/command/outline_ellipse_command.cpp src/render/command/fill_rounded_rectangle_command.cpp src/render/command/outline_rounded_rectangle_command.cpp src/render/command/draw_image_command.cpp src/render/command/draw_screen_command.cpp src/render/command/fill_path_command.cpp src/render/command/outline_path_command.cpp)
 target_include_directories(easyvrui_core PUBLIC src third_party/json third_party/openvr)
 include("${CMAKE_CURRENT_LIST_DIR}/../sdk/engine_interface/cmake/EngineInterfaceLanguage.cmake")
 easyvrui_embed_language(easyvrui_core engine)
@@ -37,7 +37,8 @@ target_compile_options(easyvrui_core PUBLIC /Zc:preprocessor PRIVATE /W4 /permis
 
 add_library(easyvrui_process STATIC src/driver/process/process_watch.cpp src/driver/process/process_metric.cpp src/driver/process/application_environment.cpp src/driver/process/stop_signal.cpp)
 target_include_directories(easyvrui_process PUBLIC src)
-target_link_libraries(easyvrui_process PUBLIC easyvrui_core pdh psapi)
+target_sources(easyvrui_core PRIVATE src/core/laser_pointer_filter.cpp)
+target_link_libraries(easyvrui_process PUBLIC easyvrui_core pdh psapi shell32 advapi32 user32)
 target_compile_options(easyvrui_process PRIVATE /W4 /permissive- /utf-8 /EHsc)
 
 add_library(easyvrui_ipc STATIC src/driver/ipc/ipc_connection.cpp src/driver/ipc/ipc_event_queue.cpp src/driver/ipc/ipc_server.cpp src/driver/ipc/bootstrap_server.cpp src/driver/ipc/bootstrap_connection.cpp src/driver/ipc/ipc_security.cpp src/driver/ipc/tls_server.cpp src/driver/ipc/tls_connection.cpp src/driver/ipc/tls_server_credential.cpp src/driver/ipc/ipc_transport.cpp)
@@ -45,8 +46,9 @@ target_include_directories(easyvrui_ipc PUBLIC src)
 target_link_libraries(easyvrui_ipc PUBLIC easyvrui_core easyvrui_process easyvrui_asio ws2_32 iphlpapi advapi32 bcrypt crypt32 ncrypt secur32)
 target_compile_options(easyvrui_ipc PRIVATE /W4 /permissive- /utf-8 /EHsc)
 
-add_library(easyvrui_graphics STATIC src/driver/graphics/graphics_renderer.cpp src/driver/graphics/graphics_error.cpp src/driver/graphics/screen_capture.cpp src/driver/graphics/screen_pointer.cpp)
-target_link_libraries(easyvrui_graphics PUBLIC easyvrui_core d3d11 d2d1 dwrite dxgi d3dcompiler)
+add_library(easyvrui_graphics STATIC src/driver/graphics/graphics_renderer.cpp src/driver/graphics/graphics_error.cpp src/driver/graphics/screen_capture.cpp src/driver/graphics/screen_helper_client.cpp src/driver/graphics/screen_pointer.cpp src/driver/graphics/desktop_pointer_input.cpp)
+target_sources(easyvrui_graphics PRIVATE src/driver/graphics/screen_frame_rate.cpp src/driver/keyboard/desktop_keyboard_input.cpp)
+target_link_libraries(easyvrui_graphics PUBLIC easyvrui_core d3d11 d2d1 dwrite dxgi d3dcompiler user32)
 target_compile_options(easyvrui_graphics PRIVATE /W4 /permissive- /utf-8 /EHsc)
 
 add_library(easyvrui_openvr STATIC third_party/openvr/src/openvr_api_public.cpp third_party/openvr/src/jsoncpp.cpp third_party/openvr/src/vrcore/dirtools_public.cpp third_party/openvr/src/vrcore/envvartools_public.cpp third_party/openvr/src/vrcore/pathtools_public.cpp third_party/openvr/src/vrcore/sharedlibtools_public.cpp third_party/openvr/src/vrcore/hmderrors_public.cpp third_party/openvr/src/vrcore/vrpathregistry_public.cpp third_party/openvr/src/vrcore/strtools_public.cpp)
@@ -61,7 +63,7 @@ target_compile_options(easyvrui_steamvr PRIVATE /W4 /permissive- /utf-8 /EHsc)
 add_custom_target(easyvrui_action_resource ALL COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/actions" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/actions" VERBATIM)
 
 add_library(easyvrui_input STATIC src/driver/keyboard/keyboard_policy.cpp src/driver/keyboard/keyboard_broker.cpp src/driver/keyboard/keyboard_decoder.cpp)
-target_link_libraries(easyvrui_input PUBLIC easyvrui_core user32 advapi32)
+target_link_libraries(easyvrui_input PUBLIC easyvrui_core easyvrui_graphics user32 advapi32)
 target_compile_options(easyvrui_input PRIVATE /W4 /permissive- /utf-8 /EHsc)
 
 add_library(easyvrui_clipboard STATIC src/driver/clipboard/clipboard.cpp src/driver/clipboard/clipboard_image_writer.cpp)
@@ -73,3 +75,11 @@ add_executable(easyvrui_engine engine.manifest src/main.cpp src/core/engine_conf
 add_dependencies(easyvrui_engine easyvrui_action_resource)
 target_link_libraries(easyvrui_engine PRIVATE easyvrui_ipc easyvrui_steamvr easyvrui_input easyvrui_clipboard)
 target_compile_options(easyvrui_engine PRIVATE /W4 /permissive- /utf-8 /EHsc)
+
+add_executable(easyvrui_service engine.manifest src/service_main.cpp src/driver/process/engine_service.cpp)
+target_link_libraries(easyvrui_service PRIVATE easyvrui_process advapi32 ole32 shell32 userenv uuid wtsapi32)
+target_compile_options(easyvrui_service PRIVATE /W4 /permissive- /utf-8 /EHsc)
+
+add_executable(easyvrui_screen_helper engine.manifest src/screen_helper_main.cpp src/driver/graphics/screen_helper_server.cpp)
+target_link_libraries(easyvrui_screen_helper PRIVATE easyvrui_graphics easyvrui_process easyvrui_input)
+target_compile_options(easyvrui_screen_helper PRIVATE /W4 /permissive- /utf-8 /EHsc)

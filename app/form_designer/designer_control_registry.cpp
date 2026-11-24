@@ -315,6 +315,17 @@ class designer_control_registry::definition_builder
             return result;
         }
 
+        static vector<designer_property_definition_t> get_rich_label_list()
+        {
+            auto result = get_text_control_list();
+            auto property = make_property<rich_label>(U"rich_text_list", designer_value_type_t::collection, designer_editor_type_t::collection, &rich_label::get_rich_text_list, &rich_label::set_rich_text_list);
+            property.action = U"edit_rich_text_list";
+            result.push_back(move(property));
+            result.push_back(make_property<rich_label>(U"multiline", designer_value_type_t::boolean, designer_editor_type_t::boolean, &rich_label::get_multiline, &rich_label::set_multiline));
+            append_text_alignment<rich_label>(result);
+            return result;
+        }
+
         static vector<designer_property_definition_t> get_button_list()
         {
             auto result = get_text_control_list();
@@ -693,6 +704,10 @@ class designer_control_registry::definition_builder
                 result.push_back(move(property));
             }
 
+            result.push_back(make_property<screen>(U"accept_pointer", designer_value_type_t::boolean, designer_editor_type_t::boolean, &screen::get_accept_pointer, &screen::set_accept_pointer));
+            result.push_back(make_property<screen>(U"accept_keyboard", designer_value_type_t::boolean, designer_editor_type_t::boolean, &screen::get_accept_keyboard, &screen::set_accept_keyboard));
+            result.push_back(make_property<screen>(U"enable_virtual_keyboard", designer_value_type_t::boolean, designer_editor_type_t::boolean, &screen::get_enable_virtual_keyboard, &screen::set_enable_virtual_keyboard));
+            result.push_back(make_property<screen>(U"enable_ime", designer_value_type_t::boolean, designer_editor_type_t::boolean, &screen::get_enable_ime, &screen::set_enable_ime));
             return result;
         }
 
@@ -1272,6 +1287,19 @@ designer_control_registry::designer_control_registry()
     designer_content_type_t::none,
     false, {}});
 
+    register_control(U"rich_label", [](const u32string &name)
+    {
+        return make_shared<rich_label>(name);
+    },
+
+    definition_builder::get_rich_label_list(), designer_control_registration_t{true, {}, [](render_context &context, const render_rectangle_t &rectangle)
+    {
+        designer_toolbox_icon::render_control(context, designer_toolbox_icon::symbol_t::label, rectangle);
+    },
+    designer_node_type_t::control,
+    designer_content_type_t::none,
+    false, {}});
+
     register_control(U"blank", [](const u32string &name)
     {
         return make_shared<blank>(name);
@@ -1480,6 +1508,24 @@ u32string designer_control_registry::get_property_validation_error(const control
         {
             return U"designer_font_value";
         }
+
+        if(auto run_list = get_if<vector<rich_text_t>>(&property))
+        {
+            for(const auto &run : *run_list)
+            {
+                const auto &face = run.font;
+
+                if(face.family && (face.family->empty() || (face.family->find(U'\0') != u32string::npos)))
+                {
+                    return U"designer_font_value";
+                }
+
+                if(face.size && ((*face.size) == 0u))
+                {
+                    return U"rich_text_size_invalid";
+                }
+            }
+        }
     }
 
     if(!definition_builder::get_is_range_valid(item, value, definition_list))
@@ -1506,8 +1552,16 @@ u32string designer_control_registry::get_property_validation_error(const control
         double scale = value.contains(U"physical_scale") ? value.get_property<double>(U"physical_scale") : surface->get_physical_scale();
         double curvature = value.contains(U"curvature") ? value.get_property<double>(U"curvature") : surface->get_curvature();
         auto rectangle = value.contains(U"rect") ? value.get_property<rectangle_t>(U"rect") : surface->get_rect();
-        double width = (static_cast<double>(rectangle.width) / render_style::LOGICAL_PIXELS_PER_METER) * scale;
-        double height = (static_cast<double>(rectangle.height) / render_style::LOGICAL_PIXELS_PER_METER) * scale;
+        bool rotatable = value.contains(U"rotatable") ? value.get_property<bool>(U"rotatable") : surface->get_rotatable();
+        bool resizable = value.contains(U"resizable") ? value.get_property<bool>(U"resizable") : surface->get_resizable();
+        bool title = value.contains(U"show_title_bar") ? value.get_property<bool>(U"show_title_bar") : surface->get_show_title_bar();
+        constexpr double CONTROL_FRAME_EXTENT = 40.0;
+        double frame = ((rotatable || resizable) && !surface->get_auxiliary()) ? CONTROL_FRAME_EXTENT : 0.0;
+        auto menu = surface->get_menu();
+        double menu_height = (menu && menu->get_visible()) ? static_cast<double>(menu->get_row_height()) : 0.0;
+        double chrome_height = (frame + (title ? render_style::WINDOW_TITLE_HEIGHT : 0.0)) + menu_height;
+        double width = ((static_cast<double>(rectangle.width) + frame) / render_style::LOGICAL_PIXELS_PER_METER) * scale;
+        double height = ((static_cast<double>(rectangle.height) + chrome_height) / render_style::LOGICAL_PIXELS_PER_METER) * scale;
 
         if((scale <= 0.0) || ((!isfinite(width) || !isfinite(height)) || ((width <= 0.0) || (height <= 0.0))))
         {
@@ -1636,7 +1690,7 @@ vector<designer_property_t> designer_control_registry::get_property_list(const c
             property.value = source ? form_designer_support::convert_str_to_u32str((to_string(source->get_width()) + " × ") + to_string(source->get_height())) : u32string{};
             property.runtime_asset = move(source);
         }
-        else if(runtime && (definition.editor == designer_editor_type_t::collection))
+        else if((runtime && (definition.editor == designer_editor_type_t::collection)) && (definition.action != U"edit_rich_text_list"))
         {
             property.value = definition_builder::get_runtime_collection_summary(item, definition.name);
         }

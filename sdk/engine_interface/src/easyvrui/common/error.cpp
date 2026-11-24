@@ -15,10 +15,10 @@ template <>
 struct magic_enum::customize::enum_range<easyvrui::error_key_t>
 {
     static constexpr int32_t min = 0;
-    static constexpr int32_t max = static_cast<int32_t>(easyvrui::error_key_t::process_launch_failed);
+    static constexpr int32_t max = static_cast<int32_t>(easyvrui::error_key_t::administrator_privilege_required);
 };
 
-static_assert(magic_enum::enum_count<easyvrui::error_key_t>() == (static_cast<size_t>(easyvrui::error_key_t::process_launch_failed) + size_t{1u}));
+static_assert(magic_enum::enum_count<easyvrui::error_key_t>() == (static_cast<size_t>(easyvrui::error_key_t::administrator_privilege_required) + size_t{1u}));
 
 namespace easyvrui
 {

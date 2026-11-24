@@ -1,4 +1,5 @@
 #include "designer_toolbar_dialog.h"
+#include "designer_dialog_layout.h"
 #include "application_support.h"
 #include "designer_error.h"
 #include "designer_image_dialog.h"
@@ -402,10 +403,12 @@ designer_toolbar_dialog::designer_toolbar_dialog(const u32string &name) : design
 
     refresh_list(-1);
     refresh_editor();
+    bind_designer_dialog_layout(*this, std::array{button_toolbar_add_button.get(), button_toolbar_add_separator.get(), button_remove.get(), button_up.get(), button_down.get(), button_confirm.get(), button_cancel.get()}, label_error.get());
 }
 
 designer_toolbar_dialog::~designer_toolbar_dialog()
 {
+    on_size_changed.clear();
     lifetime.reset();
     listbox_button->on_selection_changed.clear();
     textbox_name->on_text_changed.clear();

@@ -8,6 +8,8 @@
 #include "designer_language.h"
 #include "designer_menu_dialog.h"
 #include "designer_table_dialog.h"
+#include "designer_table_dialog_ui.h"
+#include "designer_dialog_layout.h"
 #include "designer_tree_dialog.h"
 #include "designer_toolbar_dialog.h"
 #include "designer_toolbox_button.h"
@@ -20,12 +22,14 @@
 #include <easyvrui.h>
 #include <json.hpp>
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <format>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -105,6 +109,360 @@ class designer_window::implementation
                 ~refresh_guard()
                 {
                     flag = false;
+                }
+        };
+
+        class outline_tree : public treeview
+        {
+            private:
+                function<void(tree_node *, bool)> select_handler;
+                bool pointer_selection = false;
+                bool extend_selection = false;
+
+            protected:
+                void process_input(control_input_event_args_t &event) override
+                {
+                    if(event.type == control_input_type_t::pointer_down)
+                    {
+                        extend_selection = event.ctrl || event.shift;
+                    }
+
+                    if(event.type == control_input_type_t::click)
+                    {
+                        refresh_guard guard(pointer_selection);
+                        treeview::process_input(event);
+                    }
+                    else
+                    {
+                        treeview::process_input(event);
+                    }
+                }
+
+            public:
+                outline_tree(const u32string &name, function<void(tree_node *, bool)> select) : treeview(name), select_handler(move(select))
+                {
+                }
+
+                bool get_pointer_selection() const
+                {
+                    return pointer_selection;
+                }
+
+                void set_selected_node(tree_node *value) override
+                {
+                    treeview::set_selected_node(value);
+
+                    if(pointer_selection)
+                    {
+                        select_handler(value, extend_selection);
+                    }
+                }
+        };
+
+        class rich_text_dialog : public designer_table_dialog_ui
+        {
+            private:
+                static constexpr array<const char32_t *, 4u> FLAG_NAME_LIST{U"bold", U"italic", U"underline", U"strikethrough"};
+                static constexpr array<optional<bool> rich_text_font_t::*, 4u> FLAG_MEMBER_LIST{&rich_text_font_t::bold, &rich_text_font_t::italic, &rich_text_font_t::underline, &rich_text_font_t::strikethrough};
+                designer_language language;
+                vector<rich_text_t> run_list;
+                uint32_t foreground;
+                int64_t selected = -1;
+                bool syncing = false;
+                shared_ptr<listbox> listbox_run;
+                shared_ptr<textbox> textbox_run;
+                shared_ptr<textbox> textbox_family;
+                shared_ptr<textbox> textbox_size;
+                shared_ptr<button> button_foreground;
+                shared_ptr<button> button_background;
+                shared_ptr<button> button_inherit_foreground;
+                shared_ptr<button> button_inherit_background;
+                array<shared_ptr<combobox>, FLAG_NAME_LIST.size()> flag_list;
+
+                template <typename control_type>
+                shared_ptr<control_type> add_control(const u32string &name, const rectangle_t &rectangle)
+                {
+                    auto item = make_shared<control_type>(name);
+                    item->set_rect(rectangle);
+                    get_control_list().add(item);
+                    return item;
+                }
+
+                void add_label(const u32string &name, const u32string &key, const rectangle_t &rectangle)
+                {
+                    add_control<label>(name, rectangle)->set_text(language.get_text(key));
+                }
+
+                bool commit_editor()
+                {
+                    if(selected < 0)
+                    {
+                        return true;
+                    }
+
+                    auto &run = run_list[static_cast<size_t>(selected)];
+                    const auto &family = textbox_family->get_text();
+                    auto raw_size = form_designer_support::convert_u32str_to_str(textbox_size->get_text());
+                    uint64_t size = 0u;
+                    auto parsed = from_chars(raw_size.data(), raw_size.data() + raw_size.size(), size);
+
+                    if(!raw_size.empty() && (((parsed.ec != errc{}) || (parsed.ptr != (raw_size.data() + raw_size.size()))) || (size == 0u)))
+                    {
+                        label_error->set_text(language.get_text(U"rich_text_size_invalid"));
+                        return false;
+                    }
+
+                    if(family.find(U'\0') != u32string::npos)
+                    {
+                        label_error->set_text(language.get_text(U"designer_font_value"));
+                        return false;
+                    }
+
+                    run.text = textbox_run->get_text();
+                    run.font.family = family.empty() ? optional<u32string>{} : optional<u32string>{family};
+                    run.font.size = raw_size.empty() ? optional<uint64_t>{} : optional<uint64_t>{size};
+
+                    for(size_t index = 0u;index < flag_list.size();index++)
+                    {
+                        int64_t flag = flag_list[index]->get_selected_index();
+                        (run.font.*FLAG_MEMBER_LIST[index]) = (flag <= 0) ? optional<bool>{} : optional<bool>{flag == 1};
+                    }
+
+                    label_error->set_text({});
+                    return true;
+                }
+
+                void refresh_color()
+                {
+                    auto foreground_text = language.get_text(U"rich_text_foreground");
+                    auto background_text = language.get_text(U"rich_text_background");
+
+                    if(selected >= 0)
+                    {
+                        const auto &run = run_list[static_cast<size_t>(selected)];
+
+                        if(run.foreground_color)
+                        {
+                            foreground_text += form_designer_support::convert_str_to_u32str(format(" #{:08x}", *run.foreground_color));
+                        }
+
+                        if(run.background_color)
+                        {
+                            background_text += form_designer_support::convert_str_to_u32str(format(" #{:08x}", *run.background_color));
+                        }
+                    }
+
+                    button_foreground->set_text(foreground_text);
+                    button_background->set_text(background_text);
+                }
+
+                void refresh_field()
+                {
+                    const rich_text_t EMPTY;
+                    bool has_run = selected >= 0;
+                    const auto &run = has_run ? run_list[static_cast<size_t>(selected)] : EMPTY;
+                    textbox_run->set_text(run.text);
+                    textbox_family->set_text(run.font.family.value_or(u32string{}));
+                    textbox_size->set_text(run.font.size ? form_designer_support::convert_str_to_u32str(to_string(*run.font.size)) : u32string{});
+
+                    for(const auto &item : {textbox_run, textbox_family, textbox_size})
+                    {
+                        item->set_enabled(has_run);
+                    }
+
+                    for(size_t index = 0u;index < flag_list.size();index++)
+                    {
+                        auto value = run.font.*FLAG_MEMBER_LIST[index];
+                        flag_list[index]->set_selected_index(value ? ((*value) ? 1 : 2) : 0);
+                        flag_list[index]->set_enabled(has_run);
+                    }
+
+                    for(const auto &item : {button_foreground, button_background, button_inherit_foreground, button_inherit_background})
+                    {
+                        item->set_enabled(has_run);
+                    }
+
+                    button_remove->set_enabled(has_run);
+                    button_up->set_enabled(selected > 0);
+                    button_down->set_enabled(has_run && ((static_cast<size_t>(selected) + 1u) < run_list.size()));
+                    refresh_color();
+                }
+
+                void refresh_list(int64_t index)
+                {
+                    refresh_guard guard(syncing);
+                    vector<u32string> caption_list;
+                    caption_list.reserve(run_list.size());
+
+                    for(const auto &run : run_list)
+                    {
+                        size_t count = min(size_t{30u}, run.text.find_first_of(U"\r\n"));
+                        caption_list.push_back(run.text.empty() ? language.get_text(U"rich_text_empty") : run.text.substr(0u, count));
+                    }
+
+                    listbox_run->get_item_list().assign(move(caption_list));
+                    selected = index;
+                    listbox_run->set_selected_index(index);
+                    refresh_field();
+                }
+
+                void choose_color(bool is_background, bool inherit)
+                {
+                    if((selected < 0) || !commit_editor())
+                    {
+                        return;
+                    }
+
+                    auto &run = run_list[static_cast<size_t>(selected)];
+                    auto &color = is_background ? run.background_color : run.foreground_color;
+
+                    if(inherit)
+                    {
+                        color.reset();
+                    }
+                    else
+                    {
+                        uint32_t base = is_background ? 0u : foreground;
+                        auto choice = color_dialog(color.value_or(base), language.get_text(is_background ? U"rich_text_background" : U"rich_text_foreground"), base, this);
+
+                        if(choice)
+                        {
+                            color = *choice;
+                        }
+                    }
+
+                    refresh_color();
+                }
+
+                void dispatch(const u32string &action)
+                {
+                    if(action == U"cancel")
+                    {
+                        set_dialog_result(dialog_result_t::cancel);
+                        return;
+                    }
+
+                    if(!commit_editor())
+                    {
+                        return;
+                    }
+
+                    if(action == U"confirm")
+                    {
+                        set_dialog_result(dialog_result_t::ok);
+                    }
+                    else if(action == U"add")
+                    {
+                        run_list.push_back(rich_text_t{});
+                        refresh_list(static_cast<int64_t>(run_list.size() - 1u));
+                    }
+                    else if(selected >= 0)
+                    {
+                        if(action == U"remove")
+                        {
+                            run_list.erase(run_list.begin() + static_cast<ptrdiff_t>(selected));
+                            refresh_list(run_list.empty() ? int64_t{-1} : min(selected, static_cast<int64_t>(run_list.size() - 1u)));
+                        }
+                        else
+                        {
+                            int64_t target = selected + ((action == U"up") ? -1 : 1);
+
+                            if((target >= 0) && (static_cast<size_t>(target) < run_list.size()))
+                            {
+                                swap(run_list[static_cast<size_t>(selected)], run_list[static_cast<size_t>(target)]);
+                                refresh_list(target);
+                            }
+                        }
+                    }
+                }
+
+            public:
+                rich_text_dialog(vector<rich_text_t> value, uint32_t default_color) : designer_table_dialog_ui(U"designer_rich_text_dialog"), run_list(move(value)), foreground(default_color)
+                {
+                    set_title(language.get_text(U"edit_rich_text_list"));
+                    auto unused = get_control_list().remove(*blank_grid_content);
+                    unused->dispose();
+                    listbox_run = add_control<listbox>(U"listbox_rich_run", {16u, 20u, 320u, 464u});
+                    add_label(U"label_rich_text", U"property_text", {360u, 20u, 624u, 32u});
+                    textbox_run = add_control<textbox>(U"textbox_rich_text", {360u, 60u, 624u, 106u});
+                    textbox_run->set_multiline(true);
+                    button_foreground = add_control<button>(U"button_rich_foreground", {360u, 182u, 304u, 38u});
+                    button_background = add_control<button>(U"button_rich_background", {360u, 230u, 304u, 38u});
+                    button_inherit_foreground = add_control<button>(U"button_inherit_rich_foreground", {680u, 182u, 304u, 38u});
+                    button_inherit_background = add_control<button>(U"button_inherit_rich_background", {680u, 230u, 304u, 38u});
+                    button_inherit_foreground->set_text(language.get_text(U"rich_text_inherit"));
+                    button_inherit_background->set_text(language.get_text(U"rich_text_transparent"));
+                    add_label(U"label_rich_family", U"rich_text_family", {360u, 278u, 176u, 38u});
+                    textbox_family = add_control<textbox>(U"textbox_rich_family", {536u, 278u, 448u, 38u});
+                    add_label(U"label_rich_size", U"rich_text_size", {360u, 326u, 176u, 38u});
+                    textbox_size = add_control<textbox>(U"textbox_rich_size", {536u, 326u, 448u, 38u});
+
+                    for(size_t index = 0u;index < flag_list.size();index++)
+                    {
+                        uint64_t left = 360u + (static_cast<uint64_t>(index % 2u) * 320u);
+                        uint64_t top = 380u + (static_cast<uint64_t>(index / 2u) * 48u);
+                        u32string suffix = FLAG_NAME_LIST[index];
+                        add_label(U"label_rich_" + suffix, U"font_" + suffix, {left, top, 142u, 38u});
+                        flag_list[index] = add_control<combobox>(U"combobox_rich_" + suffix, {left + 142u, top, 162u, 38u});
+                        flag_list[index]->get_item_list().assign({language.get_text(U"rich_text_inherit"), language.get_text(U"rich_text_on"), language.get_text(U"rich_text_off")});
+                    }
+
+                    for(const auto &item : {button_foreground, button_background, button_inherit_foreground, button_inherit_background})
+                    {
+                        bool is_background = (item == button_background) || (item == button_inherit_background);
+                        bool inherit = (item == button_inherit_foreground) || (item == button_inherit_background);
+
+                        item->on_click += [this, is_background, inherit](control_base &, event_args_t &)
+                        {
+                            choose_color(is_background, inherit);
+                        };
+                    }
+
+                    for(const auto &item : {button_add, button_remove, button_up, button_down, button_confirm, button_cancel})
+                    {
+                        auto action = item->get_name().substr(7u);
+                        item->set_text(language.get_text(action));
+
+                        item->on_click += [this, action](control_base &, event_args_t &)
+                        {
+                            dispatch(action);
+                        };
+                    }
+
+                    listbox_run->on_selection_changed += [this](control_base &, event_args_t &)
+                    {
+                        if(!syncing)
+                        {
+                            if(commit_editor())
+                            {
+                                refresh_list(listbox_run->get_selected_index());
+                            }
+                            else
+                            {
+                                refresh_guard guard(syncing);
+                                listbox_run->set_selected_index(selected);
+                            }
+                        }
+                    };
+
+                    bind_designer_dialog_layout(*this, array{button_add.get(), button_remove.get(), button_up.get(), button_down.get(), button_confirm.get(), button_cancel.get()}, label_error.get(), 16u);
+                    refresh_list(run_list.empty() ? -1 : 0);
+                }
+
+                ~rich_text_dialog() override
+                {
+                    on_size_changed.clear();
+                    listbox_run->on_selection_changed.clear();
+
+                    for(const auto &item : {button_add, button_remove, button_up, button_down, button_confirm, button_cancel, button_foreground, button_background, button_inherit_foreground, button_inherit_background})
+                    {
+                        item->on_click.clear();
+                    }
+                }
+
+                const vector<rich_text_t> &get_rich_text_list() const
+                {
+                    return run_list;
                 }
         };
 
@@ -577,7 +935,7 @@ class designer_window::implementation
 
         void update_surface_extent(document_view_t &document_view)
         {
-            rectangle_t root = document_view.page->get_surface()->get_preview_control(document_view.document->get_root().key)->get_rect();
+            auto root = document_view.page->get_surface()->get_preview_control(document_view.document->get_root().key)->get_absolute_rectangle();
             double zoom = document_view.page->get_surface()->get_zoom();
             auto parent_rectangle = document_view.page->get_viewport()->get_rect();
             auto viewport = designer_render_context::get_viewport_rectangle(*document_view.page->get_viewport(), render_rectangle_t{0.0, 0.0, static_cast<double>(parent_rectangle.width), static_cast<double>(parent_rectangle.height)});
@@ -1159,6 +1517,13 @@ class designer_window::implementation
             auto parent_instance = surface->get_preview_control(parent_key);
             auto parent_bounds = designer_render_context::get_unclipped_rectangle(*parent_instance);
             auto parent_clip = designer_render_context::get_clipped_rectangle(*parent_instance);
+
+            if(auto root_window = dynamic_pointer_cast<window>(parent_instance))
+            {
+                parent_bounds = designer_render_context::get_client_rectangle(*root_window);
+                parent_clip = {get_logical_coordinate(parent_bounds.left), get_logical_coordinate(parent_bounds.top), get_logical_coordinate(parent_bounds.width), get_logical_coordinate(parent_bounds.height)};
+            }
+
             auto design = surface->get_design_rectangle();
             double zoom = surface->get_zoom();
             parent_rectangle = render_rectangle_t{(origin.left + design.left) + (static_cast<double>(parent_clip.left) * zoom), (origin.top + design.top) + (static_cast<double>(parent_clip.top) * zoom), static_cast<double>(parent_clip.width) * zoom, static_cast<double>(parent_clip.height) * zoom};
@@ -1179,7 +1544,7 @@ class designer_window::implementation
             auto surface = toolbox_drag_surface.lock();
             double zoom = (valid && surface) ? surface->get_zoom() : 1.0;
             uint32_t color = valid ? DRAG_VALID_COLOR : DRAG_INVALID_COLOR;
-            auto body = context.get_rectangle(owner);
+            auto body = owner.get_client_rectangle();
 
             if(!valid)
             {
@@ -2486,6 +2851,46 @@ class designer_window::implementation
             show_dialog(dialog_window);
         }
 
+        void edit_rich_text_list()
+        {
+            auto view = get_active_view();
+
+            if(!view || get_is_preview_running())
+            {
+                return;
+            }
+
+            auto surface = view->page->get_surface();
+            const auto &selection = surface->get_selection_list();
+
+            if(selection.size() != 1u)
+            {
+                return;
+            }
+
+            uint64_t key = selection.front();
+            auto item = dynamic_pointer_cast<rich_label>(surface->get_preview_control(key));
+
+            if(!item)
+            {
+                return;
+            }
+
+            auto document = view->document;
+            auto editor = make_shared<rich_text_dialog>(item->get_rich_text_list(), item->get_foreground_color());
+            show_dialog(editor);
+
+            if(((editor->get_dialog_result() == dialog_result_t::ok) && (get_active_document() == document)) && (surface->get_selection_list() == vector<uint64_t>{key}))
+            {
+                u32string error;
+
+                if(!set_selected_property(U"rich_text_list", editor->get_rich_text_list(), error, {}))
+                {
+                    show_error_message(error);
+                }
+            }
+        }
+
         void edit_row_collection()
         {
             auto document_view = get_active_view();
@@ -2594,6 +2999,39 @@ class designer_window::implementation
             command_button_map.emplace(command, &button);
         }
 
+        void select_outline_node(tree_node *node, bool extend)
+        {
+            auto view = get_active_view();
+
+            if(refreshing || !view)
+            {
+                return;
+            }
+
+            auto surface = view->page->get_surface();
+
+            if(!node)
+            {
+                surface->set_selection_list({});
+                return;
+            }
+
+            uint64_t key = stoull(form_designer_support::convert_u32str_to_str(node->get_tag()));
+            auto selection = extend ? surface->get_selection_list() : vector<uint64_t>{};
+
+            if(extend && (key != view->document->get_root().key))
+            {
+                erase(selection, view->document->get_root().key);
+            }
+
+            if(erase(selection, key) == 0u)
+            {
+                selection.push_back(key);
+            }
+
+            surface->set_selection_list(move(selection));
+        }
+
         void create_interface()
         {
             create_menu();
@@ -2604,6 +3042,22 @@ class designer_window::implementation
             auto property_slot = property_parent.get_control_list().remove(*owner.blank_grid_property);
             property_slot->dispose();
             property_parent.get_control_list().insert(property_index, grid_property);
+
+            auto outline = make_shared<outline_tree>(owner.treeview_object->get_name(), [this, token = weak_ptr<uint8_t>(lifetime)](tree_node *node, bool extend)
+            {
+                if(!token.expired())
+                {
+                    select_outline_node(node, extend);
+                }
+            });
+
+            registry->apply_property_map(*outline, registry->get_property_map(*owner.treeview_object));
+            auto &outline_parent = *static_cast<container_control *>(owner.treeview_object->get_parent());
+            size_t outline_index = outline_parent.get_control_list().get_index(*owner.treeview_object);
+            auto outline_slot = outline_parent.get_control_list().remove(*owner.treeview_object);
+            outline_slot->dispose();
+            outline_parent.get_control_list().insert(outline_index, outline);
+            owner.treeview_object = outline;
             initial_window_rectangle = owner.get_rect();
             initial_workspace_rectangle = owner.splitter_workspace->get_rect();
             initial_toolbar_rectangle = owner.toolbar_command->get_rect();
@@ -2769,22 +3223,9 @@ class designer_window::implementation
 
             owner.treeview_object->on_selection_changed += [this](control_base &, tree_node_event_args_t &)
             {
-                if(refreshing)
+                if(!static_cast<outline_tree &>(*owner.treeview_object).get_pointer_selection())
                 {
-                    return;
-                }
-
-                auto document_view = get_active_view();
-                auto node = owner.treeview_object->get_selected_node();
-
-                if(document_view != nullptr)
-                {
-                    document_view->page->get_surface()->set_selection_list(node ? vector<uint64_t>{stoull(form_designer_support::convert_u32str_to_str(node->get_tag()))} : vector<uint64_t>{});
-
-                    defer([this]()
-                    {
-                        refresh_inspector();
-                    });
+                    select_outline_node(owner.treeview_object->get_selected_node(), false);
                 }
             };
 
@@ -3245,7 +3686,8 @@ class designer_window::implementation
             }
 
             auto selected = get_top_selection(*document_view);
-            auto parent_rectangle = designer_render_context::get_unclipped_rectangle(*container);
+            auto root_window = dynamic_pointer_cast<window>(container);
+            auto parent_rectangle = root_window ? designer_render_context::get_client_rectangle(*root_window) : designer_render_context::get_unclipped_rectangle(*container);
             double origin_left = parent_rectangle.left;
             double origin_top = parent_rectangle.top;
 
@@ -3439,6 +3881,10 @@ class designer_window::implementation
                 else if(command == U"edit_row_list")
                 {
                     edit_row_collection();
+                }
+                else if(command == U"edit_rich_text_list")
+                {
+                    edit_rich_text_list();
                 }
                 else if(command == U"stop_preview")
                 {

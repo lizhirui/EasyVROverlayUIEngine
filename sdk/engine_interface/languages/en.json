@@ -1,4 +1,6 @@
 {
+    "dialog_font_underline": "Underline",
+    "dialog_font_strikethrough": "Strikethrough",
     "ui_error_generic": "The operation could not be completed. Try again.",
     "ui_error_number": "Enter a finite number.",
     "ui_error_unsigned": "Enter a nonnegative integer within the supported range.",
@@ -114,6 +116,7 @@
     "input_provider_registration_timeout": "Input provider did not register before the deadline: {0}",
     "input_provider_exhausted": "No available input provider for role: {0}",
     "process_launch_failed": "Unable to start {0}; Windows error {1}",
+    "administrator_privilege_required": "Administrator privileges are required.",
     "invalid_base64": "Invalid standard Base64 encoding.",
     "base64_size_overflow": "Base64 data exceeds the addressable container size.",
     "desktop_open_failed": "Could not open Desktop application: {0}",

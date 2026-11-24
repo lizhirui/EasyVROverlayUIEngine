@@ -22,6 +22,7 @@
     {
         "runtime": "native",
         "executable": "example.exe",
+        "run_as_administrator": false,
         "argument_list": []
     }
 }
@@ -55,6 +56,7 @@
 |---|---|
 |`runtime`|必填，固定为`native`|
 |`executable`|必填，可执行文件路径（相对路径以清单所在目录为基准）|
+|`run_as_administrator`|可选布尔值，默认`false`。启用后由管理员权限的启动器启动|
 |`argument_list`|可选字符串参数数组，默认`[]`|
 
 ## Python程序
@@ -65,6 +67,7 @@
 |---|---|
 |`runtime`|必填，固定为`python`|
 |`script`|必填，Python主脚本路径|
+|`run_as_administrator`|可选布尔值，默认`false`。启用后由管理员权限的启动器启动|
 |`argument_list`|可选字符串参数数组，默认`[]`|
 
 ```json

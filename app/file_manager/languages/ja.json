@@ -4,6 +4,8 @@
     "up": "上へ",
     "go": "移動",
     "open": "開く",
+    "run_as_administrator": "管理者として実行",
+    "administrator_required": "この項目を実行するには、ランチャーを管理者として開いてください。",
     "refresh": "更新",
     "view": "表示",
     "navigation": "ナビゲーション",

@@ -77,7 +77,8 @@ namespace easyvrui
 
             if((background & render_style::COLOR_ALPHA_MASK) != 0u)
             {
-                buffer.fill(0.0, 0.0, static_cast<double>(surface.get_rect().width), static_cast<double>(surface.get_rect().height), background);
+                auto extent = surface.get_surface_rectangle();
+                buffer.fill(0.0, 0.0, static_cast<double>(extent.width), static_cast<double>(extent.height), background);
             }
 
             surface.render(*this);
@@ -254,7 +255,12 @@ namespace easyvrui
 
     void command_renderer::draw_text(const u32string &value, const font_t &face, const render_rectangle_t &rectangle, uint32_t color, bool center)
     {
-        buffer.draw_text(convert_u32str_to_str(value), convert_u32str_to_str(face.family), face.size, face.bold, face.italic, rectangle.left, rectangle.top, rectangle.width, rectangle.height, color, center);
+        buffer.draw_text(convert_u32str_to_str(value), convert_u32str_to_str(face.family), face.size, face.bold, face.italic, rectangle.left, rectangle.top, rectangle.width, rectangle.height, color, center, face.underline, face.strikethrough);
+    }
+
+    void command_renderer::draw_rich_text(const vector<rich_text_t> &value, const font_t &font, const render_rectangle_t &rectangle, uint32_t color, bool multiline, horizontal_alignment_t horizontal, vertical_alignment_t vertical)
+    {
+        buffer.draw_rich_text(value, font, rectangle, color, multiline, horizontal, vertical);
     }
 
     void command_renderer::push_clip(const render_rectangle_t &rectangle)

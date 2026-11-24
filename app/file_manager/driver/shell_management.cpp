@@ -2,8 +2,6 @@
 #include "../application_support.h"
 #include <easyvrui.h>
 #include <Windows.h>
-#include <commctrl.h>
-#include <commoncontrols.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <winnetwk.h>
@@ -47,111 +45,9 @@ class shell_management::implementation
                 }
         };
 
-        class bitmap_canvas
-        {
-            private:
-                HDC context = nullptr;
-                HBITMAP bitmap = nullptr;
-                HGDIOBJ previous = nullptr;
-                uint8_t *pixel_data = nullptr;
-
-            public:
-                bitmap_canvas(uint32_t size, uint8_t background)
-                {
-                    BITMAPINFO information{};
-                    information.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-                    information.bmiHeader.biWidth = static_cast<LONG>(size);
-                    information.bmiHeader.biHeight = -static_cast<LONG>(size);
-                    information.bmiHeader.biPlanes = 1u;
-                    information.bmiHeader.biBitCount = 32u;
-                    information.bmiHeader.biCompression = BI_RGB;
-                    context = CreateCompatibleDC(nullptr);
-
-                    if(context == nullptr)
-                    {
-                        throw runtime_error("CreateCompatibleDC failed");
-                    }
-
-                    void *memory = nullptr;
-                    bitmap = CreateDIBSection(context, &information, DIB_RGB_COLORS, &memory, nullptr, 0u);
-
-                    if((bitmap == nullptr) || (memory == nullptr))
-                    {
-                        DeleteDC(context);
-                        throw runtime_error("CreateDIBSection failed");
-                    }
-
-                    previous = SelectObject(context, bitmap);
-
-                    if((previous == nullptr) || (previous == HGDI_ERROR))
-                    {
-                        DeleteObject(bitmap);
-                        DeleteDC(context);
-                        throw runtime_error("SelectObject failed");
-                    }
-
-                    pixel_data = static_cast<uint8_t *>(memory);
-                    fill_n(pixel_data, (static_cast<size_t>(size) * static_cast<size_t>(size)) * size_t{4u}, background);
-                }
-
-                ~bitmap_canvas()
-                {
-                    SelectObject(context, previous);
-                    DeleteObject(bitmap);
-                    DeleteDC(context);
-                }
-
-                bool draw_icon(HICON icon, uint32_t size) const
-                {
-                    return DrawIconEx(context, 0, 0, icon, static_cast<int>(size), static_cast<int>(size), 0u, nullptr, DI_NORMAL) != FALSE;
-                }
-
-                const uint8_t *get_pixel_data() const
-                {
-                    return pixel_data;
-                }
-        };
-
         map<pair<filesystem::path, uint32_t>, shell_item_info_t> item_cache;
         mutex cache_lock;
         uint64_t cache_epoch = 0u;
-
-        static shared_ptr<const drawing_image> convert_icon(HICON icon, uint32_t size)
-        {
-            bitmap_canvas black(size, 0u);
-            bitmap_canvas white(size, 255u);
-
-            if(!black.draw_icon(icon, size) || !white.draw_icon(icon, size))
-            {
-                throw runtime_error("DrawIconEx failed");
-            }
-
-            size_t pixel_count = static_cast<size_t>(size) * static_cast<size_t>(size);
-            vector<uint8_t> pixel_data(pixel_count * size_t{4u});
-            const uint8_t *black_pixel = black.get_pixel_data();
-            const uint8_t *white_pixel = white.get_pixel_data();
-
-            for(size_t index = 0u;index < pixel_count;index++)
-            {
-                size_t offset = index * size_t{4u};
-                int32_t blue_difference = static_cast<int32_t>(white_pixel[offset]) - static_cast<int32_t>(black_pixel[offset]);
-                int32_t green_difference = static_cast<int32_t>(white_pixel[(offset + size_t{1u})]) - static_cast<int32_t>(black_pixel[(offset + size_t{1u})]);
-                int32_t red_difference = static_cast<int32_t>(white_pixel[(offset + size_t{2u})]) - static_cast<int32_t>(black_pixel[(offset + size_t{2u})]);
-                int32_t average_difference = ((blue_difference + green_difference) + red_difference) / int32_t{3};
-                uint32_t alpha = static_cast<uint32_t>(int32_t{255} - clamp(average_difference, int32_t{0}, int32_t{255}));
-
-                for(size_t channel = 0u;channel < size_t{3u};channel++)
-                {
-                    size_t source_channel = size_t{2u} - channel;
-                    uint32_t value = (alpha == 0u) ? 0u : (((static_cast<uint32_t>(black_pixel[(offset + source_channel)]) * 255u) + (alpha / 2u)) / alpha);
-                    pixel_data[offset + channel] = static_cast<uint8_t>(min(value, uint32_t{255u}));
-                }
-
-                pixel_data[offset + size_t{3u}] = static_cast<uint8_t>(alpha);
-            }
-
-            return make_shared<drawing_image>(size, size, move(pixel_data));
-        }
 
         class media_error_scope
         {
@@ -279,114 +175,10 @@ class shell_management::implementation
             return found ? information.iIcon : -1;
         }
 
-        static int32_t get_drive_image_index(const filesystem::path &path)
-        {
-            SHSTOCKICONID stock_icon_id = SIID_DRIVEUNKNOWN;
-
-            switch(GetDriveTypeW(path.c_str()))
-            {
-                case DRIVE_FIXED:
-                {
-                    stock_icon_id = SIID_DRIVEFIXED;
-                    break;
-                }
-
-                case DRIVE_REMOVABLE:
-                {
-                    stock_icon_id = SIID_DRIVEREMOVE;
-                    break;
-                }
-
-                case DRIVE_CDROM:
-                {
-                    stock_icon_id = SIID_DRIVECD;
-                    break;
-                }
-
-                case DRIVE_REMOTE:
-                {
-                    stock_icon_id = SIID_DRIVENET;
-                    break;
-                }
-
-                case DRIVE_RAMDISK:
-                {
-                    stock_icon_id = SIID_DRIVERAM;
-                    break;
-                }
-
-                default:
-                {
-                    break;
-                }
-            }
-
-            SHSTOCKICONINFO stock{};
-            stock.cbSize = sizeof(SHSTOCKICONINFO);
-
-            if(FAILED(SHGetStockIconInfo(stock_icon_id, SHGSI_SYSICONINDEX, &stock)))
-            {
-                return -1;
-            }
-
-            return stock.iSysImageIndex;
-        }
-
-        static HICON get_shell_icon(const filesystem::path &path, int32_t index, uint32_t icon_size)
-        {
-            static constexpr uint32_t IMAGE_INDEX_MASK = 0x00ffffffu;
-            static constexpr uint32_t OVERLAY_INDEX_SHIFT = 24u;
-            int32_t image_list_size = (icon_size <= 16u) ? SHIL_SMALL : ((icon_size <= 32u) ? SHIL_LARGE : ((icon_size <= 48u) ? SHIL_EXTRALARGE : SHIL_JUMBO));
-            SHFILEINFOW information{};
-            uint32_t flag = SHGFI_ICON | SHGFI_SYSICONINDEX;
-            flag |= (icon_size <= 16u) ? SHGFI_SMALLICON : SHGFI_LARGEICON;
-            flag |= SHGFI_ADDOVERLAYS | SHGFI_OVERLAYINDEX;
-            bool found = SHGetFileInfoW(path.c_str(), 0u, &information, sizeof(information), flag) != 0u;
-            uint32_t packed_index = static_cast<uint32_t>(found ? information.iIcon : index);
-            uint32_t overlay_index = packed_index >> OVERLAY_INDEX_SHIFT;
-            IImageList *image_list = nullptr;
-            HICON icon = nullptr;
-
-            if(SUCCEEDED(SHGetImageList(image_list_size, __uuidof(IImageList), reinterpret_cast<void **>(&image_list))))
-            {
-                image_list->GetIcon(static_cast<int32_t>(packed_index & IMAGE_INDEX_MASK), ILD_NORMAL | INDEXTOOVERLAYMASK(overlay_index), &icon);
-                image_list->Release();
-            }
-
-            if(icon == nullptr)
-            {
-                return information.hIcon;
-            }
-
-            if(information.hIcon != nullptr)
-            {
-                DestroyIcon(information.hIcon);
-            }
-
-            return icon;
-        }
-
     public:
         shared_ptr<const drawing_image> get_default_icon(bool directory, bool drive, uint32_t icon_size)
         {
-            com_context apartment;
-            SHSTOCKICONINFO information{};
-            information.cbSize = sizeof(information);
-            SHSTOCKICONID type = drive ? SIID_DRIVEUNKNOWN : (directory ? SIID_FOLDER : SIID_DOCNOASSOC);
-            uint32_t flag = SHGSI_ICON | ((icon_size <= 16u) ? SHGSI_SMALLICON : SHGSI_LARGEICON);
-
-            if(FAILED(SHGetStockIconInfo(type, flag, &information)) || (information.hIcon == nullptr))
-            {
-                return {};
-            }
-
-            auto destroy_icon = [](HICON icon)
-            {
-                DestroyIcon(icon);
-            };
-
-            unique_ptr<HICON__, decltype(destroy_icon)> icon(information.hIcon, destroy_icon);
-            return convert_icon(icon.get(), icon_size);
+            return easyvrui::get_default_file_icon(directory, drive, icon_size);
         }
 
         void clear_item_cache()
@@ -441,16 +233,10 @@ class shell_management::implementation
             media_error_scope error_mode;
             com_context apartment;
             shell_item_info_t result;
-            int32_t image_index = -1;
 
             if(path.root_path() == path)
             {
-                image_index = get_drive_item_info(path, result);
-
-                if(image_index < 0)
-                {
-                    image_index = get_drive_image_index(path);
-                }
+                get_drive_item_info(path, result);
             }
             else
             {
@@ -466,28 +252,17 @@ class shell_management::implementation
                     }
 
                     result.type_name = information.szTypeName;
-                    image_index = information.iIcon;
                 }
             }
 
-            if(image_index >= 0)
+            result.icon = easyvrui::get_file_icon(path, icon_size);
+
+            if(!result.icon)
             {
-                HICON icon = get_shell_icon(path, image_index, icon_size);
-
-                if(icon != nullptr)
-                {
-                    try
-                    {
-                        result.icon = convert_icon(icon, icon_size);
-                    }
-                    catch(...)
-                    {
-                        DestroyIcon(icon);
-                        throw;
-                    }
-
-                    DestroyIcon(icon);
-                }
+                bool drive = path.root_path() == path;
+                error_code error;
+                bool directory = drive || filesystem::is_directory(path, error);
+                result.icon = easyvrui::get_default_file_icon(directory, drive, icon_size, easyvrui::get_file_icon_badge(path));
             }
 
             lock_guard guard(cache_lock);

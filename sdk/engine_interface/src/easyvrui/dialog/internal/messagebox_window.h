@@ -17,14 +17,14 @@ namespace easyvrui
     {
         private:
             class message_view;
-            static constexpr uint64_t WINDOW_WIDTH = 680u;
-            static constexpr uint64_t WINDOW_HEIGHT = 320u;
-            static constexpr uint64_t CONTENT_MARGIN = 36u;
-            static constexpr uint64_t MESSAGE_TOP = 84u;
+            static constexpr uint64_t WINDOW_WIDTH = 640u;
+            static constexpr uint64_t WINDOW_HEIGHT = 238u;
+            static constexpr uint64_t CONTENT_MARGIN = 16u;
+            static constexpr uint64_t MESSAGE_TOP = 16u;
             static constexpr uint64_t MESSAGE_HEIGHT = 140u;
             static constexpr uint64_t ACTION_WIDTH = 120u;
             static constexpr uint64_t ACTION_GAP = 12u;
-            static constexpr uint64_t ACTION_TOP = 244u;
+            static constexpr uint64_t ACTION_TOP = 176u;
             static constexpr uint64_t ACTION_HEIGHT = 46u;
             static constexpr uint64_t MAXIMUM_MESSAGE_HEIGHT = 480u;
             static constexpr uint64_t MESSAGE_ACTION_GAP = ACTION_TOP - (MESSAGE_TOP + MESSAGE_HEIGHT);

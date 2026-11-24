@@ -1,4 +1,6 @@
 {
+    "dialog_font_underline": "下划线",
+    "dialog_font_strikethrough": "删除线",
     "ui_error_generic": "操作未能完成，请重试。",
     "ui_error_number": "请输入有限数值。",
     "ui_error_unsigned": "请输入范围内的非负整数。",
@@ -114,6 +116,7 @@
     "input_provider_registration_timeout": "输入提供方未在期限内注册：{0}",
     "input_provider_exhausted": "没有可用的输入提供方，角色：{0}",
     "process_launch_failed": "无法启动 {0}；Windows 错误 {1}",
+    "administrator_privilege_required": "此操作需要管理员权限。",
     "invalid_base64": "无效的标准 Base64 编码。",
     "base64_size_overflow": "Base64 数据超过容器可寻址大小。",
     "desktop_open_failed": "无法唤出桌面应用：{0}",

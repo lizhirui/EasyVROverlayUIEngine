@@ -20,6 +20,7 @@
 #include "python_numericupdown_trampoline.h"
 #include "python_listbox_trampoline.h"
 #include "python_label_trampoline.h"
+#include "easyvrui/control/rich_label.h"
 #include "python_item_control_trampoline.h"
 #include "python_image_trampoline.h"
 #include "python_combobox_trampoline.h"
@@ -290,6 +291,23 @@ void python_control_registration::bind_label(pybind11::module_ &module)
     python_control_binding::bind_event<native_type>(type, "on_horizontal_alignment_changed", &native_type::on_horizontal_alignment_changed);
     python_control_binding::bind_event<native_type>(type, "on_vertical_alignment_changed", &native_type::on_vertical_alignment_changed);
     python_control_binding::bind_event<native_type>(type, "on_text_changed", &native_type::on_text_changed);
+}
+
+void python_control_registration::bind_rich_label(pybind11::module_ &module)
+{
+    using native_type = easyvrui::rich_label;
+    using alias_type = python_text_control_trampoline<native_type>;
+    pybind11::class_<native_type, easyvrui::text_control, alias_type, pybind11::smart_holder> type(module, "rich_label", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    type.def_property("rich_text_list", &native_type::get_rich_text_list, &native_type::set_rich_text_list);
+    python_control_binding::bind_attribute<native_type>(type, "multiline", &native_type::get_multiline, &native_type::set_multiline);
+    python_control_binding::bind_attribute<native_type>(type, "horizontal_alignment", &native_type::get_horizontal_alignment, &native_type::set_horizontal_alignment);
+    python_control_binding::bind_attribute<native_type>(type, "vertical_alignment", &native_type::get_vertical_alignment, &native_type::set_vertical_alignment);
+    python_control_binding::bind_event<native_type>(type, "on_rich_text_list_changed", &native_type::on_rich_text_list_changed);
+    python_control_binding::bind_event<native_type>(type, "on_multiline_changed", &native_type::on_multiline_changed);
+    python_control_binding::bind_event<native_type>(type, "on_horizontal_alignment_changed", &native_type::on_horizontal_alignment_changed);
+    python_control_binding::bind_event<native_type>(type, "on_vertical_alignment_changed", &native_type::on_vertical_alignment_changed);
 }
 
 void python_control_registration::bind_button(pybind11::module_ &module)
@@ -734,10 +752,22 @@ void python_control_registration::bind_screen(pybind11::module_ &module)
     python_control_binding::bind_render<native_type>(type);
     python_control_binding::bind_screen_protected<native_type, alias_type>(type);
     python_control_binding::bind_attribute<native_type>(type, "screen_id", &native_type::get_screen_id, &native_type::set_screen_id);
+    python_control_binding::bind_attribute<native_type>(type, "accept_pointer", &native_type::get_accept_pointer, &native_type::set_accept_pointer);
+    python_control_binding::bind_attribute<native_type>(type, "accept_keyboard", &native_type::get_accept_keyboard, &native_type::set_accept_keyboard);
+    python_control_binding::bind_attribute<native_type>(type, "enable_virtual_keyboard", &native_type::get_enable_virtual_keyboard, &native_type::set_enable_virtual_keyboard);
+    python_control_binding::bind_attribute<native_type>(type, "enable_ime", &native_type::get_enable_ime, &native_type::set_enable_ime);
     python_control_binding::bind_event<native_type>(type, "on_screen_id_changed", &native_type::on_screen_id_changed);
+    python_control_binding::bind_event<native_type>(type, "on_accept_pointer_changed", &native_type::on_accept_pointer_changed);
+    python_control_binding::bind_event<native_type>(type, "on_accept_keyboard_changed", &native_type::on_accept_keyboard_changed);
+    python_control_binding::bind_event<native_type>(type, "on_enable_virtual_keyboard_changed", &native_type::on_enable_virtual_keyboard_changed);
+    python_control_binding::bind_event<native_type>(type, "on_enable_ime_changed", &native_type::on_enable_ime_changed);
     python_control_binding::bind_event<native_type>(type, "on_screen_unavailable", &native_type::on_screen_unavailable);
     python_control_binding::bind_event<native_type>(type, "on_screen_restored", &native_type::on_screen_restored);
     type.def_property_readonly("screen_available", &native_type::get_screen_available);
+    type.def_property_readonly("capture_frame_rate", &native_type::get_capture_frame_rate);
+    type.def_property_readonly("render_frame_rate", &native_type::get_render_frame_rate);
+    python_control_binding::bind_event<native_type>(type, "on_capture_frame_rate_changed", &native_type::on_capture_frame_rate_changed);
+    python_control_binding::bind_event<native_type>(type, "on_render_frame_rate_changed", &native_type::on_render_frame_rate_changed);
 }
 
 void python_control_registration::bind_type_list(pybind11::module_ &module)
@@ -770,6 +800,7 @@ void python_control_registration::bind_type_list(pybind11::module_ &module)
     bind_panel(module);
     bind_tabpage(module);
     bind_label(module);
+    bind_rich_label(module);
     bind_button(module);
     bind_textbox(module);
     bind_combobox(module);

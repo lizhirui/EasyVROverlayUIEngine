@@ -5,6 +5,7 @@
 #include <easyvrui.h>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -27,8 +28,7 @@ class designer_image_dialog : public designer_image_dialog_ui
 {
     private:
         designer_language language;
-        easyvrui::rectangle_t confirm_rectangle;
-        easyvrui::rectangle_t cancel_rectangle;
+        std::function<void()> layout;
         std::u32string encoded_data;
         designer_image_dialog_mode_t mode = designer_image_dialog_mode_t::icon;
         bool image_picker_open = false;

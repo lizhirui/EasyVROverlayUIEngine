@@ -13,7 +13,7 @@
 #include <variant>
 #include <vector>
 
-using design_property_value_t = std::variant<std::monostate, std::u32string, uint32_t, uint64_t, int32_t, int64_t, double, bool, std::vector<uint32_t>, std::vector<uint64_t>, std::vector<int32_t>, std::vector<int64_t>, std::vector<double>, std::vector<std::u32string>, std::list<uint32_t>, std::list<std::u32string>, easyvrui::font_t, easyvrui::rectangle_t, easyvrui::vec3_t, easyvrui::reference_object_t, easyvrui::tab_position_t, std::set<easyvrui::reference_object_t>, easyvrui::grid_selection_mode_t, easyvrui::startup_position_t>;
+using design_property_value_t = std::variant<std::monostate, std::u32string, uint32_t, uint64_t, int32_t, int64_t, double, bool, std::vector<uint32_t>, std::vector<uint64_t>, std::vector<int32_t>, std::vector<int64_t>, std::vector<double>, std::vector<std::u32string>, std::list<uint32_t>, std::list<std::u32string>, easyvrui::font_t, easyvrui::rectangle_t, easyvrui::vec3_t, easyvrui::reference_object_t, easyvrui::tab_position_t, std::set<easyvrui::reference_object_t>, easyvrui::grid_selection_mode_t, easyvrui::startup_position_t, std::vector<easyvrui::rich_text_t>>;
 
 class design_property_map
 {

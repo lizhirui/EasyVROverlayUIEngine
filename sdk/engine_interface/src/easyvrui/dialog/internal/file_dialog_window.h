@@ -25,24 +25,25 @@ namespace easyvrui
     class file_dialog_window : public dialog_window
     {
         private:
-            static constexpr uint64_t WINDOW_WIDTH = 1120u;
-            static constexpr uint64_t WINDOW_HEIGHT = 752u;
-            static constexpr uint64_t CONTENT_MARGIN = 36u;
-            static constexpr uint64_t DIRECTORY_TOP = 76u;
+            static constexpr uint64_t WINDOW_WIDTH = 1080u;
+            static constexpr uint64_t WINDOW_HEIGHT = 712u;
+            static constexpr uint64_t CONTENT_MARGIN = 16u;
+            static constexpr uint64_t DIRECTORY_TOP = 8u;
             static constexpr uint64_t DIRECTORY_HEIGHT = 40u;
             static constexpr uint64_t DIRECTORY_GAP = 8u;
             static constexpr uint64_t ACTION_GAP = 12u;
             static constexpr uint64_t GO_WIDTH = 40u;
             static constexpr uint64_t UP_WIDTH = 40u;
-            static constexpr uint64_t LIST_TOP = 172u;
+            static constexpr uint64_t LIST_TOP = 104u;
             static constexpr uint64_t LIST_HEIGHT = 368u;
             static constexpr uint64_t PLACE_WIDTH = 224u;
             static constexpr uint64_t PLACE_GAP = 16u;
-            static constexpr uint64_t FILENAME_TOP = 568u;
+            static constexpr uint64_t FILENAME_TOP = 500u;
             static constexpr uint64_t FILENAME_HEIGHT = 40u;
-            static constexpr uint64_t CONFIRM_WIDTH = 128u;
-            static constexpr uint64_t CANCEL_WIDTH = 128u;
-            static constexpr uint64_t STATUS_TOP = 684u;
+            static constexpr uint64_t ACTION_WIDTH = 128u;
+            static constexpr uint64_t ACTION_TOP = (WINDOW_HEIGHT - CONTENT_MARGIN) - FILENAME_HEIGHT;
+            static constexpr uint64_t ACTION_LEFT = (WINDOW_WIDTH - ((ACTION_WIDTH * 2u) + ACTION_GAP)) / 2u;
+            static constexpr uint64_t STATUS_TOP = 612u;
             static constexpr uint64_t STATUS_HEIGHT = 28u;
             static constexpr uint64_t FIELD_LABEL_WIDTH = 192u;
             static constexpr uint64_t COLUMN_SCROLLBAR_RESERVE = 16u;
@@ -53,6 +54,7 @@ namespace easyvrui
             uint64_t entry_generation = 0u;
             uint64_t place_generation = 0u;
             uint64_t visible_subscription = 0u;
+            uint64_t shown_subscription = 0u;
             uint64_t closed_subscription = 0u;
             uint64_t disposed_subscription = 0u;
             bool loading_status_active = false;

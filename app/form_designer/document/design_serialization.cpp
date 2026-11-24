@@ -21,7 +21,7 @@ using namespace easyvrui;
 
 nlohmann::json design_serialization::encode_property(const design_property_value_t &value)
 {
-    static constexpr array<const char *, 24u> TYPE_LIST{"null", "string", "uint32", "uint64", "int32", "int64", "double", "bool", "vector_uint32", "vector_uint64", "vector_int32", "vector_int64", "vector_double", "vector_string", "list_uint32", "list_string", "font", "rect", "vec3", "reference", "tab_position", "reference_set", "grid_selection_mode", "startup_position"};
+    static constexpr array<const char *, 25u> TYPE_LIST{"null", "string", "uint32", "uint64", "int32", "int64", "double", "bool", "vector_uint32", "vector_uint64", "vector_int32", "vector_int64", "vector_double", "vector_string", "list_uint32", "list_string", "font", "rect", "vec3", "reference", "tab_position", "reference_set", "grid_selection_mode", "startup_position", "rich_text_list"};
     static_assert(variant_size_v<design_property_value_t> == TYPE_LIST.size());
     auto raw = visit([](const auto &item) -> nlohmann::json
     {
@@ -50,7 +50,53 @@ nlohmann::json design_serialization::encode_property(const design_property_value
         }
         else if constexpr(is_same_v<value_type, font_t>)
         {
-            return nlohmann::json{{"family", form_designer_support::convert_u32str_to_str(item.family)}, {"size", item.size}, {"bold", item.bold}, {"italic", item.italic}};
+            nlohmann::json face{{"family", form_designer_support::convert_u32str_to_str(item.family)}, {"size", item.size}, {"bold", item.bold}, {"italic", item.italic}};
+
+            if(item.underline)
+            {
+                face["underline"] = true;
+            }
+
+            if(item.strikethrough)
+            {
+                face["strikethrough"] = true;
+            }
+
+            return face;
+        }
+        else if constexpr(is_same_v<value_type, vector<rich_text_t>>)
+        {
+            auto result = nlohmann::json::array();
+
+            for(const auto &run : item)
+            {
+                auto face = nlohmann::json::object();
+
+                auto set_optional = [](nlohmann::json &target, const char *key, const auto &value)
+                {
+                    if(value)
+                    {
+                        target[key] = *value;
+                    }
+                };
+
+                if(run.font.family)
+                {
+                    face["family"] = form_designer_support::convert_u32str_to_str(*run.font.family);
+                }
+
+                set_optional(face, "size", run.font.size);
+                set_optional(face, "bold", run.font.bold);
+                set_optional(face, "italic", run.font.italic);
+                set_optional(face, "underline", run.font.underline);
+                set_optional(face, "strikethrough", run.font.strikethrough);
+                nlohmann::json entry{{"text", form_designer_support::convert_u32str_to_str(run.text)}, {"font", move(face)}};
+                set_optional(entry, "foreground_color", run.foreground_color);
+                set_optional(entry, "background_color", run.background_color);
+                result.push_back(move(entry));
+            }
+
+            return result;
         }
         else if constexpr(is_same_v<value_type, rectangle_t>)
         {
@@ -350,7 +396,84 @@ design_property_value_t design_serialization::decode_property(const nlohmann::js
     }
     else if(type == "font")
     {
-        result = font_t{form_designer_support::convert_str_to_u32str(raw.at("family").get<string>()), read_unsigned(raw.at("size")), raw.at("bold").get<bool>(), raw.at("italic").get<bool>()};
+        result = font_t{form_designer_support::convert_str_to_u32str(raw.at("family").get<string>()), read_unsigned(raw.at("size")), raw.at("bold").get<bool>(), raw.at("italic").get<bool>(), raw.value("underline", false), raw.value("strikethrough", false)};
+    }
+    else if(type == "rich_text_list")
+    {
+        if(!raw.is_array())
+        {
+            throw designer_error(U"designer_array", "rich_text_list is an array");
+        }
+
+        vector<rich_text_t> run_list;
+
+        for(const auto &entry : raw)
+        {
+            auto read_color = [&entry, &read_unsigned](const char *key) -> optional<uint32_t>
+            {
+                if(!entry.contains(key))
+                {
+                    return {};
+                }
+
+                uint64_t color = read_unsigned(entry.at(key));
+
+                if(color > numeric_limits<uint32_t>::max())
+                {
+                    throw designer_error(U"designer_property_value", "rich text color fits uint32_t");
+                }
+
+                return static_cast<uint32_t>(color);
+            };
+
+            rich_text_t run;
+            run.text = form_designer_support::convert_str_to_u32str(entry.at("text").get<string>());
+            run.foreground_color = read_color("foreground_color");
+            run.background_color = read_color("background_color");
+            const auto &face = entry.at("font");
+
+            if(!face.is_object())
+            {
+                throw designer_error(U"designer_property_type", "rich text font is an object");
+            }
+
+            if(face.contains("family"))
+            {
+                auto family = form_designer_support::convert_str_to_u32str(face.at("family").get<string>());
+
+                if(family.empty() || (family.find(U'\0') != u32string::npos))
+                {
+                    throw designer_error(U"designer_font_value", "rich text font family is valid");
+                }
+
+                run.font.family = move(family);
+            }
+
+            if(face.contains("size"))
+            {
+                uint64_t size = read_unsigned(face.at("size"));
+
+                if(size == 0u)
+                {
+                    throw designer_error(U"designer_font_value", "rich text font size is positive");
+                }
+
+                run.font.size = size;
+            }
+
+            auto read_boolean = [&face](const char *key) -> optional<bool>
+            {
+                return face.contains(key) ? optional<bool>{face.at(key).get<bool>()} : optional<bool>{};
+            };
+
+            run.font.bold = read_boolean("bold");
+            run.font.italic = read_boolean("italic");
+            run.font.underline = read_boolean("underline");
+            run.font.strikethrough = read_boolean("strikethrough");
+            run_list.push_back(move(run));
+        }
+
+        result = move(run_list);
     }
     else if(type == "rect")
     {
@@ -434,7 +557,20 @@ design_property_value_t design_serialization::decode_property(const nlohmann::js
         throw designer_error(U"designer_property_type", "property_type_is_supported");
     }
 
-    if(encode_property(result) != value)
+    auto encoded = encode_property(result);
+
+    if(type == "font")
+    {
+        for(const auto *field : {"underline", "strikethrough"})
+        {
+            if(raw.contains(field) && (raw.at(field) == false))
+            {
+                encoded.at("value")[field] = false;
+            }
+        }
+    }
+
+    if(encoded != value)
     {
         throw designer_error(U"designer_property_value", "encode_property(result) == value");
     }

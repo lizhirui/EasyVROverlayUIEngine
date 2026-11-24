@@ -15,6 +15,7 @@ class drawing_reader
             outline_rectangle,
             draw_line,
             draw_text,
+            draw_rich_text,
             push_clip,
             pop_clip,
             fill_ellipse,
@@ -33,10 +34,11 @@ class drawing_reader
         static double read_coordinate(const nlohmann::json &value, std::string_view field);
         static double read_radius(const nlohmann::json &value, std::string_view field);
         static double read_thickness(const nlohmann::json &value);
-        static uint32_t read_color(const nlohmann::json &value);
+        static uint32_t read_color(const nlohmann::json &value, std::string_view field = "color");
         static drawing_rectangle_t read_rectangle(const nlohmann::json &value);
         static drawing_ellipse_t read_ellipse(const nlohmann::json &value);
         static font_t read_font(const nlohmann::json &value);
+        static std::vector<rich_text_t> read_rich_text_list(const nlohmann::json &value);
         static drawing_path_t read_path(const nlohmann::json &value);
 
     public:

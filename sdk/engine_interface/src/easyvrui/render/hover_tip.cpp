@@ -106,9 +106,7 @@ namespace easyvrui
 
         font_t face;
         const uint32_t FOREGROUND = render_style::TEXT_FOREGROUND_COLOR;
-        auto body = surface->get_menu_rectangle();
-        body.top = surface->get_content_top();
-        body.height = max(0.0, context.get_rectangle(*surface).height - (body.top + body.left));
+        auto body = surface->get_client_rectangle();
         double width = body.width - (TEXT_PADDING * 2.0);
         double line_height = ceil(static_cast<double>(face.size) * LINE_HEIGHT_SCALE);
         double line_count = floor((body.height - (TEXT_PADDING * 2.0)) / line_height);

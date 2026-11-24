@@ -17,7 +17,7 @@
 
 using namespace std;
 
-engine_configuration::engine_configuration(const filesystem::path &path)
+engine_configuration::engine_configuration(const filesystem::path &path, bool persist_default)
 {
     string path_text = convert_u32str_to_str(path.u32string());
     nlohmann::json configuration = nlohmann::json::object();
@@ -90,6 +90,9 @@ engine_configuration::engine_configuration(const filesystem::path &path)
         input_provider_configuration_t definition;
         definition.name = convert_str_to_u32str(name->get<string>());
         definition.role = *selected_role;
+        auto administrator = description.value("run_as_administrator", nlohmann::json(false));
+        REQUIRE(administrator.is_boolean(), error_key_t::input_provider_configuration_invalid, path_text);
+        definition.run_as_administrator = administrator.get<bool>();
 
         if(definition.role == provider_role_key_t::ime)
         {
@@ -122,12 +125,15 @@ engine_configuration::engine_configuration(const filesystem::path &path)
 
     if(!configuration.contains(get_common_key(common_key_t::desktop)))
     {
-        configuration[get_common_key(common_key_t::desktop)] = nlohmann::json{{get_common_key(common_key_t::executable), DEFAULT_DESKTOP_EXECUTABLE}, {get_common_key(common_key_t::argument_list), nlohmann::json::array()}};
+        configuration[get_common_key(common_key_t::desktop)] = nlohmann::json{{get_common_key(common_key_t::executable), DEFAULT_DESKTOP_EXECUTABLE}, {get_common_key(common_key_t::argument_list), nlohmann::json::array()}, {"run_as_administrator", true}};
         changed = true;
     }
 
     const auto &desktop = configuration.at(get_common_key(common_key_t::desktop));
     REQUIRE(desktop.is_object(), error_key_t::configuration_invalid, path_text);
+    auto administrator = desktop.value("run_as_administrator", nlohmann::json(false));
+    REQUIRE(administrator.is_boolean(), error_key_t::configuration_invalid, path_text);
+    desktop_run_as_administrator = administrator.get<bool>();
     auto desktop_path = desktop.find(get_common_key(common_key_t::executable));
     REQUIRE((desktop_path != desktop.end()) && desktop_path->is_string(), error_key_t::configuration_invalid, path_text);
     desktop_executable = filesystem::path(convert_str_to_u32str(desktop_path->get<string>()));
@@ -147,7 +153,7 @@ engine_configuration::engine_configuration(const filesystem::path &path)
         desktop_argument_list.push_back(convert_str_to_u32str(argument.get<string>()));
     }
 
-    if(changed)
+    if(changed && persist_default)
     {
         ofstream output(path, ios::binary | ios::trunc);
         REQUIRE(output.is_open(), error_key_t::configuration_write_failed, path_text);
@@ -180,4 +186,9 @@ const filesystem::path &engine_configuration::get_desktop_executable() const
 const vector<u32string> &engine_configuration::get_desktop_argument_list() const
 {
     return desktop_argument_list;
+}
+
+bool engine_configuration::get_desktop_run_as_administrator() const
+{
+    return desktop_run_as_administrator;
 }

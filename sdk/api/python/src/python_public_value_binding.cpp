@@ -158,6 +158,7 @@ void python_public_value_binding::bind_application_value(py::module_ &module)
     })
 
     .def_readwrite("runtime", &easyvrui::application_entry_t::runtime)
+    .def_readwrite("run_as_administrator", &easyvrui::application_entry_t::run_as_administrator)
     .def_property("script", [](const easyvrui::application_entry_t &self) -> py::object
     {
         return self.script.empty() ? py::none() : py::cast(self.script);
@@ -271,7 +272,8 @@ void python_public_value_binding::bind_language_value(py::module_ &module)
     .value("grid_value_rejected", easyvrui::error_key_t::grid_value_rejected)
     .value("grid_value_type_required", easyvrui::error_key_t::grid_value_type_required)
     .value("grid_write_result_invalid", easyvrui::error_key_t::grid_write_result_invalid)
-    .value("process_launch_failed", easyvrui::error_key_t::process_launch_failed);
+    .value("process_launch_failed", easyvrui::error_key_t::process_launch_failed)
+    .value("administrator_privilege_required", easyvrui::error_key_t::administrator_privilege_required);
     py::enum_<easyvrui::language_key_t>(module, "language_key")
     .value("unknown", easyvrui::language_key_t::unknown)
     .value("service_disconnected", easyvrui::language_key_t::service_disconnected)

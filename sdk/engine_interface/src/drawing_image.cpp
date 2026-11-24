@@ -45,6 +45,12 @@ vector<uint8_t> drawing_image::encode_ico() const
     return image_decoder::encode_ico(*this);
 }
 
+shared_ptr<const drawing_image> drawing_image::get_administrator_shield()
+{
+    static const auto SHIELD = image_decoder::load_administrator_shield();
+    return SHIELD;
+}
+
 uint64_t drawing_image::get_height() const
 {
     return HEIGHT;

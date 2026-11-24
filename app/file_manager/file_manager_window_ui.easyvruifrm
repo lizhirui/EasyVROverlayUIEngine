@@ -1,6 +1,6 @@
 {
     "format": "easyvruifrm",
-    "next_key": 13,
+    "next_key": 14,
     "root":
     {
         "child_list":
@@ -18,9 +18,9 @@
                         "value":
                         {
                             "height": 40,
-                            "left": 20,
-                            "top": 72,
-                            "width": 118
+                            "left": 12,
+                            "top": 8,
+                            "width": 108
                         }
                     },
                     "text":
@@ -44,9 +44,9 @@
                         "value":
                         {
                             "height": 40,
-                            "left": 146,
-                            "top": 72,
-                            "width": 72
+                            "left": 128,
+                            "top": 8,
+                            "width": 108
                         }
                     },
                     "text":
@@ -70,9 +70,9 @@
                         "value":
                         {
                             "height": 40,
-                            "left": 226,
-                            "top": 72,
-                            "width": 650
+                            "left": 244,
+                            "top": 8,
+                            "width": 564
                         }
                     }
                 },
@@ -91,9 +91,9 @@
                         "value":
                         {
                             "height": 40,
-                            "left": 884,
-                            "top": 72,
-                            "width": 70
+                            "left": 816,
+                            "top": 8,
+                            "width": 108
                         }
                     },
                     "text":
@@ -132,8 +132,8 @@
                         "value":
                         {
                             "height": 40,
-                            "left": 962,
-                            "top": 72,
+                            "left": 932,
+                            "top": 8,
                             "width": 236
                         }
                     }
@@ -165,10 +165,10 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 568,
-                            "left": 20,
-                            "top": 124,
-                            "width": 246
+                            "height": 564,
+                            "left": 12,
+                            "top": 60,
+                            "width": 230
                         }
                     },
                     "row_height":
@@ -198,10 +198,10 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 568,
-                            "left": 278,
-                            "top": 124,
-                            "width": 920
+                            "height": 564,
+                            "left": 258,
+                            "top": 60,
+                            "width": 910
                         }
                     },
                     "row_height":
@@ -225,10 +225,10 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 568,
-                            "left": 278,
-                            "top": 124,
-                            "width": 920
+                            "height": 564,
+                            "left": 258,
+                            "top": 60,
+                            "width": 910
                         }
                     }
                 },
@@ -246,10 +246,10 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 48,
-                            "left": 278,
-                            "top": 702,
-                            "width": 618
+                            "height": 44,
+                            "left": 258,
+                            "top": 636,
+                            "width": 322
                         }
                     },
                     "visible":
@@ -273,15 +273,57 @@
                         "value":
                         {
                             "height": 44,
-                            "left": 906,
-                            "top": 702,
-                            "width": 138
+                            "left": 592,
+                            "top": 636,
+                            "width": 184
                         }
                     },
                     "text":
                     {
                         "type": "string",
                         "value": "Open"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "key": 13,
+                "name": "button_run_as_administrator",
+                "property_map":
+                {
+                    "enabled":
+                    {
+                        "type": "bool",
+                        "value": false
+                    },
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 16
+                        }
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 44,
+                            "left": 788,
+                            "top": 636,
+                            "width": 184
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Run as Administrator"
                     }
                 },
                 "type": "button"
@@ -299,9 +341,9 @@
                         "value":
                         {
                             "height": 44,
-                            "left": 1052,
-                            "top": 702,
-                            "width": 146
+                            "left": 984,
+                            "top": 636,
+                            "width": 184
                         }
                     },
                     "text":
@@ -323,10 +365,10 @@
                 "type": "rect",
                 "value":
                 {
-                    "height": 780,
+                    "height": 692,
                     "left": 0,
                     "top": 0,
-                    "width": 1220
+                    "width": 1180
                 }
             },
             "title":

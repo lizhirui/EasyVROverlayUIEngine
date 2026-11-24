@@ -156,7 +156,7 @@ designer_main_ui::designer_main_ui(const std::u32string &name) : easyvrui::windo
     this->splitter_editor->get_control_list().add(this->tabcontrol_document);
     this->splitter_editor->get_control_list().add(this->blank_grid_property);
     this->set_position(easyvrui::vec3_t{-0.9, 0.54, -1.0});
-    this->set_rect(easyvrui::rectangle_t{0ull, 0ull, 1800ull, 1080ull});
+    this->set_rect(easyvrui::rectangle_t{0ull, 0ull, 1760ull, 960ull});
     this->set_title(std::u32string{U"Form Designer", std::size_t{13u}});
     this->set_title_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 20ull, false, false});
     this->menubar_main->set_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 18ull, false, false});
@@ -313,10 +313,10 @@ designer_main_ui::designer_main_ui(const std::u32string &name) : easyvrui::windo
     this->toolbar_button_run_preview->set_tooltip_text(std::u32string{U"run_preview", std::size_t{11u}});
     this->toolbar_button_run_preview->set_icon(drawing_image::load_file(easyvrui::get_application_directory() / std::filesystem::path(std::u32string{U"resources/designer_main_ui_54_button_15.ico", std::size_t{43u}})));
     this->toolbar_command->get_button_list().add(this->toolbar_button_run_preview);
-    this->toolbar_command->set_rect(easyvrui::rectangle_t{28ull, 120ull, 1744ull, 40ull});
+    this->toolbar_command->set_rect(easyvrui::rectangle_t{8ull, 20ull, 1744ull, 40ull});
     this->toolbar_command->set_spacing(6.0);
     this->toolbar_command->set_tool_size(uint64_t{40ull});
-    this->splitter_workspace->set_rect(easyvrui::rectangle_t{28ull, 168ull, 1744ull, 884ull});
+    this->splitter_workspace->set_rect(easyvrui::rectangle_t{8ull, 68ull, 1744ull, 884ull});
     this->splitter_workspace->set_split_position(0.1382488479262673);
     this->splitter_navigation->set_orientation(easyvrui::orientation_t::horizontal);
     this->splitter_navigation->set_rect(easyvrui::rectangle_t{0ull, 0ull, 240ull, 884ull});

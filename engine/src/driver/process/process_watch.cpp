@@ -2,6 +2,8 @@
 #include "common/error.h"
 #include "common/text_encoding.h"
 #include <Windows.h>
+#include <shellapi.h>
+#include <TlHelp32.h>
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -20,6 +22,66 @@ using namespace std;
 class process_watch::implementation
 {
     private:
+        using token_ptr = unique_ptr<void, decltype([](HANDLE value)
+        {
+            CloseHandle(value);
+        })>;
+
+        static DWORD get_token_integrity(HANDLE token)
+        {
+            DWORD extent = 0u;
+            GetTokenInformation(token, TokenIntegrityLevel, nullptr, 0u, &extent);
+            REQUIRE(extent >= sizeof(TOKEN_MANDATORY_LABEL), error_key_t::process_launch_failed);
+            vector<uint8_t> storage(extent);
+            REQUIRE(GetTokenInformation(token, TokenIntegrityLevel, storage.data(), extent, &extent) != FALSE, error_key_t::process_launch_failed);
+            auto sid = reinterpret_cast<const TOKEN_MANDATORY_LABEL *>(storage.data())->Label.Sid;
+            return *GetSidSubAuthority(sid, static_cast<DWORD>(*GetSidSubAuthorityCount(sid)) - 1u);
+        }
+
+        static token_ptr duplicate_primary_token(HANDLE source)
+        {
+            static constexpr DWORD PRIMARY_TOKEN_ACCESS = (((TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE) | TOKEN_QUERY) | TOKEN_ADJUST_DEFAULT) | TOKEN_ADJUST_SESSIONID;
+            HANDLE primary = nullptr;
+
+            if(DuplicateTokenEx(source, PRIMARY_TOKEN_ACCESS, nullptr, SecurityImpersonation, TokenPrimary, &primary) == FALSE)
+            {
+                return {};
+            }
+
+            return token_ptr(primary);
+        }
+
+        static token_ptr get_standard_token(HANDLE current)
+        {
+            TOKEN_LINKED_TOKEN link{};
+            DWORD extent = 0u;
+
+            if(GetTokenInformation(current, TokenLinkedToken, &link, sizeof(link), &extent))
+            {
+                token_ptr limited(link.LinkedToken);
+
+                if(get_token_integrity(limited.get()) == SECURITY_MANDATORY_MEDIUM_RID)
+                {
+                    if(auto primary = duplicate_primary_token(limited.get()))
+                    {
+                        return primary;
+                    }
+                }
+            }
+
+            HWND shell = GetShellWindow();
+            DWORD process_id = 0u;
+            REQUIRE(shell && (GetWindowThreadProcessId(shell, &process_id) != 0u), error_key_t::process_launch_failed);
+            token_ptr process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id));
+            HANDLE token = nullptr;
+            REQUIRE(process && OpenProcessToken(process.get(), TOKEN_QUERY | TOKEN_DUPLICATE, &token), error_key_t::process_launch_failed);
+            token_ptr shell_token(token);
+            REQUIRE(get_token_integrity(shell_token.get()) == SECURITY_MANDATORY_MEDIUM_RID, error_key_t::process_launch_failed);
+            auto primary = duplicate_primary_token(shell_token.get());
+            REQUIRE(static_cast<bool>(primary), error_key_t::process_launch_failed);
+            return primary;
+        }
+
         static constexpr uint32_t FILETIME_HIGH_PART_SHIFT = 32u;
         static constexpr uint32_t INITIAL_IMAGE_PATH_CAPACITY = 256u;
         static constexpr uint32_t CHILD_TERMINATION_CODE = 1u;
@@ -165,7 +227,12 @@ class process_watch::implementation
         {
             REQUIRE(executable.native().find(L'\0') == wstring::npos, error_key_t::process_launch_failed, vector<string>{convert_u32str_to_str(convert_wstr_to_u32str(executable.native())), to_string(ERROR_INVALID_PARAMETER)});
             REQUIRE(option.working_directory.native().find(L'\0') == wstring::npos, error_key_t::process_launch_failed, vector<string>{convert_u32str_to_str(convert_wstr_to_u32str(executable.native())), to_string(ERROR_INVALID_PARAMETER)});
+            HANDLE raw = nullptr;
+            REQUIRE(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw) != FALSE, error_key_t::process_launch_failed);
+            token_ptr current(raw);
+            bool elevated = get_token_integrity(current.get()) >= SECURITY_MANDATORY_HIGH_RID;
             wstring command = quote_argument(executable.native());
+            size_t argument_offset = command.size() + 1u;
 
             for(const auto &argument : argument_list)
             {
@@ -178,6 +245,30 @@ class process_watch::implementation
             startup.cb = static_cast<DWORD>(sizeof(startup));
             PROCESS_INFORMATION child{};
             wstring directory = option.working_directory.empty() ? executable.parent_path().native() : option.working_directory.native();
+
+            if(option.run_as_administrator && !elevated)
+            {
+                REQUIRE(executable.is_absolute() && option.environment_list.empty(), error_key_t::process_launch_failed);
+                SHELLEXECUTEINFOW launch{};
+                launch.cbSize = sizeof(launch);
+                launch.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+                launch.lpVerb = L"runas";
+                launch.lpFile = executable.c_str();
+                launch.lpParameters = (command.size() >= argument_offset) ? (command.c_str() + argument_offset) : nullptr;
+                launch.lpDirectory = directory.empty() ? nullptr : directory.c_str();
+                launch.nShow = SW_SHOWNORMAL;
+
+                if(!ShellExecuteExW(&launch) || (launch.hProcess == nullptr))
+                {
+                    fail(error_key_t::process_launch_failed, vector<string>{convert_u32str_to_str(executable.u32string()), to_string(GetLastError())});
+                }
+
+                handle = launch.hProcess;
+                process_id = static_cast<uint32_t>(GetProcessId(handle));
+                read_identity();
+                return;
+            }
+
             vector<wchar_t> environment = build_environment(option.environment_list);
             DWORD creation_flag = CREATE_NO_WINDOW;
 
@@ -186,7 +277,19 @@ class process_watch::implementation
                 creation_flag |= CREATE_UNICODE_ENVIRONMENT;
             }
 
-            if(!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, creation_flag, environment.empty() ? nullptr : environment.data(), directory.empty() ? nullptr : directory.c_str(), &startup, &child))
+            BOOL started = FALSE;
+
+            if(elevated && !option.run_as_administrator)
+            {
+                auto primary = get_standard_token(current.get());
+                started = CreateProcessWithTokenW(primary.get(), 0u, executable.c_str(), command.data(), creation_flag, environment.empty() ? nullptr : environment.data(), directory.empty() ? nullptr : directory.c_str(), &startup, &child);
+            }
+            else
+            {
+                started = CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, creation_flag, environment.empty() ? nullptr : environment.data(), directory.empty() ? nullptr : directory.c_str(), &startup, &child);
+            }
+
+            if(!started)
             {
                 uint32_t error = GetLastError();
                 fail(error_key_t::process_launch_failed, vector<string>{convert_u32str_to_str(convert_wstr_to_u32str(executable.native())), to_string(error)});
@@ -320,4 +423,58 @@ uint32_t process_watch::get_pid() const
 uint64_t process_watch::get_creation_time() const
 {
     return state->get_creation_time();
+}
+
+void process_watch::stop_existing_instance_list(const filesystem::path &binary, uint32_t session)
+{
+    using handle_ptr = unique_ptr<void, decltype([](HANDLE value)
+    {
+        CloseHandle(value);
+    })>;
+
+    static constexpr DWORD STOP_TIMEOUT = 8000u;
+    REQUIRE(binary.is_absolute(), error_key_t::client_process_verification_failed);
+    auto expected = binary.lexically_normal().make_preferred();
+    auto name = expected.filename();
+    HANDLE raw = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0u);
+    REQUIRE(raw != INVALID_HANDLE_VALUE, error_key_t::client_process_verification_failed);
+    handle_ptr snapshot(raw);
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+
+    for(BOOL found = Process32FirstW(snapshot.get(), &entry);found;found = Process32NextW(snapshot.get(), &entry))
+    {
+        if((entry.th32ProcessID == GetCurrentProcessId()) || (CompareStringOrdinal(entry.szExeFile, -1, name.c_str(), -1, TRUE) != CSTR_EQUAL))
+        {
+            continue;
+        }
+
+        DWORD current_session = 0u;
+        handle_ptr target(OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, entry.th32ProcessID));
+
+        if(!target || (!ProcessIdToSessionId(entry.th32ProcessID, &current_session) || (current_session != session)))
+        {
+            continue;
+        }
+
+        wstring path(expected.native().size() + 1u, L'\0');
+        DWORD extent = static_cast<DWORD>(path.size());
+
+        if(!QueryFullProcessImageNameW(target.get(), 0u, path.data(), &extent))
+        {
+            continue;
+        }
+
+        path.resize(extent);
+
+        if((CompareStringOrdinal(path.c_str(), -1, expected.c_str(), -1, TRUE) == CSTR_EQUAL) && (WaitForSingleObject(target.get(), 0u) == WAIT_TIMEOUT))
+        {
+            if(!TerminateProcess(target.get(), ERROR_PROCESS_ABORTED))
+            {
+                REQUIRE(WaitForSingleObject(target.get(), 0u) == WAIT_OBJECT_0, error_key_t::client_process_verification_failed);
+            }
+
+            REQUIRE(WaitForSingleObject(target.get(), STOP_TIMEOUT) == WAIT_OBJECT_0, error_key_t::client_process_verification_failed);
+        }
+    }
 }

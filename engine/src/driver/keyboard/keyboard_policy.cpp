@@ -32,6 +32,11 @@ bool keyboard_packet_t::is_deliverable(const keyboard_lease_t &focus, bool physi
 
 void keyboard_policy::seed(uint32_t key, bool down, bool physical_key)
 {
+    if(key == KEYBOARD_KEY_CONTROL_BREAK)
+    {
+        key = KEYBOARD_KEY_PHYSICAL_MODE_SHORTCUT;
+    }
+
     if(static_cast<size_t>(key) < passed.size())
     {
         down = down && physical_key;
@@ -187,6 +192,29 @@ void keyboard_policy::reset_delivered_key()
     delivered_modifier_count.fill(0u);
 }
 
+void keyboard_policy::reset_transient_key_state()
+{
+    captured.fill(keyboard_lease_t{});
+    passed.fill(false);
+    held.fill(false);
+    shortcut_down.fill(false);
+    delivered_key.fill(false);
+    delivered_modifier_count.fill(0u);
+    ime_shortcut_owner = {};
+    ime_ctrl_down = false;
+    ime_shift_down = false;
+    ime_alt_down = false;
+    alt_tap_candidate = false;
+    ime_shortcut_language.reset();
+    ime_shortcut_blocked = false;
+    pause_control_down = false;
+    pause_control_released = false;
+    desktop_requested = false;
+    body_reset_requested = false;
+    screenshot_requested = false;
+    screenshot_owner = {};
+}
+
 bool keyboard_policy::is_key_delivered(uint32_t key) const
 {
     auto group = get_modifier_group(key);
@@ -197,6 +225,46 @@ bool keyboard_policy::is_key_delivered(uint32_t key) const
     }
 
     return (static_cast<size_t>(key) < delivered_key.size()) && delivered_key[key];
+}
+
+bool keyboard_policy::is_key_captured(uint32_t key) const
+{
+    return (static_cast<size_t>(key) < captured.size()) && ((captured[key].window_id != 0u) || shortcut_down[key]);
+}
+
+void keyboard_policy::forget_passed_key(uint32_t key)
+{
+    if((static_cast<size_t>(key) >= held.size()) || is_key_captured(key))
+    {
+        return;
+    }
+
+    held[key] = false;
+    passed[key] = false;
+    auto group = get_modifier_group(key);
+
+    if(!group)
+    {
+        return;
+    }
+
+    alt_tap_candidate = false;
+    ime_shortcut_language.reset();
+    ime_shortcut_blocked = true;
+
+    if(group == modifier_group_t::control)
+    {
+        ime_ctrl_down = held[KEYBOARD_KEY_CONTROL] || (held[KEYBOARD_KEY_LEFT_CONTROL] || held[KEYBOARD_KEY_RIGHT_CONTROL]);
+        pause_control_released = pause_control_released || (pause_control_down && !ime_ctrl_down);
+    }
+    else if(group == modifier_group_t::shift)
+    {
+        ime_shift_down = held[KEYBOARD_KEY_SHIFT] || (held[KEYBOARD_KEY_LEFT_SHIFT] || held[KEYBOARD_KEY_RIGHT_SHIFT]);
+    }
+    else if(group == modifier_group_t::alt)
+    {
+        ime_alt_down = held[KEYBOARD_KEY_ALT] || (held[KEYBOARD_KEY_LEFT_ALT] || held[KEYBOARD_KEY_RIGHT_ALT]);
+    }
 }
 
 bool keyboard_policy::should_deliver_key(const keyboard_packet_t &packet)
@@ -240,26 +308,32 @@ bool keyboard_policy::is_ime_shortcut_key(uint32_t key)
 
 bool keyboard_policy::process_global_shortcut(const keyboard_packet_t &packet, bool was_held)
 {
-    bool pause_key = packet.key == KEYBOARD_KEY_PHYSICAL_MODE_SHORTCUT;
-
-    if(!pause_key && (packet.key != KEYBOARD_KEY_CONTROL_BREAK))
+    if(packet.key != KEYBOARD_KEY_PHYSICAL_MODE_SHORTCUT)
     {
         return false;
     }
 
-    if(shortcut_down[packet.key])
+    bool rearmed = pause_control_released && packet.ctrl;
+    bool intercepted = shortcut_down[packet.key];
+
+    if(intercepted)
     {
         if(!packet.down)
         {
             shortcut_down[packet.key] = false;
+            pause_control_down = false;
+            pause_control_released = false;
         }
 
-        return true;
+        if(!packet.down || !rearmed)
+        {
+            return true;
+        }
     }
 
-    if((((!packet.down || packet.repeat) || was_held) || passed[packet.key]) || (packet.shift || packet.win))
+    if(((!packet.down || passed[packet.key]) || ((packet.repeat || was_held) && !rearmed)) || (packet.shift || packet.win))
     {
-        return false;
+        return intercepted;
     }
 
     if(packet.ctrl && packet.alt)
@@ -270,16 +344,18 @@ bool keyboard_policy::process_global_shortcut(const keyboard_packet_t &packet, b
     {
         desktop_requested = true;
     }
-    else if(((pause_key && listening) && !packet.ctrl) && !packet.alt)
+    else if(listening && !packet.alt)
     {
         set_physical_mode(!physical);
     }
     else
     {
-        return false;
+        return intercepted;
     }
 
     shortcut_down[packet.key] = true;
+    pause_control_down = packet.ctrl;
+    pause_control_released = false;
     return true;
 }
 
@@ -355,13 +431,26 @@ bool keyboard_policy::filter(keyboard_packet_t packet, uint64_t now, bool (*offe
 {
     packet.captured = now;
 
+    if(packet.key == KEYBOARD_KEY_CONTROL_BREAK)
+    {
+        packet.key = KEYBOARD_KEY_PHYSICAL_MODE_SHORTCUT;
+        // VK_CANCEL carries the Desktop chord when the Ctrl transition was not delivered.
+        packet.ctrl = packet.ctrl || (packet.down && !packet.alt);
+    }
+
     if((static_cast<size_t>(packet.key) >= passed.size()) || packet.is_ime_status())
     {
         return false;
     }
 
     bool was_held = held[packet.key];
-    bool alt_key = get_modifier_group(packet.key) == modifier_group_t::alt;
+    auto modifier = get_modifier_group(packet.key);
+    bool alt_key = modifier == modifier_group_t::alt;
+
+    if(((modifier == modifier_group_t::control) && (!packet.down && !packet.ctrl)) && pause_control_down)
+    {
+        pause_control_released = true;
+    }
 
     if((packet.down && alt_key) && !ime_alt_down)
     {

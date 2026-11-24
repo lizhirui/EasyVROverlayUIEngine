@@ -18,8 +18,8 @@
                         "value":
                         {
                             "height": 256,
-                            "left": 36,
-                            "top": 96,
+                            "left": 16,
+                            "top": 20,
                             "width": 256
                         }
                     },
@@ -60,8 +60,8 @@
                         "value":
                         {
                             "height": 256,
-                            "left": 328,
-                            "top": 96,
+                            "left": 308,
+                            "top": 20,
                             "width": 396
                         }
                     }
@@ -97,9 +97,9 @@
                         "value":
                         {
                             "height": 44,
-                            "left": 36,
-                            "top": 402,
-                            "width": 124
+                            "left": 16,
+                            "top": 352,
+                            "width": 128
                         }
                     },
                     "text":
@@ -139,9 +139,9 @@
                         "value":
                         {
                             "height": 44,
-                            "left": 176,
-                            "top": 402,
-                            "width": 124
+                            "left": 156,
+                            "top": 352,
+                            "width": 128
                         }
                     },
                     "text":
@@ -181,9 +181,9 @@
                         "value":
                         {
                             "height": 44,
-                            "left": 316,
-                            "top": 402,
-                            "width": 124
+                            "left": 296,
+                            "top": 352,
+                            "width": 128
                         }
                     },
                     "text":
@@ -223,9 +223,9 @@
                         "value":
                         {
                             "height": 44,
-                            "left": 456,
-                            "top": 402,
-                            "width": 124
+                            "left": 436,
+                            "top": 352,
+                            "width": 128
                         }
                     },
                     "text":
@@ -265,9 +265,9 @@
                         "value":
                         {
                             "height": 44,
-                            "left": 596,
-                            "top": 402,
-                            "width": 124
+                            "left": 576,
+                            "top": 352,
+                            "width": 128
                         }
                     },
                     "text":
@@ -294,10 +294,10 @@
                 "type": "rect",
                 "value":
                 {
-                    "height": 500,
+                    "height": 412,
                     "left": 0,
                     "top": 0,
-                    "width": 760
+                    "width": 720
                 }
             },
             "resizable":

@@ -97,7 +97,7 @@ namespace easyvrui
             return false;
         }
 
-        font = font_t{*family, size, bold_checkbox->get_checked(), italic_checkbox->get_checked()};
+        font = font_t{*family, size, bold_checkbox->get_checked(), italic_checkbox->get_checked(), underline_checkbox->get_checked(), strikethrough_checkbox->get_checked()};
         synchronizing = true;
         reveal_font_family();
         synchronizing = false;
@@ -112,6 +112,8 @@ namespace easyvrui
         size_textbox->set_text(convert_str_to_u32str(to_string(font.size)));
         bold_checkbox->set_checked(font.bold);
         italic_checkbox->set_checked(font.italic);
+        underline_checkbox->set_checked(font.underline);
+        strikethrough_checkbox->set_checked(font.strikethrough);
         reveal_font_family();
         synchronizing = false;
         refresh_preview();
@@ -190,6 +192,14 @@ namespace easyvrui
         italic_checkbox->set_rect(ITALIC_RECTANGLE);
         italic_checkbox->set_text(language.get_text(U"dialog_font_italic"));
         get_control_list().add(italic_checkbox);
+        underline_checkbox = make_shared<checkbox>(U"checkbox_underline");
+        underline_checkbox->set_rect(UNDERLINE_RECTANGLE);
+        underline_checkbox->set_text(language.get_text(U"dialog_font_underline"));
+        get_control_list().add(underline_checkbox);
+        strikethrough_checkbox = make_shared<checkbox>(U"checkbox_strikethrough");
+        strikethrough_checkbox->set_rect(STRIKETHROUGH_RECTANGLE);
+        strikethrough_checkbox->set_text(language.get_text(U"dialog_font_strikethrough"));
+        get_control_list().add(strikethrough_checkbox);
         preview_label = make_shared<label>(U"label_preview_sample");
         preview_label->set_rect(PREVIEW_RECTANGLE);
         preview_label->set_text(U"AaBbYyZz 0123 汉字 日本語");
@@ -237,7 +247,7 @@ namespace easyvrui
             };
         }
 
-        for(auto *item : {bold_checkbox.get(), italic_checkbox.get()})
+        for(auto *item : {bold_checkbox.get(), italic_checkbox.get(), underline_checkbox.get(), strikethrough_checkbox.get()})
         {
             item->on_checked_changed += [this](control_base &, event_args_t &)
             {

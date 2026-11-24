@@ -20,7 +20,7 @@
                             "height": 24,
                             "left": 4,
                             "top": 0,
-                            "width": 920
+                            "width": 908
                         }
                     }
                 },
@@ -60,7 +60,7 @@
                         "value":
                         {
                             "height": 24,
-                            "left": 928,
+                            "left": 916,
                             "top": 0,
                             "width": 144
                         }
@@ -107,7 +107,7 @@
                         "value":
                         {
                             "height": 24,
-                            "left": 1072,
+                            "left": 1064,
                             "top": 0,
                             "width": 144
                         }
@@ -154,7 +154,7 @@
                         "value":
                         {
                             "height": 24,
-                            "left": 1216,
+                            "left": 1212,
                             "top": 0,
                             "width": 144
                         }

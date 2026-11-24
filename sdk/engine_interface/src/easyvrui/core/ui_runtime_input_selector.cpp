@@ -52,14 +52,17 @@ namespace easyvrui
         }
 
         static constexpr uint64_t WINDOW_WIDTH = 480u;
-        static constexpr uint64_t WINDOW_HEIGHT = 640u;
+        static constexpr uint64_t WINDOW_HEIGHT = 592u;
         static constexpr uint64_t MARGIN = 12u;
         static constexpr uint64_t LABEL_HEIGHT = 36u;
         static constexpr uint64_t LIST_HEIGHT = 192u;
         static constexpr uint64_t CHECKBOX_HEIGHT = 32u;
         static constexpr uint64_t ACTION_WIDTH = 120u;
         static constexpr uint64_t ACTION_HEIGHT = 36u;
-        static constexpr uint64_t CONTENT_TOP = static_cast<uint64_t>(render_style::WINDOW_TITLE_HEIGHT);
+        static constexpr uint64_t ACTION_GAP = 12u;
+        static constexpr uint64_t ACTION_LEFT = (WINDOW_WIDTH - ((ACTION_WIDTH * 3u) + (ACTION_GAP * 2u))) / 2u;
+        static constexpr uint64_t ACTION_TOP = (WINDOW_HEIGHT - MARGIN) - ACTION_HEIGHT;
+        static constexpr uint64_t CONTENT_TOP = 0u;
         static constexpr uint64_t CONTENT_WIDTH = WINDOW_WIDTH - (MARGIN * uint64_t{2u});
         static constexpr uint64_t LAYOUT_LIST_TOP = CONTENT_TOP + LABEL_HEIGHT;
         static constexpr uint64_t IME_LABEL_TOP = LAYOUT_LIST_TOP + LIST_HEIGHT;
@@ -112,15 +115,15 @@ namespace easyvrui
         surface->get_control_list().add(selector.default_ime);
         selector.refresh = make_shared<button>(U"input_selector_refresh");
         selector.refresh->set_text(language.get_text(U"input_selector_refresh"));
-        selector.refresh->set_rect({MARGIN, (WINDOW_HEIGHT - MARGIN) - ACTION_HEIGHT, ACTION_WIDTH, ACTION_HEIGHT});
+        selector.refresh->set_rect({ACTION_LEFT, ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
         surface->get_control_list().add(selector.refresh);
         selector.cancel = make_shared<button>(U"input_selector_cancel");
         selector.cancel->set_text(language.get_text(U"input_selector_cancel"));
-        selector.cancel->set_rect({(WINDOW_WIDTH - (MARGIN * uint64_t{2u})) - (ACTION_WIDTH * uint64_t{2u}), (WINDOW_HEIGHT - MARGIN) - ACTION_HEIGHT, ACTION_WIDTH, ACTION_HEIGHT});
+        selector.cancel->set_rect({(ACTION_LEFT + ACTION_WIDTH) + ACTION_GAP, ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
         surface->get_control_list().add(selector.cancel);
         selector.confirm = make_shared<button>(U"input_selector_confirm");
         selector.confirm->set_text(language.get_text(U"input_selector_confirm"));
-        selector.confirm->set_rect({(WINDOW_WIDTH - MARGIN) - ACTION_WIDTH, (WINDOW_HEIGHT - MARGIN) - ACTION_HEIGHT, ACTION_WIDTH, ACTION_HEIGHT});
+        selector.confirm->set_rect({ACTION_LEFT + ((ACTION_WIDTH + ACTION_GAP) * 2u), ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
         surface->get_control_list().add(selector.confirm);
         weak_ptr<uint8_t> token = lifetime;
         weak_ptr<window> target = surface;
@@ -257,17 +260,20 @@ namespace easyvrui
             auto &selector = state->input_selector;
             auto input = get_widget(selector.control);
             auto owner = get_window_by_id(selector.owner);
-            auto editor = input ? input->get_editor() : nullptr;
 
-            if((((!response.value(get_response_key(response_key_t::ok), false) || !input) || !editor) || !owner) || (((!is_interactable(*input) || (get_owning_window(*input) != owner)) || (state->route_window != selector.owner)) || (state->window_focus_map[selector.owner] != selector.control)))
+            if(((!response.value(get_response_key(response_key_t::ok), false) || !get_input_capability(input.get()).ime) || !owner) || (((!is_interactable(*input) || (get_owning_window(*input) != owner)) || (state->route_window != selector.owner)) || (state->window_focus_map[selector.owner] != selector.control)))
             {
                 input_ui_requested = selector.restore_input && input_ui_open;
                 selector = {};
                 return;
             }
 
-            selector.selection_anchor = editor->get_selection_anchor();
-            selector.selection_active = editor->get_selection_active();
+            if(auto editor = input->get_editor())
+            {
+                selector.selection_anchor = editor->get_selection_anchor();
+                selector.selection_active = editor->get_selection_active();
+            }
+
             selector.opening = false;
             refresh_input_selector();
 
@@ -783,17 +789,20 @@ namespace easyvrui
         state->input_selector = {};
         auto input = get_widget(selector.control);
         auto owner = get_window_by_id(selector.owner);
-        auto editor = input ? input->get_editor() : nullptr;
 
-        if((((((stopped || component_session) || component_registration_pending) || !input) || !owner) || !editor) || ((!is_interactable(*input) || (get_owning_window(*input) != owner)) || editor->get_read_only()))
+        if(((((stopped || component_session) || component_registration_pending) || !input) || !owner) || ((!input->is_focusable() || !is_interactable(*input)) || (get_owning_window(*input) != owner)))
         {
             return;
         }
 
-        editor->set_selection(selector.selection_anchor, selector.selection_active);
+        if(auto editor = input->get_editor(); editor && get_input_capability(input.get()).ime)
+        {
+            editor->set_selection(selector.selection_anchor, selector.selection_active);
+        }
+
         activate(selector.owner);
         set_focus(selector.control);
-        input_ui_requested = selector.restore_input;
+        input_ui_requested = selector.restore_input && can_open_input_ui(input.get());
         sync_input_ui();
     }
 
@@ -808,8 +817,9 @@ namespace easyvrui
 
         auto surface = selector.surface;
         auto owner = get_window_by_id(selector.owner);
+        auto input = get_widget(selector.control);
 
-        if((!owner || surface->get_closed()) || ((component_session || component_registration_pending) || ((!owner->get_visible() || !owner->get_enabled()) || (owner->get_closed() || owner->get_disposed()))))
+        if(((!owner || surface->get_closed()) || !get_input_capability(input.get()).ime) || ((component_session || component_registration_pending) || ((!owner->get_visible() || !owner->get_enabled()) || (owner->get_closed() || owner->get_disposed()))))
         {
             if(!surface->get_closed())
             {

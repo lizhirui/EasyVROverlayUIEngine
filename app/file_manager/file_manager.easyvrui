@@ -10,7 +10,8 @@
     "launch":
     {
         "runtime": "native",
-        "executable": "easyvrui_file_manager.exe"
+        "executable": "easyvrui_file_manager.exe",
+        "run_as_administrator": true
     },
     "icon":
     {

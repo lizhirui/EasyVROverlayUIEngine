@@ -59,6 +59,7 @@ class design_surface : public easyvrui::control
         double snapped_drag_x = 0.0;
         double snapped_drag_y = 0.0;
         uint64_t marquee_parent_key = 0u;
+        uint64_t pending_click_key = 0u;
         bool extend_selection = false;
         std::vector<uint64_t> drag_selection_list;
 
@@ -99,6 +100,7 @@ class design_surface : public easyvrui::control
         void nudge_selection(double dx, double dy);
         easyvrui::vec3_t get_pointer_point(const easyvrui::control_input_event_args_t &event) const;
         easyvrui::render_rectangle_t get_node_rectangle(uint64_t key) const;
+        easyvrui::render_rectangle_t get_node_content_rectangle(uint64_t key) const;
         easyvrui::render_rectangle_t get_resize_handle_rectangle(uint64_t key, size_t index) const;
         easyvrui::render_rectangle_t get_selection_clip_rectangle(uint64_t key) const;
         bool get_is_node_visible(uint64_t key) const;

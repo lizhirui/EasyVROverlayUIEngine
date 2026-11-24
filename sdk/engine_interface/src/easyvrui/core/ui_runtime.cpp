@@ -952,10 +952,9 @@ namespace easyvrui
 
     rectangle_t ui_runtime::get_absolute_rect(const control &item) const
     {
-        if(dynamic_cast<const window *>(&item) != nullptr)
+        if(auto surface = dynamic_cast<const window *>(&item))
         {
-            const auto &rectangle = item.get_rect();
-            return rectangle_t{0u, 0u, rectangle.width, rectangle.height};
+            return surface->get_surface_rectangle();
         }
 
         auto ancestor = dynamic_cast<const control *>(item.get_parent());

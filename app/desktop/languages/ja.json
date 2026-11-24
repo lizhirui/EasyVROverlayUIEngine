@@ -14,6 +14,8 @@
     "unavailable": "件を読み込めません",
     "add_app": "アプリを追加",
     "remove_app": "アプリ削除",
+    "run_as_administrator": "管理者で起動",
+    "administrator_required": "この項目を実行するには、ランチャーを管理者として開いてください。",
     "done": "完了",
     "application_rejected": "マニフェストが無効か登録済み、またはユーザー一覧の項目ではありません。"
 }

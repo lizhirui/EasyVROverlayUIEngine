@@ -19,10 +19,13 @@
 #include "driver/clipboard/clipboard_image_writer.h"
 #include "driver/steamvr/vr_screenshot.h"
 #include "driver/graphics/graphics_renderer.h"
+#include "driver/graphics/desktop_pointer_input.h"
+#include "driver/keyboard/desktop_keyboard_input.h"
 #include "driver/keyboard/keyboard_broker.h"
 #include "driver/process/stop_signal.h"
 #include "localization/error_language.h"
 #include <json.hpp>
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <system_error>
@@ -54,7 +57,7 @@ chrono::steady_clock::time_point engine_host::get_provider_shutdown_deadline(chr
 
 process_identity_t engine_host::launch_input_provider(const input_provider_configuration_t &definition)
 {
-    auto process = make_unique<process_watch>(definition.executable, definition.argument_list);
+    auto process = make_unique<process_watch>(definition.executable, definition.argument_list, process_launch_option_t{{}, {}, definition.run_as_administrator});
     process_identity_t identity{process->get_pid(), process->get_creation_time()};
     provider_process_map.insert_or_assign(identity.id, move(process));
     return identity;
@@ -134,6 +137,46 @@ void engine_host::initialize_runtime()
 {
     runtime->get_clipboard = read_clipboard;
     runtime->set_clipboard = write_clipboard;
+    desktop_pointer = make_unique<desktop_pointer_input>();
+    desktop_keyboard = make_unique<desktop_keyboard_input>();
+
+    runtime->inject_screen_pointer = [this](uint64_t screen_id, double horizontal, double vertical, string_view action, int64_t steps, bool horizontal_scroll)
+    {
+        if(!graphics)
+        {
+            return false;
+        }
+
+        if(graphics->get_screen_helper_active())
+        {
+            return graphics->send_screen_pointer(screen_id, horizontal, vertical, action, steps, horizontal_scroll);
+        }
+
+        auto screen_list = graphics->get_screen_list();
+        auto selected = ranges::find(screen_list, screen_id, &screen_info_t::screen_id);
+        return (selected != screen_list.end()) && desktop_pointer->send_pointer(*selected, horizontal, vertical, action, steps, horizontal_scroll);
+    };
+
+    runtime->inject_screen_keyboard = [this](uint64_t screen_id, const desktop_keyboard_command_t &command, string_view value)
+    {
+        if(graphics && graphics->get_screen_helper_active())
+        {
+            return graphics->send_screen_keyboard(screen_id, command, value);
+        }
+
+        if(command.action == desktop_keyboard_action_t::release)
+        {
+            return desktop_keyboard->send_keyboard(command, value);
+        }
+
+        if(!graphics)
+        {
+            return false;
+        }
+
+        auto screen_list = graphics->get_screen_list();
+        return (ranges::find(screen_list, screen_id, &screen_info_t::screen_id) != screen_list.end()) && desktop_keyboard->send_keyboard(command, value);
+    };
 
     runtime->send = [this](uint64_t session, const json &message)
     {
@@ -356,6 +399,7 @@ void engine_host::disconnect_steamvr()
     {
         overlay_manager_instance->abandon_handles();
         overlay_manager_instance.reset();
+        publish_screen_state();
     }
 
     input.reset();
@@ -418,10 +462,10 @@ bool engine_host::handle_steamvr_frame()
 
             auto now = chrono::steady_clock::now();
 
-            if(now >= next_steamvr_health_check)
+            if((now >= next_steamvr_health_check) || input->is_interaction_priority_active())
             {
                 next_steamvr_health_check = now + STEAMVR_RETRY_INTERVAL;
-                input->update();
+                input->update(false, false);
             }
 
             discard_missing_window_list();
@@ -486,11 +530,35 @@ void engine_host::discard_missing_window_list()
     }
 
     overlay_manager_instance->discard_missing_window_list(frame);
+    publish_screen_state();
 }
 
 void engine_host::handle_rendering(const service_frame_t &frame)
 {
     overlay_manager_instance->render(*runtime, frame);
+    publish_screen_state();
+}
+
+void engine_host::publish_screen_state()
+{
+    auto change_list = graphics->take_screen_state_list();
+
+    if(change_list.empty())
+    {
+        return;
+    }
+
+    lock_guard lock(runtime_mutex);
+
+    for(const auto &change : change_list)
+    {
+        auto surface = runtime->get_surface_by_id(change.window);
+
+        if(surface)
+        {
+            runtime->report_screen_state(*surface, change.screen_id, change.available, change.width, change.height, change.capture_frame_rate, change.render_frame_rate);
+        }
+    }
 }
 
 void engine_host::handle_screenshot()
@@ -617,7 +685,7 @@ void engine_host::shutdown()
     }
 }
 
-bool engine_host::initialize()
+bool engine_host::initialize(bool persist_configuration)
 {
     filesystem::path executable_directory = get_application_directory();
     u32string system_language = get_preferred_language();
@@ -629,8 +697,8 @@ bool engine_host::initialize()
         return false;
     }
 
-    engine_configuration configuration(executable_directory / CONFIGURATION_FILE_NAME);
-    desktop = make_unique<desktop_application>(configuration.get_desktop_executable(), configuration.get_desktop_argument_list());
+    engine_configuration configuration(executable_directory / CONFIGURATION_FILE_NAME, persist_configuration);
+    desktop = make_unique<desktop_application>(configuration.get_desktop_executable(), configuration.get_desktop_argument_list(), configuration.get_desktop_run_as_administrator());
     application = make_unique<application_registry>();
     stop_signal::get_instance();
 
@@ -728,9 +796,9 @@ engine_host::~engine_host()
     }
 }
 
-int32_t engine_host::run()
+int32_t engine_host::run(bool persist_configuration)
 {
-    if(!initialize())
+    if(!initialize(persist_configuration))
     {
         return 0;
     }

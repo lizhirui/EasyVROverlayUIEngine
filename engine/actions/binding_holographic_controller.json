@@ -93,6 +93,42 @@
                     },
                     "mode": "button",
                     "path": "/user/hand/right/input/joystick"
+                },
+                {
+                    "inputs":
+                    {
+                        "pull":
+                        {
+                            "output": "/actions/easyvrui/in/trigger_value"
+                        }
+                    },
+                    "mode": "trigger",
+                    "path": "/user/hand/left/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "pull":
+                        {
+                            "output": "/actions/easyvrui/in/trigger_value"
+                        }
+                    },
+                    "mode": "trigger",
+                    "path": "/user/hand/right/input/trigger"
+                }
+            ]
+        },
+        "/actions/easyvrui_pose":
+        {
+            "poses":
+            [
+                {
+                    "output": "/actions/easyvrui_pose/in/pointer_pose",
+                    "path": "/user/hand/left/pose/tip"
+                },
+                {
+                    "output": "/actions/easyvrui_pose/in/pointer_pose",
+                    "path": "/user/hand/right/pose/tip"
                 }
             ]
         }

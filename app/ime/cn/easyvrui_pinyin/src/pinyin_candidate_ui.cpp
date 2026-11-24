@@ -35,21 +35,21 @@ pinyin_candidate_ui::pinyin_candidate_ui(const std::u32string &name) : easyvrui:
     this->set_show_title_bar(false);
     this->set_title(std::u32string{U"EasyVRUI\U000062fc\U000097f3", std::size_t{10u}});
     this->set_tracking_mode_set(std::set<easyvrui::reference_object_t>{});
-    this->blank_label_preedit->set_rect(easyvrui::rectangle_t{4ull, 0ull, 920ull, 24ull});
+    this->blank_label_preedit->set_rect(easyvrui::rectangle_t{4ull, 0ull, 908ull, 24ull});
     this->button_mode->set_background_color(uint32_t{472926719u});
     this->button_mode->set_font(easyvrui::font_t{std::u32string{U"Microsoft YaHei UI", std::size_t{18u}}, 18ull, false, false});
     this->button_mode->set_foreground_color(uint32_t{4294967295u});
-    this->button_mode->set_rect(easyvrui::rectangle_t{928ull, 0ull, 144ull, 24ull});
+    this->button_mode->set_rect(easyvrui::rectangle_t{916ull, 0ull, 144ull, 24ull});
     this->button_mode->set_text(std::u32string{U"\U000062fc\U000097f3", std::size_t{2u}});
     this->button_previous->set_background_color(uint32_t{472926719u});
     this->button_previous->set_font(easyvrui::font_t{std::u32string{U"Microsoft YaHei UI", std::size_t{18u}}, 18ull, false, false});
     this->button_previous->set_foreground_color(uint32_t{4294967295u});
-    this->button_previous->set_rect(easyvrui::rectangle_t{1072ull, 0ull, 144ull, 24ull});
+    this->button_previous->set_rect(easyvrui::rectangle_t{1064ull, 0ull, 144ull, 24ull});
     this->button_previous->set_text(std::u32string{U"\U00004e0a\U00004e00\U00009875", std::size_t{3u}});
     this->button_next->set_background_color(uint32_t{472926719u});
     this->button_next->set_font(easyvrui::font_t{std::u32string{U"Microsoft YaHei UI", std::size_t{18u}}, 18ull, false, false});
     this->button_next->set_foreground_color(uint32_t{4294967295u});
-    this->button_next->set_rect(easyvrui::rectangle_t{1216ull, 0ull, 144ull, 24ull});
+    this->button_next->set_rect(easyvrui::rectangle_t{1212ull, 0ull, 144ull, 24ull});
     this->button_next->set_text(std::u32string{U"\U00004e0b\U00004e00\U00009875", std::size_t{3u}});
     this->blank_candidate_area->set_rect(easyvrui::rectangle_t{4ull, 24ull, 1352ull, 24ull});
 }

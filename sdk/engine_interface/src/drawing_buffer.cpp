@@ -5,6 +5,7 @@
 #include "easyvrui/common/drawing_validation.h"
 #include "easyvrui/common/error.h"
 #include "easyvrui/common/text_encoding.h"
+#include "easyvrui/render/render_context.h"
 #include <array>
 #include <utility>
 #include <cstdint>
@@ -130,13 +131,58 @@ void drawing_buffer::draw_line(double x1, double y1, double x2, double y2, uint3
     state->command_list.push_back({{"type", "draw_line"}, {"x1", x1}, {"y1", y1}, {"x2", x2}, {"y2", y2}, {"color", color}, {"thickness", thickness}});
 }
 
-void drawing_buffer::draw_text(string_view text, string_view family, uint64_t size, bool bold, bool italic, double left, double top, double width, double height, uint32_t color, bool center)
+void drawing_buffer::draw_text(string_view text, string_view family, uint64_t size, bool bold, bool italic, double left, double top, double width, double height, uint32_t color, bool center, bool underline, bool strikethrough)
 {
     easyvrui::REQUIRE(!family.empty() && (family.find('\0') == string_view::npos), easyvrui::error_key_t::font_family_invalid);
     easyvrui::REQUIRE(size > 0u, easyvrui::error_key_t::font_size_invalid);
     easyvrui::convert_str_to_u32str(string(family));
     easyvrui::convert_str_to_u32str(string(text));
-    state->command_list.push_back({{"type", "draw_text"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"text", text}, {"font", {{"family", family}, {"size", size}, {"bold", bold}, {"italic", italic}}}, {"color", color}, {"center", center}});
+    state->command_list.push_back({{"type", "draw_text"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"text", text}, {"font", {{"family", family}, {"size", size}, {"bold", bold}, {"italic", italic}, {"underline", underline}, {"strikethrough", strikethrough}}}, {"color", color}, {"center", center}});
+}
+
+void drawing_buffer::draw_rich_text(const vector<easyvrui::rich_text_t> &value, const easyvrui::font_t &font, const easyvrui::render_rectangle_t &rectangle, uint32_t color, bool multiline, easyvrui::horizontal_alignment_t horizontal, easyvrui::vertical_alignment_t vertical)
+{
+    if(value.empty())
+    {
+        return;
+    }
+
+    json run_list = json::array();
+
+    for(const auto &run : value)
+    {
+        json face = json::object();
+
+        auto set_optional = [](json &target, const char *key, const auto &field)
+        {
+            if(field)
+            {
+                target[key] = *field;
+            }
+        };
+
+        if(run.font.family)
+        {
+            face["family"] = easyvrui::convert_u32str_to_str(*run.font.family);
+        }
+
+        set_optional(face, "size", run.font.size);
+        set_optional(face, "bold", run.font.bold);
+        set_optional(face, "italic", run.font.italic);
+        set_optional(face, "underline", run.font.underline);
+        set_optional(face, "strikethrough", run.font.strikethrough);
+        json entry{{"text", easyvrui::convert_u32str_to_str(run.text)}, {"font", move(face)}};
+        set_optional(entry, "foreground_color", run.foreground_color);
+        set_optional(entry, "background_color", run.background_color);
+        run_list.push_back(move(entry));
+    }
+
+    static constexpr array<const char *, 3u> HORIZONTAL_LIST{"left", "center", "right"};
+    static constexpr array<const char *, 3u> VERTICAL_LIST{"top", "center", "bottom"};
+    size_t horizontal_index = static_cast<size_t>(horizontal);
+    size_t vertical_index = static_cast<size_t>(vertical);
+    easyvrui::REQUIRE((horizontal_index < HORIZONTAL_LIST.size()) && (vertical_index < VERTICAL_LIST.size()), easyvrui::error_key_t::property_type_mismatch, "rich text alignment");
+    state->command_list.push_back({{"type", "draw_rich_text"}, {"rectangle", encode_rectangle(rectangle.left, rectangle.top, rectangle.width, rectangle.height)}, {"font", {{"family", easyvrui::convert_u32str_to_str(font.family)}, {"size", font.size}, {"bold", font.bold}, {"italic", font.italic}, {"underline", font.underline}, {"strikethrough", font.strikethrough}}}, {"foreground_color", color}, {"multiline", multiline}, {"horizontal_alignment", HORIZONTAL_LIST[horizontal_index]}, {"vertical_alignment", VERTICAL_LIST[vertical_index]}, {"rich_text_list", move(run_list)}});
 }
 
 void drawing_buffer::push_clip(double left, double top, double width, double height)

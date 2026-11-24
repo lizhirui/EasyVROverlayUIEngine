@@ -21,6 +21,7 @@ struct input_provider_configuration_t
     std::filesystem::path executable;
     std::vector<std::u32string> argument_list;
     std::string language = "en";
+    bool run_as_administrator = false;
 };
 
 class input_provider_manager

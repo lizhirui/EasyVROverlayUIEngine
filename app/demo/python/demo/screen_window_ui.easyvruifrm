@@ -1,6 +1,6 @@
 {
     "format": "easyvruifrm",
-    "next_key": 6,
+    "next_key": 7,
     "root":
     {
         "child_list":
@@ -29,8 +29,8 @@
                         "value":
                         {
                             "height": 40,
-                            "left": 24,
-                            "top": 80,
+                            "left": 4,
+                            "top": 12,
                             "width": 120
                         }
                     },
@@ -66,8 +66,8 @@
                         "value":
                         {
                             "height": 44,
-                            "left": 156,
-                            "top": 78,
+                            "left": 136,
+                            "top": 10,
                             "width": 844
                         }
                     },
@@ -103,9 +103,9 @@
                         "value":
                         {
                             "height": 28,
-                            "left": 24,
-                            "top": 138,
-                            "width": 976
+                            "left": 4,
+                            "top": 70,
+                            "width": 644
                         }
                     },
                     "visible":
@@ -119,10 +119,62 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
+                "key": 6,
+                "name": "label_frame_rate",
+                "property_map":
+                {
+                    "font":
+                    {
+                        "type": "font",
+                        "value":
+                        {
+                            "bold": false,
+                            "family": "Segoe UI",
+                            "italic": false,
+                            "size": 18
+                        }
+                    },
+                    "horizontal_alignment":
+                    {
+                        "type": "string",
+                        "value": "right"
+                    },
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 28,
+                            "left": 660,
+                            "top": 70,
+                            "width": 320
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Capture 0.0 / Render 0.0 FPS"
+                    }
+                },
+                "type": "label"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
                 "key": 5,
                 "name": "screen_view",
                 "property_map":
                 {
+                    "accept_keyboard":
+                    {
+                        "type": "bool",
+                        "value": true
+                    },
+                    "accept_pointer":
+                    {
+                        "type": "bool",
+                        "value": true
+                    },
                     "background_color":
                     {
                         "type": "uint32",
@@ -134,8 +186,8 @@
                         "value":
                         {
                             "height": 558,
-                            "left": 24,
-                            "top": 178,
+                            "left": 4,
+                            "top": 110,
                             "width": 976
                         }
                     }
@@ -153,10 +205,10 @@
                 "type": "rect",
                 "value":
                 {
-                    "height": 768,
+                    "height": 680,
                     "left": 0,
                     "top": 0,
-                    "width": 1024
+                    "width": 984
                 }
             },
             "title":

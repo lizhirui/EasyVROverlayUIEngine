@@ -32,6 +32,17 @@
         "name": "designer_propertygrid_ui",
         "property_map":
         {
+            "rect":
+            {
+                "type": "rect",
+                "value":
+                {
+                    "height": 320,
+                    "left": 0,
+                    "top": 0,
+                    "width": 600
+                }
+            },
             "show_title_bar":
             {
                 "type": "bool",

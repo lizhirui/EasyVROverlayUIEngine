@@ -61,6 +61,8 @@ class input_router
         uint64_t layout_session = 0u;
         uint64_t ime_session = 0u;
         bool physical = false;
+        bool enable_virtual_keyboard = true;
+        bool enable_ime = true;
         std::optional<shortcut_type_t> ime_shortcut_pending;
         bool ime_shortcut_cancelled = false;
         bool layout_alt_down = false;
@@ -100,6 +102,7 @@ class input_router
         json create_event(event_type_key_t type) const;
         void send_window_event(const std::shared_ptr<window_surface_t> &window, json event);
         void publish_state(bool include_provider_list = false);
+        bool has_required_provider(uint64_t session, bool virtual_keyboard, bool ime) const;
         void refresh_route();
         void process_queue();
         void enqueue(uint64_t session, std::function<void()> action, task_type_t type = task_type_t::control, bool boundary = true);
@@ -137,6 +140,7 @@ class input_router
         void switch_ime();
         void switch_language();
         void release_key_state(const std::u32string &key);
+        void reset_keyboard_state();
         void handle_key(const std::u32string &key, bool down, bool shift, bool ctrl, const std::u32string &text, bool alt, bool meta, bool alt_tap = false);
         void update(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         void disconnect(uint64_t session);

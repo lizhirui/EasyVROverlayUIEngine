@@ -163,11 +163,11 @@ void python_value_binding::bind_type_list(py::module_ &module)
     auto font_type = py::class_<easyvrui::font_t>(module, "font");
     font_type
 
-    .def(py::init([](const u32string &family, py::handle size, py::handle bold, py::handle italic)
+    .def(py::init([](const u32string &family, py::handle size, py::handle bold, py::handle italic, py::handle underline, py::handle strikethrough)
     {
-        return easyvrui::font_t{family, get_unsigned_integer(size, "size"), get_boolean(bold), get_boolean(italic)};
+        return easyvrui::font_t{family, get_unsigned_integer(size, "size"), get_boolean(bold), get_boolean(italic), get_boolean(underline), get_boolean(strikethrough)};
     }),
-    py::arg("family") = U"Segoe UI", py::arg("size") = py::int_(easyvrui::font_t::DEFAULT_SIZE), py::arg("bold") = py::bool_(false), py::arg("italic") = py::bool_(false))
+    py::arg("family") = U"Segoe UI", py::arg("size") = py::int_(easyvrui::font_t::DEFAULT_SIZE), py::arg("bold") = py::bool_(false), py::arg("italic") = py::bool_(false), py::arg("underline") = py::bool_(false), py::arg("strikethrough") = py::bool_(false))
     .def_readwrite("family", &easyvrui::font_t::family)
 
     .def_property("size", [](const easyvrui::font_t &value)
@@ -200,8 +200,38 @@ void python_value_binding::bind_type_list(py::module_ &module)
         value.italic = get_boolean(italic);
     })
 
+    .def_property("underline", [](const easyvrui::font_t &value)
+    {
+        return value.underline;
+    },
+
+    [](easyvrui::font_t &value, py::handle underline)
+    {
+        value.underline = get_boolean(underline);
+    })
+
+    .def_property("strikethrough", [](const easyvrui::font_t &value)
+    {
+        return value.strikethrough;
+    },
+
+    [](easyvrui::font_t &value, py::handle strikethrough)
+    {
+        value.strikethrough = get_boolean(strikethrough);
+    })
+
     .def(py::self == py::self);
     font_type.attr("DEFAULT_SIZE") = py::int_(easyvrui::font_t::DEFAULT_SIZE);
+    py::class_<easyvrui::rich_text_font_t>(module, "rich_text_font")
+    .def(py::init<optional<u32string>, optional<uint64_t>, optional<bool>, optional<bool>, optional<bool>, optional<bool>>(), py::arg("family") = py::none(), py::arg("size") = py::none(), py::arg("bold") = py::none(), py::arg("italic") = py::none(), py::arg("underline") = py::none(), py::arg("strikethrough") = py::none())
+    .def_readwrite("family", &easyvrui::rich_text_font_t::family)
+    .def_readwrite("size", &easyvrui::rich_text_font_t::size)
+    .def_readwrite("bold", &easyvrui::rich_text_font_t::bold)
+    .def_readwrite("italic", &easyvrui::rich_text_font_t::italic)
+    .def_readwrite("underline", &easyvrui::rich_text_font_t::underline)
+    .def_readwrite("strikethrough", &easyvrui::rich_text_font_t::strikethrough)
+    .def(py::self == py::self);
+    py::class_<easyvrui::rich_text_t>(module, "rich_text").def(py::init<u32string, optional<uint32_t>, optional<uint32_t>, easyvrui::rich_text_font_t>(), py::arg("text") = U"", py::arg("foreground_color") = py::none(), py::arg("background_color") = py::none(), py::arg("font") = easyvrui::rich_text_font_t{}).def_readwrite("text", &easyvrui::rich_text_t::text).def_readwrite("foreground_color", &easyvrui::rich_text_t::foreground_color).def_readwrite("background_color", &easyvrui::rich_text_t::background_color).def_readwrite("font", &easyvrui::rich_text_t::font).def(py::self == py::self);
     py::class_<python_rect>(module, "rect")
 
     .def(py::init([](py::handle left, py::handle top, py::handle width, py::handle height)

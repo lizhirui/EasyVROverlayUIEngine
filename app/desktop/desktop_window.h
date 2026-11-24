@@ -15,7 +15,6 @@ class desktop_window : public desktop_window_ui
 {
     private:
         static constexpr double WINDOW_DISTANCE = 1.2;
-        static constexpr uint64_t GRID_COLUMN_COUNT = 4u;
         static constexpr uint64_t GRID_COLUMN_PITCH = 186u;
         static constexpr uint64_t GRID_ROW_PITCH = 154u;
         static constexpr uint64_t TILE_WIDTH = 166u;
@@ -27,13 +26,17 @@ class desktop_window : public desktop_window_ui
         desktop_status::network_state_t network_state = desktop_status::network_state_t::unknown;
         desktop_language language;
         bool removal_mode = false;
+        bool administrator_mode = false;
+        bool administrator = false;
 
         std::u32string get_network_text() const;
         void bind_design_control();
+        void layout_app_tile_list();
         void create_app_tile(const std::filesystem::path &manifest_path, const easyvrui::application_entry_t &entry, uint64_t index);
         void reload_application_list();
         void launch_manifest(const std::filesystem::path &manifest_path, const std::u32string &name);
         void set_removal_mode(bool value);
+        void set_administrator_mode(bool value);
         void remove_user_application(const std::filesystem::path &manifest_path);
         void select_application_to_add();
         void show_application_error(const std::u32string &text);

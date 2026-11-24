@@ -4,6 +4,7 @@ class fill_rectangle_command;
 class outline_rectangle_command;
 class draw_line_command;
 class draw_text_command;
+class draw_rich_text_command;
 class push_clip_command;
 class fill_ellipse_command;
 class outline_ellipse_command;
@@ -22,6 +23,7 @@ class drawing_context
         virtual void outline_rectangle(const outline_rectangle_command &command) = 0;
         virtual void draw_line(const draw_line_command &command) = 0;
         virtual void draw_text(const draw_text_command &command) = 0;
+        virtual void draw_rich_text(const draw_rich_text_command &command) = 0;
         virtual void push_clip(const push_clip_command &command) = 0;
         virtual void pop_clip() = 0;
         virtual void fill_ellipse(const fill_ellipse_command &command) = 0;

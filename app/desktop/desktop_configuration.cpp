@@ -144,10 +144,15 @@ optional<desktop_text_key_t> desktop_configuration::get_manifest_error(const fil
 
     for(const auto &field : launch.items())
     {
-        if((field.key() != "runtime") && ((field.key() != target_field) && (field.key() != "argument_list")))
+        if(((field.key() != "runtime") && (field.key() != target_field)) && ((field.key() != "argument_list") && (field.key() != "run_as_administrator")))
         {
             return desktop_text_key_t::manifest_invalid;
         }
+    }
+
+    if(launch.contains("run_as_administrator") && !launch.at("run_as_administrator").is_boolean())
+    {
+        return desktop_text_key_t::manifest_invalid;
     }
 
     if(launch.contains("argument_list"))

@@ -567,8 +567,7 @@ namespace easyvrui
         get_control_list().add(filename_label);
         filename_textbox = make_shared<textbox>(U"textbox_filename");
         uint64_t field_left = CONTENT_MARGIN + FIELD_LABEL_WIDTH;
-        uint64_t action_left = (WINDOW_WIDTH - CONTENT_MARGIN) - CONFIRM_WIDTH;
-        uint64_t field_width = (action_left - ACTION_GAP) - field_left;
+        uint64_t field_width = (WINDOW_WIDTH - CONTENT_MARGIN) - field_left;
         filename_textbox->set_rect(rectangle_t{field_left, FILENAME_TOP, field_width, FILENAME_HEIGHT});
         get_control_list().add(filename_textbox);
         uint64_t filter_top = (FILENAME_TOP + FILENAME_HEIGHT) + ACTION_GAP;
@@ -588,11 +587,11 @@ namespace easyvrui
 
         set_filter_list({file_filter_t{language_pack::get_current().get_text(U"dialog_all_file"), {U"*.*"}}});
         button_confirm = make_shared<button>(U"button_confirm");
-        button_confirm->set_rect(rectangle_t{action_left, FILENAME_TOP, CONFIRM_WIDTH, FILENAME_HEIGHT});
+        button_confirm->set_rect(rectangle_t{ACTION_LEFT, ACTION_TOP, ACTION_WIDTH, FILENAME_HEIGHT});
         button_confirm->set_text(action_text);
         get_control_list().add(button_confirm);
         button_cancel = make_shared<button>(U"button_cancel");
-        button_cancel->set_rect(rectangle_t{action_left, filter_top, CANCEL_WIDTH, FILENAME_HEIGHT});
+        button_cancel->set_rect(rectangle_t{(ACTION_LEFT + ACTION_WIDTH) + ACTION_GAP, ACTION_TOP, ACTION_WIDTH, FILENAME_HEIGHT});
         button_cancel->set_text(language_pack::get_current().get_text(U"dialog_cancel"));
         get_control_list().add(button_cancel);
         status_label = make_shared<label>(U"label_status");
@@ -670,6 +669,21 @@ namespace easyvrui
             file_dialog_visible_changed();
         });
 
+        shown_subscription = on_shown.add([this](control_base &, event_args_t &)
+        {
+            const auto &filename = filename_textbox->get_text();
+            size_t end = filename.size();
+            size_t suffix = filename.rfind(U'.');
+
+            if(((suffix != u32string::npos) && (suffix != 0u)) && (filename.find_first_of(U"\\/:\"") == u32string::npos))
+            {
+                end = suffix;
+            }
+
+            filename_textbox->select(0u, static_cast<uint64_t>(end));
+            filename_textbox->focus();
+        });
+
         closed_subscription = on_closed.add([this](control_base &, event_args_t &)
         {
             cancel_loading();
@@ -697,6 +711,7 @@ namespace easyvrui
         cancel_loading();
         loader.reset();
         on_visible_changed.remove(visible_subscription);
+        on_shown.remove(shown_subscription);
         on_closed.remove(closed_subscription);
         on_disposed.remove(disposed_subscription);
         filter_combobox->on_selection_changed.clear();

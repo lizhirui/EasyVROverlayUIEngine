@@ -76,6 +76,11 @@ namespace easyvrui
             void set_orientation(const quat_t &value);
             void set_transform(const pose_t &value);
             double get_rotation_frame_thickness() const;
+            uint64_t get_menu_height() const;
+            rectangle_t get_surface_rectangle(const rectangle_t &client, bool framed, bool titled, uint64_t menu_height) const;
+            rectangle_t get_surface_rectangle() const;
+            void validate_surface_size(const rectangle_t &surface, double scale) const;
+            void validate_menu_height(uint64_t value) const;
             render_rectangle_t get_body_rectangle() const;
             render_rectangle_t get_close_button_rectangle() const;
             render_rectangle_t get_rotation_handle_rectangle(std::size_t index) const;
@@ -111,6 +116,7 @@ namespace easyvrui
             bool curvature_adjustable = true;
 
             ENGINE_INTERFACE_API virtual render_rectangle_t get_menu_area_rectangle() const;
+            ENGINE_INTERFACE_API render_rectangle_t get_client_rectangle() const;
             ENGINE_INTERFACE_API void refresh_layout() override;
             ENGINE_INTERFACE_API void validate_control(const control &item) const override;
             ENGINE_INTERFACE_API void notify_control_added(control &item, size_t index) override;

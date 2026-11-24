@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine_interface_api.h"
+#include "easyvrui/common/value.h"
 #include "easyvrui/render/render_style.h"
 #include <json.hpp>
 #include <cstddef>
@@ -10,6 +11,11 @@
 #include <string_view>
 
 class drawing_path;
+
+namespace easyvrui
+{
+    struct render_rectangle_t;
+}
 
 class drawing_buffer
 {
@@ -33,7 +39,8 @@ class drawing_buffer
         ENGINE_INTERFACE_API void fill(double left, double top, double width, double height, uint32_t color);
         ENGINE_INTERFACE_API void outline(double left, double top, double width, double height, uint32_t color, double thickness);
         ENGINE_INTERFACE_API void draw_line(double x1, double y1, double x2, double y2, uint32_t color, double thickness);
-        ENGINE_INTERFACE_API void draw_text(std::string_view text, std::string_view family, uint64_t size, bool bold, bool italic, double left, double top, double width, double height, uint32_t color, bool center);
+        ENGINE_INTERFACE_API void draw_text(std::string_view text, std::string_view family, uint64_t size, bool bold, bool italic, double left, double top, double width, double height, uint32_t color, bool center, bool underline = false, bool strikethrough = false);
+        void draw_rich_text(const std::vector<easyvrui::rich_text_t> &value, const easyvrui::font_t &font, const easyvrui::render_rectangle_t &rectangle, uint32_t color, bool multiline, easyvrui::horizontal_alignment_t horizontal, easyvrui::vertical_alignment_t vertical);
         ENGINE_INTERFACE_API void push_clip(double left, double top, double width, double height);
         ENGINE_INTERFACE_API void pop_clip();
         ENGINE_INTERFACE_API void fill_ellipse(double center_x, double center_y, double radius_x, double radius_y, uint32_t color);

@@ -32,7 +32,7 @@ namespace easyvrui
 
     static json encode_font_property(const font_t &value)
     {
-        return {{"family", convert_u32str_to_str(value.family)}, {"size", value.size}, {"bold", value.bold}, {"italic", value.italic}};
+        return {{"family", convert_u32str_to_str(value.family)}, {"size", value.size}, {"bold", value.bold}, {"italic", value.italic}, {"underline", value.underline}, {"strikethrough", value.strikethrough}};
     }
 
     static uint64_t decode_unsigned_property(const json &value, const string &key)

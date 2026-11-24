@@ -22,6 +22,7 @@ struct process_launch_option_t
 {
     std::filesystem::path working_directory;
     std::vector<std::pair<std::wstring, std::wstring>> environment_list;
+    bool run_as_administrator = false;
 };
 
 class process_watch
@@ -42,4 +43,5 @@ class process_watch
         std::filesystem::path get_executable_path() const;
         uint32_t get_pid() const;
         uint64_t get_creation_time() const;
+        static void stop_existing_instance_list(const std::filesystem::path &binary, uint32_t session);
 };

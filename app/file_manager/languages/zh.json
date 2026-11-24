@@ -4,6 +4,8 @@
     "up": "上一级",
     "go": "前往",
     "open": "打开",
+    "run_as_administrator": "以管理员身份运行",
+    "administrator_required": "请以管理员身份打开此启动器，再运行此项目。",
     "refresh": "刷新",
     "view": "视图",
     "navigation": "导航",

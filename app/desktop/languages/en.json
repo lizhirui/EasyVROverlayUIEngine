@@ -14,6 +14,8 @@
     "unavailable": "unavailable",
     "add_app": "Add app",
     "remove_app": "Remove app",
+    "run_as_administrator": "Run as Admin",
+    "administrator_required": "Open this launcher as an administrator to run this item.",
     "done": "Done",
     "application_rejected": "The manifest is unavailable, already listed, or outside the user list."
 }

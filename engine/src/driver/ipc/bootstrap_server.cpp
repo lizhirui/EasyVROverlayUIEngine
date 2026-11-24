@@ -12,6 +12,7 @@
 #include <asio/steady_timer.hpp>
 #include <json.hpp>
 #include <Windows.h>
+#include <Sddl.h>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -35,12 +36,24 @@ class bootstrap_server::implementation
         static constexpr DWORD BOOTSTRAP_BUFFER_SIZE = 4096u;
         static constexpr uint32_t ACCEPT_RETRY_DELAY_MILLISECOND = 250u;
         using work_guard_t = asio::executor_work_guard<asio::io_context::executor_type>;
+
+        using handle_ptr = unique_ptr<void, decltype([](HANDLE value)
+        {
+            CloseHandle(value);
+        })>;
+
+        using security_ptr = unique_ptr<void, decltype([](void *value)
+        {
+            LocalFree(value);
+        })>;
+
         asio::io_context context;
         work_guard_t work;
         asio::steady_timer accept_retry;
         unordered_map<bootstrap_connection *, shared_ptr<bootstrap_connection>> connection_map;
         bootstrap_connection *listener = nullptr;
         shared_ptr<const vector<uint8_t>> frame;
+        security_ptr pipe_security;
         HANDLE instance_mutex = nullptr;
         bool owns_instance = false;
         bool published = false;
@@ -48,6 +61,26 @@ class bootstrap_server::implementation
         atomic<bool> closing = false;
         mutex lifecycle_mutex;
         jthread worker;
+
+        static security_ptr create_pipe_security()
+        {
+            HANDLE raw_token = nullptr;
+            REQUIRE(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw_token) != FALSE, error_key_t::bootstrap_publish_failed);
+            handle_ptr token(raw_token);
+            DWORD extent = 0u;
+            GetTokenInformation(token.get(), TokenUser, nullptr, 0u, &extent);
+            REQUIRE(extent != 0u, error_key_t::bootstrap_publish_failed);
+            vector<uint8_t> buffer(extent);
+            REQUIRE(GetTokenInformation(token.get(), TokenUser, buffer.data(), extent, &extent) != FALSE, error_key_t::bootstrap_publish_failed);
+            const auto *user = reinterpret_cast<const TOKEN_USER *>(buffer.data());
+            LPWSTR sid = nullptr;
+            REQUIRE(ConvertSidToStringSidW(user->User.Sid, &sid) != FALSE, error_key_t::bootstrap_publish_failed);
+            security_ptr sid_storage(sid);
+            auto policy = (wstring(L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;") + sid) + L")S:(ML;;NW;;;ME)";
+            PSECURITY_DESCRIPTOR descriptor = nullptr;
+            REQUIRE(ConvertStringSecurityDescriptorToSecurityDescriptorW(policy.c_str(), SDDL_REVISION_1, &descriptor, nullptr) != FALSE, error_key_t::bootstrap_publish_failed);
+            return security_ptr(descriptor);
+        }
 
         void shutdown() noexcept
         {
@@ -168,7 +201,13 @@ class bootstrap_server::implementation
                 access |= static_cast<DWORD>(FILE_FLAG_FIRST_PIPE_INSTANCE);
             }
 
-            HANDLE pipe = CreateNamedPipeW(BOOTSTRAP_PIPE_NAME, access, ((PIPE_TYPE_BYTE | PIPE_READMODE_BYTE) | PIPE_WAIT) | PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, BOOTSTRAP_BUFFER_SIZE, BOOTSTRAP_BUFFER_SIZE, 0u, nullptr);
+            if(!pipe_security)
+            {
+                pipe_security = create_pipe_security();
+            }
+
+            SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), pipe_security.get(), FALSE};
+            HANDLE pipe = CreateNamedPipeW(BOOTSTRAP_PIPE_NAME, access, ((PIPE_TYPE_BYTE | PIPE_READMODE_BYTE) | PIPE_WAIT) | PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, BOOTSTRAP_BUFFER_SIZE, BOOTSTRAP_BUFFER_SIZE, 0u, &security);
             REQUIRE(pipe != INVALID_HANDLE_VALUE, error_key_t::bootstrap_publish_failed);
             unique_ptr<void, decltype(&CloseHandle)> claimed(pipe, &CloseHandle);
             auto connection = make_shared<bootstrap_connection>(context, reinterpret_cast<uintptr_t>(pipe), frame);

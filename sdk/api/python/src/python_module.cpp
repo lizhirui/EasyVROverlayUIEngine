@@ -1,4 +1,5 @@
 #include "python_module.h"
+#include "drawing_image.h"
 #include <json.hpp>
 #include "python_requirement.h"
 #include "python_diagnostic_binding.h"
@@ -208,8 +209,8 @@ void python_module::bind_module(pybind11::module_ &module)
     pybind11::enum_<easyvrui::startup_position_t>(module, "startup_position").value("none", easyvrui::startup_position_t::none).value("center", easyvrui::startup_position_t::center);
     python_event_binding::bind_type_list(module);
     python_drawing_resource_binding::bind_type_list(module);
-    python_render_context::bind_type(module);
     python_control_registration::bind_type_list(module);
+    python_render_context::bind_type(module);
     python_blank_binding::bind_type(module);
     python_menu_binding::bind_type_list(module);
     python_grid_binding::bind_type_list(module);
@@ -251,8 +252,12 @@ void python_module::bind_module(pybind11::module_ &module)
     pybind11::arg("session_id"), pybind11::arg("window_id"), pybind11::arg("completion"));
     module.def("terminate_application", &easyvrui::terminate_application, pybind11::arg("session_id"));
     module.def("close_application_window", &easyvrui::close_application_window, pybind11::arg("session_id"), pybind11::arg("window_id"));
+    module.def("get_is_administrator", &easyvrui::get_is_administrator);
+    module.def("open_system_path", &easyvrui::open_system_path, pybind11::arg("path"), pybind11::arg("run_as_administrator") = false);
+    module.def("get_system_path_requires_administrator", &easyvrui::get_system_path_requires_administrator, pybind11::arg("path"));
+    module.def("get_file_icon", &easyvrui::get_file_icon, pybind11::arg("path"), pybind11::arg("size") = 48u, pybind11::arg("include_administrator_badge") = true);
 
-    module.def("launch_application", [](const u32string &manifest_path, pybind11::object extra_argument_list)
+    module.def("launch_application", [](const filesystem::path &manifest_path, pybind11::object extra_argument_list, bool run_as_administrator)
     {
         vector<u32string> argument_list;
 
@@ -264,10 +269,9 @@ void python_module::bind_module(pybind11::module_ &module)
             }
         }
 
-        auto manifest = filesystem::path(manifest_path);
-        return easyvrui::launch_application(manifest, argument_list);
+        return easyvrui::launch_application(manifest_path, argument_list, run_as_administrator);
     },
-    pybind11::arg("manifest_path"), pybind11::arg("extra_argument_list") = pybind11::none());
+    pybind11::arg("manifest_path"), pybind11::arg("extra_argument_list") = pybind11::none(), pybind11::arg("run_as_administrator") = false);
     internal.def("get_laser_position_offset", &easyvrui::binding_support::get_laser_position_offset);
     internal.def("set_laser_position_offset", &easyvrui::binding_support::set_laser_position_offset);
     internal.def("get_laser_rotation_offset", &easyvrui::binding_support::get_laser_rotation_offset);

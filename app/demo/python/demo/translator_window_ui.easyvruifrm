@@ -18,9 +18,9 @@
                         "value":
                         {
                             "height": 28,
-                            "left": 22,
-                            "top": 104,
-                            "width": 590
+                            "left": 2,
+                            "top": 4,
+                            "width": 596
                         }
                     },
                     "text":
@@ -44,8 +44,8 @@
                         "value":
                         {
                             "height": 42,
-                            "left": 22,
-                            "top": 140,
+                            "left": 2,
+                            "top": 40,
                             "width": 596
                         }
                     },
@@ -70,8 +70,8 @@
                         "value":
                         {
                             "height": 25,
-                            "left": 22,
-                            "top": 198,
+                            "left": 2,
+                            "top": 99,
                             "width": 150
                         }
                     },
@@ -108,8 +108,8 @@
                         "value":
                         {
                             "height": 40,
-                            "left": 200,
-                            "top": 192,
+                            "left": 180,
+                            "top": 92,
                             "width": 418
                         }
                     }
@@ -156,9 +156,9 @@
                         "value":
                         {
                             "height": 120,
-                            "left": 22,
-                            "top": 252,
-                            "width": 282
+                            "left": 2,
+                            "top": 152,
+                            "width": 286
                         }
                     }
                 },
@@ -177,9 +177,9 @@
                         "value":
                         {
                             "height": 42,
-                            "left": 328,
-                            "top": 252,
-                            "width": 290
+                            "left": 312,
+                            "top": 152,
+                            "width": 286
                         }
                     },
                     "text":
@@ -203,9 +203,9 @@
                         "value":
                         {
                             "height": 42,
-                            "left": 328,
-                            "top": 308,
-                            "width": 290
+                            "left": 312,
+                            "top": 230,
+                            "width": 286
                         }
                     },
                     "text":
@@ -229,9 +229,9 @@
                         "value":
                         {
                             "height": 28,
-                            "left": 22,
-                            "top": 397,
-                            "width": 590
+                            "left": 2,
+                            "top": 297,
+                            "width": 596
                         }
                     },
                     "visible":
@@ -1363,8 +1363,8 @@
                         "value":
                         {
                             "height": 220,
-                            "left": 22,
-                            "top": 444,
+                            "left": 2,
+                            "top": 344,
                             "width": 596
                         }
                     }
@@ -1635,10 +1635,10 @@
                 "type": "rect",
                 "value":
                 {
-                    "height": 692,
+                    "height": 572,
                     "left": 0,
                     "top": 0,
-                    "width": 640
+                    "width": 600
                 }
             },
             "title":

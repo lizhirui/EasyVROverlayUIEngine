@@ -1,4 +1,5 @@
 #include "designer_render_context.h"
+#include "designer_error.h"
 #include <easyvrui.h>
 #include <algorithm>
 #include <cmath>
@@ -27,6 +28,7 @@ class designer_render_context::menu_access : public menubar
 class designer_render_context::window_access : public window
 {
     public:
+        using window::get_client_rectangle;
         using window::get_menu_area_rectangle;
 };
 
@@ -59,6 +61,11 @@ render_rectangle_t designer_render_context::get_menu_item_rectangle(const menuba
 render_rectangle_t designer_render_context::get_menu_area_rectangle(const window &item)
 {
     return (item.*(&window_access::get_menu_area_rectangle))();
+}
+
+render_rectangle_t designer_render_context::get_client_rectangle(const window &item)
+{
+    return (item.*(&window_access::get_client_rectangle))();
 }
 
 void designer_render_context::cancel_pointer_capture(control &item, const u32string &hand)
@@ -243,6 +250,28 @@ void designer_render_context::draw_text(const u32string &value, const font_t &fo
     double size = nearbyint(static_cast<double>(font.size) * zoom);
     scaled.size = (size >= static_cast<double>(numeric_limits<uint64_t>::max())) ? numeric_limits<uint64_t>::max() : max(uint64_t{1u}, static_cast<uint64_t>(size));
     target.draw_text(value, scaled, transform_rectangle(rectangle), color, center);
+}
+
+void designer_render_context::draw_rich_text(const vector<rich_text_t> &value, const font_t &font, const render_rectangle_t &rectangle, uint32_t color, bool multiline, horizontal_alignment_t horizontal, vertical_alignment_t vertical)
+{
+    auto scale_size = [this](uint64_t size)
+    {
+        return max(uint64_t{1u}, convert_to_design_coordinate(static_cast<double>(size) * zoom));
+    };
+
+    auto face = font;
+    face.size = scale_size(face.size);
+    auto run_list = value;
+
+    for(auto &run : run_list)
+    {
+        if(run.font.size)
+        {
+            run.font.size = scale_size(*run.font.size);
+        }
+    }
+
+    target.draw_rich_text(run_list, face, transform_rectangle(rectangle), color, multiline, horizontal, vertical);
 }
 
 void designer_render_context::push_clip(const render_rectangle_t &rectangle)

@@ -1,6 +1,6 @@
 {
     "format": "easyvruifrm",
-    "next_key": 10,
+    "next_key": 11,
     "root":
     {
         "child_list":
@@ -33,9 +33,9 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 36,
-                            "left": 36,
-                            "top": 64,
+                            "height": 32,
+                            "left": 16,
+                            "top": 8,
                             "width": 464
                         }
                     }
@@ -59,9 +59,9 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 36,
-                            "left": 520,
-                            "top": 64,
+                            "height": 32,
+                            "left": 500,
+                            "top": 8,
                             "width": 284
                         }
                     }
@@ -91,10 +91,10 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 40,
-                            "left": 36,
-                            "top": 110,
-                            "width": 288
+                            "height": 42,
+                            "left": 16,
+                            "top": 48,
+                            "width": 128
                         }
                     },
                     "text":
@@ -118,9 +118,9 @@
                         "value":
                         {
                             "height": 42,
-                            "left": 340,
-                            "top": 108,
-                            "width": 152
+                            "left": 160,
+                            "top": 48,
+                            "width": 144
                         }
                     },
                     "text":
@@ -144,15 +144,41 @@
                         "value":
                         {
                             "height": 42,
-                            "left": 506,
-                            "top": 108,
-                            "width": 158
+                            "left": 320,
+                            "top": 48,
+                            "width": 144
                         }
                     },
                     "text":
                     {
                         "type": "string",
                         "value": "Remove app"
+                    }
+                },
+                "type": "button"
+            },
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "key": 10,
+                "name": "button_run_as_administrator",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 42,
+                            "left": 480,
+                            "top": 48,
+                            "width": 144
+                        }
+                    },
+                    "text":
+                    {
+                        "type": "string",
+                        "value": "Run as Admin"
                     }
                 },
                 "type": "button"
@@ -170,9 +196,9 @@
                         "value":
                         {
                             "height": 42,
-                            "left": 678,
-                            "top": 108,
-                            "width": 126
+                            "left": 640,
+                            "top": 48,
+                            "width": 144
                         }
                     },
                     "text":
@@ -205,9 +231,9 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 398,
-                            "left": 36,
-                            "top": 158,
+                            "height": 390,
+                            "left": 16,
+                            "top": 102,
                             "width": 768
                         }
                     }
@@ -232,8 +258,8 @@
                         "value":
                         {
                             "height": 32,
-                            "left": 36,
-                            "top": 568,
+                            "left": 16,
+                            "top": 500,
                             "width": 768
                         }
                     },
@@ -266,10 +292,10 @@
                 "type": "rect",
                 "value":
                 {
-                    "height": 630,
+                    "height": 542,
                     "left": 0,
                     "top": 0,
-                    "width": 840
+                    "width": 800
                 }
             },
             "show_close_button":

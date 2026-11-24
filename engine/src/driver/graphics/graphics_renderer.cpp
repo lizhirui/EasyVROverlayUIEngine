@@ -1,12 +1,14 @@
 #include "graphics_renderer.h"
 #include "graphics_error.h"
 #include "screen_capture.h"
+#include "screen_frame_rate.h"
 #include "common/error.h"
 #include "common/text_encoding.h"
 #include "common/value.h"
 #include "render/command/drawing_command.h"
 #include "render/command/draw_line_command.h"
 #include "render/command/draw_text_command.h"
+#include "render/command/draw_rich_text_command.h"
 #include "render/command/fill_rectangle_command.h"
 #include "render/command/outline_rectangle_command.h"
 #include "render/command/push_clip_command.h"
@@ -66,7 +68,9 @@ class graphics_renderer::implementation
                     size_t result = hash<u32string>{}(face.family);
                     result = rotl(result, FIELD_ROTATION) ^ hash<uint64_t>{}(face.size);
                     result = rotl(result, FIELD_ROTATION) ^ hash<bool>{}(face.bold);
-                    return rotl(result, FIELD_ROTATION) ^ hash<bool>{}(face.italic);
+                    result = rotl(result, FIELD_ROTATION) ^ hash<bool>{}(face.italic);
+                    result = rotl(result, FIELD_ROTATION) ^ hash<bool>{}(face.underline);
+                    return rotl(result, FIELD_ROTATION) ^ hash<bool>{}(face.strikethrough);
                 }
         };
 
@@ -135,7 +139,17 @@ class graphics_renderer::implementation
         static constexpr size_t MAXIMUM_FORMAT_COUNT = 128u;
         static constexpr size_t MAXIMUM_LAYOUT_GENERATION_COUNT = 2048u;
         static constexpr size_t MAXIMUM_CACHED_TEXT_LENGTH = 4096u;
-        using layout_key_t = tuple<u32string, u32string, uint64_t, bool, bool, float, float, bool>;
+        static constexpr size_t MAXIMUM_RICH_LAYOUT_COUNT = 128u;
+        static constexpr size_t MAXIMUM_CACHED_RUN_COUNT = 256u;
+        using layout_key_t = tuple<u32string, u32string, uint64_t, bool, bool, bool, bool, float, float, bool>;
+        using rich_layout_key_t = tuple<u32string, uint64_t, bool, bool, bool, bool, float, float, bool, horizontal_alignment_t, vertical_alignment_t, vector<rich_text_t>>;
+
+        struct rich_layout_t
+        {
+            ComPtr<IDWriteTextLayout> layout;
+            vector<pair<D2D1_RECT_F, uint32_t>> highlight_list;
+        };
+
         int32_t adapter;
         device_mode_t mode;
         bool recovery_pending = false;
@@ -153,6 +167,7 @@ class graphics_renderer::implementation
         ComPtr<IDWriteFactory3> writing;
         unordered_map<font_t, ComPtr<IDWriteTextFormat>, font_hash> format_cache;
         array<map<layout_key_t, ComPtr<IDWriteTextLayout>, less<>>, 2u> layout_cache;
+        map<rich_layout_key_t, shared_ptr<const rich_layout_t>, less<>> rich_layout_cache;
         unordered_map<uint64_t, gpu_surface_t> surface_map;
         unordered_map<uint64_t, ComPtr<ID2D1Bitmap1>> target_map;
         unordered_map<uint64_t, render_target_t> staging_target_map;
@@ -161,10 +176,58 @@ class graphics_renderer::implementation
         screen_capture *capture = nullptr;
         unordered_map<uint64_t, screen_surface_t> frame_screen_map;
         unordered_map<uint64_t, unordered_map<uint64_t, screen_surface_t>> window_screen_map;
-        unordered_map<uint64_t, vector<uint64_t>> window_screen_id_map;
+        using screen_node_map_type = unordered_map<uint64_t, unordered_set<uint64_t>>;
+
+        struct capture_sample_t
+        {
+            screen_frame_rate rate;
+            uint64_t generation = 0u;
+            uint64_t revision = 0u;
+        };
+
+        struct window_screen_sample_t
+        {
+            screen_frame_rate rate;
+            screen_state_t current;
+            screen_state_t reported;
+            bool subscription_changed = true;
+        };
+
+        unordered_map<uint64_t, screen_node_map_type> window_screen_node_map;
+        unordered_map<uint64_t, capture_sample_t> screen_capture_sample_map;
+        unordered_map<uint64_t, unordered_map<uint64_t, window_screen_sample_t>> window_screen_sample_map;
         unordered_map<uint64_t, uint64_t> window_source_revision_map;
         unordered_map<uint64_t, screen_bitmap_t> screen_bitmap_map;
         vector<screen_state_t> screen_state_list;
+        chrono::steady_clock::time_point next_screen_report = chrono::steady_clock::now() + screen_frame_rate::REPORT_INTERVAL;
+        bool screen_state_changed = false;
+
+        void record_screen_capture(uint64_t screen_id, const screen_surface_t &surface, chrono::steady_clock::time_point now)
+        {
+            auto &sample = screen_capture_sample_map[screen_id];
+
+            if((sample.generation != surface.generation) || (surface.revision < sample.revision))
+            {
+                sample.rate.reset_frame_rate();
+                sample.generation = surface.generation;
+                sample.revision = surface.revision;
+
+                if(surface.available && (surface.revision != 0u))
+                {
+                    sample.rate.record_frame(now);
+                }
+            }
+            else if(!surface.available)
+            {
+                sample.rate.reset_frame_rate();
+                sample.revision = surface.revision;
+            }
+            else if(surface.revision > sample.revision)
+            {
+                sample.rate.record_frame(now, surface.revision - sample.revision);
+                sample.revision = surface.revision;
+            }
+        }
 
         const screen_surface_t &get_screen_surface(uint64_t screen_id)
         {
@@ -173,24 +236,26 @@ class graphics_renderer::implementation
             if(found == frame_screen_map.end())
             {
                 found = frame_screen_map.emplace(screen_id, capture->capture_screen(screen_id)).first;
+                record_screen_capture(screen_id, found->second, chrono::steady_clock::now());
             }
 
             return found->second;
         }
 
-        void discard_unused_screen_list(const vector<uint64_t> &screen_id_list)
+        void discard_unused_screen_list(const screen_node_map_type &removed)
         {
-            for(uint64_t id : screen_id_list)
+            for(const auto &[id, node_set] : removed)
             {
-                bool used = any_of(window_screen_id_map.begin(), window_screen_id_map.end(), [id](const auto &window)
+                bool used = any_of(window_screen_node_map.begin(), window_screen_node_map.end(), [id](const auto &window)
                 {
-                    return find(window.second.begin(), window.second.end(), id) != window.second.end();
+                    return window.second.contains(id);
                 });
 
                 if(!used)
                 {
                     screen_bitmap_map.erase(id);
                     frame_screen_map.erase(id);
+                    screen_capture_sample_map.erase(id);
 
                     if(capture != nullptr)
                     {
@@ -200,46 +265,91 @@ class graphics_renderer::implementation
             }
         }
 
+        void retire_screen_sample(const window_screen_sample_t &sample)
+        {
+            auto next_state = sample.reported;
+
+            if((next_state.capture_frame_rate > 0.0) || (next_state.render_frame_rate > 0.0))
+            {
+                next_state.capture_frame_rate = 0.0;
+                next_state.render_frame_rate = 0.0;
+                screen_state_list.push_back(next_state);
+            }
+        }
+
+        void update_window_screen_subscription(const window_surface_t &item)
+        {
+            screen_node_map_type current;
+
+            for(const auto &[node_id, command_list] : item.node_map)
+            {
+                for(const auto &command : *command_list)
+                {
+                    if(auto screen_command = dynamic_cast<const draw_screen_command *>(command.get()); screen_command != nullptr)
+                    {
+                        current[screen_command->SCREEN_ID].insert(node_id);
+                    }
+                }
+            }
+
+            auto &previous = window_screen_node_map[item.id];
+
+            if(current != previous)
+            {
+                auto &sample_map = window_screen_sample_map[item.id];
+
+                for(const auto &[screen_id, node_set] : current)
+                {
+                    auto found = previous.find(screen_id);
+
+                    if((found == previous.end()) || (found->second != node_set))
+                    {
+                        sample_map[screen_id].subscription_changed = true;
+                        screen_state_changed = true;
+                    }
+                }
+
+                for(const auto &[screen_id, node_set] : previous)
+                {
+                    if(!current.contains(screen_id))
+                    {
+                        auto removed = sample_map.extract(screen_id);
+
+                        if(removed)
+                        {
+                            retire_screen_sample(removed.mapped());
+                        }
+                    }
+                }
+
+                previous.swap(current);
+                discard_unused_screen_list(current);
+
+                if(sample_map.empty())
+                {
+                    window_screen_sample_map.erase(item.id);
+                }
+            }
+
+            window_source_revision_map[item.id] = item.revision;
+        }
+
         bool update_window_screen_state(const window_surface_t &item)
         {
             bool source_changed = !window_source_revision_map.contains(item.id) || (window_source_revision_map.at(item.id) != item.revision);
 
             if(source_changed)
             {
-                unordered_set<uint64_t> screen_id_set;
-
-                for(const auto &[node_id, command_list] : item.node_map)
-                {
-                    for(const auto &command : *command_list)
-                    {
-                        auto screen_command = dynamic_cast<const draw_screen_command *>(command.get());
-
-                        if(screen_command != nullptr)
-                        {
-                            screen_id_set.insert(screen_command->SCREEN_ID);
-                        }
-                    }
-                }
-
-                auto &id_list = window_screen_id_map[item.id];
-                vector<uint64_t> previous(screen_id_set.begin(), screen_id_set.end());
-                id_list.swap(previous);
-                discard_unused_screen_list(previous);
-                window_source_revision_map[item.id] = item.revision;
-            }
-
-            unordered_map<uint64_t, screen_surface_t> current;
-
-            for(uint64_t screen_id : window_screen_id_map[item.id])
-            {
-                current.emplace(screen_id, get_screen_surface(screen_id));
+                update_window_screen_subscription(item);
             }
 
             auto &previous = window_screen_map[item.id];
-            bool changed = current.size() != previous.size();
+            const auto &screen_node_map = window_screen_node_map.at(item.id);
+            bool changed = screen_node_map.size() != previous.size();
 
-            for(const auto &[screen_id, surface] : current)
+            for(const auto &[screen_id, node_set] : screen_node_map)
             {
+                const auto &surface = get_screen_surface(screen_id);
                 auto found = previous.find(screen_id);
 
                 if((((found == previous.end()) || (found->second.revision != surface.revision)) || (found->second.texture.get() != surface.texture.get())) || (found->second.available != surface.available))
@@ -247,10 +357,15 @@ class graphics_renderer::implementation
                     changed = true;
                 }
 
-                if((source_changed || (found == previous.end())) || (found->second.available != surface.available))
+                auto &sample = window_screen_sample_map.at(item.id).at(screen_id);
+
+                if(((sample.current.available != surface.available) || (sample.current.width != surface.width)) || (sample.current.height != surface.height))
                 {
-                    screen_state_list.push_back(screen_state_t{item.id, screen_id, surface.available, surface.error_code});
+                    sample.rate.reset_frame_rate();
+                    screen_state_changed = true;
                 }
+
+                sample.current = {item.id, screen_id, surface.available, surface.error_code, surface.width, surface.height};
             }
 
             return changed;
@@ -260,7 +375,7 @@ class graphics_renderer::implementation
         {
             unordered_map<uint64_t, screen_surface_t> current;
 
-            for(uint64_t screen_id : window_screen_id_map.at(window))
+            for(const auto &[screen_id, node_set] : window_screen_node_map.at(window))
             {
                 current.emplace(screen_id, get_screen_surface(screen_id));
             }
@@ -462,6 +577,14 @@ class graphics_renderer::implementation
             auto text = convert_u32str_to_wstr(command.TEXT);
             ComPtr<IDWriteTextLayout> layout;
             CHECK_HRESULT(writing->CreateTextLayout(text.c_str(), get_text_size(text), format.Get(), convert_to_d2d_scalar(max(MINIMUM_TEXT_LAYOUT_EXTENT, command.RECTANGLE.width)), convert_to_d2d_scalar(max(MINIMUM_TEXT_LAYOUT_EXTENT, command.RECTANGLE.height)), layout.GetAddressOf()), LAYOUT_TEXT_OPERATION);
+
+            if(!text.empty())
+            {
+                DWRITE_TEXT_RANGE range{0u, get_text_size(text)};
+                CHECK_HRESULT(layout->SetUnderline(command.FONT.underline, range), "IDWriteTextLayout::SetUnderline");
+                CHECK_HRESULT(layout->SetStrikethrough(command.FONT.strikethrough, range), "IDWriteTextLayout::SetStrikethrough");
+            }
+
             return layout;
         }
 
@@ -476,7 +599,7 @@ class graphics_renderer::implementation
 
             float width = convert_to_d2d_scalar(max(MINIMUM_TEXT_LAYOUT_EXTENT, command.RECTANGLE.width));
             float height = convert_to_d2d_scalar(max(MINIMUM_TEXT_LAYOUT_EXTENT, command.RECTANGLE.height));
-            auto key = make_tuple(u32string_view(command.TEXT), u32string_view(face.family), face.size, face.bold, face.italic, width, height, command.CENTER);
+            auto key = make_tuple(u32string_view(command.TEXT), u32string_view(face.family), face.size, face.bold, face.italic, face.underline, face.strikethrough, width, height, command.CENTER);
             auto &current = layout_cache.front();
             auto &previous = layout_cache.back();
 
@@ -506,7 +629,7 @@ class graphics_renderer::implementation
                 current.clear();
             }
 
-            current.emplace(layout_key_t{command.TEXT, face.family, face.size, face.bold, face.italic, width, height, command.CENTER}, layout);
+            current.emplace(layout_key_t{command.TEXT, face.family, face.size, face.bold, face.italic, face.underline, face.strikethrough, width, height, command.CENTER}, layout);
             return layout;
         }
 
@@ -515,6 +638,209 @@ class graphics_renderer::implementation
             brush->SetColor(convert_to_d2d_color(command.COLOR));
             drawing->PushAxisAlignedClip(convert_to_d2d_rectangle(command.RECTANGLE), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
             drawing->DrawTextLayout(D2D1::Point2F(convert_to_d2d_scalar(command.RECTANGLE.left), convert_to_d2d_scalar(command.RECTANGLE.top)), layout, brush.Get(), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+            drawing->PopAxisAlignedClip();
+        }
+
+        void append_rich_highlight(rich_layout_t &result, const DWRITE_TEXT_RANGE &range, uint32_t color)
+        {
+            uint32_t count = 0u;
+            HRESULT status = result.layout->HitTestTextRange(range.startPosition, range.length, 0.0f, 0.0f, nullptr, 0u, &count);
+
+            if(status != HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER))
+            {
+                CHECK_HRESULT(status, "IDWriteTextLayout::HitTestTextRange(count)");
+            }
+
+            if(count == 0u)
+            {
+                return;
+            }
+
+            vector<DWRITE_HIT_TEST_METRICS> box_list(count);
+            CHECK_HRESULT(result.layout->HitTestTextRange(range.startPosition, range.length, 0.0f, 0.0f, box_list.data(), count, &count), "IDWriteTextLayout::HitTestTextRange");
+
+            for(uint32_t index = 0u;index < count;index++)
+            {
+                const auto &box = box_list[index];
+
+                if((box.width > 0.0f) && (box.height > 0.0f))
+                {
+                    result.highlight_list.emplace_back(D2D1::RectF(box.left, box.top, box.left + box.width, box.top + box.height), color);
+                }
+            }
+        }
+
+        shared_ptr<const rich_layout_t> create_rich_layout(const draw_rich_text_command &command, float width, float height)
+        {
+            wstring text;
+            vector<DWRITE_TEXT_RANGE> range_list;
+            range_list.reserve(command.RICH_TEXT_LIST.size());
+            bool previous_cr = false;
+
+            for(const auto &run : command.RICH_TEXT_LIST)
+            {
+                uint32_t start = get_text_size(text);
+                auto segment = convert_u32str_to_wstr(run.text);
+
+                if(command.MULTILINE)
+                {
+                    text += segment;
+                }
+                else
+                {
+                    for(wchar_t character : segment)
+                    {
+                        if((character != L'\n') || !previous_cr)
+                        {
+                            text += ((character == L'\r') || (character == L'\n')) ? L' ' : character;
+                        }
+
+                        previous_cr = character == L'\r';
+                    }
+                }
+
+                range_list.push_back({start, get_text_size(text) - start});
+            }
+
+            auto result = make_shared<rich_layout_t>();
+            auto format = get_text_format(command.FONT);
+            auto &layout = result->layout;
+            CHECK_HRESULT(writing->CreateTextLayout(text.c_str(), get_text_size(text), format.Get(), width, height, layout.GetAddressOf()), LAYOUT_TEXT_OPERATION);
+            auto horizontal = (command.HORIZONTAL_ALIGNMENT == horizontal_alignment_t::center) ? DWRITE_TEXT_ALIGNMENT_CENTER : ((command.HORIZONTAL_ALIGNMENT == horizontal_alignment_t::right) ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING);
+            auto vertical = (command.VERTICAL_ALIGNMENT == vertical_alignment_t::center) ? DWRITE_PARAGRAPH_ALIGNMENT_CENTER : ((command.VERTICAL_ALIGNMENT == vertical_alignment_t::bottom) ? DWRITE_PARAGRAPH_ALIGNMENT_FAR : DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+            CHECK_HRESULT(layout->SetTextAlignment(horizontal), "IDWriteTextLayout::SetTextAlignment");
+            CHECK_HRESULT(layout->SetParagraphAlignment(vertical), "IDWriteTextLayout::SetParagraphAlignment");
+            CHECK_HRESULT(layout->SetWordWrapping(command.MULTILINE ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP), "IDWriteTextLayout::SetWordWrapping");
+            unordered_map<uint32_t, ComPtr<ID2D1SolidColorBrush>> effect_map;
+
+            for(size_t index = 0u;index < range_list.size();index++)
+            {
+                const auto &range = range_list[index];
+
+                if(range.length == 0u)
+                {
+                    continue;
+                }
+
+                const auto &run = command.RICH_TEXT_LIST[index];
+                const auto &face = run.font;
+
+                if(face.family)
+                {
+                    auto family = convert_u32str_to_wstr(*face.family);
+                    CHECK_HRESULT(layout->SetFontFamilyName(family.c_str(), range), "IDWriteTextLayout::SetFontFamilyName");
+                }
+
+                if(face.size)
+                {
+                    CHECK_HRESULT(layout->SetFontSize(static_cast<float>(*face.size), range), "IDWriteTextLayout::SetFontSize");
+                }
+
+                if(face.bold)
+                {
+                    CHECK_HRESULT(layout->SetFontWeight((*face.bold) ? DWRITE_FONT_WEIGHT_BOLD : DWRITE_FONT_WEIGHT_NORMAL, range), "IDWriteTextLayout::SetFontWeight");
+                }
+
+                if(face.italic)
+                {
+                    CHECK_HRESULT(layout->SetFontStyle((*face.italic) ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL, range), "IDWriteTextLayout::SetFontStyle");
+                }
+
+                CHECK_HRESULT(layout->SetUnderline(face.underline.value_or(command.FONT.underline), range), "IDWriteTextLayout::SetUnderline");
+                CHECK_HRESULT(layout->SetStrikethrough(face.strikethrough.value_or(command.FONT.strikethrough), range), "IDWriteTextLayout::SetStrikethrough");
+
+                if(run.foreground_color)
+                {
+                    auto &effect = effect_map[*run.foreground_color];
+
+                    if(!effect)
+                    {
+                        CHECK_HRESULT(drawing->CreateSolidColorBrush(convert_to_d2d_color(*run.foreground_color), effect.GetAddressOf()), CREATE_TEXT_BRUSH_OPERATION);
+                    }
+
+                    CHECK_HRESULT(layout->SetDrawingEffect(effect.Get(), range), "IDWriteTextLayout::SetDrawingEffect");
+                }
+            }
+
+            for(size_t index = 0u;index < range_list.size();index++)
+            {
+                auto color = command.RICH_TEXT_LIST[index].background_color;
+
+                if(color && (range_list[index].length > 0u))
+                {
+                    append_rich_highlight(*result, range_list[index], *color);
+                }
+            }
+
+            return result;
+        }
+
+        shared_ptr<const rich_layout_t> get_rich_layout(const draw_rich_text_command &command)
+        {
+            float width = convert_to_d2d_scalar(max(MINIMUM_TEXT_LAYOUT_EXTENT, command.RECTANGLE.width));
+            float height = convert_to_d2d_scalar(max(MINIMUM_TEXT_LAYOUT_EXTENT, command.RECTANGLE.height));
+            const auto &face = command.FONT;
+            size_t remaining = MAXIMUM_CACHED_TEXT_LENGTH;
+
+            if((command.RICH_TEXT_LIST.size() > MAXIMUM_CACHED_RUN_COUNT) || (face.family.size() > remaining))
+            {
+                return create_rich_layout(command, width, height);
+            }
+
+            remaining -= face.family.size();
+
+            for(const auto &run : command.RICH_TEXT_LIST)
+            {
+                if(run.text.size() > remaining)
+                {
+                    return create_rich_layout(command, width, height);
+                }
+
+                remaining -= run.text.size();
+
+                if(run.font.family)
+                {
+                    if(run.font.family->size() > remaining)
+                    {
+                        return create_rich_layout(command, width, height);
+                    }
+
+                    remaining -= run.font.family->size();
+                }
+            }
+
+            rich_layout_key_t key{face.family, face.size, face.bold, face.italic, face.underline, face.strikethrough, width, height, command.MULTILINE, command.HORIZONTAL_ALIGNMENT, command.VERTICAL_ALIGNMENT, command.RICH_TEXT_LIST};
+
+            if(auto match = rich_layout_cache.find(key); match != rich_layout_cache.end())
+            {
+                return match->second;
+            }
+
+            auto result = create_rich_layout(command, width, height);
+
+            if(rich_layout_cache.size() >= MAXIMUM_RICH_LAYOUT_COUNT)
+            {
+                rich_layout_cache.clear();
+            }
+
+            return rich_layout_cache.emplace(move(key), move(result)).first->second;
+        }
+
+        void draw_rich_text(const draw_rich_text_command &command)
+        {
+            auto layout = get_rich_layout(command);
+            float left = convert_to_d2d_scalar(command.RECTANGLE.left);
+            float top = convert_to_d2d_scalar(command.RECTANGLE.top);
+            drawing->PushAxisAlignedClip(convert_to_d2d_rectangle(command.RECTANGLE), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
+            for(const auto &[box, color] : layout->highlight_list)
+            {
+                brush->SetColor(convert_to_d2d_color(color));
+                drawing->FillRectangle(D2D1::RectF(left + box.left, top + box.top, left + box.right, top + box.bottom), brush.Get());
+            }
+
+            brush->SetColor(convert_to_d2d_color(command.FOREGROUND_COLOR));
+            drawing->DrawTextLayout(D2D1::Point2F(left, top), layout->layout.Get(), brush.Get(), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
             drawing->PopAxisAlignedClip();
         }
 
@@ -757,6 +1083,11 @@ class graphics_renderer::implementation
                     renderer.draw_text(command, layout.Get());
                 }
 
+                void draw_rich_text(const draw_rich_text_command &command) override
+                {
+                    renderer.draw_rich_text(command);
+                }
+
                 void push_clip(const push_clip_command &command) override
                 {
                     renderer.push_clip(command);
@@ -887,11 +1218,21 @@ class graphics_renderer::implementation
             window_node_cache.clear();
             frame_screen_map.clear();
             window_screen_map.clear();
-            window_screen_id_map.clear();
-            window_source_revision_map.clear();
+            screen_capture_sample_map.clear();
+
+            for(auto &[window, sample_map] : window_screen_sample_map)
+            {
+                for(auto &[screen_id, sample] : sample_map)
+                {
+                    sample.current = {window, screen_id};
+                    sample.rate.reset_frame_rate();
+                }
+            }
+
+            screen_state_changed = true;
             screen_bitmap_map.clear();
-            screen_state_list.clear();
             layout_cache = {};
+            rich_layout_cache.clear();
             format_cache.clear();
             surface_map.clear();
             target_map.clear();
@@ -972,7 +1313,6 @@ class graphics_renderer::implementation
         bool prepare_frame()
         {
             frame_screen_map.clear();
-            screen_state_list.clear();
 
             if(!recovery_pending)
             {
@@ -1104,7 +1444,15 @@ class graphics_renderer::implementation
             window_node_cache.erase(window);
             window_screen_map.erase(window);
 
-            if(auto removed = window_screen_id_map.extract(window); removed)
+            if(auto removed = window_screen_sample_map.extract(window); removed)
+            {
+                for(const auto &[screen_id, sample] : removed.mapped())
+                {
+                    retire_screen_sample(sample);
+                }
+            }
+
+            if(auto removed = window_screen_node_map.extract(window); removed)
             {
                 discard_unused_screen_list(removed.mapped());
             }
@@ -1114,6 +1462,7 @@ class graphics_renderer::implementation
             if(surface_map.empty())
             {
                 layout_cache = {};
+                rich_layout_cache.clear();
                 format_cache.clear();
             }
         }
@@ -1136,8 +1485,71 @@ class graphics_renderer::implementation
             return total;
         }
 
-        vector<screen_state_t> take_screen_state_list()
+        void record_window_submission(uint64_t window, chrono::steady_clock::time_point now)
         {
+            auto found = window_screen_sample_map.find(window);
+
+            if(found == window_screen_sample_map.end())
+            {
+                return;
+            }
+
+            for(auto &[screen_id, sample] : found->second)
+            {
+                if(sample.current.available)
+                {
+                    sample.rate.record_frame(now);
+                }
+            }
+        }
+
+        vector<screen_state_t> take_screen_state_list(chrono::steady_clock::time_point now)
+        {
+            bool report_rate = now >= next_screen_report;
+
+            if(report_rate)
+            {
+                next_screen_report = now + screen_frame_rate::REPORT_INTERVAL;
+            }
+
+            if(report_rate || screen_state_changed)
+            {
+                screen_state_changed = false;
+
+                for(auto &[window, sample_map] : window_screen_sample_map)
+                {
+                    for(auto &[screen_id, sample] : sample_map)
+                    {
+                        auto next_state = sample.current;
+                        const auto &reported = sample.reported;
+                        bool metadata_changed = ((next_state.available != reported.available) || (next_state.width != reported.width)) || (next_state.height != reported.height);
+
+                        if(next_state.available)
+                        {
+                            if(report_rate)
+                            {
+                                next_state.capture_frame_rate = screen_capture_sample_map.at(screen_id).rate.get_frame_rate(now);
+                                next_state.render_frame_rate = sample.rate.get_frame_rate(now);
+                            }
+                            else if(!metadata_changed)
+                            {
+                                next_state.capture_frame_rate = reported.capture_frame_rate;
+                                next_state.render_frame_rate = reported.render_frame_rate;
+                            }
+                        }
+
+                        bool rate_changed = (abs(next_state.capture_frame_rate - reported.capture_frame_rate) >= screen_frame_rate::REPORT_THRESHOLD) || (abs(next_state.render_frame_rate - reported.render_frame_rate) >= screen_frame_rate::REPORT_THRESHOLD);
+
+                        if((sample.subscription_changed || metadata_changed) || rate_changed)
+                        {
+                            screen_state_list.push_back(next_state);
+                            sample.reported = next_state;
+                            sample.subscription_changed = false;
+                        }
+                    }
+                }
+            }
+
             return exchange(screen_state_list, {});
         }
 
@@ -1258,6 +1670,11 @@ gpu_surface_t &graphics_renderer::get_surface(const window_surface_t &item)
     return state->get_surface(item);
 }
 
+void graphics_renderer::record_window_submission(uint64_t window)
+{
+    state->record_window_submission(window, chrono::steady_clock::now());
+}
+
 void graphics_renderer::discard(uint64_t window)
 {
     state->discard(window);
@@ -1280,7 +1697,27 @@ vector<uint8_t> graphics_renderer::read_back(const gpu_surface_t &surface)
 
 vector<screen_state_t> graphics_renderer::take_screen_state_list()
 {
-    return state->take_screen_state_list();
+    return state->take_screen_state_list(chrono::steady_clock::now());
+}
+
+vector<screen_info_t> graphics_renderer::get_screen_list() const
+{
+    return capture->get_screen_list();
+}
+
+bool graphics_renderer::get_screen_helper_active() const
+{
+    return capture && capture->get_helper_active();
+}
+
+bool graphics_renderer::send_screen_pointer(uint64_t screen_id, double horizontal, double vertical, string_view action, int64_t steps, bool horizontal_scroll)
+{
+    return capture && capture->send_pointer(screen_id, horizontal, vertical, action, steps, horizontal_scroll);
+}
+
+bool graphics_renderer::send_screen_keyboard(uint64_t screen_id, const desktop_keyboard_command_t &command, string_view value)
+{
+    return capture && capture->send_keyboard(screen_id, command, value);
 }
 
 #undef CHECK_HRESULT

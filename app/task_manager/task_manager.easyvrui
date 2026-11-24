@@ -10,7 +10,8 @@
     "launch":
     {
         "runtime": "native",
-        "executable": "easyvrui_task_manager.exe"
+        "executable": "easyvrui_task_manager.exe",
+        "run_as_administrator": true
     },
     "icon":
     {

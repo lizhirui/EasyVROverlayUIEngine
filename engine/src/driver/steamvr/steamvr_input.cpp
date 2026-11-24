@@ -1,5 +1,6 @@
 #include "steamvr_input.h"
 #include "check_vr.h"
+#include "openvr_runtime.h"
 #include <openvr.h>
 #include <algorithm>
 #include <cmath>
@@ -14,7 +15,10 @@ steamvr_input::steamvr_input(vr::IVRInput &input, const filesystem::path &manife
     auto manifest_path = filesystem::absolute(manifest).u8string();
     CHECK_VR(input.SetActionManifestPath(reinterpret_cast<const char *>(manifest_path.c_str())), "IVRInput::SetActionManifestPath");
     CHECK_VR(input.GetActionSetHandle(ACTION_SET_PATH, &action_set), "IVRInput::GetActionSetHandle");
+    CHECK_VR(input.GetActionSetHandle(POSE_ACTION_SET_PATH, &pose_action_set), "IVRInput::GetActionSetHandle");
     CHECK_VR(input.GetActionHandle(TRIGGER_ACTION_PATH, &trigger_action), "IVRInput::GetActionHandle");
+    CHECK_VR(input.GetActionHandle(TRIGGER_VALUE_ACTION_PATH, &trigger_value_action), "IVRInput::GetActionHandle");
+    CHECK_VR(input.GetActionHandle(POINTER_POSE_ACTION_PATH, &pointer_pose_action), "IVRInput::GetActionHandle");
     CHECK_VR(input.GetActionHandle(GRIP_ACTION_PATH, &grip_action), "IVRInput::GetActionHandle");
     CHECK_VR(input.GetActionHandle(JOYSTICK_ACTION_PATH, &joystick_action), "IVRInput::GetActionHandle");
     CHECK_VR(input.GetActionHandle(JOYSTICK_PRESSED_ACTION_PATH, &joystick_pressed_action), "IVRInput::GetActionHandle");
@@ -22,15 +26,24 @@ steamvr_input::steamvr_input(vr::IVRInput &input, const filesystem::path &manife
     CHECK_VR(input.GetActionHandle(SECONDARY_ACTION_PATH, &secondary_action), "IVRInput::GetActionHandle");
     CHECK_VR(input.GetInputSourceHandle(LEFT_INPUT_SOURCE_PATH, &source_map[U"left"]), "IVRInput::GetInputSourceHandle(left)");
     CHECK_VR(input.GetInputSourceHandle(RIGHT_INPUT_SOURCE_PATH, &source_map[U"right"]), "IVRInput::GetInputSourceHandle(right)");
+    update(false, false);
 }
 
-void steamvr_input::update()
+array<vr::VRActiveActionSet_t, steamvr_input::ACTIVE_ACTION_SET_COUNT> steamvr_input::create_active_action_set_list(vr::VRActionSetHandle_t interaction, vr::VRActionSetHandle_t pose, vr::VRInputValueHandle_t left, vr::VRInputValueHandle_t right, bool left_interacting, bool right_interacting)
 {
-    vr::VRActiveActionSet_t active{};
-    active.ulActionSet = action_set;
-    active.ulRestrictedToDevice = vr::k_ulInvalidInputValueHandle;
-    active.ulSecondaryActionSet = vr::k_ulInvalidActionSetHandle;
-    CHECK_VR(input.UpdateActionState(&active, sizeof(active), 1u), "IVRInput::UpdateActionState");
+    return {vr::VRActiveActionSet_t{pose, vr::k_ulInvalidInputValueHandle, vr::k_ulInvalidActionSetHandle, 0u, 0}, vr::VRActiveActionSet_t{interaction, left, vr::k_ulInvalidActionSetHandle, 0u, left_interacting ? vr::k_nActionSetOverlayGlobalPriorityMin : 0}, vr::VRActiveActionSet_t{interaction, right, vr::k_ulInvalidActionSetHandle, 0u, right_interacting ? vr::k_nActionSetOverlayGlobalPriorityMin : 0}};
+}
+
+void steamvr_input::update(bool left_interacting, bool right_interacting)
+{
+    auto active = create_active_action_set_list(action_set, pose_action_set, source_map.at(U"left"), source_map.at(U"right"), left_interacting, right_interacting);
+    CHECK_VR(input.UpdateActionState(active.data(), sizeof(vr::VRActiveActionSet_t), static_cast<uint32_t>(active.size())), "IVRInput::UpdateActionState");
+    interaction_priority_active = left_interacting || right_interacting;
+}
+
+bool steamvr_input::is_interaction_priority_active() const
+{
+    return interaction_priority_active;
 }
 
 vr::InputDigitalActionData_t steamvr_input::read_digital_action(vr::VRActionHandle_t action, const u32string &hand) const
@@ -38,6 +51,43 @@ vr::InputDigitalActionData_t steamvr_input::read_digital_action(vr::VRActionHand
     vr::InputDigitalActionData_t state{};
     CHECK_VR(input.GetDigitalActionData(action, &state, sizeof(state), source_map.at(hand)), "IVRInput::GetDigitalActionData");
     return state;
+}
+
+optional<pose_t> steamvr_input::get_pointer_pose(const u32string &hand, float prediction) const
+{
+    vr::InputPoseActionData_t state{};
+    auto error = input.GetPoseActionDataRelativeToNow(pointer_pose_action, vr::TrackingUniverseStanding, prediction, &state, sizeof(state), source_map.at(hand));
+    return ((error == vr::VRInputError_None) && state.bActive) ? openvr_runtime::create_from_tracking(state.pose) : nullopt;
+}
+
+pose_t steamvr_input::resolve_pointer_pose(pointer_pose_state_t &state, const optional<pose_t> &tip, const pose_t &fallback, chrono::steady_clock::time_point now)
+{
+    if(tip && tip->is_finite())
+    {
+        state = {*tip, {}};
+        return *tip;
+    }
+
+    if(!state.tip)
+    {
+        return fallback;
+    }
+
+    if(!state.fallback_since)
+    {
+        state.fallback_since = now;
+    }
+
+    auto duration = now - (*state.fallback_since);
+
+    if(duration >= POINTER_POSE_FALLBACK_INTERVAL)
+    {
+        state = {};
+        return fallback;
+    }
+
+    double fraction = chrono::duration<double>(duration).count() / chrono::duration<double>(POINTER_POSE_FALLBACK_INTERVAL).count();
+    return {(state.tip->position * (1.0 - fraction)) + (fallback.position * fraction), quat_t::blend(state.tip->rotation, fallback.rotation, fraction)};
 }
 
 vr::InputAnalogActionData_t steamvr_input::read_analog_action(vr::VRActionHandle_t action, const u32string &hand) const
@@ -73,6 +123,13 @@ controller_input_t steamvr_input::get_controller_input(const u32string &hand) co
     state.joystick_pressed = is_action_pressed(joystick_pressed_action, hand);
     state.primary = is_action_pressed(primary_action, hand);
     state.secondary = is_action_pressed(secondary_action, hand);
+    vr::InputAnalogActionData_t trigger{};
+
+    if((input.GetAnalogActionData(trigger_value_action, &trigger, sizeof(trigger), source_map.at(hand)) == vr::VRInputError_None) && (trigger.bActive && isfinite(trigger.x)))
+    {
+        state.trigger_value = clamp(static_cast<double>(trigger.x), 0.0, 1.0);
+    }
+
     auto joystick = read_analog_action(joystick_action, hand);
 
     if(joystick.bActive)

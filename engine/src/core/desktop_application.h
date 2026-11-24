@@ -19,6 +19,7 @@ class desktop_application
         static constexpr char32_t HEAD_REFERENCE[] = U"head";
         std::filesystem::path executable;
         std::vector<std::u32string> argument_list;
+        bool run_as_administrator = false;
         std::unique_ptr<process_watch> process;
         uint64_t session = 0u;
         uint64_t command_window = 0u;
@@ -34,7 +35,7 @@ class desktop_application
         void send_visibility(service_runtime &runtime, const window_surface_t &surface);
 
     public:
-        desktop_application(std::filesystem::path executable, std::vector<std::u32string> argument_list);
+        desktop_application(std::filesystem::path executable, std::vector<std::u32string> argument_list, bool run_as_administrator = false);
         ~desktop_application();
         desktop_application(const desktop_application &) = delete;
         desktop_application &operator=(const desktop_application &) = delete;

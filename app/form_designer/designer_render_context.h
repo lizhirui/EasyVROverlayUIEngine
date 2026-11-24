@@ -33,6 +33,7 @@ class designer_render_context : public easyvrui::render_context
         static easyvrui::render_rectangle_t get_viewport_rectangle(const easyvrui::scrollpanel &item, const easyvrui::render_rectangle_t &rectangle);
         static easyvrui::render_rectangle_t get_menu_item_rectangle(const easyvrui::menubar &menu, const easyvrui::menuitem &item);
         static easyvrui::render_rectangle_t get_menu_area_rectangle(const easyvrui::window &item);
+        static easyvrui::render_rectangle_t get_client_rectangle(const easyvrui::window &item);
         static void cancel_pointer_capture(easyvrui::control &item, const std::u32string &hand);
         easyvrui::render_rectangle_t get_rectangle(const easyvrui::control &item) const override;
         easyvrui::render_rectangle_t get_popup_rectangle(const easyvrui::item_control &item) const override;
@@ -49,6 +50,7 @@ class designer_render_context : public easyvrui::render_context
         void outline(const easyvrui::render_rectangle_t &rectangle, uint32_t color, double thickness) override;
         void draw_line(double x1, double y1, double x2, double y2, uint32_t color, double thickness) override;
         void draw_text(const std::u32string &value, const easyvrui::font_t &font, const easyvrui::render_rectangle_t &rectangle, uint32_t color, bool center) override;
+        void draw_rich_text(const std::vector<easyvrui::rich_text_t> &value, const easyvrui::font_t &font, const easyvrui::render_rectangle_t &rectangle, uint32_t color, bool multiline, easyvrui::horizontal_alignment_t horizontal, easyvrui::vertical_alignment_t vertical) override;
         void push_clip(const easyvrui::render_rectangle_t &rectangle) override;
         void pop_clip() override;
         void render_control_list(const easyvrui::window &item) override;

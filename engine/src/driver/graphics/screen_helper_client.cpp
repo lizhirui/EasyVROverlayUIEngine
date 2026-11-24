@@ -1,0 +1,764 @@
+#include "screen_helper_client.h"
+#include "screen_helper_protocol.h"
+#include "common/error.h"
+#include <Windows.h>
+#include <d3d11_1.h>
+#include <wrl/client.h>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <unordered_map>
+#include <utility>
+#include <variant>
+#include <vector>
+
+using namespace std;
+using Microsoft::WRL::ComPtr;
+
+class screen_helper_client::implementation
+{
+    private:
+        using handle_ptr = unique_ptr<void, decltype([](HANDLE value)
+        {
+            CloseHandle(value);
+        })>;
+
+        struct frame_t
+        {
+            screen_helper_frame_t value;
+            handle_ptr shared;
+            uint64_t connection = 0u;
+        };
+
+        struct capture_t
+        {
+            optional<frame_t> frame;
+            bool pending = false;
+        };
+
+        struct request_t
+        {
+            screen_helper_request_t value;
+            variant<monostate, screen_helper_pointer_t, screen_helper_keyboard_t> payload;
+            string text;
+            weak_ptr<capture_t> capture;
+            uint64_t connection = 0u;
+        };
+
+        struct output_t
+        {
+            uint64_t generation = 0u;
+            uint64_t revision = 0u;
+            uint64_t connection = 0u;
+            ComPtr<ID3D11Texture2D> shared_texture;
+            ComPtr<IDXGIKeyedMutex> keyed_mutex;
+            screen_surface_t surface;
+            optional<frame_t> pending_frame;
+            shared_ptr<capture_t> capture = make_shared<capture_t>();
+        };
+
+        static constexpr DWORD CONNECT_TIMEOUT = 10000u;
+        static constexpr DWORD CONNECT_INTERVAL = 25u;
+        static constexpr uint64_t PRODUCER_KEY = 0u;
+        static constexpr uint64_t CONSUMER_KEY = 1u;
+        static constexpr uint32_t TEXTURE_MIP_LEVEL_COUNT = 1u;
+        static constexpr uint32_t TEXTURE_ARRAY_SIZE = 1u;
+        static constexpr uint32_t TEXTURE_SAMPLE_COUNT = 1u;
+        inline static atomic<uint64_t> NEXT_GENERATION{1u};
+        wstring pipe_name;
+        handle_ptr stop_event{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+        handle_ptr io_event{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+        handle_ptr pipe;
+        uint64_t connection = 0u;
+        atomic<bool> connected = false;
+        mutex queue_mutex;
+        condition_variable_any queue_condition;
+        deque<request_t> request_queue;
+        vector<screen_info_t> screen_list;
+        bool screen_list_ready = false;
+        bool screen_list_pending = false;
+        bool failed = false;
+        ComPtr<ID3D11Device> device;
+        ComPtr<ID3D11DeviceContext> context;
+        unordered_map<uint64_t, output_t> output_map;
+        jthread worker;
+
+        template <typename pointer_type, typename transfer_type>
+        bool transfer_exact(pointer_type buffer, size_t size, transfer_type transfer)
+        {
+            const HANDLE WAIT_LIST[]{stop_event.get(), io_event.get()};
+
+            while(size != 0u)
+            {
+                OVERLAPPED operation{};
+                operation.hEvent = io_event.get();
+                ResetEvent(io_event.get());
+                DWORD transferred = 0u;
+                DWORD requested = static_cast<DWORD>(min(size, static_cast<size_t>(numeric_limits<DWORD>::max())));
+
+                if(!transfer(pipe.get(), buffer, requested, &transferred, &operation))
+                {
+                    if(GetLastError() != ERROR_IO_PENDING)
+                    {
+                        return false;
+                    }
+
+                    if(WaitForMultipleObjects(static_cast<DWORD>(std::size(WAIT_LIST)), WAIT_LIST, FALSE, CONNECT_TIMEOUT) != (WAIT_OBJECT_0 + 1u))
+                    {
+                        CancelIoEx(pipe.get(), &operation);
+                        GetOverlappedResult(pipe.get(), &operation, &transferred, TRUE);
+                        return false;
+                    }
+
+                    if(!GetOverlappedResult(pipe.get(), &operation, &transferred, FALSE))
+                    {
+                        return false;
+                    }
+                }
+
+                if(transferred == 0u)
+                {
+                    return false;
+                }
+
+                buffer += transferred;
+                size -= transferred;
+            }
+
+            return true;
+        }
+
+        bool read_exact(void *buffer, size_t size)
+        {
+            return transfer_exact(static_cast<uint8_t *>(buffer), size, ReadFile);
+        }
+
+        bool write_exact(const void *buffer, size_t size)
+        {
+            return transfer_exact(static_cast<const uint8_t *>(buffer), size, WriteFile);
+        }
+
+        bool connect()
+        {
+            if(pipe)
+            {
+                return true;
+            }
+
+            auto deadline = chrono::steady_clock::now() + chrono::milliseconds(CONNECT_TIMEOUT);
+
+            do
+            {
+                HANDLE value = CreateFileW(pipe_name.c_str(), GENERIC_READ | GENERIC_WRITE, 0u, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+
+                if(value != INVALID_HANDLE_VALUE)
+                {
+                    pipe.reset(value);
+                    connection++;
+                    return true;
+                }
+
+                DWORD error = GetLastError();
+
+                if((error != ERROR_PIPE_BUSY) && (error != ERROR_FILE_NOT_FOUND))
+                {
+                    return false;
+                }
+
+                if(WaitForSingleObject(stop_event.get(), CONNECT_INTERVAL) != WAIT_TIMEOUT)
+                {
+                    return false;
+                }
+            }
+            while(chrono::steady_clock::now() < deadline);
+            return false;
+        }
+
+        void disconnect()
+        {
+            pipe.reset();
+            connected.store(false);
+        }
+
+        static shared_ptr<void> share_texture(ComPtr<ID3D11Texture2D> texture)
+        {
+            return shared_ptr<void>(texture.Detach(), [](void *native)
+            {
+                static_cast<ID3D11Texture2D *>(native)->Release();
+            });
+        }
+
+        bool open_frame(output_t &output, const frame_t &ready)
+        {
+            const auto &frame = ready.value;
+
+            if((output.generation == frame.generation) && (output.connection == ready.connection))
+            {
+                return static_cast<bool>(output.shared_texture);
+            }
+
+            ComPtr<ID3D11Device1> device1;
+
+            if(!ready.shared || FAILED(device.As(&device1)))
+            {
+                return false;
+            }
+
+            ComPtr<ID3D11Texture2D> source;
+
+            if(FAILED(device1->OpenSharedResource1(ready.shared.get(), IID_PPV_ARGS(&source))))
+            {
+                return false;
+            }
+
+            ComPtr<IDXGIKeyedMutex> mutex;
+
+            if(FAILED(source.As(&mutex)))
+            {
+                return false;
+            }
+
+            D3D11_TEXTURE2D_DESC description{};
+            source->GetDesc(&description);
+            description.MipLevels = TEXTURE_MIP_LEVEL_COUNT;
+            description.ArraySize = TEXTURE_ARRAY_SIZE;
+            description.SampleDesc.Count = TEXTURE_SAMPLE_COUNT;
+            description.Usage = D3D11_USAGE_DEFAULT;
+            description.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+            description.CPUAccessFlags = 0u;
+            description.MiscFlags = 0u;
+            ComPtr<ID3D11Texture2D> target;
+
+            if(FAILED(device->CreateTexture2D(&description, nullptr, (&target))))
+            {
+                return false;
+            }
+
+            output.shared_texture = move(source);
+            output.keyed_mutex = move(mutex);
+            output.surface.texture = share_texture(move(target));
+            output.surface.width = frame.width;
+            output.surface.height = frame.height;
+            output.surface.generation = NEXT_GENERATION.fetch_add(1u);
+            output.generation = frame.generation;
+            output.connection = ready.connection;
+            output.revision = 0u;
+            output.surface.available = false;
+            return true;
+        }
+
+        bool exchange_request(request_t &item, screen_helper_response_t &response)
+        {
+            if(!connect())
+            {
+                return false;
+            }
+
+            if(item.connection != connection)
+            {
+                item.value.generation = 0u;
+            }
+
+            bool sent = write_exact(&item.value, sizeof(item.value));
+
+            if(auto payload = get_if<screen_helper_pointer_t>(&item.payload))
+            {
+                sent = sent && write_exact(payload, sizeof(*payload));
+            }
+            else if(auto keyboard = get_if<screen_helper_keyboard_t>(&item.payload))
+            {
+                sent = (sent && write_exact(keyboard, sizeof(*keyboard))) && (item.text.empty() || write_exact(item.text.data(), item.text.size()));
+            }
+
+            return (sent && read_exact(&response, sizeof(response))) && ((response.magic == screen_helper_request_t::MAGIC) && (response.version == screen_helper_request_t::VERSION));
+        }
+
+        optional<vector<screen_info_t>> read_screen_list(uint32_t count)
+        {
+            vector<screen_helper_screen_t> value_list(count);
+
+            if(!value_list.empty() && !read_exact(value_list.data(), value_list.size() * sizeof(screen_helper_screen_t)))
+            {
+                disconnect();
+                return {};
+            }
+
+            vector<screen_info_t> result;
+            result.reserve(value_list.size());
+
+            for(const auto &value : value_list)
+            {
+                u32string name;
+
+                for(char32_t character : value.name)
+                {
+                    if(character == U'\0')
+                    {
+                        break;
+                    }
+
+                    name += character;
+                }
+
+                result.push_back(screen_info_t{value.screen_id, move(name), static_cast<size_t>(value.width), static_cast<size_t>(value.height), static_cast<int32_t>(value.left), static_cast<int32_t>(value.top)});
+            }
+
+            return result;
+        }
+
+        frame_t read_frame(const screen_helper_response_t &response)
+        {
+            frame_t frame;
+            frame.connection = connection;
+
+            if(response.result < 0)
+            {
+                frame.value.error_code = response.result;
+            }
+            else if(!read_exact(&frame.value, sizeof(frame.value)))
+            {
+                disconnect();
+                frame.value = {};
+                frame.value.error_code = static_cast<int32_t>(E_FAIL);
+            }
+            else if(frame.value.shared_handle != 0u)
+            {
+                frame.shared.reset(reinterpret_cast<HANDLE>(static_cast<uintptr_t>(frame.value.shared_handle)));
+            }
+
+            return frame;
+        }
+
+        void process_request(request_t item)
+        {
+            auto type = item.value.type;
+
+            if((type == screen_helper_request_type_t::capture_screen) && item.capture.expired())
+            {
+                return;
+            }
+
+            screen_helper_response_t response;
+
+            if(!exchange_request(item, response))
+            {
+                disconnect();
+                response.result = static_cast<int32_t>(E_FAIL);
+            }
+
+            if(type == screen_helper_request_type_t::get_screen_list)
+            {
+                auto result = (response.result >= 0) ? read_screen_list(response.item_count) : nullopt;
+                lock_guard lock(queue_mutex);
+                screen_list_pending = false;
+
+                if(result)
+                {
+                    screen_list = move(*result);
+                    screen_list_ready = true;
+                }
+            }
+            else if(type == screen_helper_request_type_t::capture_screen)
+            {
+                auto frame = read_frame(response);
+                lock_guard lock(queue_mutex);
+
+                if(auto capture = item.capture.lock())
+                {
+                    uint64_t id = item.value.screen_id;
+
+                    if((frame.value.width != 0u) && (id < screen_list.size()))
+                    {
+                        auto &screen = screen_list[static_cast<size_t>(id)];
+                        screen.width = static_cast<size_t>(frame.value.width);
+                        screen.height = static_cast<size_t>(frame.value.height);
+                        screen.left = static_cast<int32_t>(frame.value.left);
+                        screen.top = static_cast<int32_t>(frame.value.top);
+                    }
+
+                    capture->pending = false;
+                    capture->frame = move(frame);
+                }
+            }
+
+            connected.store(static_cast<bool>(pipe));
+        }
+
+        void run(stop_token stopping) noexcept
+        {
+            try
+            {
+                while(!stopping.stop_requested())
+                {
+                    request_t item;
+                    {
+                        unique_lock lock(queue_mutex);
+
+                        queue_condition.wait(lock, stopping, [this]()
+                        {
+                            return !request_queue.empty();
+                        });
+
+                        if(stopping.stop_requested())
+                        {
+                            break;
+                        }
+
+                        item = move(request_queue.front());
+                        request_queue.pop_front();
+                    }
+
+                    process_request(move(item));
+                }
+            }
+            catch(...)
+            {
+                lock_guard lock(queue_mutex);
+                failed = true;
+                request_queue.clear();
+            }
+
+            disconnect();
+        }
+
+        void enqueue(request_t item)
+        {
+            request_queue.push_back(move(item));
+            queue_condition.notify_one();
+        }
+
+        void request_screen_list()
+        {
+            if(!screen_list_pending && !failed)
+            {
+                enqueue({});
+                screen_list_pending = true;
+            }
+        }
+
+        bool apply_frame(output_t &output, const frame_t &ready)
+        {
+            const auto &frame = ready.value;
+            output.surface.error_code = frame.error_code;
+
+            if((frame.available == 0u) || !open_frame(output, ready))
+            {
+                output.surface.available = false;
+                return true;
+            }
+
+            if(frame.revision != output.revision)
+            {
+                // The renderer consumes the shared texture on its own D3D context when the producer is ready.
+                HRESULT result = output.keyed_mutex->AcquireSync(CONSUMER_KEY, 0u);
+
+                if(result == WAIT_TIMEOUT)
+                {
+                    return false;
+                }
+
+                if(result != S_OK)
+                {
+                    output.surface.available = false;
+                    output.surface.error_code = static_cast<int32_t>(result);
+                    return true;
+                }
+
+                context->CopyResource(static_cast<ID3D11Texture2D *>(output.surface.texture.get()), output.shared_texture.Get());
+                context->Flush();
+                output.keyed_mutex->ReleaseSync(PRODUCER_KEY);
+                output.revision = frame.revision;
+                output.surface.revision++;
+            }
+
+            output.surface.available = true;
+            return true;
+        }
+
+    public:
+        implementation(wstring pipe_name, const shared_ptr<void> &source_device) : pipe_name(move(pipe_name))
+        {
+            REQUIRE(stop_event && io_event);
+            set_device(source_device);
+
+            worker = jthread([this](stop_token stopping)
+            {
+                run(stopping);
+            });
+        }
+
+        ~implementation()
+        {
+            worker.request_stop();
+            SetEvent(stop_event.get());
+            worker.join();
+        }
+
+        void set_device(const shared_ptr<void> &source_device)
+        {
+            refresh_screen_list();
+            device = static_cast<ID3D11Device *>(source_device.get());
+            device->GetImmediateContext(context.ReleaseAndGetAddressOf());
+        }
+
+        vector<screen_info_t> get_screen_list()
+        {
+            lock_guard lock(queue_mutex);
+
+            if(!screen_list_ready)
+            {
+                request_screen_list();
+            }
+
+            return screen_list;
+        }
+
+        bool get_connected() const
+        {
+            return connected.load();
+        }
+
+        void refresh_screen_list()
+        {
+            lock_guard lock(queue_mutex);
+
+            if(!failed)
+            {
+                for(const auto &entry : output_map)
+                {
+                    request_t item;
+                    item.value.type = screen_helper_request_type_t::release_screen;
+                    item.value.screen_id = entry.first;
+                    enqueue(move(item));
+                }
+
+                screen_list_ready = false;
+                request_screen_list();
+            }
+
+            output_map.clear();
+        }
+
+        void release_screen(uint64_t screen_id)
+        {
+            lock_guard lock(queue_mutex);
+
+            if((output_map.erase(screen_id) != 0u) && !failed)
+            {
+                request_t item;
+                item.value.type = screen_helper_request_type_t::release_screen;
+                item.value.screen_id = screen_id;
+                enqueue(move(item));
+            }
+        }
+
+        screen_surface_t capture_screen(uint64_t screen_id)
+        {
+            output_t *output = nullptr;
+            {
+                lock_guard lock(queue_mutex);
+
+                if(!screen_list_ready)
+                {
+                    request_screen_list();
+                }
+
+                if(failed || (screen_id >= screen_list.size()))
+                {
+                    return {};
+                }
+
+                output = &output_map[screen_id];
+
+                if(auto &frame = output->capture->frame)
+                {
+                    output->pending_frame = move(frame);
+                    frame.reset();
+                }
+            }
+
+            if(output->pending_frame && apply_frame(*output, *output->pending_frame))
+            {
+                output->pending_frame.reset();
+            }
+
+            if(!output->pending_frame)
+            {
+                lock_guard lock(queue_mutex);
+
+                if((!failed && !output->capture->pending) && !output->capture->frame)
+                {
+                    request_t item;
+                    item.value.type = screen_helper_request_type_t::capture_screen;
+                    item.value.screen_id = screen_id;
+                    item.value.generation = output->generation;
+                    item.capture = output->capture;
+                    item.connection = output->connection;
+                    enqueue(move(item));
+                    output->capture->pending = true;
+                }
+            }
+
+            return output->surface;
+        }
+
+        bool inject_pointer(uint64_t screen_id, double horizontal, double vertical, string_view action, int64_t steps, bool horizontal_scroll)
+        {
+            screen_helper_pointer_t payload;
+            payload.horizontal = horizontal;
+            payload.vertical = vertical;
+            payload.steps = steps;
+
+            if(action == "move")
+            {
+                payload.action = screen_helper_pointer_action_t::move;
+            }
+            else if(action == "down")
+            {
+                payload.action = screen_helper_pointer_action_t::down;
+            }
+            else if(action == "up")
+            {
+                payload.action = screen_helper_pointer_action_t::up;
+            }
+            else if(action == "scroll")
+            {
+                payload.action = horizontal_scroll ? screen_helper_pointer_action_t::scroll_horizontal : screen_helper_pointer_action_t::scroll_vertical;
+            }
+            else
+            {
+                return false;
+            }
+
+            lock_guard lock(queue_mutex);
+
+            if(failed || (screen_id >= screen_list.size()))
+            {
+                return false;
+            }
+
+            if((payload.action == screen_helper_pointer_action_t::move) && !request_queue.empty())
+            {
+                auto &last = request_queue.back();
+                auto previous = get_if<screen_helper_pointer_t>(&last.payload);
+
+                if((previous && (previous->action == payload.action)) && (last.value.screen_id == screen_id))
+                {
+                    *previous = payload;
+                    return true;
+                }
+            }
+
+            request_t item;
+            item.value.type = screen_helper_request_type_t::inject_pointer;
+            item.value.screen_id = screen_id;
+            item.payload = payload;
+            enqueue(move(item));
+            return true;
+        }
+
+        bool inject_keyboard(uint64_t screen_id, const desktop_keyboard_command_t &command, string_view value)
+        {
+            if(value.size() > desktop_keyboard_command_t::MAXIMUM_TEXT_SIZE)
+            {
+                return false;
+            }
+
+            lock_guard lock(queue_mutex);
+
+            if(failed || ((command.action != desktop_keyboard_action_t::release) && (screen_id >= screen_list.size())))
+            {
+                return false;
+            }
+
+            request_t item;
+            item.value.type = screen_helper_request_type_t::inject_keyboard;
+            item.value.screen_id = screen_id;
+            item.payload = screen_helper_keyboard_t{command, static_cast<uint32_t>(value.size())};
+            item.text = value;
+            enqueue(move(item));
+            return true;
+        }
+};
+
+static mutex configuration_gate;
+static wstring configured_pipe;
+
+void screen_helper_client::configure(wstring pipe_name)
+{
+    lock_guard lock(configuration_gate);
+    configured_pipe = move(pipe_name);
+}
+
+bool screen_helper_client::get_configured()
+{
+    lock_guard lock(configuration_gate);
+    return !configured_pipe.empty();
+}
+
+wstring screen_helper_client::get_pipe_name()
+{
+    lock_guard lock(configuration_gate);
+    return configured_pipe;
+}
+
+screen_helper_client::screen_helper_client(const shared_ptr<void> &device)
+{
+    lock_guard lock(configuration_gate);
+    state = make_unique<implementation>(configured_pipe, device);
+}
+
+screen_helper_client::~screen_helper_client() = default;
+
+vector<screen_info_t> screen_helper_client::get_screen_list()
+{
+    return state->get_screen_list();
+}
+
+bool screen_helper_client::get_connected() const
+{
+    return state->get_connected();
+}
+
+void screen_helper_client::refresh_screen_list()
+{
+    state->refresh_screen_list();
+}
+
+void screen_helper_client::set_device(const shared_ptr<void> &device)
+{
+    state->set_device(device);
+}
+
+void screen_helper_client::release_screen(uint64_t screen_id)
+{
+    state->release_screen(screen_id);
+}
+
+screen_surface_t screen_helper_client::capture_screen(uint64_t screen_id)
+{
+    return state->capture_screen(screen_id);
+}
+
+bool screen_helper_client::inject_pointer(uint64_t screen_id, double horizontal, double vertical, string_view action, int64_t steps, bool horizontal_scroll)
+{
+    return state->inject_pointer(screen_id, horizontal, vertical, action, steps, horizontal_scroll);
+}
+
+bool screen_helper_client::inject_keyboard(uint64_t screen_id, const desktop_keyboard_command_t &command, string_view value)
+{
+    return state->inject_keyboard(screen_id, command, value);
+}

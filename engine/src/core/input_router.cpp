@@ -87,6 +87,12 @@ void input_router::publish_state(bool include_provider_list)
         event[get_common_key(common_key_t::physical)] = physical;
         event[get_common_key(common_key_t::rectangle)] = rectangle;
 
+        if(!rectangle.is_null())
+        {
+            event[get_common_key(common_key_t::enable_virtual_keyboard)] = enable_virtual_keyboard;
+            event[get_common_key(common_key_t::enable_ime)] = enable_ime;
+        }
+
         if(include_provider_list)
         {
             event[get_common_key(common_key_t::provider_list)] = runtime.provider.get_provider_list(window->session);
@@ -96,12 +102,17 @@ void input_router::publish_state(bool include_provider_list)
     }
 }
 
+bool input_router::has_required_provider(uint64_t session, bool virtual_keyboard, bool ime) const
+{
+    return (!ime || (runtime.provider.get_selected_ime_session(session) != 0u)) && ((physical || !virtual_keyboard) || (runtime.provider.get_active_session(provider_role_key_t::layout) != 0u));
+}
+
 void input_router::refresh_route()
 {
     bool active = (get_current_window_id() != 0u) && !rectangle.is_null();
     auto owner = runtime.get_surface_by_id(get_current_window_id());
-    ime_session = (active && owner) ? runtime.provider.get_selected_ime_session(owner->session) : 0u;
-    layout_session = ((active && !physical) && (ime_session != 0u)) ? runtime.provider.get_active_session(provider_role_key_t::layout) : 0u;
+    ime_session = ((active && enable_ime) && owner) ? runtime.provider.get_selected_ime_session(owner->session) : 0u;
+    layout_session = ((active && !physical) && enable_virtual_keyboard) ? runtime.provider.get_active_session(provider_role_key_t::layout) : 0u;
 }
 
 void input_router::process_queue()
@@ -134,7 +145,7 @@ void input_router::process_queue()
                 auto position = task_queue.begin();
                 bool needs_input = (get_current_window_id() != 0u) && !rectangle.is_null();
                 auto owner = runtime.get_surface_by_id(get_current_window_id());
-                bool ready = (owner && (runtime.provider.get_selected_ime_session(owner->session) != 0u)) && (physical || (runtime.provider.get_active_session(provider_role_key_t::layout) != 0u));
+                bool ready = owner && has_required_provider(owner->session, enable_virtual_keyboard, enable_ime);
 
                 if((needs_input && !ready) && (position->type == task_type_t::input))
                 {
@@ -297,7 +308,7 @@ void input_router::begin_transition(function<void()> action)
         {
             runtime.send(old_ime, release);
         }
-        else if((old_window_valid && old_window) && (rectangle.is_null() && (get_current_window_id() != 0u)))
+        else if((old_ime == 0u) && ((old_window_valid && old_window) && (get_current_window_id() != 0u)))
         {
             send_window_event(old_window, move(release));
         }
@@ -323,6 +334,7 @@ void input_router::begin_transition(function<void()> action)
 void input_router::change_window(uint64_t id)
 {
     auto old = runtime.get_surface_by_id(current_window);
+    runtime.release_screen_keyboard(current_window);
 
     if(old)
     {
@@ -515,9 +527,9 @@ void input_router::route_key(json event)
         return;
     }
 
-    if(!rectangle.is_null())
+    if(ime_session != 0u)
     {
-        if((ime_session != 0u) && is_session_live(ime_session))
+        if(is_session_live(ime_session))
         {
             runtime.send(ime_session, event);
         }
@@ -583,7 +595,7 @@ bool input_router::is_input_ui_surface_active(const window_surface_t &surface) c
     }
 
     auto owner = runtime.get_surface_by_id(get_current_window_id());
-    return ((!rectangle.is_null() && owner) && (owner->session == surface.session)) && !runtime.provider.get_role(surface.session);
+    return (((!rectangle.is_null() && enable_ime) && owner) && (owner->session == surface.session)) && !runtime.provider.get_role(surface.session);
 }
 
 optional<pose_t> input_router::get_reference_pose(const window_surface_t &surface) const
@@ -692,7 +704,6 @@ bool input_router::handle_operation(uint64_t session, const json &request, const
     }
 
     bool management = ((operation == operation_key_t::input_provider_register) || (operation == operation_key_t::input_provider_start)) || (operation == operation_key_t::input_provider_select);
-    bool recovery = management;
 
     if((!management && (operation != operation_key_t::show_input_ui)) && (operation != operation_key_t::hide_input_ui))
     {
@@ -725,30 +736,39 @@ bool input_router::handle_operation(uint64_t session, const json &request, const
                 }
 
                 REQUIRE((next.at(get_common_key(common_key_t::width)).get<double>() > 0.0) && (next.at(get_common_key(common_key_t::height)).get<double>() > 0.0), error_key_t::positive_rect_required);
-                REQUIRE(runtime.provider.get_active_session(provider_role_key_t::ime) != 0u, error_key_t::control_focus_failed);
-                REQUIRE(physical || (runtime.provider.get_active_session(provider_role_key_t::layout) != 0u), error_key_t::control_focus_failed);
+                auto layout_key = get_common_key(common_key_t::enable_virtual_keyboard);
+                auto ime_key = get_common_key(common_key_t::enable_ime);
+                REQUIRE(!request.contains(layout_key) || request.at(layout_key).is_boolean(), error_key_t::control_focus_failed);
+                REQUIRE(!request.contains(ime_key) || request.at(ime_key).is_boolean(), error_key_t::control_focus_failed);
+                bool virtual_keyboard = request.value(layout_key, true);
+                bool ime = request.value(ime_key, true);
+                REQUIRE(has_required_provider(session, virtual_keyboard, ime), error_key_t::control_focus_failed);
 
-                auto apply = [this, session, id, next, respond]()
+                auto apply = [this, session, id, next, virtual_keyboard, ime, respond]()
                 {
                     if(!is_session_live(session))
                     {
                         return;
                     }
 
-                    if(get_current_window_id() != id)
+                    try
                     {
-                        engine_error error(error_key_t::control_focus_failed);
-                        send_failure(respond, error);
-                        return;
+                        REQUIRE(get_current_window_id() == id, error_key_t::control_focus_failed);
+                        REQUIRE(has_required_provider(session, virtual_keyboard, ime), error_key_t::control_focus_failed);
+                        rectangle = next;
+                        enable_virtual_keyboard = virtual_keyboard;
+                        enable_ime = ime;
+                        refresh_route();
+                        publish_state(true);
+                        respond(json{{"ok", true}, {"value", nullptr}});
                     }
-
-                    rectangle = next;
-                    refresh_route();
-                    publish_state(true);
-                    respond(json{{"ok", true}, {"value", nullptr}});
+                    catch(const exception &error)
+                    {
+                        send_failure(respond, error);
+                    }
                 };
 
-                if(rectangle.is_null())
+                if(rectangle.is_null() || ((enable_virtual_keyboard != virtual_keyboard) || (enable_ime != ime)))
                 {
                     begin_transition(move(apply));
                 }
@@ -787,7 +807,7 @@ bool input_router::handle_operation(uint64_t session, const json &request, const
             send_failure(respond, error);
         }
     },
-    recovery ? task_type_t::recovery : task_type_t::control);
+    task_type_t::recovery);
     return true;
 }
 
@@ -831,25 +851,19 @@ void input_router::forward_provider_event(uint64_t session, const json &event)
 
     auto window = draining ? old_window : runtime.get_surface_by_id(get_current_window_id());
     REQUIRE(draining || (window && !rectangle.is_null()), error_key_t::control_focus_failed);
+    uint64_t target = draining ? old_ime : ime_session;
 
     if(layout)
     {
         REQUIRE(draining || !physical, error_key_t::control_focus_failed);
         auto switch_requested = process_ime_shortcut(message, *type);
 
-        if(draining)
-        {
-            switch_requested.reset();
-        }
-
-        uint64_t target = draining ? old_ime : ime_session;
-
         if((target != 0u) && is_session_live(target))
         {
             runtime.send(target, message);
         }
 
-        if(switch_requested)
+        if(!draining && ((target != 0u) && switch_requested))
         {
             if((*switch_requested) == shortcut_type_t::language)
             {
@@ -861,7 +875,8 @@ void input_router::forward_provider_event(uint64_t session, const json &event)
             }
         }
     }
-    else if(window)
+
+    if((!layout || (target == 0u)) && window)
     {
         auto live = runtime.get_surface_by_id(window->id);
 
@@ -879,7 +894,9 @@ bool input_router::prepare_activation(provider_role_key_t role, uint64_t previou
         return false;
     }
 
-    if((((stopping || (next == 0u)) || (previous == next)) || rectangle.is_null()) || (physical && (role == provider_role_key_t::layout)))
+    bool enabled = (role == provider_role_key_t::ime) ? enable_ime : (!physical && enable_virtual_keyboard);
+
+    if((((stopping || (next == 0u)) || (previous == next)) || rectangle.is_null()) || !enabled)
     {
         return true;
     }
@@ -927,9 +944,10 @@ void input_router::handle_provider_changed()
     }
 
     auto owner = runtime.get_surface_by_id(get_current_window_id());
-    uint64_t selected_ime = owner ? runtime.provider.get_selected_ime_session(owner->session) : 0u;
+    uint64_t selected_ime = (enable_ime && owner) ? runtime.provider.get_selected_ime_session(owner->session) : 0u;
+    uint64_t selected_layout = (!physical && enable_virtual_keyboard) ? runtime.provider.get_active_session(provider_role_key_t::layout) : 0u;
 
-    if(!rectangle.is_null() && ((ime_session != selected_ime) || (!physical && (layout_session != runtime.provider.get_active_session(provider_role_key_t::layout)))))
+    if(!rectangle.is_null() && ((ime_session != selected_ime) || (layout_session != selected_layout)))
     {
         enqueue(0u, [this]()
         {
@@ -1005,6 +1023,7 @@ void input_router::invalidate_window(uint64_t id)
     }
 
     selection_valid = false;
+    runtime.release_screen_keyboard(id);
 
     if(old_window && (old_window->id == id))
     {
@@ -1060,7 +1079,7 @@ void input_router::deliver_pointer(uint64_t id, const json &event)
     bool lost = event.value(get_common_key(common_key_t::lost), false);
     pointer_state_t state{id, get_controller_button_state(event)};
     auto previous = pointer_state_map.find(hand);
-    bool movement = (!lost && (previous != pointer_state_map.end())) && (previous->second == state);
+    bool movement = ((!lost && (event.value("scroll", int32_t{}) == 0)) && (previous != pointer_state_map.end())) && (previous->second == state);
 
     if(movement)
     {
@@ -1127,7 +1146,7 @@ void input_router::switch_ime()
 {
     enqueue(0u, [this]()
     {
-        if(get_current_window_id() != 0u)
+        if((get_current_window_id() != 0u) && (rectangle.is_null() || enable_ime))
         {
             runtime.provider.select_next_provider(provider_role_key_t::ime);
         }
@@ -1139,7 +1158,7 @@ void input_router::switch_language()
 {
     enqueue(0u, [this]()
     {
-        if(get_current_window_id() != 0u)
+        if((get_current_window_id() != 0u) && (rectangle.is_null() || enable_ime))
         {
             runtime.provider.select_next_language();
         }
@@ -1151,6 +1170,24 @@ void input_router::release_key_state(const u32string &key)
 {
     suppressed_key_set.erase(key);
     pressed_key_map.erase(key);
+}
+
+void input_router::reset_keyboard_state()
+{
+    enqueue(0u, [this]()
+    {
+        if(pressed_key_map.empty())
+        {
+            suppressed_key_set.clear();
+            return;
+        }
+
+        begin_transition([this]()
+        {
+            suppressed_key_set.clear();
+        });
+    },
+    task_type_t::recovery);
 }
 
 void input_router::handle_key(const u32string &key, bool down, bool shift, bool ctrl, const u32string &text, bool alt, bool meta, bool alt_tap)

@@ -1065,8 +1065,8 @@
                         "value":
                         {
                             "height": 40,
-                            "left": 28,
-                            "top": 120,
+                            "left": 8,
+                            "top": 20,
                             "width": 1744
                         }
                     },
@@ -1405,8 +1405,8 @@
                         "value":
                         {
                             "height": 884,
-                            "left": 28,
-                            "top": 168,
+                            "left": 8,
+                            "top": 68,
                             "width": 1744
                         }
                     },
@@ -1439,10 +1439,10 @@
                 "type": "rect",
                 "value":
                 {
-                    "height": 1080,
+                    "height": 960,
                     "left": 0,
                     "top": 0,
-                    "width": 1800
+                    "width": 1760
                 }
             },
             "title":

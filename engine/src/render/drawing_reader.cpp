@@ -9,6 +9,7 @@
 #include "command/outline_path_command.h"
 #include "command/draw_line_command.h"
 #include "command/draw_text_command.h"
+#include "command/draw_rich_text_command.h"
 #include "command/fill_rectangle_command.h"
 #include "command/outline_rectangle_command.h"
 #include "command/pop_clip_command.h"
@@ -66,10 +67,10 @@ double drawing_reader::read_thickness(const json &value)
     return thickness;
 }
 
-uint32_t drawing_reader::read_color(const json &value)
+uint32_t drawing_reader::read_color(const json &value, string_view field)
 {
-    uint64_t color = read_unsigned(get_field(value, "color"), "color");
-    REQUIRE(color <= static_cast<uint64_t>(numeric_limits<uint32_t>::max()), error_key_t::unsigned_integer_required, "color");
+    uint64_t color = read_unsigned(get_field(value, field), field);
+    REQUIRE(color <= static_cast<uint64_t>(numeric_limits<uint32_t>::max()), error_key_t::unsigned_integer_required, string(field));
     return static_cast<uint32_t>(color);
 }
 
@@ -95,9 +96,68 @@ font_t drawing_reader::read_font(const json &value)
     font.size = read_unsigned(get_field(value, "size"), "font.size");
     font.bold = read_boolean(get_field(value, "bold"));
     font.italic = read_boolean(get_field(value, "italic"));
+    font.underline = value.contains("underline") && read_boolean(get_field(value, "underline"));
+    font.strikethrough = value.contains("strikethrough") && read_boolean(get_field(value, "strikethrough"));
     REQUIRE(!font.family.empty() && (font.family.find(U'\0') == u32string::npos), error_key_t::font_family_invalid);
     REQUIRE(font.size > 0u, error_key_t::font_size_invalid);
     return font;
+}
+
+vector<rich_text_t> drawing_reader::read_rich_text_list(const json &value)
+{
+    REQUIRE(value.is_array(), error_key_t::array_required);
+    vector<rich_text_t> result;
+    result.reserve(value.size());
+
+    for(const auto &entry : value)
+    {
+        rich_text_t run;
+        run.text = convert_str_to_u32str(read_text(get_field(entry, "text")));
+
+        if(entry.contains("foreground_color"))
+        {
+            run.foreground_color = read_color(entry, "foreground_color");
+        }
+
+        if(entry.contains("background_color"))
+        {
+            run.background_color = read_color(entry, "background_color");
+        }
+
+        if(entry.contains("font"))
+        {
+            const auto &face = get_field(entry, "font");
+            REQUIRE(face.is_object(), error_key_t::object_required);
+            auto read_flag = [&face](string_view name) -> optional<bool>
+            {
+                auto found = face.find(name);
+                return (found == face.end()) ? optional<bool>{} : optional<bool>{read_boolean(*found)};
+            };
+
+            run.font.bold = read_flag("bold");
+            run.font.italic = read_flag("italic");
+            run.font.underline = read_flag("underline");
+            run.font.strikethrough = read_flag("strikethrough");
+
+            if(face.contains("family"))
+            {
+                auto family = convert_str_to_u32str(read_text(get_field(face, "family")));
+                REQUIRE(!family.empty() && (family.find(U'\0') == u32string::npos), error_key_t::font_family_invalid);
+                run.font.family = move(family);
+            }
+
+            if(face.contains("size"))
+            {
+                uint64_t size = read_unsigned(get_field(face, "size"), "font.size");
+                REQUIRE(size > 0u, error_key_t::font_size_invalid);
+                run.font.size = size;
+            }
+        }
+
+        result.push_back(move(run));
+    }
+
+    return result;
 }
 
 drawing_path_t drawing_reader::read_path(const json &value)
@@ -182,6 +242,13 @@ drawing_command_list drawing_reader::decode(const json &command_list)
         else if(type == command_type_t::draw_text)
         {
             result.push_back(make_unique<draw_text_command>(read_rectangle(get_field(value, "rectangle")), convert_str_to_u32str(read_text(get_field(value, "text"))), read_font(get_field(value, "font")), read_color(value), read_boolean(get_field(value, "center"))));
+        }
+        else if(type == command_type_t::draw_rich_text)
+        {
+            auto horizontal = magic_enum::enum_cast<horizontal_alignment_t>(read_text(get_field(value, "horizontal_alignment")));
+            auto vertical = magic_enum::enum_cast<vertical_alignment_t>(read_text(get_field(value, "vertical_alignment")));
+            REQUIRE(horizontal && vertical, error_key_t::invalid_frame_length);
+            result.push_back(make_unique<draw_rich_text_command>(read_rectangle(get_field(value, "rectangle")), read_font(get_field(value, "font")), read_color(value, "foreground_color"), read_boolean(get_field(value, "multiline")), *horizontal, *vertical, read_rich_text_list(get_field(value, "rich_text_list"))));
         }
         else if(type == command_type_t::push_clip)
         {

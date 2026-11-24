@@ -2,7 +2,9 @@
 
 #include "engine_interface_api.h"
 #include "error.h"
+#include <compare>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -38,8 +40,32 @@ namespace easyvrui
         uint64_t size = DEFAULT_SIZE;
         bool bold = false;
         bool italic = false;
+        bool underline = false;
+        bool strikethrough = false;
 
         bool operator==(const font_t &other) const = default;
+    };
+
+    struct rich_text_font_t
+    {
+        std::optional<std::u32string> family;
+        std::optional<uint64_t> size;
+        std::optional<bool> bold;
+        std::optional<bool> italic;
+        std::optional<bool> underline;
+        std::optional<bool> strikethrough;
+
+        auto operator<=>(const rich_text_font_t &other) const = default;
+    };
+
+    struct rich_text_t
+    {
+        std::u32string text;
+        std::optional<uint32_t> foreground_color;
+        std::optional<uint32_t> background_color;
+        rich_text_font_t font;
+
+        auto operator<=>(const rich_text_t &other) const = default;
     };
 
     struct rectangle_t

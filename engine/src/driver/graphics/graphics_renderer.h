@@ -4,11 +4,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string_view>
 #include <vector>
 
 using std::shared_ptr;
 using std::unique_ptr;
 using std::vector;
+struct screen_info_t;
 
 struct gpu_surface_t
 {
@@ -23,6 +25,10 @@ struct screen_state_t
     uint64_t screen_id = 0u;
     bool available = false;
     int32_t error_code = 0;
+    size_t width = 0u;
+    size_t height = 0u;
+    double capture_frame_rate = 0.0;
+    double render_frame_rate = 0.0;
 };
 
 class graphics_renderer
@@ -56,9 +62,14 @@ class graphics_renderer
         void flush_command_list();
         uint64_t get_device_generation() const;
         gpu_surface_t &get_surface(const window_surface_t &item);
+        void record_window_submission(uint64_t window);
         void discard(uint64_t window);
         size_t get_byte_count() const;
         shared_ptr<void> create_texture(size_t width, size_t height, const vector<uint8_t> &pixel_data);
         vector<uint8_t> read_back(const gpu_surface_t &surface);
         vector<screen_state_t> take_screen_state_list();
+        vector<screen_info_t> get_screen_list() const;
+        bool get_screen_helper_active() const;
+        bool send_screen_pointer(uint64_t screen_id, double horizontal, double vertical, std::string_view action, int64_t steps, bool horizontal_scroll);
+        bool send_screen_keyboard(uint64_t screen_id, const desktop_keyboard_command_t &command, std::string_view value);
 };

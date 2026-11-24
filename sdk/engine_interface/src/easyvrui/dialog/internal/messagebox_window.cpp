@@ -107,7 +107,7 @@ namespace easyvrui
         constexpr uint64_t CONTENT_PADDING = CONTENT_MARGIN * 2u;
         constexpr uint64_t MAXIMUM_BUTTON_COUNT = (numeric_limits<uint64_t>::max() - CONTENT_PADDING) / ACTION_STRIDE;
         REQUIRE(static_cast<uint64_t>(button_count) <= MAXIMUM_BUTTON_COUNT, error_key_t::invalid_drawing_rectangle);
-        return (static_cast<uint64_t>(button_count) * ACTION_STRIDE) + CONTENT_PADDING;
+        return CONTENT_PADDING + ((button_count == 0u) ? 0u : ((static_cast<uint64_t>(button_count) * ACTION_STRIDE) - ACTION_GAP));
     }
 
     messagebox_window::messagebox_window(const u32string &name) : dialog_window(name)
@@ -180,7 +180,7 @@ namespace easyvrui
         option_list = value;
         uint64_t width = max(WINDOW_WIDTH, required_width);
         set_size(width, get_rect().height);
-        uint64_t left = ((width - CONTENT_MARGIN) - (static_cast<uint64_t>(value.size()) * (ACTION_WIDTH + ACTION_GAP))) + ACTION_GAP;
+        uint64_t left = ((width - required_width) / 2u) + CONTENT_MARGIN;
 
         for(size_t index = 0u;index < value.size();index++)
         {
@@ -372,7 +372,7 @@ namespace easyvrui
             message_body->reset_scroll_position();
             uint64_t icon_offset = (required_height <= static_cast<double>(MESSAGE_HEIGHT)) ? ((MESSAGE_HEIGHT - ICON_SIZE) / size_t{2u}) : uint64_t{0u};
             icon_image->set_rect(rectangle_t{CONTENT_MARGIN, MESSAGE_TOP + icon_offset, ICON_SIZE, ICON_SIZE});
-            uint64_t action_left = ((width - CONTENT_MARGIN) - (static_cast<uint64_t>(button_list.size()) * (ACTION_WIDTH + ACTION_GAP))) + ACTION_GAP;
+            uint64_t action_left = ((width - get_required_width(button_list.size())) / 2u) + CONTENT_MARGIN;
 
             for(size_t index = 0u;index < button_list.size();index++)
             {

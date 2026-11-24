@@ -43,6 +43,9 @@ namespace easyvrui
             shell_management();
             ~shell_management();
             static std::shared_ptr<const drawing_image> get_dialog_icon(shell_dialog_icon_t value, uint32_t size);
+            static bool is_remote_icon_path(const std::filesystem::path &path);
+            static std::shared_ptr<drawing_image> load_file_icon(const std::filesystem::path &path, uint32_t size, bool directory_hint = false);
+            static std::shared_ptr<drawing_image> load_default_file_icon(bool directory, bool drive, uint32_t size);
             shell_item_info_t get_item_info(const std::filesystem::path &path, uint32_t icon_size, bool directory_hint = false);
             std::optional<shell_item_info_t> get_cached_item_info(const std::filesystem::path &path, uint32_t icon_size);
             void clear_item_cache();

@@ -1,4 +1,6 @@
 {
+    "dialog_font_underline": "下線",
+    "dialog_font_strikethrough": "取り消し線",
     "ui_error_generic": "操作を完了できませんでした。もう一度お試しください。",
     "ui_error_number": "有限の数値を入力してください。",
     "ui_error_unsigned": "範囲内の0以上の整数を入力してください。",
@@ -114,6 +116,7 @@
     "input_provider_registration_timeout": "入力プロバイダーが期限内に登録されませんでした：{0}",
     "input_provider_exhausted": "利用可能な入力プロバイダーがありません。役割：{0}",
     "process_launch_failed": "{0} を起動できません。Windows エラー {1}",
+    "administrator_privilege_required": "この操作には管理者権限が必要です。",
     "invalid_base64": "標準 Base64 エンコードが無効です。",
     "base64_size_overflow": "Base64 データがコンテナーのアドレス可能サイズを超えています。",
     "desktop_open_failed": "デスクトップアプリを開けませんでした：{0}",

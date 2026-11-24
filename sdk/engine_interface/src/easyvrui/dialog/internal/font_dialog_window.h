@@ -18,25 +18,29 @@ namespace easyvrui
     class font_dialog_window : public dialog_window
     {
         private:
-            static constexpr uint64_t WINDOW_WIDTH = 920u;
-            static constexpr uint64_t WINDOW_HEIGHT = 800u;
+            static constexpr uint64_t WINDOW_WIDTH = 880u;
+            static constexpr uint64_t WINDOW_HEIGHT = 712u;
             static constexpr uint64_t PREVIEW_FONT_MAXIMUM = 72u;
-            static constexpr rectangle_t FAMILY_RECTANGLE{36u, 112u, 520u, 44u};
-            static constexpr rectangle_t FAMILY_LIST_RECTANGLE{36u, 168u, 520u, 320u};
-            static constexpr rectangle_t SIZE_RECTANGLE{600u, 112u, 240u, 44u};
-            static constexpr rectangle_t BOLD_RECTANGLE{600u, 192u, 240u, 40u};
-            static constexpr rectangle_t ITALIC_RECTANGLE{600u, 244u, 240u, 40u};
-            static constexpr rectangle_t PREVIEW_RECTANGLE{36u, 540u, 848u, 100u};
-            static constexpr rectangle_t ERROR_RECTANGLE{36u, 650u, 848u, 28u};
-            static constexpr rectangle_t FAMILY_LABEL_RECTANGLE{36u, 76u, 520u, 28u};
-            static constexpr rectangle_t SIZE_LABEL_RECTANGLE{600u, 76u, 240u, 28u};
-            static constexpr rectangle_t PREVIEW_LABEL_RECTANGLE{36u, 500u, 848u, 32u};
-            static constexpr uint64_t ACTION_TOP = 698u;
+            static constexpr rectangle_t FAMILY_RECTANGLE{16u, 44u, 520u, 44u};
+            static constexpr rectangle_t FAMILY_LIST_RECTANGLE{16u, 100u, 520u, 320u};
+            static constexpr rectangle_t SIZE_RECTANGLE{580u, 44u, 284u, 44u};
+            static constexpr rectangle_t BOLD_RECTANGLE{580u, 124u, 284u, 40u};
+            static constexpr rectangle_t ITALIC_RECTANGLE{580u, 176u, 284u, 40u};
+            static constexpr rectangle_t UNDERLINE_RECTANGLE{580u, 228u, 284u, 40u};
+            static constexpr rectangle_t STRIKETHROUGH_RECTANGLE{580u, 280u, 284u, 40u};
+            static constexpr rectangle_t PREVIEW_RECTANGLE{16u, 472u, 848u, 100u};
+            static constexpr rectangle_t ERROR_RECTANGLE{16u, 582u, 848u, 28u};
+            static constexpr rectangle_t FAMILY_LABEL_RECTANGLE{16u, 8u, 520u, 28u};
+            static constexpr rectangle_t SIZE_LABEL_RECTANGLE{580u, 8u, 284u, 28u};
+            static constexpr rectangle_t PREVIEW_LABEL_RECTANGLE{16u, 432u, 848u, 32u};
             static constexpr uint64_t ACTION_WIDTH = 140u;
             static constexpr uint64_t ACTION_HEIGHT = 44u;
-            static constexpr uint64_t DEFAULT_BUTTON_LEFT = 36u;
-            static constexpr uint64_t OK_BUTTON_LEFT = 580u;
-            static constexpr uint64_t CANCEL_BUTTON_LEFT = 744u;
+            static constexpr uint64_t ACTION_GAP = 12u;
+            static constexpr uint64_t BOTTOM_MARGIN = 16u;
+            static constexpr uint64_t ACTION_TOP = (WINDOW_HEIGHT - BOTTOM_MARGIN) - ACTION_HEIGHT;
+            static constexpr uint64_t DEFAULT_BUTTON_LEFT = (WINDOW_WIDTH - ((ACTION_WIDTH * 3u) + (ACTION_GAP * 2u))) / 2u;
+            static constexpr uint64_t OK_BUTTON_LEFT = (DEFAULT_BUTTON_LEFT + ACTION_WIDTH) + ACTION_GAP;
+            static constexpr uint64_t CANCEL_BUTTON_LEFT = (OK_BUTTON_LEFT + ACTION_WIDTH) + ACTION_GAP;
             font_t font;
             font_t original_font;
             font_t default_font;
@@ -48,6 +52,8 @@ namespace easyvrui
             std::shared_ptr<textbox> size_textbox;
             std::shared_ptr<checkbox> bold_checkbox;
             std::shared_ptr<checkbox> italic_checkbox;
+            std::shared_ptr<checkbox> underline_checkbox;
+            std::shared_ptr<checkbox> strikethrough_checkbox;
             std::shared_ptr<label> preview_label;
             std::shared_ptr<label> error_label;
             std::shared_ptr<button> button_ok;

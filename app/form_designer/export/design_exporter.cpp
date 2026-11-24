@@ -271,7 +271,64 @@ class design_exporter::implementation
                 string family = quote_utf8(raw.at("family").get<string>(), cpp);
                 string bold = raw.at("bold").get<bool>() ? (cpp ? "true" : "True") : (cpp ? "false" : "False");
                 string italic = raw.at("italic").get<bool>() ? (cpp ? "true" : "True") : (cpp ? "false" : "False");
-                return cpp ? (((((((("easyvrui::font_t{" + family) + ", ") + raw.at("size").dump()) + "ull, ") + bold) + ", ") + italic) + "}") : (((((((("easyvrui.font(" + family) + ", ") + raw.at("size").dump()) + ", ") + bold) + ", ") + italic) + ")");
+                auto result = (((((((cpp ? "easyvrui::font_t{" : "easyvrui.font(") + family) + ", ") + raw.at("size").dump()) + (cpp ? "ull, " : ", ")) + bold) + ", ") + italic;
+
+                if(raw.value("underline", false) || raw.value("strikethrough", false))
+                {
+                    for(const auto *field : {"underline", "strikethrough"})
+                    {
+                        result += ", ";
+                        result += raw.value(field, false) ? (cpp ? "true" : "True") : (cpp ? "false" : "False");
+                    }
+                }
+
+                return result + (cpp ? "}" : ")");
+            }
+
+            if(type == "rich_text_list")
+            {
+                string result = cpp ? "std::vector<easyvrui::rich_text_t>{" : "[";
+
+                for(size_t index = 0u;index < raw.size();index++)
+                {
+                    const auto &run = raw[index];
+
+                    if(index != 0u)
+                    {
+                        result += ", ";
+                    }
+
+                    auto get_optional = [cpp](const nlohmann::json &owner, const char *key, bool wide_number = false)
+                    {
+                        auto field = owner.find(key);
+
+                        if(field == owner.end())
+                        {
+                            return string(cpp ? "std::nullopt" : "None");
+                        }
+
+                        if(field->is_string())
+                        {
+                            return quote_utf8(field->get<string>(), cpp);
+                        }
+
+                        if(field->is_boolean())
+                        {
+                            return string(field->get<bool>() ? (cpp ? "true" : "True") : (cpp ? "false" : "False"));
+                        }
+
+                        return field->dump() + (cpp ? (wide_number ? "ull" : "u") : "");
+                    };
+
+                    result += cpp ? "easyvrui::rich_text_t{" : "easyvrui.rich_text(";
+                    result += ((((quote_utf8(run.at("text").get<string>(), cpp) + ", ") + get_optional(run, "foreground_color")) + ", ") + get_optional(run, "background_color")) + ", ";
+                    result += cpp ? "easyvrui::rich_text_font_t{" : "easyvrui.rich_text_font(";
+                    const auto &face = run.at("font");
+                    result += (((((((((get_optional(face, "family") + ", ") + get_optional(face, "size", true)) + ", ") + get_optional(face, "bold")) + ", ") + get_optional(face, "italic")) + ", ") + get_optional(face, "underline")) + ", ") + get_optional(face, "strikethrough");
+                    result += cpp ? "}}" : "))";
+                }
+
+                return result + (cpp ? "}" : "]");
             }
 
             if((type == "rect") || (type == "vec3"))

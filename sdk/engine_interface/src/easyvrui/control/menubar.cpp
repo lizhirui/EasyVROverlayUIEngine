@@ -51,6 +51,12 @@ namespace easyvrui
         auto retained_owner = get_retained_owner();
         auto previous = row_height;
         REQUIRE(value > 0u, error_key_t::positive_row_height_required);
+
+        if(auto surface = dynamic_cast<window *>(get_parent()); surface && get_visible())
+        {
+            surface->validate_menu_height(value);
+        }
+
         row_height = value;
         refresh_layout();
         notify_property_changed(U"row_height", previous, row_height, &on_row_height_changed);
@@ -1249,6 +1255,11 @@ namespace easyvrui
     void menubar::set_visible(bool value)
     {
         auto retained_owner = get_retained_owner();
+
+        if(auto surface = dynamic_cast<window *>(get_parent()); surface && value)
+        {
+            surface->validate_menu_height(row_height);
+        }
 
         if(!value)
         {

@@ -4,6 +4,7 @@
 #include "render_style.h"
 #include <cstdint>
 #include <string>
+#include <vector>
 
 class drawing_image;
 class drawing_path;
@@ -16,6 +17,9 @@ namespace easyvrui
     class text_control;
     class window;
     struct font_t;
+    struct rich_text_t;
+    enum class horizontal_alignment_t;
+    enum class vertical_alignment_t;
 
     struct render_rectangle_t
     {
@@ -44,6 +48,8 @@ namespace easyvrui
             virtual void outline(const render_rectangle_t &rectangle, uint32_t color, double thickness = render_style::NORMAL_OUTLINE_THICKNESS) = 0;
             virtual void draw_line(double x1, double y1, double x2, double y2, uint32_t color, double thickness = render_style::FOCUSED_OUTLINE_THICKNESS) = 0;
             virtual void draw_text(const u32string &value, const font_t &font, const render_rectangle_t &rectangle, uint32_t color, bool center = false) = 0;
+
+            ENGINE_INTERFACE_API virtual void draw_rich_text(const std::vector<rich_text_t> &value, const font_t &font, const render_rectangle_t &rectangle, uint32_t color, bool multiline, horizontal_alignment_t horizontal, vertical_alignment_t vertical);
             virtual void push_clip(const render_rectangle_t &rectangle) = 0;
             virtual void pop_clip() = 0;
             virtual void render_control_list(const window &item) = 0;

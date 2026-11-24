@@ -5,8 +5,11 @@
 #include <exception>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
+
+class drawing_image;
 
 namespace easyvrui
 {
@@ -35,6 +38,7 @@ namespace easyvrui
         std::filesystem::path script;
         std::vector<std::u32string> argument_list;
         application_type_t type = application_type_t::application;
+        bool run_as_administrator = false;
     };
 
     struct application_window_t
@@ -57,7 +61,13 @@ namespace easyvrui
     };
 
     ENGINE_INTERFACE_API application_entry_t read_application_entry(const std::filesystem::path &manifest_path, const std::u32string &language = {});
-    ENGINE_INTERFACE_API uint32_t launch_application(const std::filesystem::path &manifest_path, const std::vector<std::u32string> &extra_argument_list = {});
+    ENGINE_INTERFACE_API uint32_t launch_application(const std::filesystem::path &manifest_path, const std::vector<std::u32string> &extra_argument_list = {}, bool run_as_administrator = false);
+    ENGINE_INTERFACE_API void open_system_path(const std::filesystem::path &path, bool run_as_administrator = false);
+    ENGINE_INTERFACE_API bool get_system_path_requires_administrator(const std::filesystem::path &path);
+    ENGINE_INTERFACE_API bool get_is_administrator();
+    ENGINE_INTERFACE_API std::shared_ptr<drawing_image> get_file_icon(const std::filesystem::path &path, uint32_t size = 48u, bool include_administrator_badge = true);
+    ENGINE_INTERFACE_API std::shared_ptr<drawing_image> get_default_file_icon(bool directory, bool drive, uint32_t size, bool administrator_badge = false);
+    ENGINE_INTERFACE_API bool get_file_icon_badge(const std::filesystem::path &path);
     ENGINE_INTERFACE_API std::vector<application_snapshot_t> get_application_snapshot_list();
     ENGINE_INTERFACE_API bool terminate_application(uint64_t session_id);
     ENGINE_INTERFACE_API bool close_application_window(uint64_t session_id, uint64_t window_id);

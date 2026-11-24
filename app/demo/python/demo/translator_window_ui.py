@@ -136,25 +136,25 @@ class translator_window_ui(easyvrui.window):
         self.menuitem_selection.control_list.add(self.menuitem_row)
         self.menubar_main.control_list.add(self.menuitem_tools)
         self.menuitem_tools.control_list.add(self.menuitem_font)
-        self.rect = easyvrui.rect(0, 0, 640, 692)
+        self.rect = easyvrui.rect(0, 0, 600, 572)
         self.title = "Translator / independent instance"
-        self.label_caption.rect = easyvrui.rect(22, 104, 590, 28)
+        self.label_caption.rect = easyvrui.rect(2, 4, 596, 28)
         self.label_caption.text = "Live tools / multi-window experiment"
-        self.textbox_text.rect = easyvrui.rect(22, 140, 596, 42)
+        self.textbox_text.rect = easyvrui.rect(2, 40, 596, 42)
         self.textbox_text.text = "Hello VR"
-        self.label_frame.rect = easyvrui.rect(22, 198, 150, 25)
+        self.label_frame.rect = easyvrui.rect(2, 99, 150, 25)
         self.label_frame.text = "Reference frame"
         self.combobox_frame.item_list = ["World", "Left controller", "Right controller", "Head", "Body",]
-        self.combobox_frame.rect = easyvrui.rect(200, 192, 418, 40)
+        self.combobox_frame.rect = easyvrui.rect(180, 92, 418, 40)
         self.listbox_entry.item_list = ["Original text", "Translation", "Diagnostics", "History", "Session overview", "Controller tracking", "Window position", "Window rotation", "Reference object", "Body calibration", "Input routing", "Keyboard layout", "Input method", "Font preview", "Color preview", "Drawing command", "Frame timing", "Connection state", "Resource usage", "Scroll boundary",]
-        self.listbox_entry.rect = easyvrui.rect(22, 252, 282, 120)
-        self.button_dialog.rect = easyvrui.rect(328, 252, 290, 42)
+        self.listbox_entry.rect = easyvrui.rect(2, 152, 286, 120)
+        self.button_dialog.rect = easyvrui.rect(312, 152, 286, 42)
         self.button_dialog.text = "Open modal settings"
-        self.button_duplicate.rect = easyvrui.rect(328, 308, 290, 42)
+        self.button_duplicate.rect = easyvrui.rect(312, 230, 286, 42)
         self.button_duplicate.text = "New instance"
-        self.label_error.rect = easyvrui.rect(22, 397, 590, 28)
+        self.label_error.rect = easyvrui.rect(2, 297, 596, 28)
         self.label_error.visible = False
-        self.tabcontrol_local.rect = easyvrui.rect(22, 444, 596, 220)
+        self.tabcontrol_local.rect = easyvrui.rect(2, 344, 596, 220)
         self.textbox_unicode.max_length = 64
         self.textbox_unicode.rect = easyvrui.rect(12, 12, 560, 40)
         self.textbox_unicode.text = "Graphemes: e\U00000301 / \U0001f469\U0000200d\U0001f4bb"

@@ -53,13 +53,19 @@ namespace easyvrui
         value_textbox->set_rect(rectangle_t{CONTENT_MARGIN, INPUT_TOP, WINDOW_WIDTH - (CONTENT_MARGIN * 2u), INPUT_HEIGHT});
         get_control_list().add(value_textbox);
         button_ok = make_shared<button>(U"button_ok");
-        button_ok->set_rect(rectangle_t{(((WINDOW_WIDTH - CONTENT_MARGIN) - CANCEL_WIDTH) - ACTION_GAP) - OK_WIDTH, ACTION_TOP, OK_WIDTH, ACTION_HEIGHT});
+        button_ok->set_rect(rectangle_t{ACTION_LEFT, ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
         button_ok->set_text(language_pack::get_current().get_text(U"dialog_ok"));
         get_control_list().add(button_ok);
         button_cancel = make_shared<button>(U"button_cancel");
-        button_cancel->set_rect(rectangle_t{(WINDOW_WIDTH - CONTENT_MARGIN) - CANCEL_WIDTH, ACTION_TOP, CANCEL_WIDTH, ACTION_HEIGHT});
+        button_cancel->set_rect(rectangle_t{(ACTION_LEFT + ACTION_WIDTH) + ACTION_GAP, ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
         button_cancel->set_text(language_pack::get_current().get_text(U"dialog_cancel"));
         get_control_list().add(button_cancel);
+
+        on_shown += [this](control_base &, event_args_t &)
+        {
+            value_textbox->select(0u, static_cast<uint64_t>(value_textbox->get_text().size()));
+            value_textbox->focus();
+        };
 
         value_textbox->on_key_down += [this](control_base &, key_event_args_t &event)
         {
@@ -79,6 +85,7 @@ namespace easyvrui
 
     inputbox_window::~inputbox_window()
     {
+        on_shown.clear();
         value_textbox->on_key_down.clear();
         button_ok->on_click.clear();
         button_cancel->on_click.clear();

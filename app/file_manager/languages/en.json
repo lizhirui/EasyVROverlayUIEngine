@@ -4,6 +4,8 @@
     "up": "Up",
     "go": "Go",
     "open": "Open",
+    "run_as_administrator": "Run as Administrator",
+    "administrator_required": "Open this launcher as an administrator to run this item.",
     "refresh": "Refresh",
     "view": "View",
     "navigation": "Navigation",

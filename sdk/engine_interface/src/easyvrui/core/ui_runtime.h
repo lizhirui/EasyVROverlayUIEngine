@@ -36,6 +36,7 @@ namespace easyvrui
     class item_control;
     class window;
     class menubar;
+    class screen;
     struct provider_info_t;
     enum class reference_object_t;
 
@@ -71,6 +72,7 @@ namespace easyvrui
         struct resize_state_t
         {
             rectangle_t rectangle;
+            rectangle_t surface;
             pose_t anchor;
             vec3_t point;
         };
@@ -148,6 +150,15 @@ namespace easyvrui
             inline static const u32string LEFT_HAND_NAME = U"left";
             inline static const u32string RIGHT_HAND_NAME = U"right";
             using reply = function<void(const json &)>;
+
+            struct input_capability_t
+            {
+                bool virtual_keyboard = false;
+                bool ime = false;
+
+                bool operator==(const input_capability_t &other) const = default;
+            };
+
             static constexpr uint64_t FIRST_OBJECT_ID = 1u;
             class implementation;
             std::shared_ptr<uint8_t> lifetime = std::make_shared<uint8_t>(uint8_t{});
@@ -166,10 +177,15 @@ namespace easyvrui
             bool has_tracking = false;
             uint64_t next_id = FIRST_OBJECT_ID;
             unordered_map<const control_base *, object_record_t> object_record_map;
+            friend class screen;
 
             static uint64_t get_coordinate_sum(uint64_t first, uint64_t second);
             static bool is_point_in_rectangle(const rectangle_t &rectangle, double left, double top);
             rectangle_t get_input_area_rectangle(const control &item) const;
+            static bool can_open_input_ui(const control *item);
+            static input_capability_t get_input_capability(const control *item);
+            void send_input_ui(window &item, const rectangle_t &rectangle, input_capability_t capability, reply completion);
+            void sync_input_ui(const screen &item);
             uint64_t get_visible_row_count(const item_control &item) const;
             bool begin_scrollbar_drag(control &item, double left, double top);
             void update_scrollbar_drag(control &item, double left, double top);
@@ -180,7 +196,7 @@ namespace easyvrui
             void set_window_physical_width(window &item, double physical_width);
             void update_window_size(window &item, const capture_state_t &capture, const pose_t &reference, const vec3_t &point);
             void update_pointer_handle(const u32string &hand, double amount);
-            shared_ptr<control> get_pointer_scroll_target(const u32string &hand) const;
+            shared_ptr<control> get_pointer_scroll_target(const u32string &hand, double speed) const;
             bool get_has_pointer_scroll() const;
             void update_pointer_scroll(double elapsed);
             void rebase_window_grab(window &item, const u32string &hand);

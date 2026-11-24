@@ -72,7 +72,7 @@ void desktop_application::send_visibility(service_runtime &runtime, const window
     deadline = get_start_deadline(chrono::steady_clock::now());
 }
 
-desktop_application::desktop_application(filesystem::path executable, vector<u32string> argument_list) : executable(move(executable)), argument_list(move(argument_list))
+desktop_application::desktop_application(filesystem::path executable, vector<u32string> argument_list, bool run_as_administrator) : executable(move(executable)), argument_list(move(argument_list)), run_as_administrator(run_as_administrator)
 {
 }
 
@@ -85,7 +85,8 @@ void desktop_application::request_toggle()
         process.reset();
         session = 0u;
         clear_request();
-        process = make_unique<process_watch>(executable, argument_list);
+        process = make_unique<process_watch>(executable, argument_list, process_launch_option_t{{}, {}, run_as_administrator});
+        target_visible = false;
     }
 
     if(!pending)

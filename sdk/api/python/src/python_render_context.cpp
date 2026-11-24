@@ -245,6 +245,12 @@ void python_render_context::bind_type(pybind11::module_ &module)
     },
     pybind11::arg("value"), pybind11::arg("font"), pybind11::arg("rectangle"), pybind11::arg("color"), pybind11::arg("center") = false)
 
+    .def("draw_rich_text", [](python_render_context &self, const vector<easyvrui::rich_text_t> &value, const easyvrui::font_t &font, pybind11::object rectangle, uint32_t color, bool multiline, easyvrui::horizontal_alignment_t horizontal, easyvrui::vertical_alignment_t vertical)
+    {
+        self.get_context().draw_rich_text(value, font, get_rectangle_value(rectangle), color, multiline, horizontal, vertical);
+    },
+    pybind11::arg("value"), pybind11::arg("font"), pybind11::arg("rectangle"), pybind11::arg("color"), pybind11::arg("multiline") = false, pybind11::arg("horizontal_alignment") = easyvrui::horizontal_alignment_t::left, pybind11::arg("vertical_alignment") = easyvrui::vertical_alignment_t::center)
+
     .def("measure", [](python_render_context &self, const u32string &text, const easyvrui::font_t &font)
     {
         return self.get_context().measure(text, font);

@@ -30,6 +30,7 @@ set(ENGINE_INTERFACE_HEADER_LIST
     easyvrui/control/item_collection.h
     easyvrui/control/item_control.h
     easyvrui/control/label.h
+    easyvrui/control/rich_label.h
     easyvrui/control/listbox.h
     easyvrui/control/listview.h
     easyvrui/control/listview_column.h
@@ -124,7 +125,7 @@ foreach(target engine_interface_static engine_interface)
     target_include_directories(${target} SYSTEM PRIVATE third_party/magic_enum/include third_party/uni_algo/include)
     target_compile_features(${target} PUBLIC cxx_std_20)
     target_compile_definitions(${target} PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX SCHANNEL_USE_BLACKLISTS SECURITY_WIN32 _WIN32_WINNT=0x0A00 WINVER=0x0A00 PRIVATE ${ENGINE_INTERFACE_UNICODE_DEFINITION_LIST})
-    target_link_libraries(${target} PUBLIC ws2_32 bcrypt crypt32 secur32 dwrite shell32 ole32 windowscodecs mpr)
+    target_link_libraries(${target} PUBLIC ws2_32 bcrypt crypt32 secur32 dwrite shell32 ole32 windowscodecs mpr advapi32 oleaut32 uuid userenv shlwapi xmllite)
     target_compile_options(${target} PUBLIC /Zc:preprocessor PRIVATE /W4 /permissive- /utf-8 /EHsc /bigobj)
 endforeach()
 target_compile_definitions(engine_interface_static PUBLIC ENGINE_INTERFACE_STATIC)

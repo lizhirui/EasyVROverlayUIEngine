@@ -45,6 +45,7 @@ namespace easyvrui
                 bool grip = false;
                 uint64_t joystick_x = static_cast<uint64_t>(JOYSTICK_NEUTRAL);
                 uint64_t joystick_y = static_cast<uint64_t>(JOYSTICK_NEUTRAL);
+                bool wheel_managed = false;
                 bool joystick_pressed = false;
                 bool primary = false;
                 bool secondary = false;
@@ -139,6 +140,7 @@ namespace easyvrui
             bool initial_tracking_requested = false;
             std::deque<uint64_t> present_retry_list;
             json input_rectangle;
+            input_capability_t applied_input_capability;
             std::optional<keyboard_modifier_t> key_modifier;
             uint64_t menu_alt_window = 0u;
             bool menu_alt_candidate = false;

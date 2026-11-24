@@ -14,6 +14,8 @@
     "unavailable": "项不可用",
     "add_app": "添加应用",
     "remove_app": "删除应用",
+    "run_as_administrator": "管理员启动",
+    "administrator_required": "请以管理员身份打开此启动器，再运行此项目。",
     "done": "完成",
     "application_rejected": "清单无效、已登记或不属于用户列表。"
 }

@@ -18,6 +18,8 @@ class graphics_renderer;
 class vr_screenshot;
 class clipboard_image_writer;
 class desktop_application;
+class desktop_pointer_input;
+class desktop_keyboard_input;
 class application_registry;
 class bootstrap_server;
 class ipc_server;
@@ -58,6 +60,8 @@ class engine_host
         unique_ptr<bootstrap_server> bootstrap;
         unique_ptr<keyboard_broker> physical_keyboard;
         unique_ptr<desktop_application> desktop;
+        unique_ptr<desktop_pointer_input> desktop_pointer;
+        unique_ptr<desktop_keyboard_input> desktop_keyboard;
         unique_ptr<application_registry> application;
         unique_ptr<ime_configuration> ime_configuration_instance;
         unique_ptr<process_watch> steamvr_server;
@@ -103,15 +107,16 @@ class engine_host
         void handle_desktop();
         void discard_missing_window_list();
         void handle_rendering(const service_frame_t &frame);
+        void publish_screen_state();
         void handle_screenshot();
         bool handle_frame();
         void shutdown();
-        bool initialize();
+        bool initialize(bool persist_configuration);
 
     public:
         engine_host();
         engine_host(const engine_host &) = delete;
         ~engine_host();
         engine_host &operator=(const engine_host &) = delete;
-        int32_t run();
+        int32_t run(bool persist_configuration = true);
 };

@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -206,20 +207,30 @@ namespace easyvrui
     {
         auto body = get_body_rectangle();
         double top = get_title_bottom();
-        double height = (menu && menu->get_visible()) ? min(static_cast<double>(menu->get_row_height()), max(0.0, (body.top + body.height) - top)) : 0.0;
+        double height = static_cast<double>(get_menu_height());
         return {body.left, top, body.width, height};
+    }
+
+    render_rectangle_t window::get_client_rectangle() const
+    {
+        const auto &client = get_rect();
+        return {get_rotation_frame_thickness(), get_title_bottom() + static_cast<double>(get_menu_height()), static_cast<double>(client.width), static_cast<double>(client.height)};
     }
 
     double window::get_content_top() const
     {
-        auto rectangle = get_menu_rectangle();
-        return rectangle.top + rectangle.height;
+        return get_client_rectangle().top;
     }
 
     void window::validate_control(const control &item) const
     {
         container_control::validate_control(item);
         REQUIRE((dynamic_cast<const menubar *>(&item) == nullptr) || (!menu || !get_control_list().contains(*menu)), error_key_t::control_has_parent);
+
+        if(auto bar = dynamic_cast<const menubar *>(&item); bar && bar->get_visible())
+        {
+            validate_menu_height(bar->get_row_height());
+        }
     }
 
     void window::notify_control_added(control &item, size_t index)
@@ -321,7 +332,11 @@ namespace easyvrui
             return rectangle_t{static_cast<uint64_t>(bounds.left), static_cast<uint64_t>(bounds.top), static_cast<uint64_t>(bounds.width), static_cast<uint64_t>(bounds.height)};
         }
 
-        return container_control::get_managed_control_rectangle(item, rectangle);
+        auto client = get_client_rectangle();
+        auto local = container_control::get_managed_control_rectangle(item, rectangle).value_or(item.get_rect());
+        local.left = ui_runtime::get_coordinate_sum(local.left, static_cast<uint64_t>(client.left));
+        local.top = ui_runtime::get_coordinate_sum(local.top, static_cast<uint64_t>(client.top));
+        return local;
     }
 
     const u32string &window::get_title() const
@@ -485,10 +500,7 @@ namespace easyvrui
     {
         auto retained = get_retained_owner();
         REQUIRE(isfinite(value) && (value > 0.0), error_key_t::physical_scale_invalid);
-        double width = (static_cast<double>(get_rect().width) / render_style::LOGICAL_PIXELS_PER_METER) * value;
-        double height = (static_cast<double>(get_rect().height) / render_style::LOGICAL_PIXELS_PER_METER) * value;
-        REQUIRE((isfinite(width) && (width > 0.0)) && (isfinite(height) && (height > 0.0)), error_key_t::physical_scale_invalid);
-        REQUIRE((curvature * width) < (2.0 * numbers::pi_v<double>), error_key_t::curvature_invalid);
+        validate_surface_size(get_surface_rectangle(), value);
         physical_scale_configured = true;
 
         if(physical_scale == value)
@@ -644,6 +656,7 @@ namespace easyvrui
             return;
         }
 
+        validate_surface_size(get_surface_rectangle(get_rect(), get_rotation_frame_thickness() > 0.0, value, get_menu_height()), physical_scale);
         auto previous = show_title_bar;
         show_title_bar = value;
 
@@ -657,6 +670,7 @@ namespace easyvrui
             menu->close(false);
         }
 
+        refresh_layout();
         notify_property_changed(U"show_title_bar", previous, show_title_bar, &on_show_title_bar_changed);
     }
 
@@ -703,7 +717,7 @@ namespace easyvrui
 
     double window::get_rotation_frame_thickness() const
     {
-        if(((!get_rotatable() && !get_resizable()) || get_auxiliary()) || ((get_rect().width < ROTATION_HANDLE_MINIMUM_SIZE) || (get_rect().height < ROTATION_HANDLE_MINIMUM_SIZE)))
+        if((!get_rotatable() && !get_resizable()) || get_auxiliary())
         {
             return 0.0;
         }
@@ -711,16 +725,48 @@ namespace easyvrui
         return FRAME_THICKNESS;
     }
 
+    uint64_t window::get_menu_height() const
+    {
+        return (menu && menu->get_visible()) ? menu->get_row_height() : 0u;
+    }
+
+    rectangle_t window::get_surface_rectangle(const rectangle_t &client, bool framed, bool titled, uint64_t menu_height) const
+    {
+        uint64_t border = framed ? (static_cast<uint64_t>(FRAME_THICKNESS) * 2u) : 0u;
+        uint64_t title_height = titled ? static_cast<uint64_t>(render_style::WINDOW_TITLE_HEIGHT) : 0u;
+        uint64_t limit = numeric_limits<uint64_t>::max() - (border + title_height);
+        REQUIRE((client.width <= (numeric_limits<uint64_t>::max() - border)) && ((menu_height <= limit) && (client.height <= (limit - menu_height))), error_key_t::physical_scale_invalid);
+        return {0u, 0u, client.width + border, ((client.height + border) + title_height) + menu_height};
+    }
+
+    rectangle_t window::get_surface_rectangle() const
+    {
+        return get_surface_rectangle(get_rect(), get_rotation_frame_thickness() > 0.0, get_show_title_bar(), get_menu_height());
+    }
+
+    void window::validate_surface_size(const rectangle_t &surface, double scale) const
+    {
+        double width = (static_cast<double>(surface.width) / render_style::LOGICAL_PIXELS_PER_METER) * scale;
+        double height = (static_cast<double>(surface.height) / render_style::LOGICAL_PIXELS_PER_METER) * scale;
+        REQUIRE((isfinite(width) && (width > 0.0)) && (isfinite(height) && (height > 0.0)), error_key_t::physical_scale_invalid);
+        REQUIRE((curvature * width) < (2.0 * numbers::pi_v<double>), error_key_t::curvature_invalid);
+    }
+
+    void window::validate_menu_height(uint64_t value) const
+    {
+        validate_surface_size(get_surface_rectangle(get_rect(), get_rotation_frame_thickness() > 0.0, get_show_title_bar(), value), physical_scale);
+    }
+
     render_rectangle_t window::get_body_rectangle() const
     {
         double thickness = get_rotation_frame_thickness();
-        return {thickness, thickness, static_cast<double>(get_rect().width) - (thickness * 2.0), static_cast<double>(get_rect().height) - (thickness * 2.0)};
+        auto surface = get_surface_rectangle();
+        return {thickness, thickness, static_cast<double>(get_rect().width), static_cast<double>(surface.height) - (thickness * 2.0)};
     }
 
     double window::get_title_bottom() const
     {
-        auto body = get_body_rectangle();
-        return body.top + (get_show_title_bar() ? min(render_style::WINDOW_TITLE_HEIGHT, body.height) : 0.0);
+        return get_rotation_frame_thickness() + (get_show_title_bar() ? render_style::WINDOW_TITLE_HEIGHT : 0.0);
     }
 
     render_rectangle_t window::get_close_button_rectangle() const
@@ -739,11 +785,12 @@ namespace easyvrui
             return {};
         }
 
-        double width = static_cast<double>(get_rect().width);
-        double height = static_cast<double>(get_rect().height);
+        auto surface = get_surface_rectangle();
+        double width = static_cast<double>(surface.width);
+        double height = static_cast<double>(surface.height);
         const auto &direction = ROTATION_HANDLE_DIRECTION_LIST[index];
-        double handle_width = (direction.x == 0.0) ? min(HANDLE_LENGTH, width - ((thickness + (BAR_GAP)) * 2.0)) : thickness;
-        double handle_height = (direction.y == 0.0) ? min(HANDLE_LENGTH, height - ((thickness + (BAR_GAP)) * 2.0)) : thickness;
+        double handle_width = (direction.x == 0.0) ? clamp(width - ((thickness + BAR_GAP) * 2.0), 1.0, HANDLE_LENGTH) : thickness;
+        double handle_height = (direction.y == 0.0) ? clamp(height - ((thickness + BAR_GAP) * 2.0), 1.0, HANDLE_LENGTH) : thickness;
         double left = (direction.x == 0.0) ? ((width - handle_width) * 0.5) : ((direction.x > 0.0) ? (width - handle_width) : 0.0);
         double top = (direction.y == 0.0) ? ((height - handle_height) * 0.5) : ((direction.y > 0.0) ? 0.0 : (height - handle_height));
         return {left, top, handle_width, handle_height};
@@ -1087,6 +1134,7 @@ namespace easyvrui
         }
 
         double previous_thickness = get_rotation_frame_thickness();
+        validate_surface_size(get_surface_rectangle(get_rect(), (value || resizable) && !get_auxiliary(), get_show_title_bar(), get_menu_height()), physical_scale);
         rotatable = value;
 
         if(!value)
@@ -1117,6 +1165,7 @@ namespace easyvrui
         }
 
         double previous_thickness = get_rotation_frame_thickness();
+        validate_surface_size(get_surface_rectangle(get_rect(), (rotatable || value) && !get_auxiliary(), get_show_title_bar(), get_menu_height()), physical_scale);
         resizable = value;
 
         if(!value)
@@ -1216,12 +1265,12 @@ namespace easyvrui
 
     double window::get_physical_width() const
     {
-        return (static_cast<double>(get_rect().width) / render_style::LOGICAL_PIXELS_PER_METER) * physical_scale;
+        return (static_cast<double>(get_surface_rectangle().width) / render_style::LOGICAL_PIXELS_PER_METER) * physical_scale;
     }
 
     double window::get_physical_height() const
     {
-        return (static_cast<double>(get_rect().height) / render_style::LOGICAL_PIXELS_PER_METER) * physical_scale;
+        return (static_cast<double>(get_surface_rectangle().height) / render_style::LOGICAL_PIXELS_PER_METER) * physical_scale;
     }
 
     void window::render_corner_handle(render_context &context, bool right) const
@@ -1258,12 +1307,13 @@ namespace easyvrui
 
     void window::render_window_frame(render_context &context, bool spatial_handle) const
     {
-        double width = static_cast<double>(get_rect().width);
-        double height = static_cast<double>(get_rect().height);
+        auto surface = get_surface_rectangle();
+        double width = static_cast<double>(surface.width);
+        double height = static_cast<double>(surface.height);
         auto body = get_body_rectangle();
         double body_right = body.left + body.width;
         double body_bottom = body.top + body.height;
-        double content_top = get_content_top();
+        auto client = get_client_rectangle();
         uint32_t foreground = get_title_foreground_color();
         context.push_clip(render_rectangle_t{0.0, 0.0, width, height});
 
@@ -1341,7 +1391,7 @@ namespace easyvrui
             menu->render(context);
         }
 
-        context.push_clip(render_rectangle_t{body.left, content_top, body.width, body_bottom - content_top});
+        context.push_clip(client);
         context.render_control_list(*this);
         context.render_overlay_list(*this);
         context.pop_clip();
@@ -1497,10 +1547,7 @@ namespace easyvrui
     void window::set_rect(const rectangle_t &value)
     {
         auto retained = get_retained_owner();
-        double width = (static_cast<double>(value.width) / render_style::LOGICAL_PIXELS_PER_METER) * physical_scale;
-        double height = (static_cast<double>(value.height) / render_style::LOGICAL_PIXELS_PER_METER) * physical_scale;
-        REQUIRE(isfinite(width) && isfinite(height), error_key_t::physical_scale_invalid);
-        REQUIRE((curvature * width) < (2.0 * numbers::pi_v<double>), error_key_t::curvature_invalid);
+        validate_surface_size(get_surface_rectangle(value, get_rotation_frame_thickness() > 0.0, get_show_title_bar(), get_menu_height()), physical_scale);
         container_control::set_rect(value);
     }
 
@@ -1538,6 +1585,7 @@ namespace easyvrui
             return;
         }
 
+        validate_surface_size(get_surface_rectangle(get_rect(), (rotatable || resizable) && !value, get_show_title_bar(), get_menu_height()), physical_scale);
         auto previous = internal;
         internal = value;
         get_runtime().clear_reference_pose(*this);

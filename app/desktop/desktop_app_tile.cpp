@@ -34,6 +34,12 @@ void desktop_app_tile::set_removal_mode(bool value)
     }
 }
 
+void desktop_app_tile::set_administrator_badge(bool value)
+{
+    administrator_badge = value;
+    invalidate();
+}
+
 void desktop_app_tile::render(render_context &context) const
 {
     auto rectangle = context.get_rectangle(*this);
@@ -61,6 +67,17 @@ void desktop_app_tile::render(render_context &context) const
     {
         context.fill_rounded_rectangle(icon_rectangle, CORNER_RADIUS, CORNER_RADIUS, icon_color);
         context.draw_text(get_text().substr(0u, 1u), icon_font, icon_rectangle, FALLBACK_TEXT_COLOR, true);
+    }
+
+    if(administrator_badge)
+    {
+        static constexpr double BADGE_EDGE = 24.0;
+        auto badge = drawing_image::get_administrator_shield();
+
+        if(badge)
+        {
+            context.draw_image(*badge, {icon_rectangle.left + (icon_rectangle.width - BADGE_EDGE), icon_rectangle.top + (icon_rectangle.height - BADGE_EDGE), BADGE_EDGE, BADGE_EDGE});
+        }
     }
 
     render_rectangle_t caption_rectangle{rectangle.left + CAPTION_HORIZONTAL_PADDING, rectangle.top + CAPTION_TOP, rectangle.width - (CAPTION_HORIZONTAL_PADDING * 2.0), CAPTION_HEIGHT};

@@ -1,8 +1,10 @@
 #include "file_manager_window.h"
+#include <cmath>
 #include <json.hpp>
 #include "application_support.h"
 #include <easyvrui.h>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +17,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -493,6 +496,7 @@ void file_manager_window::populate_content()
 
     listview_entry->get_item_list().assign(move(row_list));
     icon_view_entry->set_item_list(move(item_list));
+    update_administrator_button();
 }
 
 void file_manager_window::apply_view_mode()
@@ -722,7 +726,7 @@ void file_manager_window::refresh_location()
     }
 }
 
-void file_manager_window::open_path(const filesystem::path &path)
+void file_manager_window::open_path(const filesystem::path &path, bool run_as_administrator)
 {
     try
     {
@@ -730,7 +734,11 @@ void file_manager_window::open_path(const filesystem::path &path)
 
         if(filesystem::is_directory(path, operation_error))
         {
-            show_directory(path);
+            if(!run_as_administrator)
+            {
+                show_directory(path);
+            }
+
             return;
         }
 
@@ -740,22 +748,36 @@ void file_manager_window::open_path(const filesystem::path &path)
             return;
         }
 
+        if(!administrator && (run_as_administrator || get_system_path_requires_administrator(path)))
+        {
+            set_error_text(language.get_text("administrator_required"));
+            return;
+        }
+
         if(get_lowercase_text(path.extension().wstring()) == L".easyvrui")
         {
-            launch_application(path);
+            launch_application(path, {}, run_as_administrator);
             set_error_text(U"");
             return;
         }
 
         auto association = association_map.find(get_lowercase_text(path.extension().wstring()));
 
-        if(association == association_map.end())
+        if(run_as_administrator || (association == association_map.end()))
         {
-            set_error_text(language.get_text("no_association", {get_path_text(path.extension())}));
-            return;
+            open_system_path(path, run_as_administrator);
+        }
+        else
+        {
+            if(!administrator && read_application_entry(association->second).run_as_administrator)
+            {
+                set_error_text(language.get_text("administrator_required"));
+                return;
+            }
+
+            launch_application(association->second, {get_path_text(filesystem::absolute(path))});
         }
 
-        launch_application(association->second, {get_path_text(filesystem::absolute(path))});
         set_error_text(U"");
     }
     catch(const exception &operation_error)
@@ -764,17 +786,36 @@ void file_manager_window::open_path(const filesystem::path &path)
     }
 }
 
-void file_manager_window::open_selected_entry()
+const file_manager_window::entry_t *file_manager_window::get_selected_entry() const
 {
     int64_t selected_index = ((view_mode == file_view_mode_t::details) || (view_mode == file_view_mode_t::list)) ? listview_entry->get_selected_index() : icon_view_entry->get_selected_index();
+    return ((selected_index >= 0) && (static_cast<size_t>(selected_index) < entry_list.size())) ? &entry_list[static_cast<size_t>(selected_index)] : nullptr;
+}
 
-    if((selected_index < 0) || (static_cast<size_t>(selected_index) >= entry_list.size()))
+bool file_manager_window::is_administrator_launchable(const entry_t &entry) const
+{
+    static constexpr array<wstring_view, 7u> EXTENSION_LIST{L".easyvrui", L".exe", L".bat", L".cmd", L".lnk", L".com", L".msi"};
+    auto extension = get_lowercase_text(entry.path.extension().wstring());
+    return !entry.directory && (ranges::find(EXTENSION_LIST, wstring_view(extension)) != EXTENSION_LIST.end());
+}
+
+void file_manager_window::update_administrator_button()
+{
+    auto entry = get_selected_entry();
+    button_run_as_administrator->set_enabled((administrator && entry) && is_administrator_launchable(*entry));
+}
+
+void file_manager_window::open_selected_entry(bool run_as_administrator)
+{
+    auto entry = get_selected_entry();
+
+    if(!entry || (run_as_administrator && !is_administrator_launchable(*entry)))
     {
         set_error_text(U"");
         return;
     }
 
-    open_path(entry_list[static_cast<size_t>(selected_index)].path);
+    open_path(entry->path, run_as_administrator);
 }
 
 void file_manager_window::queue_shell_request(size_t index, bool navigation)
@@ -1673,6 +1714,11 @@ void file_manager_window::button_open_click(event_args_t &)
     open_selected_entry();
 }
 
+void file_manager_window::button_run_as_administrator_click(event_args_t &)
+{
+    open_selected_entry(true);
+}
+
 void file_manager_window::button_refresh_click(event_args_t &)
 {
     try
@@ -1799,6 +1845,7 @@ void file_manager_window::textbox_path_key_down(key_event_args_t &event)
 
 file_manager_window::file_manager_window(const u32string &name) : file_manager_window_ui(name), executable_directory(drive_management::get_executable_directory())
 {
+    administrator = easyvrui::get_is_administrator();
     set_startup_position(startup_position_t::center);
     auto placeholder_rectangle = blank_iconview_entry->get_rect();
     auto &window_control_list = get_control_list();
@@ -1815,6 +1862,7 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
     button_up->set_text(language.get_text("up"));
     button_go->set_text(language.get_text("go"));
     button_open->set_text(language.get_text("open"));
+    button_run_as_administrator->set_text(language.get_text("run_as_administrator"));
     button_refresh->set_text(language.get_text("refresh"));
     combobox_view->get_item_list().assign({language.get_text("view_details"), language.get_text("view_list"), language.get_text("view_small"), language.get_text("view_medium"), language.get_text("view_large"), language.get_text("view_extra_large"), language.get_text("view_tiles"), language.get_text("view_content")});
     listview_navigation->get_column_list()[0u]->set_text(language.get_text("navigation"));
@@ -1838,6 +1886,19 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
     {
         button_open_click(event);
     };
+
+    button_run_as_administrator->on_click += [this](control_base &, event_args_t &event)
+    {
+        button_run_as_administrator_click(event);
+    };
+
+    auto update_selection = [this](control_base &, event_args_t &)
+    {
+        update_administrator_button();
+    };
+
+    listview_entry->on_selection_changed += update_selection;
+    icon_view_entry->on_selection_changed += update_selection;
 
     button_refresh->on_click += [this](control_base &, event_args_t &event)
     {
@@ -1949,10 +2010,46 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
         update_lifetime.reset();
         watcher->stop();
     };
+
+    const auto INITIAL = get_rect();
+    vector<pair<control *, rectangle_t>> initial_control_list;
+
+    for(auto *item : get_control_list().get_item_list())
+    {
+        if(item->get_type() != U"menubar")
+        {
+            initial_control_list.emplace_back(item, item->get_rect());
+        }
+    }
+
+    on_size_changed += [this, INITIAL, initial_control_list = move(initial_control_list)](control_base &, event_args_t &)
+    {
+        const auto CURRENT = get_rect();
+        const double HORIZONTAL_SCALE = static_cast<double>(CURRENT.width) / static_cast<double>(INITIAL.width);
+        const double VERTICAL_SCALE = static_cast<double>(CURRENT.height) / static_cast<double>(INITIAL.height);
+
+        auto horizontal = [HORIZONTAL_SCALE](uint64_t edge)
+        {
+            return static_cast<uint64_t>(round(static_cast<double>(edge) * HORIZONTAL_SCALE));
+        };
+
+        auto vertical = [VERTICAL_SCALE](uint64_t edge)
+        {
+            return static_cast<uint64_t>(round(static_cast<double>(edge) * VERTICAL_SCALE));
+        };
+
+        for(const auto &[item, source] : initial_control_list)
+        {
+            uint64_t left = horizontal(source.left);
+            uint64_t top = vertical(source.top);
+            item->set_rect({left, top, horizontal(source.left + source.width) - left, vertical(source.top + source.height) - top});
+        }
+    };
 }
 
 file_manager_window::~file_manager_window()
 {
+    on_size_changed.clear();
     update_lifetime.reset();
 
     if(watcher)
@@ -1987,14 +2084,17 @@ file_manager_window::~file_manager_window()
     button_up->on_click.clear();
     button_go->on_click.clear();
     button_open->on_click.clear();
+    button_run_as_administrator->on_click.clear();
     button_refresh->on_click.clear();
     combobox_view->on_selection_changed.clear();
     listview_navigation->on_selection_changed.clear();
     listview_navigation->on_viewport_changed.clear();
     listview_entry->on_row_double_click.clear();
     listview_entry->on_click.clear();
+    listview_entry->on_selection_changed.clear();
     listview_entry->on_viewport_changed.clear();
     icon_view_entry->on_item_double_click.clear();
+    icon_view_entry->on_selection_changed.clear();
     icon_view_entry->on_viewport_changed.clear();
     textbox_path->on_key_down.clear();
     on_closed.clear();

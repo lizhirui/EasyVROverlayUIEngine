@@ -24,6 +24,7 @@
 #include "easyvrui/control/item_collection.h"
 #include "easyvrui/control/item_control.h"
 #include "easyvrui/control/label.h"
+#include "easyvrui/control/rich_label.h"
 #include "easyvrui/control/listbox.h"
 #include "easyvrui/control/listview.h"
 #include "easyvrui/control/listview_column.h"

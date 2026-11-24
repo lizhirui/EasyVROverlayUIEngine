@@ -548,8 +548,14 @@ namespace easyvrui
         add_label(U"label_new_color", U"dialog_color_new", NEW_LABEL_RECT);
         add_label(U"label_old_color", U"dialog_color_old", OLD_LABEL_RECT);
         add_label(U"label_color_field", U"dialog_color_field", FIELD_LABEL_RECT);
-        add_label(U"label_hue_caption", U"dialog_color_hue_short", HUE_LABEL_RECT);
-        add_label(U"label_alpha_caption", U"dialog_color_alpha_short", ALPHA_LABEL_RECT);
+        auto hue_caption = add_label(U"label_hue_caption", U"dialog_color_hue_short", HUE_LABEL_RECT);
+        auto alpha_caption = add_label(U"label_alpha_caption", U"dialog_color_alpha_short", ALPHA_LABEL_RECT);
+
+        for(const auto &caption : {hue_caption, alpha_caption})
+        {
+            caption->set_horizontal_alignment(horizontal_alignment_t::center);
+        }
+
         mode_input = make_shared<combobox>(U"combobox_color_mode");
         mode_input->set_rect(MODE_RECT);
         mode_input->get_item_list().assign({language.get_text(U"dialog_color_rgb_mode"), language.get_text(U"dialog_color_hsv_mode")});
@@ -561,18 +567,18 @@ namespace easyvrui
             mode_input_selection_changed();
         };
 
-        auto add_button = [&](const u32string &name, const u32string &key, uint64_t top)
+        auto add_button = [&](const u32string &name, const u32string &key, uint64_t left)
         {
             auto item = make_shared<button>(name);
-            item->set_rect({ACTION_LEFT, top, ACTION_WIDTH, ACTION_HEIGHT});
+            item->set_rect({left, ACTION_TOP, ACTION_WIDTH, ACTION_HEIGHT});
             item->set_text(language.get_text(key));
             get_control_list().add(item);
             return item;
         };
 
-        button_ok = add_button(U"button_ok", U"dialog_ok", CONFIRM_TOP);
-        button_cancel = add_button(U"button_cancel", U"dialog_cancel", CANCEL_TOP);
-        button_default = add_button(U"button_default", U"dialog_color_default", DEFAULT_TOP);
+        button_default = add_button(U"button_default", U"dialog_color_default", ACTION_LEFT);
+        button_ok = add_button(U"button_ok", U"dialog_ok", (ACTION_LEFT + ACTION_WIDTH) + ACTION_GAP);
+        button_cancel = add_button(U"button_cancel", U"dialog_cancel", ACTION_LEFT + ((ACTION_WIDTH + ACTION_GAP) * 2u));
 
         button_default->on_click += [this](control_base &, event_args_t &)
         {

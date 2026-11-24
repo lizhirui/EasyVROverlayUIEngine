@@ -1,4 +1,5 @@
 #include "shell_management.h"
+#include "easyvrui/application_management.h"
 #include "easyvrui/common/require.h"
 #include "drawing_image.h"
 #include "easyvrui/common/error.h"
@@ -132,7 +133,7 @@ namespace easyvrui
             uint64_t cache_epoch = 0u;
             friend class shell_management;
 
-            static shared_ptr<const drawing_image> convert_icon(HICON icon, uint32_t size)
+            static shared_ptr<drawing_image> convert_icon(HICON icon, uint32_t size)
             {
                 bitmap_canvas black(size, 0u);
                 bitmap_canvas white(size, 255u);
@@ -354,8 +355,14 @@ namespace easyvrui
                 SHFILEINFOW information{};
                 uint32_t flag = SHGFI_ICON | SHGFI_SYSICONINDEX;
                 flag |= (icon_size <= 16u) ? SHGFI_SMALLICON : SHGFI_LARGEICON;
-                flag |= use_file_attribute ? SHGFI_USEFILEATTRIBUTES : (SHGFI_ADDOVERLAYS | SHGFI_OVERLAYINDEX);
+                flag |= use_file_attribute ? SHGFI_USEFILEATTRIBUTES : 0u;
                 bool found = SHGetFileInfoW(path.c_str(), directory_hint ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &information, sizeof(information), flag) != 0u;
+
+                if(!found && (index < 0))
+                {
+                    return nullptr;
+                }
+
                 uint32_t packed_index = static_cast<uint32_t>(found ? information.iIcon : index);
                 uint32_t overlay_index = packed_index >> OVERLAY_INDEX_SHIFT;
                 IImageList *image_list = nullptr;
@@ -435,7 +442,6 @@ namespace easyvrui
                 media_error_scope error_mode;
                 static thread_local com_context apartment;
                 shell_item_info_t result;
-                int32_t image_index = -1;
                 result.display_name = path.filename().empty() ? path.wstring() : path.filename().wstring();
                 SHFILEINFOW information{};
                 bool drive = path.root_path() == path;
@@ -448,7 +454,7 @@ namespace easyvrui
                 if(drive)
                 {
                     result.display_name.clear();
-                    image_index = get_drive_item_info(path, result);
+                    get_drive_item_info(path, result);
 
                     if(result.display_name.empty())
                     {
@@ -468,7 +474,6 @@ namespace easyvrui
                     }
 
                     result.type_name = information.szTypeName;
-                    image_index = information.iIcon;
                 }
 
                 Microsoft::WRL::ComPtr<IShellItem> item;
@@ -485,52 +490,18 @@ namespace easyvrui
                     }
                 }
 
-                if((image_index < 0) && (path.root_path() == path))
+                if(use_file_attribute && directory_hint)
                 {
-                    image_index = get_drive_image_index(path);
+                    result.icon = shell_management::load_file_icon(path, icon_size, true);
                 }
-
-                if(image_index >= 0)
+                else
                 {
-                    HICON icon = get_shell_icon(path, image_index, icon_size, use_file_attribute, directory_hint);
-
-                    if(icon != nullptr)
-                    {
-                        try
-                        {
-                            result.icon = convert_icon(icon, icon_size);
-                        }
-                        catch(...)
-                        {
-                            DestroyIcon(icon);
-                            throw;
-                        }
-
-                        DestroyIcon(icon);
-                    }
+                    result.icon = easyvrui::get_file_icon(path, icon_size);
                 }
 
                 if(!result.icon)
                 {
-                    SHSTOCKICONINFO stock{};
-                    stock.cbSize = sizeof(SHSTOCKICONINFO);
-                    SHSTOCKICONID identifier = drive ? SIID_DRIVEUNKNOWN : (directory_hint ? SIID_FOLDER : SIID_DOCNOASSOC);
-                    uint32_t icon_flag = SHGSI_ICON | ((icon_size <= 16u) ? SHGSI_SMALLICON : SHGSI_LARGEICON);
-
-                    if(SUCCEEDED(SHGetStockIconInfo(identifier, icon_flag, &stock)) && (stock.hIcon != nullptr))
-                    {
-                        try
-                        {
-                            result.icon = convert_icon(stock.hIcon, icon_size);
-                        }
-                        catch(...)
-                        {
-                            DestroyIcon(stock.hIcon);
-                            throw;
-                        }
-
-                        DestroyIcon(stock.hIcon);
-                    }
+                    result.icon = easyvrui::get_default_file_icon(directory_hint, drive, icon_size, easyvrui::get_file_icon_badge(path));
                 }
 
                 lock_guard guard(cache_lock);
@@ -554,6 +525,41 @@ namespace easyvrui
     }
 
     shell_management::~shell_management() = default;
+
+    bool shell_management::is_remote_icon_path(const filesystem::path &path)
+    {
+        return path.native().starts_with(L"\\\\") || (GetDriveTypeW(path.root_path().c_str()) == DRIVE_REMOTE);
+    }
+
+    shared_ptr<drawing_image> shell_management::load_file_icon(const filesystem::path &path, uint32_t size, bool directory_hint)
+    {
+        implementation::media_error_scope error_mode;
+        static thread_local implementation::com_context apartment;
+        bool remote = is_remote_icon_path(path);
+        bool drive = path.root_path() == path;
+        error_code error;
+        bool directory = (directory_hint || drive) || (!remote && filesystem::is_directory(path, error));
+        int32_t image_index = (drive && !remote) ? implementation::get_drive_image_index(path) : -1;
+        HICON raw = implementation::get_shell_icon(path, image_index, size, remote, directory);
+        unique_ptr<remove_pointer_t<HICON>, decltype(&DestroyIcon)> icon(raw, DestroyIcon);
+        return icon ? implementation::convert_icon(icon.get(), size) : load_default_file_icon(directory, drive, size);
+    }
+
+    shared_ptr<drawing_image> shell_management::load_default_file_icon(bool directory, bool drive, uint32_t size)
+    {
+        SHSTOCKICONINFO stock{};
+        stock.cbSize = sizeof(stock);
+        SHSTOCKICONID identifier = drive ? SIID_DRIVEUNKNOWN : (directory ? SIID_FOLDER : SIID_DOCNOASSOC);
+        uint32_t flag = SHGSI_ICON | ((size <= 16u) ? SHGSI_SMALLICON : SHGSI_LARGEICON);
+
+        if(FAILED(SHGetStockIconInfo(identifier, flag, &stock)))
+        {
+            return {};
+        }
+
+        unique_ptr<remove_pointer_t<HICON>, decltype(&DestroyIcon)> icon(stock.hIcon, DestroyIcon);
+        return icon ? implementation::convert_icon(icon.get(), size) : nullptr;
+    }
 
     shell_item_info_t shell_management::get_item_info(const filesystem::path &path, uint32_t icon_size, bool directory_hint)
     {

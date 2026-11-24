@@ -227,9 +227,8 @@ namespace easyvrui
         }
 
         reverse(path.begin(), path.end());
-        const auto &root = path.front()->get_rect();
-        bool window_root = dynamic_cast<const window *>(path.front()) != nullptr;
-        render_rectangle_t content{window_root ? 0.0 : static_cast<double>(root.left), window_root ? 0.0 : static_cast<double>(root.top), static_cast<double>(root.width), static_cast<double>(root.height)};
+        auto root = dynamic_cast<const window *>(path.front()) ? path.front()->get_absolute_rectangle() : path.front()->get_rect();
+        render_rectangle_t content{static_cast<double>(root.left), static_cast<double>(root.top), static_cast<double>(root.width), static_cast<double>(root.height)};
         render_rectangle_t clipped = content;
 
         auto intersect = [](const render_rectangle_t &first, const render_rectangle_t &second)

@@ -76,15 +76,15 @@ run("example")
 |`provider_info`|`pump`|`quat`|`radiobutton`|
 |`read_application_entry`|`rect`|`reference_object`|`render_context`|
 |`render_error_event_args`|`render_rectangle`|`render_style`|`request_application_snapshot_list`|
-|`request_close_application_window`|`request_error`|`request_terminate_application`|`run`|
-|`screen`|`scroll_event_args`|`scrollpanel`|`select_error_language`|
-|`selection_control`|`set_application_name`|`show_input_ui`|`slider`|
-|`splitter`|`startup_position`|`tab_position`|`tabcontrol`|
-|`tabpage_collection`|`tabpage_event_args`|`tabpage`|`terminate_application`|
-|`text_control`|`text_input_event_args`|`textbox`|`toolbar_button_collection`|
-|`toolbar_button`|`toolbar`|`tree_node_collection`|`tree_node_event_args`|
-|`tree_node`|`treeview`|`vec3`|`vertical_alignment`|
-|`window`||||
+|`request_close_application_window`|`request_error`|`request_terminate_application`|`rich_label`|
+|`rich_text`|`rich_text_font`|`run`|`screen`|
+|`scroll_event_args`|`scrollpanel`|`select_error_language`|`selection_control`|
+|`set_application_name`|`show_input_ui`|`slider`|`splitter`|
+|`startup_position`|`tab_position`|`tabcontrol`|`tabpage_collection`|
+|`tabpage_event_args`|`tabpage`|`terminate_application`|`text_control`|
+|`text_input_event_args`|`textbox`|`toolbar_button_collection`|`toolbar_button`|
+|`toolbar`|`tree_node_collection`|`tree_node_event_args`|`tree_node`|
+|`treeview`|`vec3`|`vertical_alignment`|`window`|
 
 ### 1.3.设计文件导出布局
 
@@ -160,7 +160,7 @@ Form Designer是独立app，设计文件扩展名为`.easyvruifrm`，可导出Py
 
 ### 2.3.font
 
-构造为`font(family: str = "Segoe UI", size: int = font.DEFAULT_SIZE, bold: bool = False, italic: bool = False)`。类常量`font.DEFAULT_SIZE`为`18`。
+构造为`font(family: str = "Segoe UI", size: int = font.DEFAULT_SIZE, bold: bool = False, italic: bool = False, underline: bool = False, strikethrough: bool = False)`。类常量`font.DEFAULT_SIZE`为`18`。
 
 |成员|用途|
 |---|---|
@@ -168,6 +168,8 @@ Form Designer是独立app，设计文件扩展名为`.easyvruifrm`，可导出Py
 |`size: int`|读写逻辑字号，类型为无符号64位整数|
 |`bold: bool`|读写粗体状态|
 |`italic: bool`|读写斜体状态|
+|`underline: bool`|读写下划线状态|
+|`strikethrough: bool`|读写删除线状态|
 |`a == b`|逐字段比较|
 
 将字体赋给控件时，`family`须非空且不含空字符，`size`须大于`0`。读取控件的`font`属性会得到独立的字体值。修改字号时，可先取得`style = textbox_text.font`，再设置`style.size = 22`并将`style`赋回控件。
@@ -239,6 +241,7 @@ control_base
     │   │   ├── listview
     │   │   └── treeview
     │   ├── label
+    │   ├── rich_label
     │   ├── numericupdown
     │   ├── radiobutton
     │   ├── textbox
@@ -323,7 +326,7 @@ Python派生类在构造函数中调用`super().__init__(name, type)`完成原�
 |`focus() -> None`|请求将焦点转移到该控件|
 |`activate() -> None`|执行控件的程序化激活动作，例如触发按钮点击或项目选择|
 |`focusable: bool`|查询是否可获得键盘焦点；普通`control`默认`False`，派生类可覆盖|
-|`absolute_rectangle: rect`|返回窗口内的控件逻辑矩形。|
+|`absolute_rectangle: rect`|返回相对于渲染表面左上角的逻辑矩形。窗口自身返回完整表面矩形。|
 |`get_input_rectangle() -> rect`|返回独立矩形，描述控件本地输入区域，派生类可覆盖。|
 |`focused: bool`|查询焦点状态。|
 |`owning_window: window \| None`|返回所属窗口。|
@@ -468,6 +471,29 @@ panel_main.control_list.add(button_removed)
 |`on_multiline_changed`|多行开关变化时触发。参数为`event_args`。|
 
 多行模式接受`\n`、`\r\n`并按内容宽度在字素边界折行。每行分别水平对齐，整个文本块垂直对齐，溢出的内容在标签边界裁剪。
+
+#### 4.1.1.rich_label
+
+`rich_label(name: str)`继承`text_control`，默认背景透明。
+
+|成员|用途|
+|---|---|
+|`rich_text_list: list[rich_text]`|读取或整体替换片段列表。值变化时触发`on_rich_text_list_changed`。|
+|`multiline: bool = False`|读取或设置多行模式。值变化时触发`on_multiline_changed`。|
+|`horizontal_alignment`、`vertical_alignment`|读写水平和垂直对齐，默认为`left`和`center`。值变化时触发对应的`on_horizontal_alignment_changed`或`on_vertical_alignment_changed`。|
+
+`rich_text(text="", foreground_color=None, background_color=None, font=rich_text_font())`保存一段文字及其样式。四个字段均可读写。两个颜色字段接受RGBA整数，前景色为`None`时继承控件颜色，背景色为`None`时为透明。
+
+`rich_text_font(family=None, size=None, bold=None, italic=None, underline=None, strikethrough=None)`的每个字段均可读写。`None`继承控件字体属性，显式`False`关闭对应效果。设置的字体族须非空且不含NUL，字号须大于0。
+
+多行模式支持显式换行和自动折行。同一行的片段共享基线，各行按水平属性对齐，整个文字块按垂直属性对齐。禁用时，所有片段的文字色均应用禁用色。
+
+```python
+from easyvrui import rich_label, rich_text, rich_text_font
+
+label_status = rich_label("label_status")
+label_status.rich_text_list = [rich_text("状态 "), rich_text("就绪", foreground_color = 0x80e4abff, font = rich_text_font(bold = True, underline = True))]
+```
 
 ### 4.2.button
 
@@ -643,7 +669,9 @@ center首次定位与来源窗口平行、中心对齐，并沿朝向头显的�
 
 透明窗体使用`background_color = 0x00000000`，并将`show_title_bar`、`show_border`、`rotatable`、`resizable`、`scalable`和`curvature_adjustable`设为`False`。
 
-`physical_scale = 1.0`时每逻辑像素对应1毫米。`rect.width * physical_scale / 1000.0`是表面展开宽度，曲面窗口中对应展开弧长。`curvature`记为k、展开宽度记为W：属性合法域为有限`k >= 0`且`k * W < 2π`；设置曲率和缩放时均须满足这一关系。通过窗口左下角手柄入口交互调节时，采用160°的安全弧角上限；该交互上限与属性合法域分别处理。左右下角入口由trigger按住，直到松开保持选中和激光捕获；曲率用摇杆左右调节，大小用摇杆上下调节，左下角双击恢复平面。
+`window.rect`的宽高是客户区逻辑尺寸。直属控件的`(0,0)`对应客户区左上角，停靠菜单栏位于其上方。普通窗口开启`rotatable`或`resizable`时四周各增加20逻辑像素。可见标题栏增加48逻辑像素，可见菜单栏增加其行高。调整这些区域时客户区尺寸和直属控件局部坐标保持不变。
+
+`physical_scale = 1.0`时每逻辑像素对应1毫米。曲率`k`须为有限非负数，乘以完整表面展开宽度`physical_width`后须小于2π。通过左下角手柄交互调节时采用160°安全上限。按住扳机捕获左右下角手柄后，摇杆左右调节曲率、上下调节物理缩放，双击左下角恢复平面。
 
 `reference_object`枚举包含`world`、`body`、`head`、`left`、`right`。`get_reference_object_name(value: reference_object) -> str`返回名称，`parse_reference_object(value: str) -> reference_object`解析名称。
 
@@ -654,8 +682,8 @@ center首次定位与来源窗口平行、中心对齐，并沿朝向头显的�
 |`closed: bool`|只读；是否已关闭，初始为`False`|
 |`loaded: bool`|只读；是否已经首次显示，初始为`False`|
 |`dialog_result: dialog_result`|读写，进入模态时重置为`none`。模态期间赋非`none`的值会关闭窗口，直接关闭返回`cancel`|
-|`physical_width: float`|只读；展开宽度，等于`rect.width * physical_scale / 1000`|
-|`physical_height: float`|只读；实际高度，等于`rect.height * physical_scale / 1000`|
+|`physical_width: float`|只读，完整表面逻辑宽度乘以`physical_scale / 1000`所得的展开宽度|
+|`physical_height: float`|只读，完整表面逻辑高度乘以`physical_scale / 1000`所得的高度|
 |`auxiliary: bool`|读写；辅助输入表面标志，初始为`False`；IME/layout会话的窗口自动成为辅助表面，并由Engine维护位置、参考和跟随输入窗口的缩放|
 
 |签名|用途|
@@ -691,7 +719,7 @@ center的模态窗口使用直接父窗口；其它center窗口优先沿用SDK�
 
 `Ctrl+Alt+Pause`将Body中心及World整体布局映射到当前头显，系统报告为`Ctrl+Alt+Break`时作用相同。`Ctrl+Pause`显示或隐藏引擎配置中的Desktop应用。
 
-可移动窗口在World和Body模式支持侧握键单手抓取；双手分别抓住外围不同控制点时进行约束轴旋转。窗口前后两面均可显示及交互，背面文字为正面镜像。普通窗口逻辑宽高均至少96px，且`rotatable`或`resizable`开启时，20px控制框占用逻辑矩形内侧空间。四边可单轴改变逻辑尺寸，四角按起始宽高比调整，窗口保持对侧锚点并限制曲面弧度小于2π。右下角缩放柄由`scalable`控制，通过扳机拖动或按住扳机时推动摇杆调整`physical_scale`；布置子控件时可参考`get_content_top()`避开标题栏。
+可移动窗口在`world`和`body`模式下支持单手侧握抓取。双手分别抓住外围不同控制块可进行约束轴旋转。窗口前后两面均可显示及交互，背面文字为正面镜像。四边单轴调整客户区尺寸，四角保持客户区起始宽高比。调整过程中窗口保持对侧锚点，激光落点随被抓住的控制块移动。右下角缩放柄由`scalable`控制。
 
 |事件|用途|
 |---|---|
@@ -824,11 +852,27 @@ fill填满矩形，contain保持比例完整显示，cover保持比例覆盖矩�
 |成员|用途|
 |---|---|
 |`screen_id: int = 0`|屏幕标识|
+|`accept_pointer: bool = False`|读写；允许激光操作当前显示器|
+|`accept_keyboard: bool = False`|读写；允许控件获取焦点并转发桌面键盘输入|
+|`enable_virtual_keyboard: bool = True`|读写；在虚拟键盘模式下启用layout|
+|`enable_ime: bool = False`|读写；在两种键盘模式下启用输入条、IME候选界面和IME路由|
 |`screen_available: bool`|只读，当前屏幕是否可用，初始False|
+|`capture_frame_rate: float`|只读，当前显示器产生新捕获画面的帧率|
+|`render_frame_rate: float`|只读，所属窗口成功提交的帧率|
 |`on_screen_id_changed`|屏幕选择变化。参数为`event_args`。|
+|`on_accept_pointer_changed`|桌面指针操作开关变化。参数为`event_args`。|
+|`on_accept_keyboard_changed`|桌面键盘操作开关变化。参数为`event_args`。|
+|`on_enable_virtual_keyboard_changed`|虚拟键盘开关变化。参数为`event_args`。|
+|`on_enable_ime_changed`|IME开关变化。参数为`event_args`。|
 |`on_screen_unavailable/on_screen_restored`|屏幕不可用及恢复|
+|`on_capture_frame_rate_changed`|桌面捕获帧率变化。参数为`event_args`。|
+|`on_render_frame_rate_changed`|窗口渲染提交帧率变化。参数为`event_args`。|
 
-画面按控件矩形显示，鼠标指针随屏幕画面显示。原始画面清晰度与控件逻辑尺寸相关；需要逐像素显示时，将screen控件宽高设置为对应显示器分辨率。窗口的physical_scale独立控制其物理大小。
+两项帧率的单位均为FPS，初始为`0.0`，切换显示器或捕获不可用时归零。帧率变化事件的处理函数可以同时读取两个当前值。
+
+画面保持显示器纵横比并居中显示，剩余区域为黑边。`accept_pointer=True`时，画面区域内的激光移动、扳机按下与松开、拖拽和滚动会操作对应Windows显示器。`accept_keyboard=True`时，点击控件可获得焦点并按属性唤起输入区。两个输入组件开关均关闭时，控件仍可聚焦并接收实体键盘按键。聚焦期间修改开关时，SDK排空原路径并更新输入区。按键和IME提交转发给Windows前台应用。失焦、禁用、隐藏、关闭`accept_keyboard`或关闭窗口时，释放已转发的按键。
+
+服务托管时，Helper通过`inject_pointer`和`inject_keyboard`在活动输入桌面执行输入。Engine通过`screen_pointer_input`和`screen_keyboard_input`接收SDK请求。[Engine输入协议](../engine.md#操作显示器指针screen_pointer_input)
 
 ### 4.15.图标工具栏与悬停提示
 
@@ -1109,6 +1153,7 @@ button_ok.on_click -= button_ok_click
 |`fill_rounded_rectangle(rectangle, radius_x: float, radius_y: float, color: int) -> None`|填充圆角矩形|
 |`outline_rounded_rectangle(rectangle, radius_x: float, radius_y: float, color: int, thickness: float = 1.0) -> None`|绘制圆角矩形边框|
 |`draw_text(value: str, font: font, rectangle, color: int, center: bool = False) -> None`|绘制文字，`center=True`居中|
+|`draw_rich_text(value, font, rectangle, color, multiline=False, horizontal_alignment=horizontal_alignment.left, vertical_alignment=vertical_alignment.center)`|用给定的默认字体、默认前景色和对齐方式绘制一组`rich_text`片段|
 |`measure(text: str, font: font) -> float`|测量文字宽度|
 |`draw_image(image: drawing_image, rectangle, opacity: float = 1.0) -> None`|将图像绘制到目标矩形|
 |`draw_screen(screen_id: int, rectangle) -> None`|绘制指定显示器的实时画面|
@@ -1235,9 +1280,9 @@ class meter_control(control):
 
 输入矩形使用窗口逻辑坐标，表示文本编辑区域。关联窗口须为当前可交互的普通应用窗口；layout/IME会话及辅助窗口不能开启应用输入区。`completion`为`Callable[[bool], None]`或`None`，接收操作是否成功；请求发出后继续运行应用循环处理完成通知。已显示的窗口即使隐藏也仍可使`run(application_name)`继续运行；应用结束时关闭窗口。
 
-可编辑文本控件的焦点变化会由控件框架协调输入界面；应用需要自定义输入区域时使用上述函数。引擎按当前窗口路由键盘，窗口内部焦点由控件框架分发。`Pause`切换物理键盘拦截模式，只有编辑区需要显示虚拟键盘和IME界面。
+可编辑文本控件的焦点变化会由控件框架协调输入界面；应用需要自定义输入区域时使用上述函数。引擎按当前窗口路由键盘，窗口内部焦点由控件框架分发。`Pause`切换实体键盘拦截模式。可编辑文本控件聚焦时启用虚拟键盘和IME，`screen`按自身属性启用输入组件。
 
-激活编辑控件后，输入区下方的辅助输入条显示语言、IME名称和“输入法切换”按钮。点击按钮后先收起输入界面，再打开模态选择对话框：layout列表独立选择，语言列表用于过滤IME列表。对话框保留各语言的暂选，点击“确定”应用选择，也可将选中的IME设为默认项。取消会放弃暂选，关闭后返回原编辑控件。实体键盘模式且存在有效当前窗口时，`Alt+Shift`切换语言并恢复该语言上次使用的IME，`Ctrl+Shift`在当前语言内切换IME。
+聚焦启用了IME的控件后，辅助输入条显示语言、IME名称和“输入法切换”按钮。点击按钮后先收起输入界面，再打开模态选择对话框：layout列表独立选择，语言列表用于过滤IME列表。对话框保留各语言的暂选，点击“确定”应用选择，也可将选中的IME设为默认项。取消会放弃暂选，关闭后返回原焦点控件。实体键盘模式且存在有效当前窗口时，`Alt+Shift`切换语言并恢复该语言上次使用的IME，`Ctrl+Shift`在当前语言内切换IME。
 
 窗口显示期间，SDK将本进程的Ctrl+C作为界面快捷键处理。最后一个显示窗口关闭后恢复控制台处理。Ctrl+Break沿用控制台行为。
 
@@ -1267,7 +1312,11 @@ python my_vr_app.py --easyvrui-host=192.0.2.10 --easyvrui-port=49537 --easyvrui-
 |签名|用途|
 |---|---|
 |`read_application_entry(manifest_path: str \| Path, language: str = "") -> application_entry`|读取清单，按指定语言选择名称。语言为空时采用系统语言，缺失匹配项时回退`en`|
-|`launch_application(manifest_path: str, extra_argument_list: Sequence[str] \| None = None) -> int`|读取`.easyvrui`清单并在本机启动该应用，返回新进程PID；`extra_argument_list`追加到清单声明的参数之后。清单缺失或启动失败抛出异常|
+|`launch_application(manifest_path: str \| os.PathLike, extra_argument_list: list[str] \| None = None, run_as_administrator: bool = False) -> int`|按清单启动本机进程并返回PID。管理员要求来自最后一个参数或清单，额外参数追加到清单参数之后。|
+|`get_is_administrator() -> bool`|返回当前进程是否以High Integrity运行。普通权限进程请求管理员启动时抛出`engine_error`，错误键为`error_key.administrator_privilege_required`。管理员进程启动普通目标时使用普通令牌。|
+|`open_system_path(path: str \| os.PathLike, run_as_administrator: bool = False) -> None`|用Windows Shell打开路径，显式管理员参数和文件声明的权限均参与预检。|
+|`get_system_path_requires_administrator(path: str \| os.PathLike) -> bool`|读取清单权限、PE内嵌`requireAdministrator`或快捷方式中的管理员标志及目标属性。|
+|`get_file_icon(path: str \| os.PathLike, size: int = 48, include_administrator_badge: bool = True) -> drawing_image \| None`|按1至256像素返回正方形图标。清单图标等比居中，普通文件使用Shell图标。读取不到清单图标时返回`None`。|
 |`get_application_snapshot_list() -> list[application_snapshot]`|查询引擎返回的会话快照列表|
 |`terminate_application(session_id: int) -> bool`|结束目标会话对应的进程，返回引擎给出的操作结果|
 |`close_application_window(session_id: int, window_id: int) -> bool`|请求目标会话正常关闭指定窗口，返回事件是否送达|
@@ -1337,7 +1386,11 @@ python my_vr_app.py --easyvrui-host=192.0.2.10 --easyvrui-port=49537 --easyvrui-
 |`messagebox_button_set`|`ok=0`、`ok_cancel=1`、`abort_retry_ignore=2`、`yes_no_cancel=3`、`yes_no=4`、`retry_cancel=5`|
 |`dialog_result`|`none=0`、`ok=1`、`cancel=2`、`abort=3`、`retry=4`、`ignore=5`、`yes=6`、`no=7`|
 
+`inputbox`显示后自动聚焦文本框并选中预填内容。
+
 ### 9.1.文件对话框
+
+打开和保存对话框显示后自动聚焦文件名输入框，并选中预填文件名的主名。
 
 ```python
 file_open_dialog(title = "", initial_directory = None, initial_filename = "", filter_list = [], filter_index = 0, multi_select = False, confirm_text = "", owner = None, directory_changed = None, filter_changed = None)
@@ -1592,6 +1645,10 @@ ime_english.run()
 |`splitter`|`orientation`|读写|
 |`splitter`|`split_position`|读写|
 |`screen`|`screen_id`|读写|
+|`screen`|`accept_pointer`|读写|
+|`screen`|`accept_keyboard`|读写|
+|`screen`|`enable_virtual_keyboard`|读写|
+|`screen`|`enable_ime`|读写|
 |`grid`|`selection_mode`|读写|
 |`grid`|`multi_select`|读写|
 |`grid`|`row_height`|读写|

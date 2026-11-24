@@ -29,7 +29,7 @@ namespace easyvrui
         const auto &direction = window::ROTATION_HANDLE_DIRECTION_LIST[*capture.rotation_handle];
         double width = static_cast<double>(initial.rectangle.width);
         double height = static_cast<double>(initial.rectangle.height);
-        double unit = capture.physical_width / width;
+        double unit = capture.physical_width / static_cast<double>(initial.surface.width);
         auto delta = initial.anchor.rotation.get_inverse().rotate(reference.get_inverse().transform_point(point) - initial.point);
 
         if((unit <= 0.0) || (!isfinite(delta.x) || !isfinite(delta.y)))
@@ -45,24 +45,29 @@ namespace easyvrui
         };
 
         constexpr double FULL_ARC = 2.0 * numbers::pi_v<double>;
-        const double MINIMUM = static_cast<double>(window::ROTATION_HANDLE_MINIMUM_SIZE);
+        const double MINIMUM_WIDTH = min(width, static_cast<double>(window::ROTATION_HANDLE_MINIMUM_SIZE));
+        const double MINIMUM_HEIGHT = min(height, static_cast<double>(window::ROTATION_HANDLE_MINIMUM_SIZE));
         const double REPRESENTABLE_SIZE = nextafter(static_cast<double>(numeric_limits<uint64_t>::max()), 0.0);
-        double width_limit = min(REPRESENTABLE_SIZE, (numeric_limits<double>::max() / scale) * render_style::LOGICAL_PIXELS_PER_METER);
-        double height_limit = width_limit;
+        auto surface = item.get_surface_rectangle();
+        uint64_t extra_width = surface.width - item.get_rect().width;
+        uint64_t extra_height = surface.height - item.get_rect().height;
+        double surface_limit = min(REPRESENTABLE_SIZE, (numeric_limits<double>::max() / scale) * render_style::LOGICAL_PIXELS_PER_METER);
+        double width_limit = floor(surface_limit - static_cast<double>(extra_width));
+        double height_limit = floor(surface_limit - static_cast<double>(extra_height));
         double curvature = item.get_curvature();
 
         if(curvature > 0.0)
         {
             double arc_limit = ((nextafter(FULL_ARC, 0.0) / curvature) / scale) * render_style::LOGICAL_PIXELS_PER_METER;
-            width_limit = floor(min(width_limit, arc_limit));
+            width_limit = floor(min(width_limit, arc_limit - static_cast<double>(extra_width)));
 
-            while((width_limit >= MINIMUM) && ((curvature * physical_length(static_cast<uint64_t>(width_limit))) >= FULL_ARC))
+            while((width_limit >= MINIMUM_WIDTH) && ((curvature * physical_length(static_cast<uint64_t>(width_limit) + extra_width)) >= FULL_ARC))
             {
                 width_limit = floor(nextafter(width_limit, 0.0));
             }
         }
 
-        if((width_limit < MINIMUM) || (height_limit < MINIMUM))
+        if((width_limit < MINIMUM_WIDTH) || (height_limit < MINIMUM_HEIGHT))
         {
             return;
         }
@@ -74,7 +79,7 @@ namespace easyvrui
         {
             double diagonal = hypot(width, height);
             double projection = (delta.x * ((direction.x * width) / diagonal)) + (delta.y * ((direction.y * height) / diagonal));
-            double minimum_factor = max(MINIMUM / width, MINIMUM / height);
+            double minimum_factor = max(MINIMUM_WIDTH / width, MINIMUM_HEIGHT / height);
             double maximum_factor = min(width_limit / width, height_limit / height);
 
             if(maximum_factor < minimum_factor)
@@ -92,10 +97,10 @@ namespace easyvrui
             next_height += (direction.y * delta.y) / unit;
         }
 
-        auto requested_width = static_cast<uint64_t>(clamp(round(next_width), MINIMUM, width_limit));
-        auto requested_height = static_cast<uint64_t>(clamp(round(next_height), MINIMUM, height_limit));
+        auto requested_width = static_cast<uint64_t>(clamp(round(next_width), MINIMUM_WIDTH, width_limit));
+        auto requested_height = static_cast<uint64_t>(clamp(round(next_height), MINIMUM_HEIGHT, height_limit));
 
-        if(!isfinite(physical_length(requested_height)) || !isfinite(physical_length(requested_width)))
+        if(!isfinite(physical_length(requested_height + extra_height)) || !isfinite(physical_length(requested_width + extra_width)))
         {
             return;
         }
@@ -125,7 +130,7 @@ namespace easyvrui
 
         // The window transform starts at the top-left of the planar bounds.
         // Match the point on the opposite edge of the actual curved surface.
-        auto previous = fixed_point(capture.physical_width, height * unit, capture.curvature);
+        auto previous = fixed_point(capture.physical_width, static_cast<double>(initial.surface.height) * unit, capture.curvature);
         auto current = fixed_point(item.get_physical_width(), item.get_physical_height(), item.get_curvature());
         auto position = initial.anchor.position + initial.anchor.rotation.rotate(previous - current);
 

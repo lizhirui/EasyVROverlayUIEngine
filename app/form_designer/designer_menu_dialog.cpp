@@ -1,4 +1,5 @@
 #include "designer_menu_dialog.h"
+#include "designer_dialog_layout.h"
 #include "design_property_map.h"
 #include "application_support.h"
 #include "designer_error.h"
@@ -789,10 +790,12 @@ designer_menu_dialog::designer_menu_dialog(const u32string &name) : designer_men
     }
 
     refresh_editor();
+    bind_designer_dialog_layout(*this, std::array{button_add.get(), button_insert.get(), button_remove.get(), button_confirm.get(), button_cancel.get()}, nullptr);
 }
 
 designer_menu_dialog::~designer_menu_dialog()
 {
+    on_size_changed.clear();
     lifetime.reset();
     listbox_menu->on_selection_changed.clear();
     textbox_name->on_text_changed.clear();

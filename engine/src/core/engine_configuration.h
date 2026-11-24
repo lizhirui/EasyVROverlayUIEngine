@@ -33,12 +33,14 @@ class engine_configuration
         std::vector<input_provider_configuration_t> provider_list;
         std::filesystem::path desktop_executable;
         std::vector<std::u32string> desktop_argument_list;
+        bool desktop_run_as_administrator = false;
 
     public:
-        explicit engine_configuration(const std::filesystem::path &path);
+        explicit engine_configuration(const std::filesystem::path &path, bool persist_default = true);
         uint16_t get_ipc_service_port() const;
         const string &get_access_credential() const;
         const std::vector<input_provider_configuration_t> &get_input_provider_list() const;
         const std::filesystem::path &get_desktop_executable() const;
         const std::vector<std::u32string> &get_desktop_argument_list() const;
+        bool get_desktop_run_as_administrator() const;
 };

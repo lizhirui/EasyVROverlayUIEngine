@@ -534,19 +534,24 @@ namespace easyvrui
 
     void ui_runtime::show_input_ui(window &item, const rectangle_t &rectangle, reply completion)
     {
+        send_input_ui(item, rectangle, {true, true}, move(completion));
+    }
+
+    void ui_runtime::send_input_ui(window &item, const rectangle_t &rectangle, input_capability_t capability, reply completion)
+    {
         REQUIRE((!component_session && !item.get_auxiliary()) && (state->input_selector.surface.get() != &item), error_key_t::invalid_input_provider_role);
         uint64_t id = get_id(item);
         REQUIRE((state->route_window == id) && is_interactable(item), error_key_t::window_activation_failed);
 
         if(input_hide_pending)
         {
-            hide_input_ui([this, id, rectangle, completion = move(completion)](const json &response) mutable
+            hide_input_ui([this, id, rectangle, capability, completion = move(completion)](const json &response) mutable
             {
                 auto current = get_window_by_id(id);
 
                 if((response.value(get_response_key(response_key_t::ok), false) && current) && (state->route_window == id))
                 {
-                    show_input_ui(*current, rectangle, move(completion));
+                    send_input_ui(*current, rectangle, capability, move(completion));
                 }
                 else if(completion)
                 {
@@ -561,7 +566,7 @@ namespace easyvrui
         json area{{get_common_key(common_key_t::left), rectangle.left}, {get_common_key(common_key_t::top), rectangle.top}, {get_common_key(common_key_t::width), rectangle.width}, {get_common_key(common_key_t::height), rectangle.height}};
         input_show_pending = true;
 
-        state->service.send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::show_input_ui)}, {get_common_key(common_key_t::window), id}, {get_common_key(common_key_t::rectangle), area}}, [this, id, area, completion = move(completion)](const json &response)
+        state->service.send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::show_input_ui)}, {get_common_key(common_key_t::window), id}, {get_common_key(common_key_t::rectangle), area}, {get_common_key(common_key_t::enable_virtual_keyboard), capability.virtual_keyboard}, {get_common_key(common_key_t::enable_ime), capability.ime}}, [this, id, area, capability, completion = move(completion)](const json &response)
         {
             input_show_pending = false;
 
@@ -571,8 +576,9 @@ namespace easyvrui
                 input_window = id;
                 input_control = state->window_focus_map[id];
                 state->input_rectangle = area;
+                state->applied_input_capability = capability;
             }
-            else if(!response.value(get_response_key(response_key_t::ok), false))
+            else if(state->route_window == id)
             {
                 input_ui_requested = false;
             }
@@ -596,11 +602,22 @@ namespace easyvrui
 
         while(current != nullptr)
         {
-            auto clip = get_absolute_rect(*current);
-            left = max(left, static_cast<double>(clip.left));
-            top = max(top, static_cast<double>(clip.top));
-            right = min(right, static_cast<double>(clip.left) + static_cast<double>(clip.width));
-            bottom = min(bottom, static_cast<double>(clip.top) + static_cast<double>(clip.height));
+            render_rectangle_t clip;
+
+            if(auto surface = dynamic_cast<const window *>(current))
+            {
+                clip = surface->get_client_rectangle();
+            }
+            else
+            {
+                auto bounds = get_absolute_rect(*current);
+                clip = {static_cast<double>(bounds.left), static_cast<double>(bounds.top), static_cast<double>(bounds.width), static_cast<double>(bounds.height)};
+            }
+
+            left = max(left, clip.left);
+            top = max(top, clip.top);
+            right = min(right, clip.left + clip.width);
+            bottom = min(bottom, clip.top + clip.height);
             current = dynamic_cast<const control *>(current->get_parent());
         }
 
@@ -609,6 +626,39 @@ namespace easyvrui
         uint64_t input_right = convert_to_coordinate(floor(right));
         uint64_t input_bottom = convert_to_coordinate(floor(bottom));
         return rectangle_t{input_left, input_top, input_right - min(input_right, input_left), input_bottom - min(input_bottom, input_top)};
+    }
+
+    bool ui_runtime::can_open_input_ui(const control *item)
+    {
+        auto capability = get_input_capability(item);
+        return capability.virtual_keyboard || capability.ime;
+    }
+
+    ui_runtime::input_capability_t ui_runtime::get_input_capability(const control *item)
+    {
+        if(auto view = dynamic_cast<const screen *>(item))
+        {
+            bool accepts_keyboard = view->get_accept_keyboard();
+            return {accepts_keyboard && view->get_enable_virtual_keyboard(), accepts_keyboard && view->get_enable_ime()};
+        }
+
+        auto editor = item ? item->get_editor() : nullptr;
+        bool editable = editor && !editor->get_read_only();
+        return {editable, editable};
+    }
+
+    void ui_runtime::sync_input_ui(const screen &item)
+    {
+        auto selected = state->window_focus_map.find(state->route_window);
+
+        if(!state->input_selector.surface && ((selected != state->window_focus_map.end()) && (get_widget(selected->second).get() == &item)))
+        {
+            input_ui_requested = can_open_input_ui(&item);
+        }
+
+        sync_input_selector();
+        sync_input_ui();
+        sync_input_bar();
     }
 
     void ui_runtime::sync_input_ui()
@@ -620,10 +670,10 @@ namespace easyvrui
 
         auto found_focus = state->window_focus_map.find(state->route_window);
         auto input = get_widget((found_focus == state->window_focus_map.end()) ? uint64_t{} : found_focus->second);
-        auto editor = input ? input->get_editor() : nullptr;
         auto owner = input ? get_owning_window(*input) : nullptr;
+        auto capability = get_input_capability(input.get());
 
-        if((((((!input || !editor) || editor->get_read_only()) || !owner) || owner->get_auxiliary()) || (state->route_window != get_id(*owner))) || !is_interactable(*input))
+        if((((!capability.virtual_keyboard && !capability.ime) || !owner) || owner->get_auxiliary()) || ((state->route_window != get_id(*owner)) || !is_interactable(*input)))
         {
             if(input_ui_open)
             {
@@ -647,9 +697,32 @@ namespace easyvrui
 
         json area{{get_common_key(common_key_t::left), rectangle.left}, {get_common_key(common_key_t::top), rectangle.top}, {get_common_key(common_key_t::width), rectangle.width}, {get_common_key(common_key_t::height), rectangle.height}};
 
-        if(input_ui_requested && ((!input_ui_open || (state->input_rectangle != area)) || (input_control != get_id(*input))))
+        if(input_ui_requested && ((!input_ui_open || (state->input_rectangle != area)) || ((input_control != get_id(*input)) || (state->applied_input_capability != capability))))
         {
-            show_input_ui(*owner, rectangle);
+            send_input_ui(*owner, rectangle, capability, [this, id = get_id(*owner), capability](const json &response)
+            {
+                if(state->route_window != id)
+                {
+                    return;
+                }
+
+                if(response.value(get_response_key(response_key_t::ok), false))
+                {
+                    sync_input_ui();
+                }
+                else if(!input_hide_pending)
+                {
+                    auto current = get_widget(state->window_focus_map[id]);
+
+                    if(get_input_capability(current.get()) != capability)
+                    {
+                        input_ui_requested = can_open_input_ui(current.get());
+                        sync_input_ui();
+                    }
+                }
+
+                sync_input_bar();
+            });
         }
     }
 
@@ -777,6 +850,12 @@ namespace easyvrui
             {
                 uint64_t screen_id = message.at(get_common_key(common_key_t::screen_id)).get<uint64_t>();
                 bool available = message.at(get_common_key(common_key_t::available)).get<bool>();
+                uint64_t width = message.value(get_common_key(common_key_t::width), uint64_t{});
+                uint64_t height = message.value(get_common_key(common_key_t::height), uint64_t{});
+                double capture_rate = message.at(get_common_key(common_key_t::capture_frame_rate)).get<double>();
+                double render_rate = message.at(get_common_key(common_key_t::render_frame_rate)).get<double>();
+                REQUIRE((isfinite(capture_rate) && (capture_rate >= 0.0)) && (isfinite(render_rate) && (render_rate >= 0.0)), error_key_t::number_required);
+                vector<uint64_t> target_id_list;
 
                 for(control *child : get_descendant_list(*owner))
                 {
@@ -784,7 +863,17 @@ namespace easyvrui
 
                     if((target != nullptr) && (target->get_screen_id() == screen_id))
                     {
-                        target->update_capture_state(available);
+                        target_id_list.push_back(target->get_id());
+                    }
+                }
+
+                for(uint64_t target_id : target_id_list)
+                {
+                    auto target = dynamic_pointer_cast<screen>(get_widget(target_id));
+
+                    if(((target && (target->get_screen_id() == screen_id)) && target->get_visible()) && (get_owning_window(*target) == owner))
+                    {
+                        target->update_capture_state(available, width, height, capture_rate, render_rate);
                     }
                 }
             }
@@ -869,6 +958,7 @@ namespace easyvrui
             auto joystick = message.value(get_common_key(common_key_t::joystick), json::object());
             input.joystick_x = static_cast<uint64_t>(clamp(joystick.value(get_common_key(common_key_t::x), implementation::controller_input_state_t::JOYSTICK_NEUTRAL), int64_t{0}, implementation::controller_input_state_t::JOYSTICK_MAXIMUM));
             input.joystick_y = static_cast<uint64_t>(clamp(joystick.value(get_common_key(common_key_t::y), implementation::controller_input_state_t::JOYSTICK_NEUTRAL), int64_t{0}, implementation::controller_input_state_t::JOYSTICK_MAXIMUM));
+            input.wheel_managed = message.contains("scroll");
             input.joystick_pressed = joystick.value(get_common_key(common_key_t::pressed), false);
             auto previous_input = state->controller_input_map.find(hand);
             bool input_changed = (previous_input == state->controller_input_map.end()) || (previous_input->second != input);
@@ -893,7 +983,7 @@ namespace easyvrui
                 }
             }
 
-            if(message.contains("scroll"))
+            if(input.wheel_managed)
             {
                 handle_pointer_scroll(hand, message.at("scroll").get<int32_t>());
             }
@@ -919,10 +1009,16 @@ namespace easyvrui
 
                 state->physical_keyboard = physical;
                 input_ui_open = open;
-                input_ui_requested = input_ui_open;
+
+                if(!input_hide_pending && !input_show_pending)
+                {
+                    input_ui_requested = open;
+                }
+
                 input_window = input_ui_open ? id : uint64_t{};
                 input_control = input_ui_open ? state->window_focus_map[id] : uint64_t{};
                 state->input_rectangle = message.value(get_common_key(common_key_t::rectangle), json(nullptr));
+                state->applied_input_capability = open ? input_capability_t{message.value(get_common_key(common_key_t::enable_virtual_keyboard), true), message.value(get_common_key(common_key_t::enable_ime), true)} : input_capability_t{};
 
                 if(message.contains(get_common_key(common_key_t::provider_list)))
                 {
@@ -1032,7 +1128,7 @@ namespace easyvrui
 
             state->route_window = id;
             auto selected = get_widget(state->window_focus_map[id]);
-            uint64_t target = ((selected && (get_owning_window(*selected) == owner)) && is_interactable(*selected)) ? get_id(*selected) : uint64_t{};
+            uint64_t target = (((selected && (get_owning_window(*selected) == owner)) && is_interactable(*selected)) && selected->is_focusable()) ? get_id(*selected) : uint64_t{};
             apply_window_focus(id, target, true);
             activate(id);
             sync_input_ui();
@@ -1064,7 +1160,7 @@ namespace easyvrui
         {
             if(type == event_type_key_t::key_down)
             {
-                handle_key_input(key, shift, ctrl, input_ui_open ? u32string{} : text, alt, meta);
+                handle_key_input(key, shift, ctrl, (input_ui_open && state->applied_input_capability.ime) ? u32string{} : text, alt, meta);
             }
             else if(type == event_type_key_t::key_up)
             {
@@ -1322,7 +1418,8 @@ namespace easyvrui
                 bool caret = (focused_editor && (owner && (get_id(*owner) == id))) ? blink : false;
                 const auto &reference = item->get_reference_object();
                 auto reference_name = get_reference_object_name(reference);
-                json metadata{{get_common_key(common_key_t::width), item->get_rect().width}, {get_common_key(common_key_t::height), item->get_rect().height}, {get_common_key(common_key_t::physical_scale), item->get_physical_scale()}, {get_common_key(common_key_t::curvature), item->get_curvature()}, {get_common_key(common_key_t::visible), item->get_visible()}, {get_common_key(common_key_t::enabled), item->get_enabled() && !blocked}, {get_common_key(common_key_t::auxiliary), item->get_auxiliary()}, {get_common_key(common_key_t::name), convert_u32str_to_str(item->get_name())}, {get_common_key(common_key_t::title), convert_u32str_to_str(item->get_title())}, {get_common_key(common_key_t::position), encode_vec3(item->get_position())}, {get_common_key(common_key_t::rotation), encode_vec3(item->get_rotation())}, {get_common_key(common_key_t::reference), convert_u32str_to_str(reference_name)}};
+                auto surface = item->get_surface_rectangle();
+                json metadata{{get_common_key(common_key_t::width), surface.width}, {get_common_key(common_key_t::height), surface.height}, {get_common_key(common_key_t::physical_scale), item->get_physical_scale()}, {get_common_key(common_key_t::curvature), item->get_curvature()}, {get_common_key(common_key_t::visible), item->get_visible()}, {get_common_key(common_key_t::enabled), item->get_enabled() && !blocked}, {get_common_key(common_key_t::auxiliary), item->get_auxiliary()}, {get_common_key(common_key_t::name), convert_u32str_to_str(item->get_name())}, {get_common_key(common_key_t::title), convert_u32str_to_str(item->get_title())}, {get_common_key(common_key_t::position), encode_vec3(item->get_position())}, {get_common_key(common_key_t::rotation), encode_vec3(item->get_rotation())}, {get_common_key(common_key_t::reference), convert_u32str_to_str(reference_name)}};
                 json metadata_delta = json::object();
 
                 for(auto iterator = metadata.begin();iterator != metadata.end();iterator++)

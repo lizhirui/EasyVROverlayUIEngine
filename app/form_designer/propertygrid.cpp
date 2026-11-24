@@ -403,6 +403,28 @@ grid_value_t propertygrid::read_cell_value(uint64_t row, uint64_t column) const
         return language.get_text(U"mixed_value");
     }
 
+    if(read_only_source)
+    {
+        if(auto run_list = get_if<vector<rich_text_t>>(&item.value))
+        {
+            static constexpr size_t PREVIEW_LENGTH = 80u;
+            u32string preview;
+
+            for(const auto &run : *run_list)
+            {
+                size_t available = PREVIEW_LENGTH - preview.size();
+                preview.append(run.text, 0u, available);
+
+                if(run.text.size() > available)
+                {
+                    return preview + U"…";
+                }
+            }
+
+            return preview;
+        }
+    }
+
     auto value = get_raw_value(item);
 
     if(!read_only_source && (get_is_action_row(static_cast<size_t>(row)) && !get_is_color_row(static_cast<size_t>(row))))
@@ -423,6 +445,16 @@ grid_value_t propertygrid::read_cell_value(uint64_t row, uint64_t column) const
         if(face.italic)
         {
             result += U" · " + language.get_text(U"font_italic");
+        }
+
+        if(face.underline)
+        {
+            result += U" · " + language.get_text(U"font_underline");
+        }
+
+        if(face.strikethrough)
+        {
+            result += U" · " + language.get_text(U"font_strikethrough");
         }
 
         return result;

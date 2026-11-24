@@ -1,4 +1,5 @@
 #include "designer_image_dialog.h"
+#include "designer_dialog_layout.h"
 #include "application_support.h"
 #include <easyvrui.h>
 #include <cstddef>
@@ -145,17 +146,7 @@ void designer_image_dialog::update_mode()
     bool icon_mode = mode == designer_image_dialog_mode_t::icon;
     set_title(language.get_text(icon_mode ? U"icon_dialog_title" : U"image_dialog_title"));
     button_icon_default->set_visible(icon_mode);
-    auto confirm = confirm_rectangle;
-    auto cancel = cancel_rectangle;
-
-    if(!icon_mode)
-    {
-        confirm.left = button_icon_default->get_rect().left;
-        cancel.left = confirm_rectangle.left;
-    }
-
-    button_confirm->set_rect(confirm);
-    button_cancel->set_rect(cancel);
+    layout();
 }
 
 designer_image_dialog::designer_image_dialog(const u32string &name) : designer_image_dialog_ui(name)
@@ -165,14 +156,16 @@ designer_image_dialog::designer_image_dialog(const u32string &name) : designer_i
     bind_action(U"icon_default");
     bind_action(U"confirm");
     bind_action(U"cancel");
-    confirm_rectangle = button_confirm->get_rect();
-    cancel_rectangle = button_cancel->get_rect();
+    label_dimension->set_multiline(true);
+    layout = bind_designer_dialog_layout(*this, std::array{button_image_replace.get(), button_image_clear.get(), button_icon_default.get(), button_confirm.get(), button_cancel.get()});
     update_mode();
     restore_default_icon();
 }
 
 designer_image_dialog::~designer_image_dialog()
 {
+    on_size_changed.clear();
+
     for(const auto &action : {button_image_replace, button_image_clear, button_icon_default, button_confirm, button_cancel})
     {
         action->on_click.clear();

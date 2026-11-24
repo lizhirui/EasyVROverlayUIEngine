@@ -14,6 +14,7 @@ class python_control_registration
         static void bind_panel(pybind11::module_ &module);
         static void bind_tabpage(pybind11::module_ &module);
         static void bind_label(pybind11::module_ &module);
+        static void bind_rich_label(pybind11::module_ &module);
         static void bind_button(pybind11::module_ &module);
         static void bind_textbox(pybind11::module_ &module);
         static void bind_combobox(pybind11::module_ &module);

@@ -63,6 +63,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API void outline(const render_rectangle_t &rectangle, uint32_t color, double thickness) override;
             ENGINE_INTERFACE_API void draw_line(double x1, double y1, double x2, double y2, uint32_t color, double thickness) override;
             ENGINE_INTERFACE_API void draw_text(const std::u32string &value, const font_t &face, const render_rectangle_t &rectangle, uint32_t color, bool center) override;
+            void draw_rich_text(const std::vector<rich_text_t> &value, const font_t &font, const render_rectangle_t &rectangle, uint32_t color, bool multiline, horizontal_alignment_t horizontal, vertical_alignment_t vertical) override;
             ENGINE_INTERFACE_API void push_clip(const render_rectangle_t &rectangle) override;
             ENGINE_INTERFACE_API void pop_clip() override;
             ENGINE_INTERFACE_API void render_control_list(const window &item) override;

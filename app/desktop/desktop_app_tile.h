@@ -27,6 +27,7 @@ class desktop_app_tile : public easyvrui::button
         easyvrui::font_t icon_font{U"Segoe UI", 30u, true, false};
         bool user_application;
         bool removal_mode = false;
+        bool administrator_badge = false;
 
     protected:
         void render(easyvrui::render_context &context) const override;
@@ -36,4 +37,5 @@ class desktop_app_tile : public easyvrui::button
         virtual void set_icon_source(std::shared_ptr<const drawing_image> value);
         virtual void set_icon_color(uint32_t value);
         virtual void set_removal_mode(bool value);
+        void set_administrator_badge(bool value);
 };

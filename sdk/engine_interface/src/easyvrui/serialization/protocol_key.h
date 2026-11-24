@@ -47,6 +47,7 @@ namespace easyvrui
         window_count,
         window_list,
         active,
+        action,
         available,
         alt,
         alt_tap,
@@ -68,6 +69,7 @@ namespace easyvrui
         frame_map,
         hand,
         height,
+        horizontal,
         id,
         ipc_service_port,
         key,
@@ -85,13 +87,18 @@ namespace easyvrui
         owner_created,
         owner_process_id,
         physical,
+        enable_virtual_keyboard,
+        enable_ime,
         physical_scale,
         position,
         process_id,
         reference,
         reference_map,
         rotation,
+        scan_code,
         screen_id,
+        capture_frame_rate,
+        render_frame_rate,
         server_nonce,
         session_id,
         target_session_id,
@@ -123,7 +130,8 @@ namespace easyvrui
         lock_anchor_x,
         lock_anchor_y,
         startup_position,
-        startup_owner
+        startup_owner,
+        steps
     };
 
     ENGINE_INTERFACE_API std::string_view get_common_key(common_key_t value);
@@ -143,6 +151,8 @@ namespace easyvrui
         ping,
         pointer_capture,
         pointer_release,
+        screen_pointer_input,
+        screen_keyboard_input,
         present,
         settings_get,
         settings_set,

@@ -166,7 +166,7 @@ namespace easyvrui
 
     void ui_runtime::set_window_physical_width(window &item, double physical_width)
     {
-        double logical_width = static_cast<double>(item.get_rect().width);
+        double logical_width = static_cast<double>(item.get_surface_rectangle().width);
         double scale = (max(MINIMUM_RESIZE_PHYSICAL_WIDTH, physical_width) * render_style::LOGICAL_PIXELS_PER_METER) / logical_width;
         double next_width = (logical_width / render_style::LOGICAL_PIXELS_PER_METER) * scale;
         double maximum_curvature = get_maximum_handle_curvature(next_width);
@@ -220,7 +220,7 @@ namespace easyvrui
 
             if(!isfinite(next_width))
             {
-                double aspect = static_cast<double>(item->get_rect().height) / static_cast<double>(item->get_rect().width);
+                double aspect = item->get_physical_height() / item->get_physical_width();
                 next_width = nextafter(numeric_limits<double>::max() / max(render_style::LOGICAL_PIXELS_PER_METER, aspect), 0.0);
             }
 
@@ -238,7 +238,7 @@ namespace easyvrui
     {
         auto found = state->controller_input_map.find(hand);
 
-        if((found == state->controller_input_map.end()) || (found->second.trigger || found->second.grip))
+        if((found == state->controller_input_map.end()) || ((found->second.trigger || found->second.grip) || found->second.wheel_managed))
         {
             return 0.0;
         }
@@ -257,11 +257,11 @@ namespace easyvrui
         return ((delta > 0) ? -magnitude : magnitude) * JOYSTICK_SCROLL_MAXIMUM_SPEED;
     }
 
-    shared_ptr<control> ui_runtime::get_pointer_scroll_target(const u32string &hand) const
+    shared_ptr<control> ui_runtime::get_pointer_scroll_target(const u32string &hand, double speed) const
     {
         const auto &pointer = pointer_map.at(hand);
 
-        if(((pointer.capture || !pointer.hover) || pointer.hover->blocked) || (get_pointer_scroll_speed(hand) == 0.0))
+        if(((pointer.capture || !pointer.hover) || pointer.hover->blocked) || (speed == 0.0))
         {
             return nullptr;
         }
@@ -278,7 +278,6 @@ namespace easyvrui
             uint64_t count = static_cast<uint64_t>(list->get_item_list().get_size());
             uint64_t visible = get_visible_row_count(*list);
             uint64_t maximum = (count > visible) ? (count - visible) : uint64_t{0u};
-            double speed = get_pointer_scroll_speed(hand);
             bool can_scroll = (speed < 0.0) ? (list->get_scroll_offset() > 0u) : (list->get_scroll_offset() < maximum);
 
             if(list->get_vertical_scrollbar_visible() && can_scroll)
@@ -290,7 +289,6 @@ namespace easyvrui
         if(auto view = dynamic_pointer_cast<listview>(target))
         {
             uint64_t maximum = view->get_maximum_scroll_offset();
-            double speed = get_pointer_scroll_speed(hand);
             bool can_scroll = (speed < 0.0) ? (view->get_scroll_offset() > 0u) : (view->get_scroll_offset() < maximum);
 
             if(view->get_vertical_scrollbar_visible() && can_scroll)
@@ -301,7 +299,6 @@ namespace easyvrui
 
         if(auto tree = dynamic_pointer_cast<treeview>(target))
         {
-            double speed = get_pointer_scroll_speed(hand);
             bool can_scroll = (speed < 0.0) ? (tree->get_scroll_offset() > 0u) : (tree->get_scroll_offset() < tree->get_maximum_scroll_offset());
 
             if(tree->get_vertical_scrollbar_visible() && can_scroll)
@@ -312,7 +309,6 @@ namespace easyvrui
 
         if(auto table = dynamic_pointer_cast<grid>(target); table && table->get_vertical_scrollbar_visible())
         {
-            double speed = get_pointer_scroll_speed(hand);
             bool can_scroll = (speed < 0.0) ? (table->get_scroll_offset() > 0u) : (table->get_scroll_offset() < table->get_maximum_scroll_offset());
 
             if(can_scroll)
@@ -324,7 +320,6 @@ namespace easyvrui
         if(auto field = dynamic_pointer_cast<textbox>(target); (field && field->get_multiline()) && field->get_vertical_scrollbar_visible())
         {
             auto editor = field->get_editor();
-            double speed = get_pointer_scroll_speed(hand);
             bool can_scroll = (speed < 0.0) ? (editor->get_scroll_y() > 0.0) : (editor->get_scroll_y() < editor->get_maximum_scroll_y());
 
             if(can_scroll)
@@ -337,7 +332,6 @@ namespace easyvrui
         {
             uint64_t maximum = custom->get_maximum_scroll_offset();
             uint64_t offset = min(custom->get_scroll_offset(), maximum);
-            double speed = get_pointer_scroll_speed(hand);
 
             if((speed < 0.0) ? (offset > 0u) : (offset < maximum))
             {
@@ -353,7 +347,6 @@ namespace easyvrui
             {
                 uint64_t maximum = panel->get_maximum_vertical_scroll_offset();
                 uint64_t offset = min(panel->get_vertical_scroll_offset(), maximum);
-                double speed = get_pointer_scroll_speed(hand);
                 bool can_scroll = (speed < 0.0) ? (offset > 0u) : (offset < maximum);
 
                 if(can_scroll)
@@ -372,7 +365,7 @@ namespace easyvrui
     {
         for(const auto &hand : {LEFT_HAND_NAME, RIGHT_HAND_NAME})
         {
-            if((get_pointer_handle_speed(hand) != 0.0) || get_pointer_scroll_target(hand))
+            if((get_pointer_handle_speed(hand) != 0.0) || get_pointer_scroll_target(hand, get_pointer_scroll_speed(hand)))
             {
                 return true;
             }
@@ -414,7 +407,8 @@ namespace easyvrui
                 continue;
             }
 
-            auto target = get_pointer_scroll_target(hand);
+            double speed = get_pointer_scroll_speed(hand);
+            auto target = get_pointer_scroll_target(hand, speed);
 
             if(!target)
             {
@@ -434,7 +428,6 @@ namespace easyvrui
 
             double duration = (isfinite(elapsed) && (elapsed > 0.0)) ? elapsed : chrono::duration<double>(now - scroll.updated).count();
             scroll.updated = now;
-            double speed = get_pointer_scroll_speed(hand);
             double distance = speed * clamp(duration, 0.0, JOYSTICK_SCROLL_MAXIMUM_ELAPSED);
             double row_height = 0.0;
 

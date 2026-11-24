@@ -76,14 +76,7 @@ namespace easyvrui
             return false;
         }
 
-        auto editor = input->get_editor();
-
-        if(!editor || editor->get_read_only())
-        {
-            return false;
-        }
-
-        return true;
+        return state->applied_input_capability.ime && get_input_capability(input.get()).ime;
     }
 
     void ui_runtime::release_input_bar(bool clear_provider_list)

@@ -33,7 +33,7 @@ class drawing_buffer
         ENGINE_INTERFACE_API void fill(double left, double top, double width, double height, uint32_t color);
         ENGINE_INTERFACE_API void outline(double left, double top, double width, double height, uint32_t color, double thickness);
         ENGINE_INTERFACE_API void draw_line(double x1, double y1, double x2, double y2, uint32_t color, double thickness);
-        ENGINE_INTERFACE_API void draw_text(std::string_view text, std::string_view family, uint64_t size, bool bold, bool italic, double left, double top, double width, double height, uint32_t color, bool center);
+        ENGINE_INTERFACE_API void draw_text(std::string_view text, std::string_view family, uint64_t size, bool bold, bool italic, double left, double top, double width, double height, uint32_t color, bool center, bool underline = false, bool strikethrough = false);
         ENGINE_INTERFACE_API void push_clip(double left, double top, double width, double height);
         ENGINE_INTERFACE_API void pop_clip();
         ENGINE_INTERFACE_API void fill_ellipse(double center_x, double center_y, double radius_x, double radius_y, uint32_t color);

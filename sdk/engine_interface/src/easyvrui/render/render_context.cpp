@@ -1,4 +1,5 @@
 #include "render_context.h"
+#include "common/value.h"
 #include "common/drawing_validation.h"
 #include "control/control.h"
 #include "control/text_control.h"
@@ -9,6 +10,18 @@
 
 namespace easyvrui
 {
+    void render_context::draw_rich_text(const std::vector<rich_text_t> &value, const font_t &font, const render_rectangle_t &rectangle, uint32_t color, bool, horizontal_alignment_t horizontal, vertical_alignment_t)
+    {
+        u32string text;
+
+        for(const auto &run : value)
+        {
+            text += run.text;
+        }
+
+        draw_text(text, font, rectangle, color, horizontal == horizontal_alignment_t::center);
+    }
+
     using namespace std;
 
     void render_context::render_control(const control &item)

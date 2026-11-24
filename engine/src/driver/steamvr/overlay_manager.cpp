@@ -152,6 +152,7 @@ class overlay_manager::implementation
             overlay_surface_t front;
             overlay_surface_t back;
             vector<overlay_surface_t> back_segment_list;
+            bool submitted = false;
         };
 
         chrono::steady_clock::time_point next_render_retry{};
@@ -159,6 +160,7 @@ class overlay_manager::implementation
         unordered_map<uint64_t, window_surface_t> panel_map;
         unordered_map<u32string, overlay_surface_t> beam_map;
         const quat_t POINTER_PITCH_ROTATION = quat_t::create_from_euler(vec3_t{POINTER_PITCH_DEGREE, 0.0, 0.0});
+        unordered_map<u32string, pointer_pose_state_t> pointer_pose_map;
 
         explicit implementation(vr::IVROverlay *overlay) : overlay(overlay)
         {
@@ -299,11 +301,11 @@ class overlay_manager::implementation
             return result;
         }
 
-        void submit_surface(overlay_surface_t &surface, void *texture, uint64_t generation, bool force = false)
+        bool submit_surface(overlay_surface_t &surface, void *texture, uint64_t generation, bool force = false)
         {
             if((surface.generation == generation) && !force)
             {
-                return;
+                return false;
             }
 
             vr::Texture_t value{texture, vr::TextureType_DirectX, vr::ColorSpace_Gamma};
@@ -315,13 +317,14 @@ class overlay_manager::implementation
             }
 
             surface.generation = generation;
+            return true;
         }
 
-        void render_surface(overlay_surface_t &panel, uint64_t revision, const function<gpu_surface_t &()> &render)
+        bool render_surface(overlay_surface_t &panel, uint64_t revision, const function<gpu_surface_t &()> &render)
         {
             if(panel.failed_revision && ((*panel.failed_revision) == revision))
             {
-                return;
+                return false;
             }
 
             gpu_surface_t *surface = nullptr;
@@ -350,7 +353,7 @@ class overlay_manager::implementation
             }
 
             panel.failed_revision.reset();
-            submit_surface(panel, surface->texture.get(), surface->generation);
+            return submit_surface(panel, surface->texture.get(), surface->generation);
         }
 
         void defer_surface(overlay_surface_t &surface, chrono::steady_clock::time_point now = chrono::steady_clock::now())
@@ -686,6 +689,8 @@ class overlay_manager::implementation
 
         void update_window(window_surface_t &window, const string &key, const string &name, uint64_t revision, double width, const vr::HmdMatrix34_t &transform, const function<gpu_surface_t &()> &render, double curvature = 0.0)
         {
+            window.submitted = false;
+
             if((curvature == 0.0) && window.front.curvature_may_be_applied)
             {
                 destroy_overlay(window.front.handle);
@@ -764,10 +769,12 @@ class overlay_manager::implementation
                         continue;
                     }
 
+                    bool submitted = false;
+
                     update_panel(panel, chrono::steady_clock::now(), [&]()
                     {
                         initialize_surface(panel, backside ? (key + BACK_OVERLAY_SUFFIX) : key, name, false, backside);
-                        render_surface(panel, revision, get_surface);
+                        submitted = render_surface(panel, revision, get_surface);
                     },
 
                     [&]()
@@ -782,8 +789,10 @@ class overlay_manager::implementation
                         if((!was_visible && panel.visible.value_or(false)) && rendered_surface)
                         {
                             panel.generation = 0u;
-                            submit_surface(panel, rendered_surface->texture.get(), rendered_surface->generation, true);
+                            submitted = submit_surface(panel, rendered_surface->texture.get(), rendered_surface->generation, true);
                         }
+
+                        window.submitted = window.submitted || (submitted && panel.visible.value_or(false));
                     });
                 }
                 catch(const graphics_error &error)
@@ -820,11 +829,12 @@ class overlay_manager::implementation
                     auto geometry = get_curve_back_segment(width, curvature, index, window.back_segment_list.size());
                     auto segment_transform = openvr_runtime::get_matrix(get_world_point(transform, geometry.position), get_world_vector(transform, geometry.x_axis), get_world_vector(transform, geometry.y_axis), get_world_vector(transform, geometry.z_axis));
                     vr::VRTextureBounds_t bounds{static_cast<float>(geometry.u_min), 0.0f, static_cast<float>(geometry.u_max), 1.0f};
+                    bool submitted = false;
 
                     update_panel(panel, chrono::steady_clock::now(), [&]()
                     {
                         initialize_surface(panel, ((key + BACK_OVERLAY_SUFFIX) + ".") + to_string(index), name, false);
-                        render_surface(panel, revision, get_surface);
+                        submitted = render_surface(panel, revision, get_surface);
                     },
 
                     [&]()
@@ -840,8 +850,10 @@ class overlay_manager::implementation
                         if((!was_visible && panel.visible.value_or(false)) && rendered_surface)
                         {
                             panel.generation = 0u;
-                            submit_surface(panel, rendered_surface->texture.get(), rendered_surface->generation, true);
+                            submitted = submit_surface(panel, rendered_surface->texture.get(), rendered_surface->generation, true);
                         }
+
+                        window.submitted = window.submitted || (submitted && panel.visible.value_or(false));
                     });
                 }
                 catch(const graphics_error &error)
@@ -975,6 +987,7 @@ void overlay_manager::create_beam_texture()
 
 void overlay_manager::get_tracking(service_runtime &runtime)
 {
+    auto sampled = chrono::steady_clock::now();
     array<vr::TrackedDevicePose_t, vr::k_unMaxTrackedDeviceCount> pose_list{};
     vr.get_system()->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, TRACKING_PREDICTION_SECOND, pose_list.data(), static_cast<uint32_t>(pose_list.size()));
     runtime.update_head_pose(openvr_runtime::create_from_tracking(pose_list[vr::k_unTrackedDeviceIndex_Hmd]));
@@ -989,23 +1002,47 @@ void overlay_manager::get_tracking(service_runtime &runtime)
 
     runtime.publish_tracking();
     quat_t laser_rotation = quat_t::create_from_euler(runtime.laser_rotation_offset);
+    const array HAND_LIST{LEFT_HAND, RIGHT_HAND};
+    array<optional<pose_t>, HAND_LIST.size()> pointer_pose_list;
+    array<bool, HAND_LIST.size()> interacting{};
 
-    for(const u32string &hand : {LEFT_HAND, RIGHT_HAND})
+    for(size_t index = 0u;index < HAND_LIST.size();index++)
     {
+        const auto &hand = HAND_LIST[index];
         const auto &transform = runtime.frame_map.at(hand);
+        auto tip = input.get_pointer_pose(hand, TRACKING_PREDICTION_SECOND);
 
-        if(!transform)
+        if(!transform && !tip)
         {
+            state->pointer_pose_map.erase(hand);
             runtime.handle_pointer_lost(hand);
             continue;
         }
 
-        quat_t rotation = (transform->rotation * state->POINTER_PITCH_ROTATION) * laser_rotation;
-        vec3_t direction = rotation.rotate(vec3_t{0.0, 0.0, -1.0});
-        double side = (hand == LEFT_HAND) ? -POINTER_SIDE_OFFSET : POINTER_SIDE_OFFSET;
-        vec3_t origin = (transform->position + (direction * POINTER_FORWARD_OFFSET)) + transform->rotation.rotate(vec3_t{side, POINTER_VERTICAL_OFFSET, 0.0} + runtime.laser_position_offset);
-        auto controller = input.get_controller_input(hand);
-        runtime.update_pointer(hand, origin, direction, controller, rotation);
+        pose_t fallback;
+
+        if(transform)
+        {
+            fallback.rotation = (transform->rotation * state->POINTER_PITCH_ROTATION) * laser_rotation;
+            vec3_t fallback_direction = fallback.rotation.rotate(vec3_t{0.0, 0.0, -1.0});
+            double side = (hand == LEFT_HAND) ? -POINTER_SIDE_OFFSET : POINTER_SIDE_OFFSET;
+            fallback.position = (transform->position + (fallback_direction * POINTER_FORWARD_OFFSET)) + transform->rotation.rotate(vec3_t{side, POINTER_VERTICAL_OFFSET, 0.0} + runtime.laser_position_offset);
+        }
+
+        const auto &pointer_pose = pointer_pose_list[index].emplace(steamvr_input::resolve_pointer_pose(state->pointer_pose_map[hand], tip, fallback, sampled));
+        interacting[index] = runtime.is_pointer_interacting(hand, pointer_pose.position, pointer_pose.rotation.rotate(vec3_t{0.0, 0.0, -1.0}));
+    }
+
+    input.update(interacting.front(), interacting.back());
+
+    for(size_t index = 0u;index < HAND_LIST.size();index++)
+    {
+        if(const auto &pose = pointer_pose_list[index])
+        {
+            const auto &hand = HAND_LIST[index];
+            auto controller = input.get_controller_input(hand);
+            runtime.update_pointer(hand, pose->position, pose->rotation.rotate(vec3_t{0.0, 0.0, -1.0}), controller, pose->rotation, sampled);
+        }
     }
 }
 
@@ -1024,11 +1061,11 @@ void overlay_manager::render_window_list(service_runtime &runtime, const service
         const auto &item = entry.surface;
         uint64_t id = item->id;
         const auto &transform = entry.transform;
+        auto &window = state->panel_map[id];
+        window.submitted = false;
 
         try
         {
-            auto &window = state->panel_map[id];
-
             if(window.key.empty())
             {
                 window.key = (prefix + WINDOW_OVERLAY_SEGMENT) + to_string(id);
@@ -1061,6 +1098,11 @@ void overlay_manager::render_window_list(service_runtime &runtime, const service
         catch(const exception &error)
         {
             runtime.report_render_error(*item, error);
+        }
+
+        if(window.submitted)
+        {
+            graphics.record_window_submission(id);
         }
     }
 }
@@ -1152,7 +1194,6 @@ bool overlay_manager::update_tracking(service_runtime &runtime)
         return false;
     }
 
-    input.update();
     get_tracking(runtime);
     return true;
 }
@@ -1163,35 +1204,17 @@ void overlay_manager::render(service_runtime &runtime, const service_frame_t &fr
     {
         discard_missing_window_list(frame);
 
-        if(chrono::steady_clock::now() < state->next_render_retry)
+        if((chrono::steady_clock::now() >= state->next_render_retry) && graphics.prepare_frame())
         {
-            return;
-        }
-
-        if(!graphics.prepare_frame())
-        {
-            return;
-        }
-
-        if(state->graphics_generation != graphics.get_device_generation())
-        {
-            invalidate_texture_list();
-            state->graphics_generation = graphics.get_device_generation();
-        }
-
-        render_window_list(runtime, frame);
-
-        for(const auto &change : graphics.take_screen_state_list())
-        {
-            auto surface = runtime.get_surface_by_id(change.window);
-
-            if(surface)
+            if(state->graphics_generation != graphics.get_device_generation())
             {
-                runtime.report_screen_state(*surface, change.screen_id, change.available);
+                invalidate_texture_list();
+                state->graphics_generation = graphics.get_device_generation();
             }
-        }
 
-        render_beam_list(frame);
+            render_window_list(runtime, frame);
+            render_beam_list(frame);
+        }
     }
     catch(const graphics_error &error)
     {

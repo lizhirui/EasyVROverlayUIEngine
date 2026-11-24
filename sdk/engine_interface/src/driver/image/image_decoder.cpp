@@ -5,6 +5,8 @@
 #include <Windows.h>
 #include <wincodec.h>
 #include <wrl/client.h>
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -66,9 +68,14 @@ class image_decoder::implementation
             }
 
             REQUIRE(frame != nullptr, easyvrui::error_key_t::invalid_drawing_image);
+            return decode_bitmap(*frame.Get());
+        }
+
+        shared_ptr<drawing_image> decode_bitmap(IWICBitmapSource &bitmap) const
+        {
             Microsoft::WRL::ComPtr<IWICFormatConverter> converter;
             require_success(factory->CreateFormatConverter(&converter));
-            require_success(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom));
+            require_success(converter->Initialize(&bitmap, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom));
             uint32_t width = 0u;
             uint32_t height = 0u;
             require_success(converter->GetSize(&width, &height));
@@ -86,6 +93,52 @@ class image_decoder::implementation
             }
 
             return make_shared<drawing_image>(static_cast<uint64_t>(width), static_cast<uint64_t>(height), move(pixel_data));
+        }
+
+        shared_ptr<drawing_image> resize_icon(const drawing_image &source, uint32_t width, uint32_t height) const
+        {
+            const auto &pixel_data = source.get_pixel_data();
+            REQUIRE((source.get_width() <= (numeric_limits<uint32_t>::max() / PIXEL_BYTES)) && (pixel_data.size() <= static_cast<size_t>(numeric_limits<uint32_t>::max())), easyvrui::error_key_t::drawing_image_size_overflow);
+            Microsoft::WRL::ComPtr<IWICBitmap> bitmap;
+            uint32_t source_width = static_cast<uint32_t>(source.get_width());
+            require_success(factory->CreateBitmapFromMemory(source_width, static_cast<uint32_t>(source.get_height()), GUID_WICPixelFormat32bppRGBA, source_width * PIXEL_BYTES, static_cast<uint32_t>(pixel_data.size()), const_cast<uint8_t *>(pixel_data.data()), bitmap.GetAddressOf()));
+            Microsoft::WRL::ComPtr<IWICBitmapScaler> scaler;
+            require_success(factory->CreateBitmapScaler(scaler.GetAddressOf()));
+            require_success(scaler->Initialize(bitmap.Get(), width, height, WICBitmapInterpolationModeFant));
+            return decode_bitmap(*scaler.Get());
+        }
+
+        static void blend_icon(vector<uint8_t> &target, uint32_t size, const drawing_image &source, uint32_t left, uint32_t top)
+        {
+            const auto &pixel = source.get_pixel_data();
+            size_t width = static_cast<size_t>(source.get_width());
+            size_t height = static_cast<size_t>(source.get_height());
+
+            for(size_t row = 0u;row < height;row++)
+            {
+                for(size_t column = 0u;column < width;column++)
+                {
+                    size_t source_index = ((row * width) + column) * PIXEL_BYTES;
+                    size_t target_index = ((((row + top) * size) + column) + left) * PIXEL_BYTES;
+                    uint32_t alpha = pixel[source_index + 3u];
+                    uint32_t background = static_cast<uint32_t>(target[target_index + 3u]) * (255u - alpha);
+                    uint32_t combined = (alpha * 255u) + background;
+
+                    if(combined == 0u)
+                    {
+                        continue;
+                    }
+
+                    for(size_t channel = 0u;channel < 3u;channel++)
+                    {
+                        uint32_t foreground = (static_cast<uint32_t>(pixel[source_index + channel]) * alpha) * 255u;
+                        uint32_t retained = static_cast<uint32_t>(target[target_index + channel]) * background;
+                        target[target_index + channel] = static_cast<uint8_t>(((foreground + retained) + (combined / 2u)) / combined);
+                    }
+
+                    target[target_index + 3u] = static_cast<uint8_t>((combined + 127u) / 255u);
+                }
+            }
         }
 
     public:
@@ -109,6 +162,53 @@ class image_decoder::implementation
         void initialize_factory()
         {
             require_success(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)));
+        }
+
+        shared_ptr<drawing_image> decode_administrator_shield() const
+        {
+            HICON icon = LoadIconW(nullptr, IDI_SHIELD);
+
+            if(!icon)
+            {
+                return {};
+            }
+
+            Microsoft::WRL::ComPtr<IWICBitmap> bitmap;
+            require_success(factory->CreateBitmapFromHICON(icon, bitmap.GetAddressOf()));
+            return decode_bitmap(*bitmap.Get());
+        }
+
+        shared_ptr<drawing_image> render_icon(const drawing_image &image, uint32_t size, bool administrator_badge) const
+        {
+            REQUIRE((size > 0u) && (size <= MAXIMUM_ICON_DIMENSION), easyvrui::error_key_t::invalid_drawing_image);
+            vector<uint8_t> pixel_data((static_cast<size_t>(size) * static_cast<size_t>(size)) * PIXEL_BYTES);
+            double scale = static_cast<double>(size) / static_cast<double>(max(image.get_width(), image.get_height()));
+            uint32_t width = max(1u, static_cast<uint32_t>(round(static_cast<double>(image.get_width()) * scale)));
+            uint32_t height = max(1u, static_cast<uint32_t>(round(static_cast<double>(image.get_height()) * scale)));
+
+            if((image.get_width() == width) && (image.get_height() == height))
+            {
+                blend_icon(pixel_data, size, image, (size - width) / 2u, (size - height) / 2u);
+            }
+            else
+            {
+                auto resized = resize_icon(image, width, height);
+                blend_icon(pixel_data, size, *resized, (size - width) / 2u, (size - height) / 2u);
+            }
+
+            if(administrator_badge)
+            {
+                auto shield = drawing_image::get_administrator_shield();
+
+                if(shield)
+                {
+                    uint32_t edge = max(1u, size / 2u);
+                    auto resized = resize_icon(*shield, edge, edge);
+                    blend_icon(pixel_data, size, *resized, size - edge, size - edge);
+                }
+            }
+
+            return make_shared<drawing_image>(size, size, move(pixel_data));
         }
 
         shared_ptr<drawing_image> decode_file(const filesystem::path &path) const
@@ -201,4 +301,18 @@ vector<uint8_t> image_decoder::encode_ico(const drawing_image &image)
     implementation encoder;
     encoder.initialize_factory();
     return encoder.encode_image(image);
+}
+
+shared_ptr<drawing_image> image_decoder::load_administrator_shield()
+{
+    implementation decoder;
+    decoder.initialize_factory();
+    return decoder.decode_administrator_shield();
+}
+
+shared_ptr<drawing_image> image_decoder::render_file_icon(const drawing_image &image, uint32_t size, bool administrator_badge)
+{
+    implementation decoder;
+    decoder.initialize_factory();
+    return decoder.render_icon(image, size, administrator_badge);
 }

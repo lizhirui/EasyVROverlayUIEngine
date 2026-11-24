@@ -20,6 +20,7 @@ class drawing_image
         ENGINE_INTERFACE_API static std::shared_ptr<drawing_image> load_memory(std::span<const uint8_t> data);
         ENGINE_INTERFACE_API static std::shared_ptr<drawing_image> load_ico(std::span<const uint8_t> data);
         ENGINE_INTERFACE_API std::vector<uint8_t> encode_ico() const;
+        ENGINE_INTERFACE_API static std::shared_ptr<const drawing_image> get_administrator_shield();
         ENGINE_INTERFACE_API uint64_t get_width() const;
         ENGINE_INTERFACE_API uint64_t get_height() const;
         ENGINE_INTERFACE_API const std::vector<uint8_t> &get_pixel_data() const;

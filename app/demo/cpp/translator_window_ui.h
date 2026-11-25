@@ -14,7 +14,6 @@ class translator_window_ui : public easyvrui::window
         std::shared_ptr<easyvrui::listbox> listbox_entry;
         std::shared_ptr<easyvrui::button> button_dialog;
         std::shared_ptr<easyvrui::button> button_duplicate;
-        std::shared_ptr<easyvrui::label> label_error;
         std::shared_ptr<easyvrui::tabcontrol> tabcontrol_local;
         std::shared_ptr<easyvrui::tabpage> tabpage_text;
         std::shared_ptr<easyvrui::textbox> textbox_unicode;
@@ -46,7 +45,6 @@ class translator_window_ui : public easyvrui::window
         std::shared_ptr<easyvrui::label> label_screen;
         std::shared_ptr<easyvrui::button> button_screen_viewer;
         std::shared_ptr<easyvrui::tabpage> tabpage_grid;
-        std::shared_ptr<easyvrui::label> label_grid_status;
         std::shared_ptr<easyvrui::grid> grid_sample;
         std::shared_ptr<easyvrui::tabpage> tabpage_toolbar;
         std::shared_ptr<easyvrui::toolbar> toolbar_sample;

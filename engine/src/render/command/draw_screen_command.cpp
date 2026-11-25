@@ -2,7 +2,7 @@
 #include "render/drawing_context.h"
 #include <cstdint>
 
-draw_screen_command::draw_screen_command(drawing_rectangle_t rectangle, uint64_t screen_id) : RECTANGLE(rectangle), SCREEN_ID(screen_id)
+draw_screen_command::draw_screen_command(drawing_rectangle_t rectangle, uint64_t screen_id, bool accept_pointer) : RECTANGLE(rectangle), SCREEN_ID(screen_id), ACCEPT_POINTER(accept_pointer)
 {
 }
 

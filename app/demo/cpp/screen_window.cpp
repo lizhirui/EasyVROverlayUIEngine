@@ -40,11 +40,8 @@ void screen_window::resize_display_area()
     uint64_t selector_right = AREA.width - min(AREA.width, selector_right_margin);
     uint64_t selector_left = min(selector_right, initial_selector_rectangle.left);
     combobox_display->set_rect(rectangle_t{selector_left, initial_selector_rectangle.top, selector_right - selector_left, initial_selector_rectangle.height});
-    uint64_t frame_rate_width = min(initial_frame_rate_rectangle.width, content_width / 2u);
-    uint64_t status_width = content_width - frame_rate_width;
-    uint64_t status_gap = initial_frame_rate_rectangle.left - (initial_status_rectangle.left + initial_status_rectangle.width);
-    label_screen_error->set_rect(rectangle_t{initial_status_rectangle.left, initial_status_rectangle.top, status_width - min(status_width, status_gap), initial_status_rectangle.height});
-    label_frame_rate->set_rect(rectangle_t{initial_status_rectangle.left + status_width, initial_frame_rate_rectangle.top, frame_rate_width, initial_frame_rate_rectangle.height});
+    uint64_t frame_rate_width = min(initial_frame_rate_rectangle.width, content_width);
+    label_frame_rate->set_rect(rectangle_t{(initial_screen_rectangle.left + content_width) - frame_rate_width, initial_frame_rate_rectangle.top, frame_rate_width, initial_frame_rate_rectangle.height});
     screen_view->set_rect(rectangle_t{initial_screen_rectangle.left, initial_screen_rectangle.top, content_width, content_height});
 }
 
@@ -55,18 +52,17 @@ void screen_window::update_screen_selection()
     if((selected_index < 0) || (static_cast<size_t>(selected_index) >= screen_option_list.size()))
     {
         screen_view->set_visible(false);
-        label_screen_error->set_text(U"No available displays");
-        label_screen_error->set_visible(true);
+        show_messagebox(U"No available displays", get_title(), messagebox_icon_t::error, *this);
         update_frame_rate();
         update_layout();
         return;
     }
 
     const auto &selected = screen_option_list[static_cast<size_t>(selected_index)];
+    switching_screen = true;
     screen_view->set_screen_id(selected.id);
+    switching_screen = false;
     screen_view->set_visible(true);
-    label_screen_error->set_text((U"Screen " + demo_support::convert_str_to_u32str(to_string(selected.id + 1u))) + U": unavailable");
-    label_screen_error->set_visible(!screen_view->get_screen_available());
     update_frame_rate();
     update_layout();
 }
@@ -86,14 +82,17 @@ void screen_window::combobox_display_selection_changed(event_args_t &)
 
 void screen_window::screen_view_restored(event_args_t &)
 {
-    label_screen_error->set_visible(false);
     update_frame_rate();
 }
 
 void screen_window::screen_view_unavailable(event_args_t &)
 {
-    label_screen_error->set_text((U"Screen " + demo_support::convert_str_to_u32str(to_string(screen_view->get_screen_id() + 1u))) + U": unavailable");
-    label_screen_error->set_visible(true);
+    if(!switching_screen)
+    {
+        auto message = (U"Screen " + demo_support::convert_str_to_u32str(to_string(screen_view->get_screen_id() + 1u))) + U": unavailable";
+        show_messagebox(message, get_title(), messagebox_icon_t::error, *this);
+    }
+
     update_frame_rate();
 }
 
@@ -101,7 +100,6 @@ screen_window::screen_window(const u32string &name) : screen_window_ui(name)
 {
     initial_screen_rectangle = screen_view->get_rect();
     initial_selector_rectangle = combobox_display->get_rect();
-    initial_status_rectangle = label_screen_error->get_rect();
     initial_frame_rate_rectangle = label_frame_rate->get_rect();
     horizontal_decoration = get_rect().width - initial_screen_rectangle.width;
     vertical_decoration = get_rect().height - initial_screen_rectangle.height;

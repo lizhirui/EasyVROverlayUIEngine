@@ -150,6 +150,8 @@ namespace easyvrui
             event_container<event_args_t> on_scalable_changed;
             event_container<event_args_t> on_load;
             event_container<event_args_t> on_shown;
+            event_container<global_pointer_event_args_t> on_global_pointer_down;
+            event_container<global_pointer_event_args_t> on_global_pointer_up;
             event_container<event_args_t> on_hidden;
             event_container<cancel_event_args_t> on_closing;
             event_container<event_args_t> on_closed;
@@ -216,6 +218,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual double get_physical_height() const;
             ENGINE_INTERFACE_API ~window() override;
             ENGINE_INTERFACE_API virtual void show();
+            ENGINE_INTERFACE_API void show_hidden();
             ENGINE_INTERFACE_API virtual void hide();
             ENGINE_INTERFACE_API virtual bool close(bool force = false);
             ENGINE_INTERFACE_API virtual void activate();

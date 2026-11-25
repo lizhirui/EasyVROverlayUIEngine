@@ -68,6 +68,17 @@ namespace easyvrui
     ENGINE_INTERFACE_API std::shared_ptr<drawing_image> get_file_icon(const std::filesystem::path &path, uint32_t size = 48u, bool include_administrator_badge = true);
     ENGINE_INTERFACE_API std::shared_ptr<drawing_image> get_default_file_icon(bool directory, bool drive, uint32_t size, bool administrator_badge = false);
     ENGINE_INTERFACE_API bool get_file_icon_badge(const std::filesystem::path &path);
+    ENGINE_INTERFACE_API bool get_has_individual_file_icon(const std::filesystem::path &path);
+
+    struct system_file_info_t
+    {
+        std::wstring type_name;
+        std::shared_ptr<drawing_image> icon;
+    };
+
+    ENGINE_INTERFACE_API std::shared_ptr<drawing_image> get_system_file_icon(int32_t index, uint32_t size, bool administrator_badge = false);
+    ENGINE_INTERFACE_API system_file_info_t get_system_file_info(const std::filesystem::path &path, bool directory, uint32_t size);
+    ENGINE_INTERFACE_API void refresh_system_icon_cache();
     ENGINE_INTERFACE_API std::vector<application_snapshot_t> get_application_snapshot_list();
     ENGINE_INTERFACE_API bool terminate_application(uint64_t session_id);
     ENGINE_INTERFACE_API bool close_application_window(uint64_t session_id, uint64_t window_id);

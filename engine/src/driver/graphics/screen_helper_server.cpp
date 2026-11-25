@@ -63,15 +63,13 @@ class screen_helper_server::implementation
             ComPtr<IDXGIOutputDuplication> duplication;
             ComPtr<ID3D11Texture2D> shared_texture;
             ComPtr<IDXGIKeyedMutex> keyed_mutex;
-            unique_ptr<screen_pointer> pointer;
             vector<uint8_t> pointer_buffer;
-            DXGI_OUTDUPL_POINTER_POSITION pointer_position{};
+            screen_cursor_t cursor;
             uint32_t rotation = DXGI_MODE_ROTATION_IDENTITY;
             uint64_t revision = 0u;
             uint64_t generation = 0u;
             int32_t error_code = 0;
             bool available = false;
-            bool pointer_shape_available = false;
         };
 
         static constexpr uint32_t FIRST_ADAPTER_INDEX = 0u;
@@ -83,7 +81,6 @@ class screen_helper_server::implementation
         static constexpr uint32_t TEXTURE_MIP_LEVEL_COUNT = 1u;
         static constexpr uint32_t TEXTURE_ARRAY_SIZE = 1u;
         static constexpr uint32_t TEXTURE_SAMPLE_COUNT = 1u;
-        static constexpr chrono::milliseconds POLL_INTERVAL{5};
         inline static atomic<uint64_t> NEXT_GENERATION{1u};
         wstring pipe_name;
         uint32_t expected_process_id;
@@ -145,6 +142,7 @@ class screen_helper_server::implementation
                 uint32_t expected_process_id = 0u;
                 uint64_t expected_creation_time = 0u;
                 handle_ptr keyboard_pipe;
+                handle_ptr worker_stop{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
                 mutex state_mutex;
                 keyboard_policy policy;
                 deque<keyboard_packet_t> packet_queue;
@@ -379,14 +377,21 @@ class screen_helper_server::implementation
                         return;
                     }
 
+                    stop_callback cancel(stopping, [this]()
+                    {
+                        SetEvent(worker_stop.get());
+                    });
+
+                    HANDLE handle_list[]{worker_stop.get(), engine_process};
+
                     while(!stopping.stop_requested() && !stop_signal::get_instance().is_requested())
                     {
                         synchronize_hook_desktop();
+                        DWORD result = MsgWaitForMultipleObjectsEx(static_cast<DWORD>(size(handle_list)), handle_list, KEYBOARD_MESSAGE_WAIT_MILLISECOND, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 
-                        if(MsgWaitForMultipleObjectsEx(0u, nullptr, KEYBOARD_MESSAGE_WAIT_MILLISECOND, QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_FAILED)
+                        if((result == WAIT_FAILED) || (result < size(handle_list)))
                         {
-                            this_thread::sleep_for(POLL_INTERVAL);
-                            continue;
+                            break;
                         }
 
                         while(!stopping.stop_requested() && PeekMessageW(&message, nullptr, 0u, 0u, PM_REMOVE))
@@ -413,72 +418,14 @@ class screen_helper_server::implementation
                     return (client && (get_creation_time(client.get()) == expected_creation_time)) && (WaitForSingleObject(client.get(), 0u) == WAIT_TIMEOUT);
                 }
 
-                bool connect_keyboard_pipe(stop_token stopping)
+                bool connect_keyboard_pipe()
                 {
-                    OVERLAPPED operation{};
-                    handle_ptr ready(CreateEventW(nullptr, TRUE, FALSE, nullptr));
-
-                    if(!ready)
-                    {
-                        return false;
-                    }
-
-                    operation.hEvent = ready.get();
-                    BOOL connected = ConnectNamedPipe(keyboard_pipe.get(), &operation);
-                    DWORD error = connected ? ERROR_SUCCESS : GetLastError();
-
-                    if(connected || (error == ERROR_PIPE_CONNECTED))
-                    {
-                        return true;
-                    }
-
-                    if(error != ERROR_IO_PENDING)
-                    {
-                        return false;
-                    }
-
-                    while(!stopping.stop_requested() && (!stop_signal::get_instance().is_requested() && (WaitForSingleObject(engine_process, 0u) == WAIT_TIMEOUT)))
-                    {
-                        DWORD result = WaitForSingleObject(ready.get(), static_cast<DWORD>(POLL_INTERVAL.count()));
-
-                        if(result == WAIT_OBJECT_0)
-                        {
-                            DWORD transferred = 0u;
-                            return GetOverlappedResult(keyboard_pipe.get(), &operation, &transferred, FALSE) != FALSE;
-                        }
-
-                        if(result != WAIT_TIMEOUT)
-                        {
-                            break;
-                        }
-                    }
-
-                    CancelIoEx(keyboard_pipe.get(), &operation);
-                    DWORD transferred = 0u;
-                    GetOverlappedResult(keyboard_pipe.get(), &operation, &transferred, TRUE);
-                    return false;
+                    return connect_overlapped_pipe(keyboard_pipe.get(), engine_process, worker_stop.get());
                 }
 
-                bool wait_for_sync_request(stop_token stopping) const
+                bool write_keyboard_response(const void *buffer, size_t size) const
                 {
-                    while(!stopping.stop_requested() && (!stop_signal::get_instance().is_requested() && (WaitForSingleObject(engine_process, 0u) == WAIT_TIMEOUT)))
-                    {
-                        DWORD available = 0u;
-
-                        if(!PeekNamedPipe(keyboard_pipe.get(), nullptr, 0u, nullptr, &available, nullptr))
-                        {
-                            return false;
-                        }
-
-                        if(available >= sizeof(screen_helper_keyboard_sync_request_t))
-                        {
-                            return true;
-                        }
-
-                        this_thread::sleep_for(POLL_INTERVAL);
-                    }
-
-                    return false;
+                    return transfer_exact(keyboard_pipe.get(), static_cast<const uint8_t *>(buffer), size, WriteFile, engine_process, worker_stop.get(), PIPE_IO_TIMEOUT_MILLISECOND);
                 }
 
                 static uint32_t encode_packet_flags(const keyboard_packet_t &packet, bool should_deliver, bool release_key_state)
@@ -572,14 +519,19 @@ class screen_helper_server::implementation
                         response.packet_count = static_cast<uint32_t>(encoded_list.size());
                     }
 
-                    return write_exact(keyboard_pipe.get(), &response, sizeof(response)) && (encoded_list.empty() || write_exact(keyboard_pipe.get(), encoded_list.data(), encoded_list.size() * sizeof(screen_helper_keyboard_packet_t)));
+                    return write_keyboard_response(&response, sizeof(response)) && (encoded_list.empty() || write_keyboard_response(encoded_list.data(), encoded_list.size() * sizeof(screen_helper_keyboard_packet_t)));
                 }
 
                 void run_pipe(stop_token stopping)
                 {
+                    stop_callback cancel(stopping, [this]()
+                    {
+                        SetEvent(worker_stop.get());
+                    });
+
                     while(!stopping.stop_requested() && (!stop_signal::get_instance().is_requested() && (WaitForSingleObject(engine_process, 0u) == WAIT_TIMEOUT)))
                     {
-                        if(!connect_keyboard_pipe(stopping))
+                        if(!connect_keyboard_pipe())
                         {
                             break;
                         }
@@ -590,11 +542,11 @@ class screen_helper_server::implementation
                             continue;
                         }
 
-                        while(wait_for_sync_request(stopping))
+                        while(!stopping.stop_requested())
                         {
                             screen_helper_keyboard_sync_request_t request;
 
-                            if(!read_exact(keyboard_pipe.get(), &request, sizeof(request)))
+                            if(!transfer_exact(keyboard_pipe.get(), reinterpret_cast<uint8_t *>(&request), sizeof(request), ReadFile, engine_process, worker_stop.get(), INFINITE))
                             {
                                 break;
                             }
@@ -643,6 +595,11 @@ class screen_helper_server::implementation
                     }
 
                     keyboard_pipe.reset(value);
+
+                    if(!worker_stop)
+                    {
+                        return;
+                    }
 
                     hook_worker = jthread([this](stop_token stopping)
                     {
@@ -751,7 +708,7 @@ class screen_helper_server::implementation
         }
 
         template <typename byte_type, typename transfer_type>
-        static bool transfer_exact(HANDLE pipe_handle, byte_type *next, size_t size, transfer_type transfer)
+        static bool transfer_exact(HANDLE pipe_handle, byte_type *next, size_t size, transfer_type transfer, HANDLE process, HANDLE cancel, DWORD timeout)
         {
             handle_ptr ready(CreateEventW(nullptr, TRUE, FALSE, nullptr));
 
@@ -765,15 +722,17 @@ class screen_helper_server::implementation
                 OVERLAPPED operation{};
                 operation.hEvent = ready.get();
                 DWORD requested = static_cast<DWORD>(min(size, static_cast<size_t>(numeric_limits<DWORD>::max())));
+                ResetEvent(ready.get());
+                BOOL completed = transfer(pipe_handle, next, requested, nullptr, &operation);
 
-                if(!transfer(pipe_handle, next, requested, nullptr, &operation) && (GetLastError() != ERROR_IO_PENDING))
+                if(!completed && (GetLastError() != ERROR_IO_PENDING))
                 {
                     return false;
                 }
 
                 DWORD transferred = 0u;
 
-                if(!GetOverlappedResultEx(pipe_handle, &operation, &transferred, PIPE_IO_TIMEOUT_MILLISECOND, FALSE))
+                if((!completed && !stop_signal::get_instance().wait_for_event(ready.get(), process, cancel, static_cast<uint32_t>(timeout))) || !GetOverlappedResult(pipe_handle, &operation, &transferred, FALSE))
                 {
                     CancelIoEx(pipe_handle, &operation);
                     GetOverlappedResult(pipe_handle, &operation, &transferred, TRUE);
@@ -787,46 +746,23 @@ class screen_helper_server::implementation
 
                 next += transferred;
                 size -= transferred;
+                timeout = PIPE_IO_TIMEOUT_MILLISECOND;
             }
 
             return true;
         }
 
-        static bool read_exact(HANDLE pipe_handle, void *buffer, size_t size)
+        bool read_exact(HANDLE pipe_handle, void *buffer, size_t size, DWORD timeout = PIPE_IO_TIMEOUT_MILLISECOND) const
         {
-            return transfer_exact(pipe_handle, static_cast<uint8_t *>(buffer), size, ReadFile);
+            return transfer_exact(pipe_handle, static_cast<uint8_t *>(buffer), size, ReadFile, engine_process.get(), nullptr, timeout);
         }
 
-        static bool write_exact(HANDLE pipe_handle, const void *buffer, size_t size)
+        bool write_exact(HANDLE pipe_handle, const void *buffer, size_t size) const
         {
-            return transfer_exact(pipe_handle, static_cast<const uint8_t *>(buffer), size, WriteFile);
+            return transfer_exact(pipe_handle, static_cast<const uint8_t *>(buffer), size, WriteFile, engine_process.get(), nullptr, PIPE_IO_TIMEOUT_MILLISECOND);
         }
 
-        bool wait_for_request()
-        {
-            auto &stop = stop_signal::get_instance();
-
-            while(!stop.is_requested())
-            {
-                DWORD available = 0u;
-
-                if(!PeekNamedPipe(pipe.get(), nullptr, 0u, nullptr, &available, nullptr))
-                {
-                    return false;
-                }
-
-                if(available >= sizeof(screen_helper_request_t))
-                {
-                    return true;
-                }
-
-                this_thread::sleep_for(POLL_INTERVAL);
-            }
-
-            return false;
-        }
-
-        bool connect_pipe()
+        static bool connect_overlapped_pipe(HANDLE pipe_handle, HANDLE process, HANDLE cancel)
         {
             OVERLAPPED operation{};
             handle_ptr ready(CreateEventW(nullptr, TRUE, FALSE, nullptr));
@@ -837,7 +773,7 @@ class screen_helper_server::implementation
             }
 
             operation.hEvent = ready.get();
-            BOOL connected = ConnectNamedPipe(pipe.get(), &operation);
+            BOOL connected = ConnectNamedPipe(pipe_handle, &operation);
             DWORD error = connected ? ERROR_SUCCESS : GetLastError();
 
             if(connected || (error == ERROR_PIPE_CONNECTED))
@@ -850,25 +786,15 @@ class screen_helper_server::implementation
                 return false;
             }
 
-            while(!stop_signal::get_instance().is_requested())
+            DWORD transferred = 0u;
+
+            if(stop_signal::get_instance().wait_for_event(ready.get(), process, cancel, INFINITE))
             {
-                DWORD result = WaitForSingleObject(ready.get(), static_cast<DWORD>(POLL_INTERVAL.count()));
-
-                if(result == WAIT_OBJECT_0)
-                {
-                    DWORD transferred = 0u;
-                    return GetOverlappedResult(pipe.get(), &operation, &transferred, FALSE) != FALSE;
-                }
-
-                if(result != WAIT_TIMEOUT)
-                {
-                    break;
-                }
+                return GetOverlappedResult(pipe_handle, &operation, &transferred, FALSE) != FALSE;
             }
 
-            CancelIoEx(pipe.get(), &operation);
-            DWORD transferred = 0u;
-            GetOverlappedResult(pipe.get(), &operation, &transferred, TRUE);
+            CancelIoEx(pipe_handle, &operation);
+            GetOverlappedResult(pipe_handle, &operation, &transferred, TRUE);
             return false;
         }
 
@@ -1092,10 +1018,8 @@ class screen_helper_server::implementation
             item.duplication.Reset();
             item.shared_texture.Reset();
             item.keyed_mutex.Reset();
-            item.pointer.reset();
             item.pointer_buffer.clear();
-            item.pointer_position = {};
-            item.pointer_shape_available = false;
+            item.cursor = {};
             item.available = false;
             item.error_code = error;
             item.generation = NEXT_GENERATION.fetch_add(1u);
@@ -1128,68 +1052,7 @@ class screen_helper_server::implementation
                 item.rotation = description.Rotation;
             }
 
-            if(!item.pointer)
-            {
-                item.device->AddRef();
-
-                shared_ptr<void> owner(item.device.Get(), [](void *value)
-                {
-                    static_cast<ID3D11Device *>(value)->Release();
-                });
-
-                item.pointer = make_unique<screen_pointer>(owner);
-            }
-
             return static_cast<int32_t>(S_OK);
-        }
-
-        static int32_t update_pointer(output_t &item, const DXGI_OUTDUPL_FRAME_INFO &frame)
-        {
-            if(frame.LastMouseUpdateTime.QuadPart != 0)
-            {
-                item.pointer_position.Visible = frame.PointerPosition.Visible;
-
-                if(frame.PointerPosition.Visible)
-                {
-                    item.pointer_position.Position = frame.PointerPosition.Position;
-                }
-            }
-
-            if((frame.PointerShapeBufferSize == 0u) && (item.pointer_shape_available || !item.pointer_position.Visible))
-            {
-                return static_cast<int32_t>(S_OK);
-            }
-
-            item.pointer_buffer.resize(max(item.pointer_buffer.size(), static_cast<size_t>(frame.PointerShapeBufferSize)));
-            uint32_t required = 0u;
-            DXGI_OUTDUPL_POINTER_SHAPE_INFO description{};
-            HRESULT result = item.duplication->GetFramePointerShape(static_cast<uint32_t>(item.pointer_buffer.size()), item.pointer_buffer.empty() ? nullptr : item.pointer_buffer.data(), &required, &description);
-
-            if(result == DXGI_ERROR_MORE_DATA)
-            {
-                item.pointer_buffer.resize(required);
-                result = item.duplication->GetFramePointerShape(required, item.pointer_buffer.data(), &required, &description);
-            }
-
-            if(FAILED(result))
-            {
-                return static_cast<int32_t>(result);
-            }
-
-            screen_pointer_shape_t shape{description.Type, description.Width, description.Height, description.Pitch, static_cast<int32_t>(description.HotSpot.x), static_cast<int32_t>(description.HotSpot.y)};
-            int32_t shape_result = item.pointer->update_shape(shape, item.pointer_buffer);
-            item.pointer_shape_available = shape_result == S_OK;
-            return shape_result;
-        }
-
-        static shared_ptr<void> retain_texture(ID3D11Texture2D *texture)
-        {
-            texture->AddRef();
-
-            return shared_ptr<void>(texture, [](void *value)
-            {
-                static_cast<ID3D11Texture2D *>(value)->Release();
-            });
         }
 
         static int32_t prepare_texture(output_t &item, ID3D11Texture2D *source)
@@ -1272,46 +1135,56 @@ class screen_helper_server::implementation
                 return static_cast<int32_t>(result);
             }
 
-            int32_t pointer_result = update_pointer(item, info);
-            bool pointer_visible = ((pointer_result == S_OK) && item.pointer_shape_available) && (item.pointer_position.Visible != FALSE);
             int32_t update_result = static_cast<int32_t>(S_OK);
-            ComPtr<ID3D11Texture2D> source;
 
-            if(!resource || FAILED(resource.As(&source)))
+            try
             {
-                update_result = static_cast<int32_t>(E_NOINTERFACE);
-            }
-            else
-            {
-                update_result = prepare_texture(item, source.Get());
+                screen_pointer::read_capture(item.duplication.Get(), item.cursor, item.pointer_buffer, info.LastMouseUpdateTime.QuadPart != 0, info.PointerPosition.Visible != FALSE, static_cast<int32_t>(info.PointerPosition.Position.x), static_cast<int32_t>(info.PointerPosition.Position.y), info.PointerShapeBufferSize);
 
-                if(update_result == S_OK)
+                if((item.cursor.visible || (info.LastPresentTime.QuadPart != 0)) || !item.available)
                 {
-                    result = item.keyed_mutex->AcquireSync(PRODUCER_KEY, 0u);
+                    item.cursor.embedded = !item.cursor.visible && screen_pointer::is_cursor_embedded(static_cast<int32_t>(item.info.left), static_cast<int32_t>(item.info.top), static_cast<size_t>(item.info.width), static_cast<size_t>(item.info.height));
+                }
 
-                    if(result == S_OK)
+                if((info.LastPresentTime.QuadPart != 0) || !item.available)
+                {
+                    ComPtr<ID3D11Texture2D> source;
+
+                    if(!resource || FAILED(resource.As(&source)))
                     {
-                        bool changed = false;
-                        result = static_cast<HRESULT>(item.pointer->compose_texture(retain_texture(source.Get()), retain_texture(item.shared_texture.Get()), static_cast<int32_t>(item.pointer_position.Position.x), static_cast<int32_t>(item.pointer_position.Position.y), item.rotation, pointer_visible, info.LastPresentTime.QuadPart != 0, changed));
+                        update_result = static_cast<int32_t>(E_NOINTERFACE);
+                    }
+                    else
+                    {
+                        update_result = prepare_texture(item, source.Get());
 
-                        if((result == S_OK) && changed)
+                        if(update_result == S_OK)
                         {
-                            item.context->Flush();
-                            item.revision++;
-                            item.available = true;
-                            item.error_code = 0;
-                        }
+                            result = item.keyed_mutex->AcquireSync(PRODUCER_KEY, 0u);
 
-                        HRESULT release_result = item.keyed_mutex->ReleaseSync(((result == S_OK) && changed) ? CONSUMER_KEY : PRODUCER_KEY);
+                            if(result == S_OK)
+                            {
+                                item.context->CopyResource(item.shared_texture.Get(), source.Get());
+                                item.context->Flush();
+                                result = item.keyed_mutex->ReleaseSync(CONSUMER_KEY);
 
-                        if((result == S_OK) && FAILED(release_result))
-                        {
-                            result = release_result;
+                                if(SUCCEEDED(result))
+                                {
+                                    item.revision++;
+                                    item.available = true;
+                                    item.error_code = 0;
+                                }
+                            }
+
+                            update_result = static_cast<int32_t>(result);
                         }
                     }
-
-                    update_result = static_cast<int32_t>(result);
                 }
+            }
+            catch(...)
+            {
+                item.duplication->ReleaseFrame();
+                throw;
             }
 
             result = item.duplication->ReleaseFrame();
@@ -1507,13 +1380,30 @@ class screen_helper_server::implementation
             update_frame(item);
             uint64_t shared_handle = (item.available && (request_value.generation != item.generation)) ? duplicate_shared_handle(item) : 0u;
             screen_helper_frame_t frame{item.info.screen_id, item.info.width, item.info.height, item.info.left, item.info.top, item.revision, item.generation, shared_handle, item.error_code, item.available ? 1u : 0u};
+            frame.rotation = item.rotation;
+            frame.cursor_visible = item.cursor.visible ? 1u : 0u;
+            frame.cursor_embedded = item.cursor.embedded ? 1u : 0u;
+            const auto &shape = item.cursor.shape;
+
+            if(shape)
+            {
+                frame.shape_revision = shape->revision;
+                frame.cursor_x = (item.info.left + static_cast<int64_t>(item.cursor.left)) + static_cast<int64_t>(shape->hotspot_x);
+                frame.cursor_y = (item.info.top + static_cast<int64_t>(item.cursor.top)) + static_cast<int64_t>(shape->hotspot_y);
+                frame.hotspot_x = shape->hotspot_x;
+                frame.hotspot_y = shape->hotspot_y;
+                frame.shape_width = shape->width;
+                frame.shape_height = shape->height;
+                frame.shape_type = shape->type;
+                frame.shape_byte_count = (shape->revision != request_value.shape_revision) ? static_cast<uint32_t>(shape->rgba.size()) : 0u;
+            }
 
             if((item.available && (request_value.generation != item.generation)) && (frame.shared_handle == 0u))
             {
                 response.result = static_cast<int32_t>(E_HANDLE);
             }
 
-            bool delivered = write_exact(pipe.get(), &response, sizeof(response)) && ((response.result < 0) || write_exact(pipe.get(), &frame, sizeof(frame)));
+            bool delivered = write_exact(pipe.get(), &response, sizeof(response)) && ((response.result < 0) || (write_exact(pipe.get(), &frame, sizeof(frame)) && ((frame.shape_byte_count == 0u) || write_exact(pipe.get(), shape->rgba.data(), frame.shape_byte_count))));
 
             if(!delivered)
             {
@@ -1576,7 +1466,7 @@ class screen_helper_server::implementation
 
             while((WaitForSingleObject(engine_process.get(), 0u) == WAIT_TIMEOUT) && !stop_signal::get_instance().is_requested())
             {
-                if(!connect_pipe())
+                if(!connect_overlapped_pipe(pipe.get(), engine_process.get(), nullptr))
                 {
                     break;
                 }
@@ -1587,11 +1477,11 @@ class screen_helper_server::implementation
                     continue;
                 }
 
-                while((WaitForSingleObject(engine_process.get(), 0u) == WAIT_TIMEOUT) && wait_for_request())
+                while(!stop_signal::get_instance().is_requested())
                 {
                     screen_helper_request_t request_value;
 
-                    if(!read_exact(pipe.get(), &request_value, sizeof(request_value)))
+                    if(!read_exact(pipe.get(), &request_value, sizeof(request_value), INFINITE))
                     {
                         break;
                     }

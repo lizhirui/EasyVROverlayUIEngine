@@ -21,8 +21,7 @@ int32_t main()
 
         easyvrui::set_application_name(U"desktop");
         auto desktop = make_shared<desktop_window>(U"desktop");
-        desktop->show();
-        desktop->hide();
+        desktop->show_hidden();
         static constexpr uint64_t PUMP_TIMEOUT_MILLISECOND = 1000u;
 
         while(easyvrui::pump(PUMP_TIMEOUT_MILLISECOND))

@@ -8,7 +8,6 @@ class designer_table_dialog_ui : public easyvrui::window
 {
     public:
         std::shared_ptr<easyvrui::blank> blank_grid_content;
-        std::shared_ptr<easyvrui::label> label_error;
         std::shared_ptr<easyvrui::button> button_add;
         std::shared_ptr<easyvrui::button> button_remove;
         std::shared_ptr<easyvrui::button> button_up;

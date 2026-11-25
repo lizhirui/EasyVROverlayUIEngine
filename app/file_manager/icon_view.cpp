@@ -192,6 +192,19 @@ int64_t icon_view::get_item_at(double local_left, double local_top) const
     return (index < item_list.size()) ? static_cast<int64_t>(index) : -1;
 }
 
+bool icon_view::is_blank_at(double local_left, double local_top) const
+{
+    double width = static_cast<double>(get_rect().width);
+    double content_width = get_vertical_scrollbar_visible() ? max(1.0, width - SCROLLBAR_WIDTH) : width;
+    return (((local_left >= 0.0) && (local_left < content_width)) && ((local_top >= 0.0) && (local_top < static_cast<double>(get_rect().height)))) && (get_item_at(local_left, local_top) < 0);
+}
+
+void icon_view::clear_selection()
+{
+    last_click_index = -1;
+    set_selected_index(-1);
+}
+
 const vector<u32string> &icon_view::get_label_line_list(render_context &context, const u32string &text, double width, size_t line_count) const
 {
     auto key = tuple{text, width, line_count};
@@ -683,6 +696,16 @@ void icon_view::process_input(control_input_event_args_t &event)
 
         if(index < 0)
         {
+            if(get_clear_selection_on_blank_click())
+            {
+                auto rectangle = get_absolute_rectangle();
+
+                if(is_blank_at(event.left - static_cast<double>(rectangle.left), event.top - static_cast<double>(rectangle.top)))
+                {
+                    clear_selection();
+                }
+            }
+
             return;
         }
 

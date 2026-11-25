@@ -10,6 +10,11 @@
 
 namespace easyvrui
 {
+    void render_context::draw_screen(uint64_t screen_id, const render_rectangle_t &rectangle, bool)
+    {
+        draw_screen(screen_id, rectangle);
+    }
+
     void render_context::draw_rich_text(const std::vector<rich_text_t> &value, const font_t &font, const render_rectangle_t &rectangle, uint32_t color, bool, horizontal_alignment_t horizontal, vertical_alignment_t)
     {
         u32string text;

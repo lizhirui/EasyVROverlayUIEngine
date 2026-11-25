@@ -140,6 +140,13 @@ namespace easyvrui
         bool secondary = false;
     };
 
+    struct global_pointer_event_args_t : event_args_t
+    {
+        std::u32string hand;
+        std::u32string button;
+        uint64_t timestamp_ms = 0u;
+    };
+
     enum class control_input_type_t
     {
         none,

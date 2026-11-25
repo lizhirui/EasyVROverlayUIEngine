@@ -13,12 +13,12 @@ class screen_window : public screen_window_ui
     private:
         easyvrui::rectangle_t initial_screen_rectangle;
         easyvrui::rectangle_t initial_selector_rectangle;
-        easyvrui::rectangle_t initial_status_rectangle;
         easyvrui::rectangle_t initial_frame_rate_rectangle;
         uint64_t horizontal_decoration = 0u;
         uint64_t vertical_decoration = 0u;
         uint64_t selector_right_margin = 0u;
         std::vector<screen_option_t> screen_option_list;
+        bool switching_screen = false;
 
         void update_layout();
         void resize_display_area();

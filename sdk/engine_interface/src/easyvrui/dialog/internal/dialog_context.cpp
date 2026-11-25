@@ -2,6 +2,7 @@
 #include "easyvrui/common/require.h"
 #include "file_dialog_window.h"
 #include "dialog_window.h"
+#include "messagebox_window.h"
 #include "control/window.h"
 #include "core/ui_runtime.h"
 #include "core/ui_runtime_state.h"
@@ -68,6 +69,35 @@ namespace easyvrui
         REQUIRE(!runtime.get_component_session() && !runtime.component_registration_pending, error_key_t::invalid_input_provider_role);
         auto selected = get_owner(owner);
         return selected ? dialog->show_dialog(*selected) : runtime.show_dialog(*dialog, nullptr);
+    }
+
+    void dialog_context::show_message(const u32string &message, const u32string &title, messagebox_icon_t icon, window &owner)
+    {
+        auto &runtime = ui_runtime::get_current();
+        static constexpr char32_t NAME[] = U"notification_messagebox";
+
+        if(auto blocking = runtime.get_blocking_dialog(owner))
+        {
+            if(auto current = dynamic_pointer_cast<messagebox_window>(blocking); current && (current->get_name() == NAME))
+            {
+                current->set_message(message);
+                current->set_title(title);
+                current->set_icon(icon);
+            }
+
+            return;
+        }
+
+        if(!runtime.is_interactable(owner) || owner.get_auxiliary())
+        {
+            return;
+        }
+
+        auto dialog = make_shared<messagebox_window>(NAME);
+        dialog->set_message(message);
+        dialog->set_title(title);
+        dialog->set_icon(icon);
+        runtime.begin_dialog(*dialog, &owner);
     }
 
     void dialog_context::configure_file(file_dialog_window &dialog, const std::u32string &title, const std::filesystem::path &initial_directory, const std::u32string &initial_filename, const std::vector<file_filter_t> &filter_list, std::size_t filter_index, const std::u32string &confirm_text, const std::function<void(const std::filesystem::path &)> &directory_changed, const std::function<void(std::size_t)> &filter_changed)

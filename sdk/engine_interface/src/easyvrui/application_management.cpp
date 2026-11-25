@@ -17,12 +17,14 @@
 #include <functional>
 #include <filesystem>
 #include <map>
+#include <mutex>
 #include <fstream>
 #include <algorithm>
 #include <array>
 #include <cwctype>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -36,8 +38,23 @@ namespace easyvrui
     static constexpr wchar_t PYTHON_MODULE_PATH_ENVIRONMENT_NAME[] = L"PYTHONPATH";
     static constexpr wchar_t PYTHON_DISABLE_BYTECODE_VALUE[] = L"1";
     static constexpr char32_t PYTHON_BYTECODE_FLAG[] = U"-B";
+    using file_revision_type = pair<uintmax_t, filesystem::file_time_type>;
 
-    application_entry_t read_application_entry(const filesystem::path &manifest_path, const u32string &language)
+    static optional<file_revision_type> get_file_revision(const filesystem::path &path)
+    {
+        error_code error;
+        uintmax_t size = filesystem::file_size(path, error);
+
+        if(error)
+        {
+            return {};
+        }
+
+        auto modified = filesystem::last_write_time(path, error);
+        return error ? optional<file_revision_type>{} : file_revision_type{size, modified};
+    }
+
+    static application_entry_t parse_application_entry(const filesystem::path &manifest_path, const u32string &language)
     {
         filesystem::path absolute_manifest = filesystem::absolute(manifest_path).lexically_normal();
         wstring extension = absolute_manifest.extension().wstring();
@@ -299,6 +316,41 @@ namespace easyvrui
         return launch_process(entry.executable, argument_list, option);
     }
 
+    application_entry_t read_application_entry(const filesystem::path &manifest_path, const u32string &language)
+    {
+        static constexpr size_t MAXIMUM_ENTRY_COUNT = 256u;
+        static mutex cache_lock;
+        static map<tuple<filesystem::path, u32string, file_revision_type>, application_entry_t> entry_cache;
+        auto path = filesystem::absolute(manifest_path).lexically_normal();
+        auto revision = get_file_revision(path);
+        auto locale = language.empty() ? convert_str_to_u32str(get_preferred_ui_language()) : language;
+
+        if(!revision)
+        {
+            return parse_application_entry(path, locale);
+        }
+
+        auto key = tuple{path, locale, *revision};
+        {
+            lock_guard guard(cache_lock);
+
+            if(auto found = entry_cache.find(key); found != entry_cache.end())
+            {
+                return found->second;
+            }
+        }
+
+        auto entry = parse_application_entry(path, locale);
+        lock_guard guard(cache_lock);
+
+        if(entry_cache.size() >= MAXIMUM_ENTRY_COUNT)
+        {
+            entry_cache.erase(entry_cache.begin());
+        }
+
+        return entry_cache.emplace(move(key), move(entry)).first->second;
+    }
+
     void open_system_path(const filesystem::path &path, bool run_as_administrator)
     {
         bool need_administrator = run_as_administrator || get_system_path_requires_administrator(path);
@@ -311,7 +363,7 @@ namespace easyvrui
         return get_process_is_administrator();
     }
 
-    static bool is_application_manifest(const filesystem::path &path)
+    static wstring get_lower_extension(const filesystem::path &path)
     {
         auto extension = path.extension().wstring();
 
@@ -320,25 +372,65 @@ namespace easyvrui
             return static_cast<wchar_t>(towlower(value));
         });
 
-        if(extension != L".easyvrui")
-        {
-            return false;
-        }
+        return extension;
+    }
 
-        error_code error;
-        return !filesystem::is_directory(path, error);
+    bool get_has_individual_file_icon(const filesystem::path &path)
+    {
+        auto extension = get_lower_extension(path);
+        static constexpr array EXTENSION_LIST{wstring_view{L".exe"}, wstring_view{L".lnk"}, wstring_view{L".ico"}, wstring_view{L".cur"}, wstring_view{L".ani"}, wstring_view{L".scr"}, wstring_view{L".easyvrui"}};
+        return ranges::find(EXTENSION_LIST, wstring_view(extension)) != EXTENSION_LIST.end();
     }
 
     bool get_system_path_requires_administrator(const filesystem::path &path)
     {
-        return is_application_manifest(path) ? read_application_entry(path).run_as_administrator : get_path_requires_administrator(path);
+        auto extension = get_lower_extension(path);
+
+        if(extension == L".easyvrui")
+        {
+            error_code error;
+            return !filesystem::is_directory(path, error) && read_application_entry(path).run_as_administrator;
+        }
+
+        if((extension != L".exe") && (extension != L".lnk"))
+        {
+            return false;
+        }
+
+        static constexpr size_t MAXIMUM_ENTRY_COUNT = 512u;
+        static mutex cache_lock;
+        static map<pair<filesystem::path, file_revision_type>, bool> badge_cache;
+        auto normalized = filesystem::absolute(path).lexically_normal();
+        auto revision = get_file_revision(normalized);
+
+        if(!revision)
+        {
+            return false;
+        }
+
+        auto key = pair{normalized, *revision};
+        lock_guard guard(cache_lock);
+
+        if(auto found = badge_cache.find(key); found != badge_cache.end())
+        {
+            return found->second;
+        }
+
+        bool value = get_path_requires_administrator(normalized);
+
+        if(badge_cache.size() >= MAXIMUM_ENTRY_COUNT)
+        {
+            badge_cache.erase(badge_cache.begin());
+        }
+
+        return badge_cache.emplace(move(key), value).first->second;
     }
 
     bool get_file_icon_badge(const filesystem::path &path)
     {
         try
         {
-            return (is_application_manifest(path) || !shell_management::is_remote_icon_path(path)) && get_system_path_requires_administrator(path);
+            return ((get_lower_extension(path) == L".easyvrui") || !shell_management::is_remote_icon_path(path)) && get_system_path_requires_administrator(path);
         }
         catch(const exception &)
         {
@@ -351,23 +443,96 @@ namespace easyvrui
         static constexpr uint32_t MAXIMUM_ICON_SIZE = 256u;
         REQUIRE((size > 0u) && (size <= MAXIMUM_ICON_SIZE), error_key_t::invalid_drawing_image);
         auto path = filesystem::absolute(source).lexically_normal();
+        bool manifest = get_lower_extension(path) == L".easyvrui";
+        bool remote = !manifest && shell_management::is_remote_icon_path(path);
 
-        if(is_application_manifest(path))
+        if(remote || !get_has_individual_file_icon(path))
         {
-            try
-            {
-                auto entry = read_application_entry(path);
-                auto artwork = entry.icon_data.empty() ? (entry.icon_path.empty() ? nullptr : drawing_image::load_file(entry.icon_path)) : drawing_image::load_memory(entry.icon_data);
-                return artwork ? image_decoder::render_file_icon(*artwork, size, include_administrator_badge && entry.run_as_administrator) : nullptr;
-            }
-            catch(const exception &)
-            {
-                return {};
-            }
+            return shell_management::load_file_icon(path, size);
         }
 
-        auto image = shell_management::load_file_icon(path, size);
-        return ((image && include_administrator_badge) && get_file_icon_badge(path)) ? image_decoder::render_file_icon(*image, size, true) : image;
+        auto revision = get_file_revision(path);
+
+        if(!revision)
+        {
+            error_code error;
+            return (manifest && !filesystem::is_directory(path, error)) ? nullptr : shell_management::load_file_icon(path, size);
+        }
+
+        try
+        {
+            static constexpr size_t MAXIMUM_ENTRY_COUNT = 512u;
+            static mutex cache_lock;
+            static map<tuple<filesystem::path, file_revision_type, optional<file_revision_type>, uint32_t, bool>, shared_ptr<drawing_image>> icon_cache;
+            optional<application_entry_t> entry;
+            optional<file_revision_type> external_revision;
+
+            if(manifest)
+            {
+                entry = read_application_entry(path);
+
+                if(!entry->icon_path.empty())
+                {
+                    external_revision = get_file_revision(entry->icon_path);
+                }
+            }
+
+            auto key = tuple{path, *revision, external_revision, size, include_administrator_badge};
+            {
+                lock_guard guard(cache_lock);
+
+                if(auto found = icon_cache.find(key); found != icon_cache.end())
+                {
+                    return found->second;
+                }
+            }
+
+            shared_ptr<drawing_image> image;
+
+            if(entry)
+            {
+                auto artwork = entry->icon_data.empty() ? (entry->icon_path.empty() ? nullptr : drawing_image::load_file(entry->icon_path)) : drawing_image::load_memory(entry->icon_data);
+                image = artwork ? image_decoder::render_file_icon(*artwork, size, include_administrator_badge && entry->run_as_administrator) : nullptr;
+            }
+            else
+            {
+                image = (get_lower_extension(path) == L".ico") ? drawing_image::load_file(path) : nullptr;
+                image = image ? image_decoder::render_file_icon(*image, size, false) : shell_management::load_file_icon(path, size);
+
+                if((image && include_administrator_badge) && get_file_icon_badge(path))
+                {
+                    image = image_decoder::render_file_icon(*image, size, true);
+                }
+            }
+
+            lock_guard guard(cache_lock);
+
+            if(icon_cache.size() >= MAXIMUM_ENTRY_COUNT)
+            {
+                icon_cache.erase(icon_cache.begin());
+            }
+
+            return icon_cache.emplace(move(key), move(image)).first->second;
+        }
+        catch(const exception &)
+        {
+            return {};
+        }
+    }
+
+    shared_ptr<drawing_image> get_system_file_icon(int32_t index, uint32_t size, bool administrator_badge)
+    {
+        return shell_management::load_system_file_icon(index, size, administrator_badge);
+    }
+
+    system_file_info_t get_system_file_info(const filesystem::path &path, bool directory, uint32_t size)
+    {
+        return shell_management::load_system_file_info(path, directory, size);
+    }
+
+    void refresh_system_icon_cache()
+    {
+        shell_management::refresh_system_icon_cache();
     }
 
     shared_ptr<drawing_image> get_default_file_icon(bool directory, bool drive, uint32_t size, bool administrator_badge)

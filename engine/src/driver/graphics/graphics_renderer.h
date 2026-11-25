@@ -57,7 +57,7 @@ class graphics_renderer
         graphics_renderer(const graphics_renderer &) = delete;
         ~graphics_renderer();
         graphics_renderer &operator=(const graphics_renderer &) = delete;
-        bool prepare_frame();
+        bool prepare_frame(const service_frame_t *frame = nullptr);
         void check_device();
         void flush_command_list();
         uint64_t get_device_generation() const;

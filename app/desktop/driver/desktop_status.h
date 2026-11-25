@@ -4,6 +4,9 @@
 
 class desktop_status
 {
+    private:
+        class network_monitor;
+
     public:
         enum class network_state_t
         {

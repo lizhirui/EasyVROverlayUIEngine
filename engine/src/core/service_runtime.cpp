@@ -1266,6 +1266,7 @@ void service_runtime::suspend_tracking()
     for(const auto &hand : {LEFT_REFERENCE, RIGHT_REFERENCE})
     {
         handle_pointer_lost(hand);
+        update_global_pointer(hand, {});
     }
 
     publish_tracking();
@@ -1593,6 +1594,30 @@ void service_runtime::subscribe_tracking(uint64_t session)
     if(!tracking_message_cache.contains(session))
     {
         publish_tracking(session);
+    }
+}
+
+void service_runtime::update_global_pointer(const u32string &hand, const controller_input_t &controller, chrono::system_clock::time_point now)
+{
+    auto &last = global_controller_map[hand];
+    auto previous = last;
+    last = controller;
+
+    if(!broadcast_event)
+    {
+        return;
+    }
+
+    static constexpr pair<string_view, bool controller_input_t::*> BUTTON_LIST[]{{"trigger", &controller_input_t::trigger}, {"grip", &controller_input_t::grip}, {"joystick", &controller_input_t::joystick_pressed}, {"primary", &controller_input_t::primary}, {"secondary", &controller_input_t::secondary}};
+    uint64_t timestamp = static_cast<uint64_t>(max(chrono::duration_cast<chrono::milliseconds>(now.time_since_epoch()).count(), int64_t{0}));
+
+    for(const auto &[name, field] : BUTTON_LIST)
+    {
+        if((previous.*field) != (controller.*field))
+        {
+            auto type = (controller.*field) ? event_type_key_t::global_pointer_down : event_type_key_t::global_pointer_up;
+            broadcast_event(json{{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::event)}, {get_common_key(common_key_t::event_type), get_event_type_key(type)}, {get_common_key(common_key_t::hand), convert_u32str_to_str(hand)}, {get_common_key(common_key_t::button), name}, {get_common_key(common_key_t::timestamp_ms), timestamp}});
+        }
     }
 }
 

@@ -78,6 +78,14 @@ desktop_application::desktop_application(filesystem::path executable, vector<u32
 
 desktop_application::~desktop_application() = default;
 
+void desktop_application::start_hidden()
+{
+    if(!process || !process->is_alive())
+    {
+        process = make_unique<process_watch>(executable, argument_list, process_launch_option_t{{}, {}, run_as_administrator, false});
+    }
+}
+
 void desktop_application::request_toggle()
 {
     if(!process || !process->is_alive())

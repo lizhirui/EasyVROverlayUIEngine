@@ -28,8 +28,7 @@ namespace easyvrui
             static constexpr rectangle_t ITALIC_RECTANGLE{580u, 176u, 284u, 40u};
             static constexpr rectangle_t UNDERLINE_RECTANGLE{580u, 228u, 284u, 40u};
             static constexpr rectangle_t STRIKETHROUGH_RECTANGLE{580u, 280u, 284u, 40u};
-            static constexpr rectangle_t PREVIEW_RECTANGLE{16u, 472u, 848u, 100u};
-            static constexpr rectangle_t ERROR_RECTANGLE{16u, 582u, 848u, 28u};
+            static constexpr rectangle_t PREVIEW_RECTANGLE{16u, 472u, 848u, 140u};
             static constexpr rectangle_t FAMILY_LABEL_RECTANGLE{16u, 8u, 520u, 28u};
             static constexpr rectangle_t SIZE_LABEL_RECTANGLE{580u, 8u, 284u, 28u};
             static constexpr rectangle_t PREVIEW_LABEL_RECTANGLE{16u, 432u, 848u, 32u};
@@ -55,7 +54,6 @@ namespace easyvrui
             std::shared_ptr<checkbox> underline_checkbox;
             std::shared_ptr<checkbox> strikethrough_checkbox;
             std::shared_ptr<label> preview_label;
-            std::shared_ptr<label> error_label;
             std::shared_ptr<button> button_ok;
             std::shared_ptr<button> button_cancel;
             std::shared_ptr<button> button_default;
@@ -63,7 +61,7 @@ namespace easyvrui
             static font_t resolve_font(const font_t &value);
             void refresh_preview();
             void reveal_font_family();
-            bool update_font_from_editor();
+            bool update_font_from_editor(bool notify = false);
             void refresh_editor();
             void family_listbox_selection_changed();
             void editor_key_down(key_event_args_t &event);

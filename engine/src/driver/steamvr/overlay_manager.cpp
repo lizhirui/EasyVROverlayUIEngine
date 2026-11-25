@@ -42,6 +42,12 @@ class overlay_manager::implementation
             float aspect;
         };
 
+        struct dot_geometry_t
+        {
+            vr::HmdMatrix34_t transform;
+            double width;
+        };
+
         vr::IVROverlay *overlay;
         function<vr::EVROverlayError(const char *, const char *, vr::VROverlayHandle_t *)> create_overlay;
         function<vr::EVROverlayError(vr::VROverlayHandle_t)> set_input;
@@ -89,6 +95,83 @@ class overlay_manager::implementation
             return get_world_vector(transform, value) + vec3_t{transform.m[0u][3u], transform.m[1u][3u], transform.m[2u][3u]};
         }
 
+        static const surface_hit_t *get_laser_hit(const surface_pointer_t &pointer)
+        {
+            if(pointer.capture && (!pointer.hover || (pointer.hover->window != pointer.capture->window)))
+            {
+                return &(*pointer.capture);
+            }
+
+            return pointer.hover ? &(*pointer.hover) : nullptr;
+        }
+
+        static optional<dot_geometry_t> get_dot_geometry(const service_frame_t &frame, const surface_pointer_t &pointer)
+        {
+            auto hit = get_laser_hit(pointer);
+
+            if(!frame.head || ((hit == nullptr) || (!isfinite(hit->distance) || (hit->distance <= 0.0))))
+            {
+                return {};
+            }
+
+            auto found = ranges::find_if(frame.window_list, [hit](const surface_frame_t &entry)
+            {
+                return entry.surface->id == hit->window;
+            });
+
+            if((found == frame.window_list.end()) || (found->surface->width == 0u))
+            {
+                return {};
+            }
+
+            double horizontal = ((hit->left / static_cast<double>(found->surface->width)) - 0.5) * found->physical_width;
+            double angle = found->surface->curvature * horizontal;
+            auto rotation = found->transform.rotation;
+            auto x = rotation.rotate({cos(angle), 0.0, sin(angle)});
+            auto y = rotation.rotate({0.0, 1.0, 0.0});
+            auto normal = x.calculate_cross_product(y);
+
+            if(normal.calculate_dot_product(pointer.direction) > 0.0)
+            {
+                normal = normal * -1.0;
+                x = x * -1.0;
+            }
+
+            auto contact = pointer.origin + (pointer.direction * hit->distance);
+            auto center = contact + (normal * DOT_SURFACE_OFFSET);
+            double width = clamp((frame.head->position - contact).get_length() * DOT_WIDTH_PER_METER, DOT_MINIMUM_WIDTH, DOT_MAXIMUM_WIDTH);
+            return dot_geometry_t{openvr_runtime::get_matrix(center, x, y, normal), width};
+        }
+
+        static vector<uint8_t> create_dot_pixel_list()
+        {
+            static constexpr double CORE_EDGE = 0.68;
+            static constexpr double WHITE_EDGE = 0.82;
+            static constexpr double HALO_EDGE = 0.98;
+            static constexpr double HALO_OPACITY = 0.26;
+            vector<uint8_t> pixel_list((DOT_TEXTURE_EDGE * DOT_TEXTURE_EDGE) * TEXTURE_PIXEL_BYTE_COUNT);
+            double half = static_cast<double>(DOT_TEXTURE_EDGE) * 0.5;
+
+            for(size_t y = 0u;y < DOT_TEXTURE_EDGE;y++)
+            {
+                for(size_t x = 0u;x < DOT_TEXTURE_EDGE;x++)
+                {
+                    double radius = hypot((static_cast<double>(x) + 0.5) - half, (static_cast<double>(y) + 0.5) - half) / half;
+                    double white = clamp((WHITE_EDGE - radius) / (WHITE_EDGE - CORE_EDGE), 0.0, 1.0);
+                    double halo = clamp((HALO_EDGE - radius) / (HALO_EDGE - WHITE_EDGE), 0.0, 1.0) * HALO_OPACITY;
+                    double alpha = white + ((1.0 - white) * halo);
+                    size_t offset = ((y * DOT_TEXTURE_EDGE) + x) * TEXTURE_PIXEL_BYTE_COUNT;
+                    uint8_t color = (alpha > 0.0) ? static_cast<uint8_t>((white / alpha) * static_cast<double>(COLOR_CHANNEL_MAXIMUM)) : uint8_t{0u};
+                    pixel_list[offset] = color;
+                    pixel_list[offset + GREEN_CHANNEL_OFFSET] = color;
+                    pixel_list[offset + RED_CHANNEL_OFFSET] = color;
+                    pixel_list[offset + ALPHA_CHANNEL_OFFSET] = static_cast<uint8_t>(alpha * static_cast<double>(COLOR_CHANNEL_MAXIMUM));
+                }
+            }
+
+            return pixel_list;
+        }
+
         static optional<beam_geometry_t> get_beam_geometry(const optional<pose_t> &head, const surface_pointer_t &pointer)
         {
             if(!head || ((!pointer.hover && !pointer.capture) && !pointer.beam_target))
@@ -96,9 +179,14 @@ class overlay_manager::implementation
                 return {};
             }
 
-            const auto &target = (pointer.capture && (!pointer.hover || (pointer.hover->window != pointer.capture->window))) ? pointer.capture : (pointer.hover ? pointer.hover : pointer.beam_target);
-            double end_distance = max(BEAM_ORIGIN_OFFSET, target->distance - BEAM_TARGET_OFFSET);
-            double length = end_distance - BEAM_ORIGIN_OFFSET;
+            auto target = get_laser_hit(pointer);
+
+            if(target == nullptr)
+            {
+                target = &(*pointer.beam_target);
+            }
+
+            double length = target->distance - BEAM_TARGET_OFFSET;
 
             if(length < MINIMUM_BEAM_LENGTH)
             {
@@ -106,8 +194,8 @@ class overlay_manager::implementation
             }
 
             REQUIRE(isfinite(length) && (length <= static_cast<double>(numeric_limits<float>::max())), error_key_t::finite_number_required, "beam length");
-            vec3_t start = pointer.origin + (pointer.direction * BEAM_ORIGIN_OFFSET);
-            vec3_t end = pointer.origin + (pointer.direction * end_distance);
+            vec3_t start = pointer.origin;
+            vec3_t end = start + (pointer.direction * length);
             vec3_t x = (end - start).get_normalized();
             vec3_t center = (start + end) * 0.5;
             vec3_t head_direction = head->position - center;
@@ -159,8 +247,10 @@ class overlay_manager::implementation
         uint64_t graphics_generation = 0u;
         unordered_map<uint64_t, window_surface_t> panel_map;
         unordered_map<u32string, overlay_surface_t> beam_map;
+        unordered_map<u32string, overlay_surface_t> dot_map;
         const quat_t POINTER_PITCH_ROTATION = quat_t::create_from_euler(vec3_t{POINTER_PITCH_DEGREE, 0.0, 0.0});
         unordered_map<u32string, pointer_pose_state_t> pointer_pose_map;
+        array<bool, 2u> interaction_state{};
 
         explicit implementation(vr::IVROverlay *overlay) : overlay(overlay)
         {
@@ -519,6 +609,11 @@ class overlay_manager::implementation
             for(auto &[hand, beam] : beam_map)
             {
                 invalidate_surface(beam);
+            }
+
+            for(auto &[hand, dot] : dot_map)
+            {
+                invalidate_surface(dot);
             }
         }
 
@@ -914,6 +1009,11 @@ overlay_manager::~overlay_manager()
         {
             destroy(beam.handle);
         }
+
+        for(const auto &[hand, dot] : state->dot_map)
+        {
+            destroy(dot.handle);
+        }
     }
 }
 
@@ -926,6 +1026,7 @@ void overlay_manager::invalidate_texture_list()
 {
     state->invalidate_texture_list();
     beam_texture.reset();
+    dot_texture.reset();
 }
 
 void overlay_manager::destroy(vr::VROverlayHandle_t handle) noexcept
@@ -992,25 +1093,34 @@ void overlay_manager::get_tracking(service_runtime &runtime)
     vr.get_system()->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, TRACKING_PREDICTION_SECOND, pose_list.data(), static_cast<uint32_t>(pose_list.size()));
     runtime.update_head_pose(openvr_runtime::create_from_tracking(pose_list[vr::k_unTrackedDeviceIndex_Hmd]));
     runtime.initialize_world_origin();
+    const array HAND_LIST{LEFT_HAND, RIGHT_HAND};
+    array<vr::TrackedDeviceIndex_t, HAND_LIST.size()> device_list{};
 
-    for(const u32string &hand : {LEFT_HAND, RIGHT_HAND})
+    for(size_t index = 0u;index < HAND_LIST.size();index++)
     {
+        const auto &hand = HAND_LIST[index];
         auto role = (hand == LEFT_HAND) ? vr::TrackedControllerRole_LeftHand : vr::TrackedControllerRole_RightHand;
-        auto index = vr.get_system()->GetTrackedDeviceIndexForControllerRole(role);
-        runtime.frame_map[hand] = (static_cast<size_t>(index) < pose_list.size()) ? openvr_runtime::create_from_tracking(pose_list[index]) : nullopt;
+        auto device = vr.get_system()->GetTrackedDeviceIndexForControllerRole(role);
+        device_list[index] = device;
+        runtime.frame_map[hand] = (static_cast<size_t>(device) < pose_list.size()) ? openvr_runtime::create_from_tracking(pose_list[device]) : nullopt;
     }
 
     runtime.publish_tracking();
     quat_t laser_rotation = quat_t::create_from_euler(runtime.laser_rotation_offset);
-    const array HAND_LIST{LEFT_HAND, RIGHT_HAND};
     array<optional<pose_t>, HAND_LIST.size()> pointer_pose_list;
     array<bool, HAND_LIST.size()> interacting{};
+    input.update(state->interaction_state.front(), state->interaction_state.back());
 
     for(size_t index = 0u;index < HAND_LIST.size();index++)
     {
         const auto &hand = HAND_LIST[index];
         const auto &transform = runtime.frame_map.at(hand);
         auto tip = input.get_pointer_pose(hand, TRACKING_PREDICTION_SECOND);
+
+        if(!tip && transform)
+        {
+            tip = input.get_render_model_tip(hand, *vr.get_system(), device_list[index], *transform);
+        }
 
         if(!transform && !tip)
         {
@@ -1033,14 +1143,20 @@ void overlay_manager::get_tracking(service_runtime &runtime)
         interacting[index] = runtime.is_pointer_interacting(hand, pointer_pose.position, pointer_pose.rotation.rotate(vec3_t{0.0, 0.0, -1.0}));
     }
 
-    input.update(interacting.front(), interacting.back());
+    if(interacting != state->interaction_state)
+    {
+        input.update(interacting.front(), interacting.back());
+        state->interaction_state = interacting;
+    }
 
     for(size_t index = 0u;index < HAND_LIST.size();index++)
     {
+        const auto &hand = HAND_LIST[index];
+        auto controller = input.get_controller_input(hand);
+        runtime.update_global_pointer(hand, controller);
+
         if(const auto &pose = pointer_pose_list[index])
         {
-            const auto &hand = HAND_LIST[index];
-            auto controller = input.get_controller_input(hand);
             runtime.update_pointer(hand, pose->position, pose->rotation.rotate(vec3_t{0.0, 0.0, -1.0}), controller, pose->rotation, sampled);
         }
     }
@@ -1169,7 +1285,55 @@ void overlay_manager::render_beam_list(const service_frame_t &frame)
             }
         },
         chrono::steady_clock::now);
+        auto &dot = state->dot_map[hand];
+
+        state->update_beam(dot, chrono::steady_clock::now(), [&]()
+        {
+            try
+            {
+                render_dot(hand, frame);
+            }
+            catch(...)
+            {
+                graphics.check_device();
+                throw;
+            }
+        },
+        chrono::steady_clock::now);
     }
+}
+
+void overlay_manager::render_dot(const u32string &hand, const service_frame_t &frame)
+{
+    auto &dot = state->dot_map.at(hand);
+    auto pointer = frame.pointer_map.find(hand);
+    auto geometry = (pointer == frame.pointer_map.end()) ? nullopt : implementation::get_dot_geometry(frame, pointer->second);
+
+    if(!geometry)
+    {
+        if(dot.handle != vr::k_ulOverlayHandleInvalid)
+        {
+            CHECK_VR(state->set_visible(dot, false), HIDE_LASER_OPERATION);
+        }
+
+        return;
+    }
+
+    if(!dot_texture)
+    {
+        dot_texture = graphics.create_texture(DOT_TEXTURE_EDGE, DOT_TEXTURE_EDGE, implementation::create_dot_pixel_list());
+    }
+
+    if(dot.handle == vr::k_ulOverlayHandleInvalid)
+    {
+        state->initialize_surface(dot, (prefix + DOT_OVERLAY_SEGMENT) + convert_u32str_to_str(hand), DOT_OVERLAY_TITLE, true);
+    }
+
+    CHECK_VR(state->set_sort_order(dot, true), SET_LASER_ORDER_OPERATION);
+    state->submit_surface(dot, dot_texture.get(), graphics.get_device_generation());
+    CHECK_VR(state->set_width(dot, geometry->width), SET_LASER_LENGTH_OPERATION);
+    CHECK_VR(state->set_transform(dot, geometry->transform), MOVE_LASER_OPERATION);
+    CHECK_VR(state->set_visible(dot, true), SHOW_LASER_OPERATION);
 }
 
 bool overlay_manager::process_quit_event()
@@ -1204,7 +1368,7 @@ void overlay_manager::render(service_runtime &runtime, const service_frame_t &fr
     {
         discard_missing_window_list(frame);
 
-        if((chrono::steady_clock::now() >= state->next_render_retry) && graphics.prepare_frame())
+        if((chrono::steady_clock::now() >= state->next_render_retry) && graphics.prepare_frame(&frame))
         {
             if(state->graphics_generation != graphics.get_device_generation())
             {

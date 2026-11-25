@@ -53,7 +53,6 @@ class steamvr_input
         vr::VRActionHandle_t primary_action = vr::k_ulInvalidActionHandle;
         vr::VRActionHandle_t secondary_action = vr::k_ulInvalidActionHandle;
         unordered_map<u32string, vr::VRInputValueHandle_t> source_map;
-        bool interaction_priority_active = false;
 
         vr::InputDigitalActionData_t read_digital_action(vr::VRActionHandle_t action, const u32string &hand) const;
         vr::InputAnalogActionData_t read_analog_action(vr::VRActionHandle_t action, const u32string &hand) const;
@@ -63,9 +62,10 @@ class steamvr_input
     public:
         steamvr_input(vr::IVRInput &input, const path &manifest);
         void update(bool left_interacting, bool right_interacting);
-        bool is_interaction_priority_active() const;
         static std::array<vr::VRActiveActionSet_t, ACTIVE_ACTION_SET_COUNT> create_active_action_set_list(vr::VRActionSetHandle_t interaction, vr::VRActionSetHandle_t pose, vr::VRInputValueHandle_t left, vr::VRInputValueHandle_t right, bool left_interacting, bool right_interacting);
         controller_input_t get_controller_input(const u32string &hand) const;
         std::optional<pose_t> get_pointer_pose(const u32string &hand, float prediction) const;
+        std::optional<pose_t> get_render_model_tip(const u32string &hand, vr::IVRSystem &system, vr::TrackedDeviceIndex_t index, const pose_t &device) const;
+        static std::optional<pose_t> resolve_render_model_tip(const pose_t &device, const vr::RenderModel_ComponentState_t &component);
         static pose_t resolve_pointer_pose(pointer_pose_state_t &state, const std::optional<pose_t> &tip, const pose_t &fallback, std::chrono::steady_clock::time_point now);
 };

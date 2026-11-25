@@ -1,4 +1,6 @@
 #include "file_manager_window.h"
+#include "../../sdk/engine_interface/src/driver/shell/shell_management.h"
+#include <easyvrui/control/file_address_bar.h>
 #include <cmath>
 #include <json.hpp>
 #include "application_support.h"
@@ -270,10 +272,9 @@ void file_manager_window::select_view_mode(file_view_mode_t mode)
     updating_view = false;
 }
 
-void file_manager_window::set_error_text(const u32string &text)
+void file_manager_window::show_navigation_error(const u32string &text)
 {
-    label_error->set_text(text);
-    label_error->set_visible(!text.empty());
+    show_messagebox(text, get_title(), messagebox_icon_t::error, *this);
 }
 
 void file_manager_window::load_configuration()
@@ -496,7 +497,7 @@ void file_manager_window::populate_content()
 
     listview_entry->get_item_list().assign(move(row_list));
     icon_view_entry->set_item_list(move(item_list));
-    update_administrator_button();
+    update_action_button_state();
 }
 
 void file_manager_window::apply_view_mode()
@@ -636,9 +637,8 @@ void file_manager_window::show_computer()
 
     listview_entry->set_selected_index(-1);
     icon_view_entry->set_selected_index(-1);
-    textbox_path->set_text(language.get_text("computer"));
+    address_bar->set_directory({});
     set_title(language.get_text("title", {language.get_text("computer")}));
-    set_error_text(U"");
     populate_navigation();
     apply_view_mode();
     int64_t restored = -1;
@@ -655,23 +655,25 @@ void file_manager_window::show_computer()
 
     listview_entry->set_selected_index(restored);
     icon_view_entry->set_selected_index(restored);
+    refresh_pending_drive_volume();
 }
 
-void file_manager_window::show_directory(const filesystem::path &path)
+bool file_manager_window::show_directory(const filesystem::path &path)
 {
     error_code operation_error;
-    filesystem::path normalized_path = filesystem::weakly_canonical(path, operation_error);
+    bool server = easyvrui::shell_management::is_server_root(path);
+    auto normalized_path = easyvrui::shell_management::get_absolute_navigation_path(path, operation_error);
 
     if(operation_error)
     {
-        normalized_path = path.lexically_normal();
-        operation_error.clear();
+        show_navigation_error(language.get_text("directory_error", {get_user_error_message(operation_error)}));
+        return false;
     }
 
-    if(!filesystem::is_directory(normalized_path, operation_error))
+    if(!server && !filesystem::is_directory(normalized_path, operation_error))
     {
-        set_error_text(operation_error ? language.get_text("directory_error", {get_user_error_message(operation_error)}) : language.get_text("directory_unavailable"));
-        return;
+        show_navigation_error(operation_error ? language.get_text("directory_error", {get_user_error_message(operation_error)}) : language.get_text("directory_unavailable"));
+        return false;
     }
 
     current_directory = normalized_path;
@@ -680,7 +682,7 @@ void file_manager_window::show_directory(const filesystem::path &path)
 
     if(watcher)
     {
-        watch_revision = watcher->set_directory(current_directory);
+        watch_revision = watcher->set_directory(server ? optional<filesystem::path>{} : current_directory);
     }
 
     auto saved_mode = folder_view_mode_map.find(normalized_path.wstring());
@@ -700,9 +702,8 @@ void file_manager_window::show_directory(const filesystem::path &path)
 
     listview_entry->set_selected_index(-1);
     icon_view_entry->set_selected_index(-1);
-    textbox_path->set_text(get_path_text(normalized_path));
+    address_bar->set_directory(normalized_path);
     set_title(language.get_text("title", {get_path_text(normalized_path)}));
-    set_error_text(U"");
     populate_navigation();
     apply_view_mode();
     {
@@ -712,6 +713,7 @@ void file_manager_window::show_directory(const filesystem::path &path)
     }
 
     scan_condition.notify_one();
+    return true;
 }
 
 void file_manager_window::refresh_location()
@@ -726,39 +728,33 @@ void file_manager_window::refresh_location()
     }
 }
 
-void file_manager_window::open_path(const filesystem::path &path, bool run_as_administrator)
+bool file_manager_window::open_path(const filesystem::path &path, bool run_as_administrator)
 {
     try
     {
         error_code operation_error;
 
-        if(filesystem::is_directory(path, operation_error))
+        if(easyvrui::shell_management::is_server_root(path) || filesystem::is_directory(path, operation_error))
         {
-            if(!run_as_administrator)
-            {
-                show_directory(path);
-            }
-
-            return;
+            return !run_as_administrator && show_directory(path);
         }
 
         if(operation_error || !filesystem::is_regular_file(path, operation_error))
         {
-            set_error_text(operation_error ? language.get_text("item_open_error", {get_user_error_message(operation_error)}) : language.get_text("item_cannot_open"));
-            return;
+            show_navigation_error(operation_error ? language.get_text("item_open_error", {get_user_error_message(operation_error)}) : language.get_text("item_cannot_open"));
+            return false;
         }
 
         if(!administrator && (run_as_administrator || get_system_path_requires_administrator(path)))
         {
-            set_error_text(language.get_text("administrator_required"));
-            return;
+            show_navigation_error(language.get_text("administrator_required"));
+            return false;
         }
 
         if(get_lowercase_text(path.extension().wstring()) == L".easyvrui")
         {
             launch_application(path, {}, run_as_administrator);
-            set_error_text(U"");
-            return;
+            return true;
         }
 
         auto association = association_map.find(get_lowercase_text(path.extension().wstring()));
@@ -771,18 +767,19 @@ void file_manager_window::open_path(const filesystem::path &path, bool run_as_ad
         {
             if(!administrator && read_application_entry(association->second).run_as_administrator)
             {
-                set_error_text(language.get_text("administrator_required"));
-                return;
+                show_navigation_error(language.get_text("administrator_required"));
+                return false;
             }
 
             launch_application(association->second, {get_path_text(filesystem::absolute(path))});
         }
 
-        set_error_text(U"");
+        return true;
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("open_failed", {get_user_error_message(operation_error)}));
+        show_navigation_error(language.get_text("open_failed", {get_user_error_message(operation_error)}));
+        return false;
     }
 }
 
@@ -799,9 +796,10 @@ bool file_manager_window::is_administrator_launchable(const entry_t &entry) cons
     return !entry.directory && (ranges::find(EXTENSION_LIST, wstring_view(extension)) != EXTENSION_LIST.end());
 }
 
-void file_manager_window::update_administrator_button()
+void file_manager_window::update_action_button_state()
 {
     auto entry = get_selected_entry();
+    button_open->set_enabled(entry != nullptr);
     button_run_as_administrator->set_enabled((administrator && entry) && is_administrator_launchable(*entry));
 }
 
@@ -811,7 +809,6 @@ void file_manager_window::open_selected_entry(bool run_as_administrator)
 
     if(!entry || (run_as_administrator && !is_administrator_launchable(*entry)))
     {
-        set_error_text(U"");
         return;
     }
 
@@ -842,7 +839,7 @@ void file_manager_window::queue_shell_request(size_t index, bool navigation)
         return;
     }
 
-    shell_request_t request{generation, index, size, navigation, path};
+    shell_request_t request{generation, index, size, navigation, path, false, source[index].directory};
 
     if(auto cached = shell.get_cached_item_info(path, size))
     {
@@ -990,7 +987,7 @@ void file_manager_window::process_shell_request(stop_token stop)
             }
             else
             {
-                result.info = shell.get_item_info(request.path, request.size);
+                result.info = shell.get_item_info(request.path, request.size, request.directory);
             }
             {
                 lock_guard guard(shell_lock);
@@ -1025,6 +1022,8 @@ void file_manager_window::dispatch_pending_result()
 
 void file_manager_window::process_volume_request(stop_token stop)
 {
+    drive_management::prepare_volume_worker();
+
     while(!stop.stop_requested())
     {
         shell_request_t request;
@@ -1132,13 +1131,12 @@ void file_manager_window::apply_watch_change()
 
         if((change && current_directory) && ((change->revision == watch_revision) && (change->directory == current_directory)))
         {
-            shell.clear_item_cache();
             request_directory_refresh();
         }
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("refresh_failed", {get_user_error_message(operation_error)}));
+        show_navigation_error(language.get_text("refresh_failed", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1169,7 +1167,7 @@ void file_manager_window::request_directory_refresh()
 
 void file_manager_window::refresh_computer_metadata()
 {
-    shell.clear_item_cache();
+    invalidate_drive_volume();
     auto drive_list = drive_management::get_drive_list();
 
     if(!current_directory)
@@ -1181,11 +1179,7 @@ void file_manager_window::refresh_computer_metadata()
 
         if(unchanged)
         {
-            for(auto &drive : drive_entry_list)
-            {
-                drive.volume_pending = true;
-            }
-
+            refresh_pending_drive_volume();
             requested_icon_set.clear();
             request_visible_icon();
         }
@@ -1244,62 +1238,84 @@ void file_manager_window::process_scan_request(stop_token stop)
 
         try
         {
-            error_code operation_error;
-            shell_visibility_t visibility = shell.get_visibility_setting();
-            filesystem::directory_iterator iterator(request.path, filesystem::directory_options::skip_permission_denied, operation_error);
-
-            if(!operation_error)
+            if(easyvrui::shell_management::is_server_root(request.path))
             {
-                result.opened = true;
-
-                for(;iterator != filesystem::directory_iterator{};iterator.increment(operation_error))
+                auto canceled = [&]()
                 {
-                    if((stop.stop_requested() || (active_scan_generation.load() != request.generation)) || operation_error)
-                    {
-                        break;
-                    }
+                    return stop.stop_requested() || (active_scan_generation.load() != request.generation);
+                };
 
-                    const filesystem::directory_entry &item = *iterator;
-
-                    if(!shell.is_path_visible(item.path(), visibility))
-                    {
-                        continue;
-                    }
-
-                    error_code type_error;
-                    bool directory = item.is_directory(type_error);
-
-                    if(type_error)
-                    {
-                        continue;
-                    }
-
+                for(auto &path : easyvrui::shell_management::get_server_share_list(request.path, canceled))
+                {
                     entry_t entry;
-                    entry.path = item.path();
+                    entry.path = move(path);
+                    entry.directory = true;
                     entry.display_name = get_path_text(entry.path.filename());
-                    entry.directory = directory;
-                    entry.type_name = directory ? language.get_text("folder") : get_path_text(entry.path.extension());
-                    entry.modified = get_modified_text(entry.path);
+                    entry.type_name = language.get_text("folder");
+                    result.entry_list.push_back(move(entry));
+                }
 
-                    if(!directory)
+                result.opened = true;
+            }
+            else
+            {
+                error_code operation_error;
+                auto visibility = shell.get_visibility_setting();
+                filesystem::directory_iterator iterator(request.path, filesystem::directory_options::skip_permission_denied, operation_error);
+
+                if(!operation_error)
+                {
+                    result.opened = true;
+
+                    for(;iterator != filesystem::directory_iterator{};iterator.increment(operation_error))
                     {
-                        entry.size_byte_count = item.file_size(type_error);
+                        if((stop.stop_requested() || (active_scan_generation.load() != request.generation)) || operation_error)
+                        {
+                            break;
+                        }
+
+                        const filesystem::directory_entry &item = *iterator;
+
+                        if(!shell.is_path_visible(item.path(), visibility))
+                        {
+                            continue;
+                        }
+
+                        error_code type_error;
+                        bool directory = item.is_directory(type_error);
 
                         if(type_error)
                         {
-                            entry.size_byte_count = 0u;
+                            continue;
                         }
 
-                        entry.detail = get_size_text(entry.size_byte_count);
+                        entry_t entry;
+                        entry.path = item.path();
+                        entry.display_name = get_path_text(entry.path.filename());
+                        entry.directory = directory;
+                        entry.type_name = directory ? language.get_text("folder") : get_path_text(entry.path.extension());
+                        entry.modified = get_modified_text(entry.path);
+
+                        if(!directory)
+                        {
+                            entry.size_byte_count = item.file_size(type_error);
+
+                            if(type_error)
+                            {
+                                entry.size_byte_count = 0u;
+                            }
+
+                            entry.detail = get_size_text(entry.size_byte_count);
+                        }
+
+                        result.entry_list.push_back(move(entry));
                     }
-
-                    result.entry_list.push_back(move(entry));
                 }
-            }
 
-            if(operation_error)
-            {
-                result.error = get_user_error_message(operation_error);
+                if(operation_error)
+                {
+                    result.error = get_user_error_message(operation_error);
+                }
             }
 
             if(stop.stop_requested() || (active_scan_generation.load() != request.generation))
@@ -1410,13 +1426,9 @@ void file_manager_window::apply_scan_result()
         icon_view_entry->set_selected_index(restored);
     }
 
-    if(result->error.empty())
+    if(!result->error.empty())
     {
-        set_error_text(U"");
-    }
-    else
-    {
-        set_error_text(language.get_text(result->opened ? "directory_partial" : "directory_open_error", {result->error}));
+        show_navigation_error(language.get_text(result->opened ? "directory_partial" : "directory_open_error", {result->error}));
     }
 
     request_visible_icon();
@@ -1445,7 +1457,7 @@ void file_manager_window::apply_shell_result()
 
         if(request.volume)
         {
-            if(((request.generation != generation) || !result.drive) || (request.index >= drive_entry_list.size()))
+            if((((request.generation != generation) || (request.volume_revision != volume_revision)) || !result.drive) || (request.index >= drive_entry_list.size()))
             {
                 continue;
             }
@@ -1602,33 +1614,41 @@ void file_manager_window::apply_shell_result()
 
 void file_manager_window::refresh_pending_drive_volume()
 {
-    size_t pending_index = drive_entry_list.size();
+    lock_guard guard(shell_lock);
 
-    for(size_t index = 0u;index < drive_entry_list.size();index++)
+    for(bool local : {true, false})
     {
-        if(drive_entry_list[index].volume_pending && !volume_query_set.contains(drive_entry_list[index].path))
+        for(size_t index = 0u;index < drive_entry_list.size();index++)
         {
-            if((pending_index == drive_entry_list.size()) || ((drive_entry_list[index].type == drive_type_t::local) && (drive_entry_list[pending_index].type != drive_type_t::local)))
+            auto &drive = drive_entry_list[index];
+
+            if((drive.volume_pending && ((drive.type == drive_type_t::local) == local)) && volume_query_set.insert(drive.path).second)
             {
-                pending_index = index;
+                drive.volume_pending = false;
+                volume_request_list.push_back(shell_request_t{generation, index, 0u, false, drive.path, true, false, volume_revision});
             }
         }
     }
 
-    if(pending_index >= drive_entry_list.size())
+    if(!volume_request_list.empty())
     {
-        return;
+        volume_condition.notify_all();
+    }
+}
+
+void file_manager_window::invalidate_drive_volume()
+{
+    drive_management::invalidate_volume_cache();
+    volume_revision++;
+
+    for(auto &drive : drive_entry_list)
+    {
+        drive.volume_pending = true;
     }
 
-    drive_entry_t &drive = drive_entry_list[pending_index];
-    drive.volume_pending = false;
-    volume_query_set.insert(drive.path);
-    {
-        lock_guard guard(shell_lock);
-        volume_request_list.push_back(shell_request_t{generation, pending_index, 0u, false, drive.path, true});
-    }
-
-    volume_condition.notify_one();
+    lock_guard guard(shell_lock);
+    volume_request_list.clear();
+    volume_query_set.clear();
 }
 
 void file_manager_window::poll_shell_result()
@@ -1652,7 +1672,7 @@ void file_manager_window::button_computer_click(event_args_t &)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("drive_list_failed", {get_user_error_message(operation_error)}));
+        show_navigation_error(language.get_text("drive_list_failed", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1678,35 +1698,53 @@ void file_manager_window::button_up_click(event_args_t &event)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("navigation_failed", {get_user_error_message(operation_error)}));
+        show_navigation_error(language.get_text("navigation_failed", {get_user_error_message(operation_error)}));
     }
 }
 
-void file_manager_window::button_go_click(event_args_t &event)
+bool file_manager_window::navigate_to_address(const u32string &location)
 {
     try
     {
-        u32string location = textbox_path->get_text();
-
         if(location.empty() || (location == language.get_text("computer")))
         {
-            button_computer_click(event);
-            return;
+            show_computer();
+            return true;
+        }
+
+        if(location.find(U'\0') != u32string::npos)
+        {
+            show_navigation_error(language.get_text("directory_unavailable"));
+            return false;
         }
 
         filesystem::path path(file_manager_support::convert_u32str_to_wstr(location));
+        bool server = easyvrui::shell_management::is_server_root(path);
 
-        if(path.is_relative() && current_directory)
+        if((!server && path.is_relative()) && current_directory)
         {
             path = (*current_directory) / path;
         }
 
-        open_path(path);
+        error_code error;
+
+        if(!server && filesystem::is_regular_file(path, error))
+        {
+            return open_path(path);
+        }
+
+        return show_directory(path);
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("navigation_failed", {get_user_error_message(operation_error)}));
+        show_navigation_error(language.get_text("navigation_failed", {get_user_error_message(operation_error)}));
+        return false;
     }
+}
+
+void file_manager_window::button_go_click(event_args_t &)
+{
+    address_bar->submit_address();
 }
 
 void file_manager_window::button_open_click(event_args_t &)
@@ -1723,12 +1761,15 @@ void file_manager_window::button_refresh_click(event_args_t &)
 {
     try
     {
+        refresh_system_icon_cache();
+        shell.clear_item_cache();
+        invalidate_drive_volume();
         load_configuration();
         refresh_location();
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("refresh_failed", {get_user_error_message(operation_error)}));
+        show_navigation_error(language.get_text("refresh_failed", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1765,7 +1806,7 @@ void file_manager_window::combobox_view_selection_changed(event_args_t &)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("configuration_warning", {get_user_error_message(operation_error)}));
+        show_navigation_error(language.get_text("configuration_warning", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1798,7 +1839,7 @@ void file_manager_window::listview_navigation_selection_changed(event_args_t &)
     }
     catch(const exception &operation_error)
     {
-        set_error_text(language.get_text("navigation_failed", {get_user_error_message(operation_error)}));
+        show_navigation_error(language.get_text("navigation_failed", {get_user_error_message(operation_error)}));
     }
 }
 
@@ -1827,30 +1868,37 @@ void file_manager_window::content_viewport_changed(event_args_t &)
     request_visible_icon();
 }
 
-void file_manager_window::textbox_path_key_down(key_event_args_t &event)
-{
-    if(!!event.key.empty())
-    {
-        return;
-    }
-
-    const u32string &key = event.key;
-
-    if((key == U"Enter") || (key == U"Return"))
-    {
-        event_args_t click_event;
-        button_go_click(click_event);
-    }
-}
-
 file_manager_window::file_manager_window(const u32string &name) : file_manager_window_ui(name), executable_directory(drive_management::get_executable_directory())
 {
     administrator = easyvrui::get_is_administrator();
     set_startup_position(startup_position_t::center);
     auto placeholder_rectangle = blank_iconview_entry->get_rect();
     auto &window_control_list = get_control_list();
+    address_bar = make_shared<file_address_bar>(U"directory_address_bar", textbox_path);
+    address_bar->set_rect(textbox_path->get_rect());
+
+    address_bar->configure_navigation([this](const u32string &value)
+    {
+        return navigate_to_address(value);
+    },
+
+    language.get_text("computer"), [this]()
+    {
+        vector<filesystem::path> path_list;
+
+        for(const auto &drive : drive_entry_list)
+        {
+            path_list.push_back(drive.path);
+        }
+
+        return path_list;
+    });
+
+    window_control_list.add(address_bar);
     size_t icon_index = window_control_list.get_index(*blank_iconview_entry);
     icon_view_entry = make_shared<icon_view>(U"listview_icon_entry");
+    listview_entry->set_clear_selection_on_blank_click(true);
+    icon_view_entry->set_clear_selection_on_blank_click(true);
     icon_view_entry->set_rect(placeholder_rectangle);
     window_control_list.remove(*blank_iconview_entry);
     blank_iconview_entry->dispose();
@@ -1894,7 +1942,7 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
 
     auto update_selection = [this](control_base &, event_args_t &)
     {
-        update_administrator_button();
+        update_action_button_state();
     };
 
     listview_entry->on_selection_changed += update_selection;
@@ -1945,11 +1993,6 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
         content_viewport_changed(event);
     };
 
-    textbox_path->on_key_down += [this](control_base &, key_event_args_t &event)
-    {
-        textbox_path_key_down(event);
-    };
-
     u32string startup_error;
 
     try
@@ -1977,7 +2020,7 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
 
     if(!startup_error.empty())
     {
-        set_error_text(startup_error);
+        show_navigation_error(startup_error);
     }
 
     shell_thread = jthread([this](stop_token stop)
@@ -1990,10 +2033,13 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
         process_scan_request(stop);
     });
 
-    volume_thread = jthread([this](stop_token stop)
+    for(auto &thread : volume_thread_list)
     {
-        process_volume_request(stop);
-    });
+        thread = jthread([this](stop_token stop)
+        {
+            process_volume_request(stop);
+        });
+    }
 
     watcher = make_unique<filesystem_watcher>([this, token = update_token](const filesystem_change_t &change)
     {
@@ -2016,7 +2062,7 @@ file_manager_window::file_manager_window(const u32string &name) : file_manager_w
 
     for(auto *item : get_control_list().get_item_list())
     {
-        if(item->get_type() != U"menubar")
+        if((item->get_type() != U"menubar") && (item != textbox_path.get()))
         {
             initial_control_list.emplace_back(item, item->get_rect());
         }
@@ -2057,12 +2103,19 @@ file_manager_window::~file_manager_window()
         watcher->stop();
     }
 
-    volume_thread.request_stop();
+    for(auto &thread : volume_thread_list)
+    {
+        thread.request_stop();
+    }
+
     volume_condition.notify_all();
 
-    if(volume_thread.joinable())
+    for(auto &thread : volume_thread_list)
     {
-        volume_thread.join();
+        if(thread.joinable())
+        {
+            thread.join();
+        }
     }
 
     scan_thread.request_stop();
@@ -2096,6 +2149,5 @@ file_manager_window::~file_manager_window()
     icon_view_entry->on_item_double_click.clear();
     icon_view_entry->on_selection_changed.clear();
     icon_view_entry->on_viewport_changed.clear();
-    textbox_path->on_key_down.clear();
     on_closed.clear();
 }

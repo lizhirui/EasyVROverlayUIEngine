@@ -82,43 +82,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "key": 4,
-                "name": "label_screen_error",
-                "property_map":
-                {
-                    "font":
-                    {
-                        "type": "font",
-                        "value":
-                        {
-                            "bold": false,
-                            "family": "Segoe UI",
-                            "italic": false,
-                            "size": 18
-                        }
-                    },
-                    "rect":
-                    {
-                        "type": "rect",
-                        "value":
-                        {
-                            "height": 28,
-                            "left": 4,
-                            "top": 70,
-                            "width": 644
-                        }
-                    },
-                    "visible":
-                    {
-                        "type": "bool",
-                        "value": false
-                    }
-                },
-                "type": "label"
-            },
-            {
-                "child_list": [],
-                "collection_name": "control_list",
                 "key": 6,
                 "name": "label_frame_rate",
                 "property_map":

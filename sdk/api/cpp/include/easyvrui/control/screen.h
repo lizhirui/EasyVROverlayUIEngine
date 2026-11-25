@@ -29,6 +29,7 @@ namespace easyvrui
             bool enable_virtual_keyboard = true;
             bool enable_ime = false;
             bool screen_available = false;
+            bool capture_state_known = false;
             bool pointer_active = false;
 
             render_rectangle_t get_display_rectangle(const render_rectangle_t &rectangle) const;
@@ -37,7 +38,7 @@ namespace easyvrui
             void release_pointer();
             bool forward_keyboard_input(std::string_view event_type, const std::u32string &value, bool shift = false, bool ctrl = false, bool alt = false, bool meta = false);
             void release_keyboard();
-            void update_capture_state(bool available, uint64_t width, uint64_t height, double capture_rate, double render_rate);
+            void update_capture_state(bool available, uint64_t width, uint64_t height, double capture_rate, double render_rate, bool from_engine = true);
 
         protected:
             ENGINE_INTERFACE_API void process_input(control_input_event_args_t &event) override;

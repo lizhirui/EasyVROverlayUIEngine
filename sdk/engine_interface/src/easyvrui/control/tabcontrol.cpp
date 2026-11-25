@@ -530,6 +530,12 @@ namespace easyvrui
         return result;
     }
 
+    optional<int64_t> tabcontrol::get_header_index_at(double left, double top) const
+    {
+        auto rectangle = get_rect();
+        return get_selection_index_at(left, top, rectangle_t{0u, 0u, rectangle.width, rectangle.height});
+    }
+
     optional<int64_t> tabcontrol::get_selection_index_at(double left, double top, const rectangle_t &rectangle) const
     {
         if(page_list.is_empty() || get_close_index_at(left, top, rectangle))

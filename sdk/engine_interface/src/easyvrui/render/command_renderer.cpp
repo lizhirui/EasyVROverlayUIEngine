@@ -437,6 +437,11 @@ namespace easyvrui
         buffer.draw_screen(rectangle.left, rectangle.top, rectangle.width, rectangle.height, screen_id);
     }
 
+    void command_renderer::draw_screen(uint64_t screen_id, const render_rectangle_t &rectangle, bool accept_pointer)
+    {
+        buffer.draw_screen(rectangle.left, rectangle.top, rectangle.width, rectangle.height, screen_id, accept_pointer);
+    }
+
     void command_renderer::fill_path(const drawing_path &path, uint32_t color)
     {
         buffer.fill_path(path, color);

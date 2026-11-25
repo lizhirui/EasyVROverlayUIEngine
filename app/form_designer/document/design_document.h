@@ -2,6 +2,7 @@
 
 #include <easyvrui.h>
 #include "../design_property_map.h"
+#include "../driver/design_file.h"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -79,12 +80,16 @@ class design_document
         bool undo();
         bool redo();
         bool get_dirty() const;
+        void set_disk_missing(bool value);
         const std::filesystem::path &get_path() const;
+        const std::optional<design_file_fingerprint_t> &get_disk_fingerprint() const;
         std::string get_json_text() const;
         void load_json_text(const std::string &text);
-        void save(const std::filesystem::path &path);
-        void move_file(const std::filesystem::path &path);
+        void save(const std::filesystem::path &path, const design_file_metadata_t *expected = nullptr);
+        void move_file(const std::filesystem::path &path, const design_file_metadata_t *expected = nullptr);
         void load(const std::filesystem::path &path);
+        void load_snapshot(const std::filesystem::path &path, const design_file_snapshot_t &snapshot);
+        void swap_document(design_document &other);
         std::u32string load_for_designer(const std::filesystem::path &path);
         static std::u32string get_save_error(const std::filesystem::path &path);
 };

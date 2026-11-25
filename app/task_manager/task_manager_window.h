@@ -2,6 +2,7 @@
 
 #include "task_manager_window_ui.h"
 #include "task_manager_language.h"
+#include "driver/gpu_usage.h"
 #include <easyvrui.h>
 #include <chrono>
 #include <cstddef>
@@ -28,6 +29,9 @@ class task_manager_window : public task_manager_window_ui
         static constexpr double MEBIBYTE_BYTE_COUNT = 1048576.0;
         static constexpr double PERCENT_SCALE = 100.0;
         static constexpr int64_t DETAIL_PAGE_INDEX = 1;
+        static constexpr int64_t GPU_PAGE_INDEX = 2;
+        static constexpr size_t GPU_HIGH_LOAD_PID_COUNT = 60u;
+        static constexpr uint32_t GPU_HIGH_LOAD_COLOR = 0xffa64dffu;
         static constexpr int64_t NO_SELECTION_INDEX = -1;
         static constexpr size_t COLUMN_APPLICATION = 0u;
         static constexpr size_t COLUMN_CPU = 1u;
@@ -49,6 +53,7 @@ class task_manager_window : public task_manager_window_ui
             std::exception_ptr error;
             bool ready = false;
             bool confirmation = false;
+            bool manual = false;
             bool action = false;
             bool detail_page = false;
             bool succeeded = false;
@@ -70,6 +75,18 @@ class task_manager_window : public task_manager_window_ui
         bool sort_ascending = true;
         bool updating_window_list = false;
         bool updating_detail_list = false;
+        bool manual_snapshot_pending = false;
+        std::u32string last_snapshot_error;
+        gpu_usage gpu_sampler;
+        gpu_snapshot_t gpu_snapshot;
+        std::vector<gpu_process_t> gpu_row_list;
+        gpu_column_t gpu_sort_column = gpu_column_t::dedicated;
+        bool gpu_sort_ascending = false;
+        bool gpu_grouped = false;
+        bool updating_gpu = false;
+        bool gpu_snapshot_ready = false;
+        bool gpu_manual_refresh = false;
+        bool gpu_failed = false;
 
         void localize_column_text(easyvrui::listview &item, const std::vector<std::u32string> &text_key_list);
         static std::u32string format_memory(uint64_t byte_count);
@@ -79,9 +96,10 @@ class task_manager_window : public task_manager_window_ui
         std::u32string format_memory_percent(uint64_t byte_count) const;
         const easyvrui::application_snapshot_t *get_selected_application() const;
         void update_snapshot_list(std::vector<easyvrui::application_snapshot_t> value);
-        void set_error_text(const std::u32string &text);
+        void show_task_error(const std::u32string &text);
+        void report_snapshot_error(const std::u32string &text, bool manual);
         static std::u32string format_request_error(const std::u32string &prefix, std::exception_ptr error);
-        void request_snapshot(bool confirmation = false);
+        void request_snapshot(bool confirmation, bool manual);
         void request_action(uint64_t session_id, std::optional<uint64_t> window_id, bool detail_page_selected);
         void complete_snapshot_request(const snapshot_request_t &request);
         void complete_confirmation();
@@ -96,6 +114,14 @@ class task_manager_window : public task_manager_window_ui
         void listview_detail_column_click(easyvrui::listview_column_event_args_t &event);
         void button_end_click(easyvrui::event_args_t &event);
         void button_refresh_click(easyvrui::event_args_t &event);
+        bool is_gpu_page_selected() const;
+        const gpu_adapter_t *get_gpu_adapter() const;
+        const gpu_process_t *get_gpu_process() const;
+        void update_gpu_columns();
+        void update_gpu_adapter_list(gpu_snapshot_t value);
+        void update_gpu_row_list();
+        void poll_gpu_snapshot();
+        void end_gpu_process();
 
     public:
         explicit task_manager_window(const std::u32string &name);

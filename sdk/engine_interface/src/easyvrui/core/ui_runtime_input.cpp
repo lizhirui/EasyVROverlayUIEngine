@@ -23,6 +23,7 @@
 #include "control/text_editor.h"
 #include "control/textbox.h"
 #include "control/combobox.h"
+#include "control/file_address_bar.h"
 #include "render/render_style.h"
 #include "render/render_context.h"
 #include "serialization/property_encode.h"
@@ -81,6 +82,12 @@ namespace easyvrui
         if(!w || item.get_item_list().is_empty())
         {
             return {left, get_coordinate_sum(top, height), width, 0u};
+        }
+
+        if(auto combo = dynamic_cast<const combobox *>(&item))
+        {
+            uint64_t requested = combo->get_dropdown_width();
+            width = (requested == 0u) ? width : requested;
         }
 
         auto client = w->get_client_rectangle();
@@ -726,9 +733,7 @@ namespace easyvrui
 
             if(index > NO_ITEM_INDEX)
             {
-                combo->set_selected_index(index);
-                combo->expanded = false;
-                notify_changed(*combo);
+                combo->accept_dropdown_item(index);
             }
             else
             {
@@ -738,8 +743,7 @@ namespace easyvrui
 
                 if(!text_area)
                 {
-                    combo->expanded = !is_expanded(*combo);
-                    notify_changed(*combo);
+                    combo->set_dropped_down(!is_expanded(*combo));
                 }
             }
         }
@@ -1882,6 +1886,23 @@ namespace easyvrui
         }
 
         auto source = c ? c : get_widget(get_input_window());
+        bool address_shortcut = (!shift && !meta) && (((ctrl && !alt) && (key == U"l")) || ((alt && !ctrl) && (key == U"d")));
+
+        if(address_shortcut)
+        {
+            if(auto owner = get_window_by_id(window); owner && is_interactable(*owner))
+            {
+                for(auto child : get_descendant_list(*owner))
+                {
+                    if(auto address = dynamic_cast<file_address_bar *>(child); address && is_interactable(*address))
+                    {
+                        address->start_editing();
+                        return;
+                    }
+                }
+            }
+        }
+
         bool editor_shortcut = ((c && c->get_editor()) && ((ctrl && !alt) && !meta)) && (((((key == U"a") || (key == U"c")) || (key == U"x")) || (key == U"v")) || ((key == U"z") || (key == U"y")));
 
         if(!alt_key && !editor_shortcut)

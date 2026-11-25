@@ -1,6 +1,6 @@
 {
     "format": "easyvruifrm",
-    "next_key": 11,
+    "next_key": 16,
     "root":
     {
         "child_list":
@@ -51,7 +51,7 @@
                                         "type": "rect",
                                         "value":
                                         {
-                                            "height": 338,
+                                            "height": 392,
                                             "left": 16,
                                             "top": 42,
                                             "width": 904
@@ -75,7 +75,7 @@
                                         {
                                             "height": 32,
                                             "left": 16,
-                                            "top": 392,
+                                            "top": 445,
                                             "width": 904
                                         }
                                     },
@@ -154,7 +154,7 @@
                                         "type": "rect",
                                         "value":
                                         {
-                                            "height": 338,
+                                            "height": 442,
                                             "left": 16,
                                             "top": 42,
                                             "width": 904
@@ -177,6 +177,155 @@
                             }
                         },
                         "type": "tabpage"
+                    },
+                    {
+                        "child_list":
+                        [
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "key": 12,
+                                "name": "combobox_gpu_adapter",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 40,
+                                            "left": 16,
+                                            "top": 8,
+                                            "width": 264
+                                        }
+                                    }
+                                },
+                                "type": "combobox"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "key": 13,
+                                "name": "label_gpu_summary",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 40,
+                                            "left": 292,
+                                            "top": 8,
+                                            "width": 418
+                                        }
+                                    },
+                                    "multiline":
+                                    {
+                                        "type": "bool",
+                                        "value": true
+                                    }
+                                },
+                                "type": "label"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "key": 14,
+                                "name": "button_gpu_group",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 40,
+                                            "left": 722,
+                                            "top": 8,
+                                            "width": 198
+                                        }
+                                    },
+                                    "text":
+                                    {
+                                        "type": "string",
+                                        "value": "Group by program"
+                                    }
+                                },
+                                "type": "button"
+                            },
+                            {
+                                "child_list": [],
+                                "collection_name": "control_list",
+                                "key": 15,
+                                "name": "listview_gpu",
+                                "property_map":
+                                {
+                                    "rect":
+                                    {
+                                        "type": "rect",
+                                        "value":
+                                        {
+                                            "height": 426,
+                                            "left": 16,
+                                            "top": 58,
+                                            "width": 904
+                                        }
+                                    }
+                                },
+                                "type": "listview",
+                                "column_list":
+                                [
+                                    {
+                                        "editable": false,
+                                        "text": "Process",
+                                        "width": 194
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "PID",
+                                        "width": 82
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "Type",
+                                        "width": 76
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "Copy Channels",
+                                        "width": 133
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "Dedicated",
+                                        "width": 124
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "Shared",
+                                        "width": 124
+                                    },
+                                    {
+                                        "editable": false,
+                                        "text": "3D / Copy",
+                                        "width": 153
+                                    }
+                                ]
+                            }
+                        ],
+                        "collection_name": "page_list",
+                        "key": 11,
+                        "name": "tabpage_gpu",
+                        "property_map":
+                        {
+                            "text":
+                            {
+                                "type": "string",
+                                "value": "GPU"
+                            }
+                        },
+                        "type": "tabpage"
                     }
                 ],
                 "collection_name": "control_list",
@@ -189,7 +338,7 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 462,
+                            "height": 528,
                             "left": 12,
                             "top": 12,
                             "width": 936
@@ -197,32 +346,6 @@
                     }
                 },
                 "type": "tabcontrol"
-            },
-            {
-                "child_list": [],
-                "collection_name": "control_list",
-                "key": 8,
-                "name": "label_error",
-                "property_map":
-                {
-                    "rect":
-                    {
-                        "type": "rect",
-                        "value":
-                        {
-                            "height": 38,
-                            "left": 12,
-                            "top": 482,
-                            "width": 936
-                        }
-                    },
-                    "visible":
-                    {
-                        "type": "bool",
-                        "value": false
-                    }
-                },
-                "type": "label"
             },
             {
                 "child_list": [],

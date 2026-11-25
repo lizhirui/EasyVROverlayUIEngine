@@ -23,7 +23,6 @@ designer_toolbar_dialog_ui::designer_toolbar_dialog_ui(const std::u32string &nam
     this->checkbox_enabled = std::make_shared<easyvrui::checkbox>(std::u32string{U"checkbox_enabled", std::size_t{16u}});
     this->label_tooltip = std::make_shared<easyvrui::label>(std::u32string{U"label_tooltip", std::size_t{13u}});
     this->textbox_tooltip = std::make_shared<easyvrui::textbox>(std::u32string{U"textbox_tooltip", std::size_t{15u}});
-    this->label_error = std::make_shared<easyvrui::label>(std::u32string{U"label_error", std::size_t{11u}});
     this->button_toolbar_add_button = std::make_shared<easyvrui::button>(std::u32string{U"button_toolbar_add_button", std::size_t{25u}});
     this->button_toolbar_add_separator = std::make_shared<easyvrui::button>(std::u32string{U"button_toolbar_add_separator", std::size_t{28u}});
     this->button_remove = std::make_shared<easyvrui::button>(std::u32string{U"button_remove", std::size_t{13u}});
@@ -41,7 +40,6 @@ designer_toolbar_dialog_ui::designer_toolbar_dialog_ui(const std::u32string &nam
     this->get_control_list().add(this->checkbox_enabled);
     this->get_control_list().add(this->label_tooltip);
     this->get_control_list().add(this->textbox_tooltip);
-    this->get_control_list().add(this->label_error);
     this->get_control_list().add(this->button_toolbar_add_button);
     this->get_control_list().add(this->button_toolbar_add_separator);
     this->get_control_list().add(this->button_remove);
@@ -58,7 +56,7 @@ designer_toolbar_dialog_ui::designer_toolbar_dialog_ui(const std::u32string &nam
     this->listbox_button->set_clear_selection_on_blank_click(true);
     this->listbox_button->set_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 18ull, false, false});
     this->listbox_button->set_foreground_color(uint32_t{3521048831u});
-    this->listbox_button->set_rect(easyvrui::rectangle_t{16ull, 20ull, 360ull, 468ull});
+    this->listbox_button->set_rect(easyvrui::rectangle_t{16ull, 20ull, 360ull, 522ull});
     this->label_name->set_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 18ull, false, false});
     this->label_name->set_foreground_color(uint32_t{3521048831u});
     this->label_name->set_rect(easyvrui::rectangle_t{404ull, 20ull, 140ull, 36ull});
@@ -92,9 +90,6 @@ designer_toolbar_dialog_ui::designer_toolbar_dialog_ui(const std::u32string &nam
     this->textbox_tooltip->set_foreground_color(uint32_t{3521048831u});
     this->textbox_tooltip->set_multiline(true);
     this->textbox_tooltip->set_rect(easyvrui::rectangle_t{544ull, 270ull, 440ull, 100ull});
-    this->label_error->set_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 18ull, false, false});
-    this->label_error->set_foreground_color(uint32_t{3521048831u});
-    this->label_error->set_rect(easyvrui::rectangle_t{16ull, 500ull, 968ull, 42ull});
     this->button_toolbar_add_button->set_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 18ull, false, false});
     this->button_toolbar_add_button->set_foreground_color(uint32_t{3521048831u});
     this->button_toolbar_add_button->set_rect(easyvrui::rectangle_t{16ull, 554ull, 128ull, 42ull});

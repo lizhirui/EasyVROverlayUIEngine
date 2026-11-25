@@ -147,6 +147,17 @@ namespace easyvrui
         return get_runtime().is_expanded(*this);
     }
 
+    uint64_t combobox::get_dropdown_width() const
+    {
+        return 0u;
+    }
+
+    void combobox::accept_dropdown_item(int64_t index)
+    {
+        set_selected_index(index);
+        set_dropped_down(false);
+    }
+
     void combobox::set_dropped_down(bool value)
     {
         auto retained_owner = get_retained_owner();

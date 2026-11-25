@@ -7,7 +7,8 @@ endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../sdk/engine_interface/cmake/EngineInterfaceApplication.cmake")
 
-add_executable(easyvrui_task_manager main.cpp driver/system_memory.cpp task_manager_language.cpp task_manager_window.cpp task_manager_window_ui.cpp)
+add_executable(easyvrui_task_manager main.cpp driver/system_memory.cpp driver/gpu_usage.cpp task_manager_language.cpp task_manager_window.cpp task_manager_window_ui.cpp)
+target_link_libraries(easyvrui_task_manager PRIVATE dxgi pdh gdi32)
 easyvrui_embed_language(easyvrui_task_manager task_manager)
 target_sources(easyvrui_task_manager PRIVATE application_support.cpp)
 target_compile_features(easyvrui_task_manager PRIVATE cxx_std_20)

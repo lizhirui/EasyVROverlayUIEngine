@@ -31,6 +31,7 @@ class openvr_runtime
         bool wait_frame_sync(uint32_t timeout_millisecond);
         static unique_ptr<process_watch> find_running_server();
         static optional<pose_t> create_from_tracking(const vr::TrackedDevicePose_t &tracking);
+        static optional<pose_t> create_from_matrix(const vr::HmdMatrix34_t &transform);
         static vr::HmdMatrix34_t get_matrix(const vec3_t &position, const vec3_t &x, const vec3_t &y, const vec3_t &z);
         static vr::HmdMatrix34_t get_matrix(const pose_t &transform);
 };

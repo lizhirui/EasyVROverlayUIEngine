@@ -10,6 +10,8 @@ Engine的可执行文件为`easyvrui_engine.exe`。Engine负责VR跟踪、激光
 
 抓屏代理启动后创建D3D11设备，并在Engine请求画面期间检查当前输入桌面。桌面名称变化或Desktop Duplication返回`DXGI_ERROR_ACCESS_LOST`时，代理通过`OpenInputDesktop`和`SetThreadDesktop`切换抓屏线程，再重建显示器枚举和`IDXGIOutput1::DuplicateOutput`。帧写入带`D3D11_RESOURCE_MISC_SHARED_NTHANDLE`和keyed mutex的共享纹理，句柄复制到本次由服务启动的Engine进程。Engine将纹理复制到渲染设备后提交给`screen`控件。
 
+Helper通过重叠I/O等待管道请求，同时监听停止信号和Engine进程退出。队列优先处理待发送的鼠标及键盘请求，并合并连续且属于同一显示器的鼠标移动。
+
 Helper的Named Pipe DACL只允许SYSTEM和当前登录会话。连接建立后使用`GetNamedPipeClientProcessId`核对对端PID和进程创建时间，两者均须与服务本次启动的Engine身份一致。Helper支持显示器枚举、抓帧、释放纹理、`inject_pointer`和`inject_keyboard`。输入请求在活动输入桌面执行，输入内容仅用于当前转发，不记录。
 
 在CMD中执行以下命令安装并查询服务。安装命令须显式指定本地磁盘上的绝对目录，路径支持中文和空格。省略目录时，脚本向标准错误输出用法并返回退出码2。安装程序通过Windows管理员确认取得服务操作权限。服务和Helper以SYSTEM身份运行，服务安装须使用管理员保护的目录。
@@ -1532,6 +1534,8 @@ Engine仅接受当前等待确认的那条组件连接提交此操作。组件�
 |`window_visibility`|要求SDK设置指定窗口的可见性|
 |`render_error`|异步绘图错误|
 |`screen_state`|屏幕捕获可用性、尺寸及帧率|
+|`global_pointer_down`|手柄按键按下边沿，广播给已鉴权会话|
+|`global_pointer_up`|手柄按键释放边沿，广播给已鉴权会话|
 
 连续移动和跟踪快照可以在尚未发送的同一合并区间内替换为最新值。按下、释放、目标丢失、窗口焦点变化、窗口可见性要求、排空通知及排空确认构成顺序边界；边界两侧的事件各自保持所属区间。按键和文本提交按入队顺序投递。
 
@@ -2089,6 +2093,32 @@ Engine向目标窗口所属SDK发送该事件。`window`是目标会话内的局
 
 成功接收`present`后仍可能出现异步图形错误，通过该推送报告。可重试的纹理提交或GPU恢复由引擎处理。
 
+#### 全局手柄按键：`global_pointer_down`与`global_pointer_up`
+
+Engine分别跟踪左右手的按键边沿。事件随按键变化广播到所有已鉴权会话，窗口可见性、焦点及激光落点均可独立变化。SDK将事件送到会话内仍可用的窗口对象。
+
+`hand`为`left`或`right`，`button`为`trigger`、`grip`、`joystick`、`primary`或`secondary`。`joystick`表示摇杆按压，`timestamp_ms`是采样时的Unix毫秒时间戳。
+
+```json
+{
+    "message_type": "event",
+    "event_type": "global_pointer_down",
+    "hand": "left",
+    "button": "trigger",
+    "timestamp_ms": 1795564800123
+}
+```
+
+```json
+{
+    "message_type": "event",
+    "event_type": "global_pointer_up",
+    "hand": "left",
+    "button": "trigger",
+    "timestamp_ms": 1795564800250
+}
+```
+
 #### 屏幕内容状态：`screen_state`
 
 窗口开始引用显示器、订阅节点变化、像素尺寸变化或可用性状态变化时，Engine向窗口所属会话发送此事件。`window`是接收会话内的局部窗口ID，`screen_id`是`screen`控件申报的显示器序号。`width`和`height`是捕获纹理的像素尺寸。`available=true`表示当前捕获内容可用。显示器断开、捕获访问丢失或图形设备故障时，`available`为`false`。SDK据此更新窗口内绑定相同`screen_id`的控件状态并计算等比显示区域。屏幕像素由Engine本地捕获和绘制。
@@ -2199,7 +2229,7 @@ SDK在本地批量记录绘图指令，提交时将每个节点的指令放入`c
 |`fill_rounded_rectangle`|`rectangle`、`radius_x`、`radius_y`、`color`|填充圆角矩形|
 |`outline_rounded_rectangle`|`rectangle`、`radius_x`、`radius_y`、`color`、`thickness`|圆角矩形描边|
 |`draw_image`|`rectangle`、`image_width`、`image_height`、`pixel_data`、`opacity`|绘制RGBA像素图片|
-|`draw_screen`|`rectangle`、`screen_id`|绘制Engine宿主机的实时显示器内容|
+|`draw_screen`|`rectangle`、`screen_id`，可选`accept_pointer`|绘制Engine宿主机的实时显示器内容|
 |`fill_path`|`path`、`color`|填充路径|
 |`outline_path`|`path`、`color`、`thickness`|路径描边|
 
@@ -2305,7 +2335,9 @@ SDK在本地批量记录绘图指令，提交时将每个节点的指令放入`c
 
 #### 屏幕命令
 
-`draw_screen`在指定逻辑矩形内绘制Engine宿主机的显示器内容。`screen_id`为宿主机DXGI显示器枚举的0起始序号；SDK选择该显示器，Engine采集原生分辨率图像、合成Windows鼠标并在GPU上绘制。
+`draw_screen`在指定逻辑矩形内绘制Engine宿主机的显示器内容。`screen_id`为宿主机DXGI显示器枚举的0起始序号。Engine在GPU上绘制显示器内容，并按显示器方向处理桌面与光标。
+
+DXGI提供独立光标时，Helper单独传输可见性、虚拟桌面热点位置及形状信息。Engine按形状修订号缓存RGBA数据并在绘制时合成光标。启用`accept_pointer`时，激光命中屏幕画面或在该画面上开始拖拽后，Engine使用当前渲染帧的激光落点对齐光标热点。其他情况下，独立光标按系统位置和可见性绘制。`accept_pointer`省略时为`false`。驱动把光标写入桌面帧时，Engine显示驱动提供的画面。
 
 显示矩形决定窗口内的显示大小。要按原始像素显示1920×1080的画面，可使用同样逻辑宽高的矩形，并保持窗口的`physical_scale`。显示器内容变化由Engine更新，窗口继续使用已提交的绘图节点。采集可用性通过`screen_state`反馈。
 

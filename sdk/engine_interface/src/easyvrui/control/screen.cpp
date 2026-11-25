@@ -38,7 +38,7 @@ namespace easyvrui
         release_keyboard();
         auto previous = screen_id;
         screen_id = value;
-        update_capture_state(false, 0u, 0u, 0.0, 0.0);
+        update_capture_state(false, 0u, 0u, 0.0, 0.0, false);
         notify_property_changed(U"screen_id", previous, screen_id, &on_screen_id_changed);
     }
 
@@ -279,11 +279,13 @@ namespace easyvrui
         }
     }
 
-    void screen::update_capture_state(bool available, uint64_t width, uint64_t height, double capture_rate, double render_rate)
+    void screen::update_capture_state(bool available, uint64_t width, uint64_t height, double capture_rate, double render_rate, bool from_engine)
     {
         auto retained_owner = get_retained_owner();
         bool size_changed = (source_width != (available ? width : 0u)) || (source_height != (available ? height : 0u));
         bool availability_changed = screen_available != available;
+        bool first_report = from_engine && !capture_state_known;
+        capture_state_known = from_engine;
         double previous_capture_rate = capture_frame_rate;
         double previous_render_rate = render_frame_rate;
         screen_available = available;
@@ -306,7 +308,7 @@ namespace easyvrui
             invalidate();
         }
 
-        if(availability_changed)
+        if(availability_changed || first_report)
         {
             event_args_t event;
             auto &handler_list = available ? on_screen_restored : on_screen_unavailable;
@@ -372,6 +374,6 @@ namespace easyvrui
         auto rectangle = context.get_rectangle(*this);
         context.draw_control(*this, false);
         context.fill(rectangle, 0x000000ffu);
-        context.draw_screen(screen_id, get_display_rectangle(rectangle));
+        context.draw_screen(screen_id, get_display_rectangle(rectangle), accept_pointer && get_enabled());
     }
 }

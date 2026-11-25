@@ -41,12 +41,15 @@ class screen_helper_client::implementation
             screen_helper_frame_t value;
             handle_ptr shared;
             uint64_t connection = 0u;
+            screen_cursor_t cursor;
         };
 
         struct capture_t
         {
             optional<frame_t> frame;
             bool pending = false;
+            uint64_t shape_revision = 0u;
+            shared_ptr<const screen_pointer_image_t> shape;
         };
 
         struct request_t
@@ -56,6 +59,7 @@ class screen_helper_client::implementation
             string text;
             weak_ptr<capture_t> capture;
             uint64_t connection = 0u;
+            shared_ptr<const screen_pointer_image_t> known_shape;
         };
 
         struct output_t
@@ -87,6 +91,7 @@ class screen_helper_client::implementation
         mutex queue_mutex;
         condition_variable_any queue_condition;
         deque<request_t> request_queue;
+        deque<request_t> input_queue;
         vector<screen_info_t> screen_list;
         bool screen_list_ready = false;
         bool screen_list_pending = false;
@@ -270,6 +275,7 @@ class screen_helper_client::implementation
             if(item.connection != connection)
             {
                 item.value.generation = 0u;
+                item.value.shape_revision = 0u;
             }
 
             bool sent = write_exact(&item.value, sizeof(item.value));
@@ -319,7 +325,65 @@ class screen_helper_client::implementation
             return result;
         }
 
-        frame_t read_frame(const screen_helper_response_t &response)
+        bool read_cursor(frame_t &frame, const request_t &request)
+        {
+            const auto &value = frame.value;
+            frame.cursor.embedded = value.cursor_embedded != 0u;
+
+            if(value.shape_revision == 0u)
+            {
+                return value.shape_byte_count == 0u;
+            }
+
+            if(value.shape_byte_count != 0u)
+            {
+                auto image = make_shared<screen_pointer_image_t>();
+                image->type = value.shape_type;
+                image->width = value.shape_width;
+                image->height = value.shape_height;
+                image->hotspot_x = value.hotspot_x;
+                image->hotspot_y = value.hotspot_y;
+
+                if(!screen_pointer::is_image_valid(*image, value.shape_byte_count))
+                {
+                    return false;
+                }
+
+                image->rgba.resize(value.shape_byte_count);
+
+                if(!read_exact(image->rgba.data(), image->rgba.size()))
+                {
+                    return false;
+                }
+
+                image->revision = screen_pointer::get_next_shape_revision();
+                frame.cursor.shape = move(image);
+            }
+            else if(request.value.shape_revision == value.shape_revision)
+            {
+                frame.cursor.shape = request.known_shape;
+            }
+
+            if(!frame.cursor.shape)
+            {
+                return false;
+            }
+
+            // DXGI output rectangles, including the virtual desktop, are signed 32-bit coordinates.
+            constexpr int64_t MINIMUM_COORDINATE = numeric_limits<int32_t>::min();
+            constexpr int64_t MAXIMUM_COORDINATE = numeric_limits<int32_t>::max();
+            const auto &shape = *frame.cursor.shape;
+            constexpr int64_t MINIMUM_HOTSPOT = MINIMUM_COORDINATE * int64_t{2};
+            constexpr int64_t MAXIMUM_HOTSPOT = (MAXIMUM_COORDINATE * int64_t{2}) + static_cast<int64_t>(screen_pointer_image_t::MAXIMUM_EDGE);
+            int64_t left = (clamp(value.cursor_x, MINIMUM_HOTSPOT, MAXIMUM_HOTSPOT) - clamp(value.left, MINIMUM_COORDINATE, MAXIMUM_COORDINATE)) - static_cast<int64_t>(shape.hotspot_x);
+            int64_t top = (clamp(value.cursor_y, MINIMUM_HOTSPOT, MAXIMUM_HOTSPOT) - clamp(value.top, MINIMUM_COORDINATE, MAXIMUM_COORDINATE)) - static_cast<int64_t>(shape.hotspot_y);
+            frame.cursor.left = static_cast<int32_t>(clamp(left, MINIMUM_COORDINATE, MAXIMUM_COORDINATE));
+            frame.cursor.top = static_cast<int32_t>(clamp(top, MINIMUM_COORDINATE, MAXIMUM_COORDINATE));
+            frame.cursor.visible = value.cursor_visible != 0u;
+            return true;
+        }
+
+        frame_t read_frame(const screen_helper_response_t &response, const request_t &request)
         {
             frame_t frame;
             frame.connection = connection;
@@ -337,6 +401,13 @@ class screen_helper_client::implementation
             else if(frame.value.shared_handle != 0u)
             {
                 frame.shared.reset(reinterpret_cast<HANDLE>(static_cast<uintptr_t>(frame.value.shared_handle)));
+            }
+
+            if(((response.result >= 0) && pipe) && !read_cursor(frame, request))
+            {
+                disconnect();
+                frame = {};
+                frame.value.error_code = static_cast<int32_t>(E_INVALIDARG);
             }
 
             return frame;
@@ -373,7 +444,7 @@ class screen_helper_client::implementation
             }
             else if(type == screen_helper_request_type_t::capture_screen)
             {
-                auto frame = read_frame(response);
+                auto frame = read_frame(response, item);
                 lock_guard lock(queue_mutex);
 
                 if(auto capture = item.capture.lock())
@@ -390,6 +461,8 @@ class screen_helper_client::implementation
                     }
 
                     capture->pending = false;
+                    capture->shape_revision = frame.value.shape_revision;
+                    capture->shape = frame.cursor.shape;
                     capture->frame = move(frame);
                 }
             }
@@ -409,7 +482,7 @@ class screen_helper_client::implementation
 
                         queue_condition.wait(lock, stopping, [this]()
                         {
-                            return !request_queue.empty();
+                            return !input_queue.empty() || !request_queue.empty();
                         });
 
                         if(stopping.stop_requested())
@@ -417,8 +490,9 @@ class screen_helper_client::implementation
                             break;
                         }
 
-                        item = move(request_queue.front());
-                        request_queue.pop_front();
+                        auto &queue = input_queue.empty() ? request_queue : input_queue;
+                        item = move(queue.front());
+                        queue.pop_front();
                     }
 
                     process_request(move(item));
@@ -429,6 +503,7 @@ class screen_helper_client::implementation
                 lock_guard lock(queue_mutex);
                 failed = true;
                 request_queue.clear();
+                input_queue.clear();
             }
 
             disconnect();
@@ -436,7 +511,9 @@ class screen_helper_client::implementation
 
         void enqueue(request_t item)
         {
-            request_queue.push_back(move(item));
+            auto type = item.value.type;
+            auto &queue = ((type == screen_helper_request_type_t::inject_pointer) || (type == screen_helper_request_type_t::inject_keyboard)) ? input_queue : request_queue;
+            queue.push_back(move(item));
             queue_condition.notify_one();
         }
 
@@ -453,6 +530,8 @@ class screen_helper_client::implementation
         {
             const auto &frame = ready.value;
             output.surface.error_code = frame.error_code;
+            output.surface.cursor = ready.cursor;
+            output.surface.rotation = frame.rotation;
 
             if((frame.available == 0u) || !open_frame(output, ready))
             {
@@ -605,6 +684,8 @@ class screen_helper_client::implementation
                     item.value.type = screen_helper_request_type_t::capture_screen;
                     item.value.screen_id = screen_id;
                     item.value.generation = output->generation;
+                    item.value.shape_revision = output->capture->shape_revision;
+                    item.known_shape = output->capture->shape;
                     item.capture = output->capture;
                     item.connection = output->connection;
                     enqueue(move(item));
@@ -650,9 +731,9 @@ class screen_helper_client::implementation
                 return false;
             }
 
-            if((payload.action == screen_helper_pointer_action_t::move) && !request_queue.empty())
+            if((payload.action == screen_helper_pointer_action_t::move) && !input_queue.empty())
             {
-                auto &last = request_queue.back();
+                auto &last = input_queue.back();
                 auto previous = get_if<screen_helper_pointer_t>(&last.payload);
 
                 if((previous && (previous->action == payload.action)) && (last.value.screen_id == screen_id))

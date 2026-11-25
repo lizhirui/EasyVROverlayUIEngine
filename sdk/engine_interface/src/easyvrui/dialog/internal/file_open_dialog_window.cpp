@@ -38,7 +38,7 @@ namespace easyvrui
 
         if(!filesystem::is_regular_file(value, error) || error)
         {
-            set_status_text(language_pack::get_current().get_text(U"dialog_existing_file_required"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_existing_file_required"));
             return false;
         }
 
@@ -81,7 +81,7 @@ namespace easyvrui
 
             if(!filesystem::is_regular_file(path, error) || error)
             {
-                set_status_text(language_pack::get_current().get_text(U"dialog_existing_file_required"));
+                show_dialog_error(language_pack::get_current().get_text(U"dialog_existing_file_required"));
                 return true;
             }
         }

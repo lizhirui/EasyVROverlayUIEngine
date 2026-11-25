@@ -20,7 +20,6 @@ translator_window_ui::translator_window_ui(const std::u32string &name) : easyvru
     this->listbox_entry = std::make_shared<easyvrui::listbox>(std::u32string{U"listbox_entry", std::size_t{13u}});
     this->button_dialog = std::make_shared<easyvrui::button>(std::u32string{U"button_dialog", std::size_t{13u}});
     this->button_duplicate = std::make_shared<easyvrui::button>(std::u32string{U"button_duplicate", std::size_t{16u}});
-    this->label_error = std::make_shared<easyvrui::label>(std::u32string{U"label_error", std::size_t{11u}});
     this->tabcontrol_local = std::make_shared<easyvrui::tabcontrol>(std::u32string{U"tabcontrol_local", std::size_t{16u}});
     this->tabpage_text = std::make_shared<easyvrui::tabpage>(std::u32string{U"tabpage_text", std::size_t{12u}});
     this->textbox_unicode = std::make_shared<easyvrui::textbox>(std::u32string{U"textbox_unicode", std::size_t{15u}});
@@ -52,7 +51,6 @@ translator_window_ui::translator_window_ui(const std::u32string &name) : easyvru
     this->label_screen = std::make_shared<easyvrui::label>(std::u32string{U"label_screen", std::size_t{12u}});
     this->button_screen_viewer = std::make_shared<easyvrui::button>(std::u32string{U"button_screen_viewer", std::size_t{20u}});
     this->tabpage_grid = std::make_shared<easyvrui::tabpage>(std::u32string{U"tabpage_grid", std::size_t{12u}});
-    this->label_grid_status = std::make_shared<easyvrui::label>(std::u32string{U"label_grid_status", std::size_t{17u}});
     this->grid_sample = std::make_shared<easyvrui::grid>(std::u32string{U"grid_sample", std::size_t{11u}});
     this->tabpage_toolbar = std::make_shared<easyvrui::tabpage>(std::u32string{U"tabpage_toolbar", std::size_t{15u}});
     this->toolbar_sample = std::make_shared<easyvrui::toolbar>(std::u32string{U"toolbar_sample", std::size_t{14u}});
@@ -84,7 +82,6 @@ translator_window_ui::translator_window_ui(const std::u32string &name) : easyvru
     this->get_control_list().add(this->listbox_entry);
     this->get_control_list().add(this->button_dialog);
     this->get_control_list().add(this->button_duplicate);
-    this->get_control_list().add(this->label_error);
     this->get_control_list().add(this->tabcontrol_local);
     this->tabpage_text->set_text(std::u32string{U"Text", std::size_t{4u}});
     this->tabcontrol_local->get_page_list().add(this->tabpage_text);
@@ -124,7 +121,6 @@ translator_window_ui::translator_window_ui(const std::u32string &name) : easyvru
     this->tabpage_screen->get_control_list().add(this->button_screen_viewer);
     this->tabpage_grid->set_text(std::u32string{U"Grid", std::size_t{4u}});
     this->tabcontrol_local->get_page_list().add(this->tabpage_grid);
-    this->tabpage_grid->get_control_list().add(this->label_grid_status);
     this->tabpage_grid->get_control_list().add(this->grid_sample);
     this->tabpage_toolbar->set_text(std::u32string{U"Tools", std::size_t{5u}});
     this->tabcontrol_local->get_page_list().add(this->tabpage_toolbar);
@@ -161,9 +157,7 @@ translator_window_ui::translator_window_ui(const std::u32string &name) : easyvru
     this->button_dialog->set_text(std::u32string{U"Open modal settings", std::size_t{19u}});
     this->button_duplicate->set_rect(easyvrui::rectangle_t{312ull, 230ull, 286ull, 42ull});
     this->button_duplicate->set_text(std::u32string{U"New instance", std::size_t{12u}});
-    this->label_error->set_rect(easyvrui::rectangle_t{2ull, 297ull, 596ull, 28ull});
-    this->label_error->set_visible(false);
-    this->tabcontrol_local->set_rect(easyvrui::rectangle_t{2ull, 344ull, 596ull, 220ull});
+    this->tabcontrol_local->set_rect(easyvrui::rectangle_t{2ull, 310ull, 596ull, 254ull});
     this->textbox_unicode->set_max_length(uint64_t{64ull});
     this->textbox_unicode->set_rect(easyvrui::rectangle_t{12ull, 12ull, 560ull, 40ull});
     this->textbox_unicode->set_text(std::u32string{U"Graphemes: e\U00000301 / \U0001f469\U0000200d\U0001f4bb", std::size_t{19u}});
@@ -209,13 +203,11 @@ translator_window_ui::translator_window_ui(const std::u32string &name) : easyvru
     this->label_scroll_second->set_text(std::u32string{U"Second row reached by vertical scrolling.", std::size_t{41u}});
     this->listview_sample->get_column_list().assign({std::make_shared<easyvrui::listview_column>(std::u32string{U"Name", std::size_t{4u}}, 210ull), std::make_shared<easyvrui::listview_column>(std::u32string{U"Type", std::size_t{4u}}, 150ull), std::make_shared<easyvrui::listview_column>(std::u32string{U"Status", std::size_t{6u}}, 180ull)});
     this->listview_sample->get_item_list().assign({std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>{std::u32string{U"Engine", std::size_t{6u}}, std::u32string{U"Core", std::size_t{4u}}, std::u32string{U"Ready", std::size_t{5u}}}), std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>{std::u32string{U"SDK", std::size_t{3u}}, std::u32string{U"Library", std::size_t{7u}}, std::u32string{U"Ready", std::size_t{5u}}}), std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>{std::u32string{U"Desktop", std::size_t{7u}}, std::u32string{U"App", std::size_t{3u}}, std::u32string{U"Running", std::size_t{7u}}}), std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>{std::u32string{U"Task Manager", std::size_t{12u}}, std::u32string{U"App", std::size_t{3u}}, std::u32string{U"Ready", std::size_t{5u}}}), std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>{std::u32string{U"File Manager", std::size_t{12u}}, std::u32string{U"App", std::size_t{3u}}, std::u32string{U"Ready", std::size_t{5u}}}), std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>{std::u32string{U"Pinyin IME", std::size_t{10u}}, std::u32string{U"IME", std::size_t{3u}}, std::u32string{U"Ready", std::size_t{5u}}}), std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>{std::u32string{U"English IME", std::size_t{11u}}, std::u32string{U"IME", std::size_t{3u}}, std::u32string{U"Ready", std::size_t{5u}}}), std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>{std::u32string{U"Japanese IME", std::size_t{12u}}, std::u32string{U"IME", std::size_t{3u}}, std::u32string{U"Ready", std::size_t{5u}}}), std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>{std::u32string{U"US Keyboard", std::size_t{11u}}, std::u32string{U"Layout", std::size_t{6u}}, std::u32string{U"Ready", std::size_t{5u}}}), std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>{std::u32string{U"SteamVR", std::size_t{7u}}, std::u32string{U"Driver", std::size_t{6u}}, std::u32string{U"Active", std::size_t{6u}}}), std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>{std::u32string{U"Screen Capture", std::size_t{14u}}, std::u32string{U"Driver", std::size_t{6u}}, std::u32string{U"Active", std::size_t{6u}}}), std::make_shared<easyvrui::listview_item>(std::vector<std::u32string>{std::u32string{U"UI Designer", std::size_t{11u}}, std::u32string{U"Tool", std::size_t{4u}}, std::u32string{U"Planned", std::size_t{7u}}})});
-    this->listview_sample->set_rect(easyvrui::rectangle_t{12ull, 40ull, 560ull, 142ull});
+    this->listview_sample->set_rect(easyvrui::rectangle_t{12ull, 8ull, 560ull, 174ull});
     this->label_screen->set_rect(easyvrui::rectangle_t{12ull, 12ull, 560ull, 28ull});
     this->label_screen->set_text(std::u32string{U"View an available display in a separate window.", std::size_t{47u}});
     this->button_screen_viewer->set_rect(easyvrui::rectangle_t{12ull, 52ull, 260ull, 46ull});
     this->button_screen_viewer->set_text(std::u32string{U"Open screen viewer", std::size_t{18u}});
-    this->label_grid_status->set_rect(easyvrui::rectangle_t{12ull, 8ull, 560ull, 24ull});
-    this->label_grid_status->set_visible(false);
     this->grid_sample->set_column_list({{std::u32string{U"Text", std::size_t{4u}}, 160ull, true}, {std::u32string{U"Integer", std::size_t{7u}}, 100ull, true}, {std::u32string{U"Float", std::size_t{5u}}, 100ull, true}, {std::u32string{U"Bool", std::size_t{4u}}, 90ull, true}, {std::u32string{U"ID (read only)", std::size_t{14u}}, 150ull, false}});
     this->grid_sample->set_row_count(8ull);
     this->grid_sample->set_cell_value(0ull, 0ull, std::u32string{U"Locked name", std::size_t{11u}});
@@ -259,7 +251,7 @@ translator_window_ui::translator_window_ui(const std::u32string &name) : easyvru
     this->grid_sample->set_cell_value(7ull, 3ull, false);
     this->grid_sample->set_cell_value(7ull, 4ull, std::u32string{U"row-08", std::size_t{6u}});
     this->grid_sample->set_multi_select(true);
-    this->grid_sample->set_rect(easyvrui::rectangle_t{12ull, 40ull, 560ull, 142ull});
+    this->grid_sample->set_rect(easyvrui::rectangle_t{12ull, 8ull, 560ull, 174ull});
     this->toolbar_button_add->set_separator(false);
     this->toolbar_button_add->set_enabled(true);
     this->toolbar_button_add->set_tooltip_text(std::u32string{U"Add an item. The entire icon button responds to clicks or Enter.", std::size_t{64u}});

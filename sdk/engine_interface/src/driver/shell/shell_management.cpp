@@ -2,9 +2,11 @@
 #include "easyvrui/application_management.h"
 #include "easyvrui/common/require.h"
 #include "drawing_image.h"
+#include "driver/image/image_decoder.h"
 #include "easyvrui/common/error.h"
 #include "easyvrui/common/text_encoding.h"
 #include <Windows.h>
+#include <Lm.h>
 #include <commctrl.h>
 #include <commoncontrols.h>
 #include <shellapi.h>
@@ -26,10 +28,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 using namespace std;
+
+#pragma comment(lib, "Netapi32.lib")
 
 namespace easyvrui
 {
@@ -37,6 +42,7 @@ namespace easyvrui
     {
         private:
             static constexpr size_t MAXIMUM_CACHE_ENTRY_COUNT = 256u;
+            static constexpr chrono::seconds CACHE_LIFETIME{60};
 
             class com_context
             {
@@ -69,7 +75,7 @@ namespace easyvrui
                     uint8_t *pixel_data = nullptr;
 
                 public:
-                    bitmap_canvas(uint32_t size, uint8_t background)
+                    explicit bitmap_canvas(uint32_t size)
                     {
                         BITMAPINFO information{};
                         information.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -107,6 +113,10 @@ namespace easyvrui
                         }
 
                         pixel_data = static_cast<uint8_t *>(memory);
+                    }
+
+                    void clear_canvas(uint32_t size, uint8_t background)
+                    {
                         fill_n(pixel_data, (static_cast<size_t>(size) * static_cast<size_t>(size)) * size_t{4u}, background);
                     }
 
@@ -128,23 +138,60 @@ namespace easyvrui
                     }
             };
 
-            map<pair<filesystem::path, uint32_t>, shell_item_info_t> item_cache;
-            mutex cache_lock;
-            uint64_t cache_epoch = 0u;
             friend class shell_management;
+
+            struct system_icon_entry_t
+            {
+                shared_ptr<drawing_image> image;
+                chrono::steady_clock::time_point expires;
+            };
+
+            struct system_icon_cache_t
+            {
+                struct association_entry_t
+                {
+                    wstring type_name;
+                    int32_t index = -1;
+                    chrono::steady_clock::time_point expires;
+                };
+
+                mutex lock;
+                map<tuple<int32_t, uint32_t, bool>, system_icon_entry_t> entry_map;
+                map<pair<wstring, bool>, association_entry_t> association_map;
+                uint64_t epoch = 0u;
+            };
+
+            static system_icon_cache_t &get_system_icon_cache()
+            {
+                static system_icon_cache_t cache;
+                return cache;
+            }
 
             static shared_ptr<drawing_image> convert_icon(HICON icon, uint32_t size)
             {
-                bitmap_canvas black(size, 0u);
-                bitmap_canvas white(size, 255u);
-                bool drawn = black.draw_icon(icon, size) && white.draw_icon(icon, size);
+                static thread_local uint32_t canvas_size = 0u;
+                static thread_local unique_ptr<bitmap_canvas> black;
+                static thread_local unique_ptr<bitmap_canvas> white;
+
+                if(canvas_size != size)
+                {
+                    auto next_black = make_unique<bitmap_canvas>(size);
+                    auto next_white = make_unique<bitmap_canvas>(size);
+                    black = move(next_black);
+                    white = move(next_white);
+                    canvas_size = size;
+                }
+
+                black->clear_canvas(size, 0u);
+                white->clear_canvas(size, 255u);
+                bool drawn = black->draw_icon(icon, size) && white->draw_icon(icon, size);
                 REQUIRE(drawn, error_key_t::invalid_drawing_image, to_string(static_cast<uint32_t>(GetLastError())));
                 BOOL flushed = GdiFlush();
                 REQUIRE(flushed != FALSE, error_key_t::invalid_drawing_image, to_string(static_cast<uint32_t>(GetLastError())));
                 size_t pixel_count = static_cast<size_t>(size) * static_cast<size_t>(size);
                 vector<uint8_t> pixel_data(pixel_count * size_t{4u});
-                const uint8_t *black_pixel = black.get_pixel_data();
-                const uint8_t *white_pixel = white.get_pixel_data();
+                const uint8_t *black_pixel = black->get_pixel_data();
+                const uint8_t *white_pixel = white->get_pixel_data();
 
                 for(size_t index = 0u;index < pixel_count;index++)
                 {
@@ -347,23 +394,12 @@ namespace easyvrui
                 return stock.iSysImageIndex;
             }
 
-            static HICON get_shell_icon(const filesystem::path &path, int32_t index, uint32_t icon_size, bool use_file_attribute, bool directory_hint)
+            static HICON get_image_list_icon(int32_t index, uint32_t icon_size)
             {
                 static constexpr uint32_t IMAGE_INDEX_MASK = 0x00ffffffu;
                 static constexpr uint32_t OVERLAY_INDEX_SHIFT = 24u;
                 int32_t image_list_size = (icon_size <= 16u) ? SHIL_SMALL : ((icon_size <= 32u) ? SHIL_LARGE : ((icon_size <= 48u) ? SHIL_EXTRALARGE : SHIL_JUMBO));
-                SHFILEINFOW information{};
-                uint32_t flag = SHGFI_ICON | SHGFI_SYSICONINDEX;
-                flag |= (icon_size <= 16u) ? SHGFI_SMALLICON : SHGFI_LARGEICON;
-                flag |= use_file_attribute ? SHGFI_USEFILEATTRIBUTES : 0u;
-                bool found = SHGetFileInfoW(path.c_str(), directory_hint ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &information, sizeof(information), flag) != 0u;
-
-                if(!found && (index < 0))
-                {
-                    return nullptr;
-                }
-
-                uint32_t packed_index = static_cast<uint32_t>(found ? information.iIcon : index);
+                uint32_t packed_index = static_cast<uint32_t>(index);
                 uint32_t overlay_index = packed_index >> OVERLAY_INDEX_SHIFT;
                 IImageList *image_list = nullptr;
                 HICON icon = nullptr;
@@ -374,34 +410,10 @@ namespace easyvrui
                     image_list->Release();
                 }
 
-                if(icon == nullptr)
-                {
-                    return information.hIcon;
-                }
-
-                if(information.hIcon != nullptr)
-                {
-                    DestroyIcon(information.hIcon);
-                }
-
                 return icon;
             }
 
         public:
-            void clear_item_cache()
-            {
-                lock_guard guard(cache_lock);
-                item_cache.clear();
-                cache_epoch++;
-            }
-
-            optional<shell_item_info_t> get_cached_item_info(const filesystem::path &path, uint32_t icon_size)
-            {
-                lock_guard guard(cache_lock);
-                auto iterator = item_cache.find({path, icon_size});
-                return (iterator == item_cache.end()) ? optional<shell_item_info_t>{} : iterator->second;
-            }
-
             shell_visibility_t get_visibility_setting() const
             {
                 SHELLFLAGSTATE setting_state{};
@@ -421,35 +433,33 @@ namespace easyvrui
                 return (((attribute & FILE_ATTRIBUTE_HIDDEN) == 0u) || setting.show_hidden) && (((attribute & FILE_ATTRIBUTE_SYSTEM) == 0u) || setting.show_system);
             }
 
-            shell_item_info_t get_item_info(const filesystem::path &path, uint32_t icon_size, bool directory_hint)
+            shell_item_info_t get_item_info(const filesystem::path &path, uint32_t icon_size, optional<bool> directory_hint)
             {
                 static constexpr uint32_t MAXIMUM_ICON_SIZE = 256u;
                 REQUIRE((icon_size > 0u) && (icon_size <= MAXIMUM_ICON_SIZE), error_key_t::invalid_drawing_image);
-                pair<filesystem::path, uint32_t> key{path, icon_size};
-                uint64_t epoch = 0u;
-                {
-                    lock_guard guard(cache_lock);
-                    auto iterator = item_cache.find(key);
-
-                    if(iterator != item_cache.end())
-                    {
-                        return iterator->second;
-                    }
-
-                    epoch = cache_epoch;
-                }
-
                 media_error_scope error_mode;
                 static thread_local com_context apartment;
                 shell_item_info_t result;
                 result.display_name = path.filename().empty() ? path.wstring() : path.filename().wstring();
                 SHFILEINFOW information{};
                 bool drive = path.root_path() == path;
-                uint32_t drive_type = static_cast<uint32_t>(GetDriveTypeW(path.root_path().c_str()));
-                bool remote = path.native().starts_with(L"\\\\") || (drive_type == DRIVE_REMOTE);
-                bool use_file_attribute = !drive && remote;
-                directory_hint = directory_hint || drive;
-                uint32_t flags = (SHGFI_DISPLAYNAME | SHGFI_TYPENAME | SHGFI_SYSICONINDEX) | (use_file_attribute ? SHGFI_USEFILEATTRIBUTES : 0u);
+                bool custom = get_has_individual_file_icon(path);
+                bool remote = (((!directory_hint || (*directory_hint)) || drive) || custom) && shell_management::is_remote_icon_path(path);
+                error_code error;
+                bool directory = drive || (directory_hint ? (*directory_hint) : (!remote && filesystem::is_directory(path, error)));
+                bool independent = (!directory && !remote) && custom;
+                uint32_t flags = SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES;
+                flags |= independent ? 0u : SHGFI_SYSICONINDEX;
+
+                if((directory && !drive) && !remote)
+                {
+                    DWORD attribute = GetFileAttributesW(path.c_str());
+
+                    if((attribute != INVALID_FILE_ATTRIBUTES) && ((attribute & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_SYSTEM)) != 0u))
+                    {
+                        flags = (SHGFI_TYPENAME | SHGFI_SYSICONINDEX) | SHGFI_DISPLAYNAME;
+                    }
+                }
 
                 if(drive)
                 {
@@ -466,59 +476,129 @@ namespace easyvrui
                         }
                     }
                 }
-                else if(SHGetFileInfoW(path.c_str(), directory_hint ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &information, sizeof(information), flags) != 0u)
+                else if(!independent && ((flags & SHGFI_USEFILEATTRIBUTES) != 0u))
                 {
+                    auto system = shell_management::load_system_file_info(path, directory, icon_size);
+                    result.type_name = move(system.type_name);
+                    result.icon = move(system.icon);
+                }
+                else if(SHGetFileInfoW(path.c_str(), directory ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &information, sizeof(information), flags) != 0u)
+                {
+                    result.type_name = information.szTypeName;
+
                     if(information.szDisplayName[0] != L'\0')
                     {
                         result.display_name = information.szDisplayName;
                     }
 
-                    result.type_name = information.szTypeName;
-                }
-
-                Microsoft::WRL::ComPtr<IShellItem> item;
-
-                if((!drive && !use_file_attribute) && SUCCEEDED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.GetAddressOf()))))
-                {
-                    PWSTR display_name = nullptr;
-                    HRESULT status = item->GetDisplayName(SIGDN_NORMALDISPLAY, &display_name);
-                    unique_ptr<wchar_t, decltype(&CoTaskMemFree)> name_owner(display_name, &CoTaskMemFree);
-
-                    if(SUCCEEDED(status) && name_owner)
+                    if(!independent)
                     {
-                        result.display_name = name_owner.get();
+                        result.icon = shell_management::load_system_file_icon(information.iIcon, icon_size, false);
                     }
                 }
 
-                if(use_file_attribute && directory_hint)
+                if(drive)
                 {
                     result.icon = shell_management::load_file_icon(path, icon_size, true);
                 }
-                else
+                else if(independent)
                 {
                     result.icon = easyvrui::get_file_icon(path, icon_size);
                 }
 
-                if(!result.icon)
+                if(!result.icon && !drive)
                 {
-                    result.icon = easyvrui::get_default_file_icon(directory_hint, drive, icon_size, easyvrui::get_file_icon_badge(path));
+                    result.icon = easyvrui::get_default_file_icon(directory, drive, icon_size, independent && easyvrui::get_file_icon_badge(path));
                 }
 
-                lock_guard guard(cache_lock);
-
-                if(epoch != cache_epoch)
-                {
-                    return result;
-                }
-
-                if(item_cache.size() >= MAXIMUM_CACHE_ENTRY_COUNT)
-                {
-                    item_cache.erase(item_cache.begin());
-                }
-
-                return item_cache.insert_or_assign(key, move(result)).first->second;
+                return result;
             }
     };
+
+    bool shell_management::is_server_root(const filesystem::path &path)
+    {
+        auto root = path.root_name().wstring();
+
+        if(root.size() <= 2u)
+        {
+            return false;
+        }
+
+        return (((root[0u] == L'\\') || (root[0u] == L'/')) && ((root[1u] == L'\\') || (root[1u] == L'/'))) && (((root[2u] != L'?') && (root.substr(2u) != L".")) && path.relative_path().empty());
+    }
+
+    filesystem::path shell_management::get_absolute_navigation_path(const filesystem::path &path, error_code &error)
+    {
+        if(is_server_root(path))
+        {
+            error.clear();
+            return path.root_name().make_preferred();
+        }
+
+        return filesystem::absolute(path, error).lexically_normal();
+    }
+
+    filesystem::path shell_management::get_disk_share_path(const filesystem::path &server, uint32_t type, wstring_view name)
+    {
+        if(((type & STYPE_MASK) != STYPE_DISKTREE) || ((name.empty() || name.ends_with(L'$')) || (name.find_first_of(L"/\\") != wstring_view::npos)))
+        {
+            return {};
+        }
+
+        auto result = server.root_name().make_preferred();
+        result += L"\\";
+        result += name;
+        return result;
+    }
+
+    vector<filesystem::path> shell_management::get_server_share_list(const filesystem::path &path, const function<bool()> &canceled)
+    {
+        vector<filesystem::path> result;
+        auto root = filesystem::path(path.root_name().make_preferred());
+        auto server_name = root.wstring();
+        DWORD resume = 0u;
+        NET_API_STATUS status = NERR_Success;
+
+        do
+        {
+            if(canceled && canceled())
+            {
+                return {};
+            }
+
+            LPBYTE buffer = nullptr;
+            DWORD count = 0u;
+            DWORD total = 0u;
+            DWORD previous = resume;
+            status = NetShareEnum(server_name.data(), 1u, &buffer, MAX_PREFERRED_LENGTH, &count, &total, &resume);
+            unique_ptr<uint8_t, decltype(&NetApiBufferFree)> page(buffer, NetApiBufferFree);
+
+            if((status != NERR_Success) && (status != ERROR_MORE_DATA))
+            {
+                throw system_error(static_cast<int32_t>(status), system_category(), "NetShareEnum");
+            }
+
+            auto item_list = reinterpret_cast<const SHARE_INFO_1 *>(page.get());
+
+            for(DWORD index = 0u;index < count;index++)
+            {
+                const auto &item = item_list[index];
+                wstring_view name = item.shi1_netname ? item.shi1_netname : L"";
+
+                if(auto share = get_disk_share_path(root, item.shi1_type, name); !share.empty())
+                {
+                    result.push_back(move(share));
+                }
+            }
+
+            if((status == ERROR_MORE_DATA) && (previous == resume))
+            {
+                throw system_error(static_cast<int32_t>(status), system_category(), "NetShareEnum");
+            }
+        }
+        while(status == ERROR_MORE_DATA);
+        return result;
+    }
 
     shell_management::shell_management() : state(make_unique<implementation>())
     {
@@ -539,10 +619,151 @@ namespace easyvrui
         bool drive = path.root_path() == path;
         error_code error;
         bool directory = (directory_hint || drive) || (!remote && filesystem::is_directory(path, error));
-        int32_t image_index = (drive && !remote) ? implementation::get_drive_image_index(path) : -1;
-        HICON raw = implementation::get_shell_icon(path, image_index, size, remote, directory);
-        unique_ptr<remove_pointer_t<HICON>, decltype(&DestroyIcon)> icon(raw, DestroyIcon);
-        return icon ? implementation::convert_icon(icon.get(), size) : load_default_file_icon(directory, drive, size);
+        SHFILEINFOW information{};
+        uint32_t size_flag = (size <= 16u) ? SHGFI_SMALLICON : SHGFI_LARGEICON;
+
+        if((!remote && !directory) && get_has_individual_file_icon(path))
+        {
+            if(SHGetFileInfoW(path.c_str(), 0u, &information, sizeof(information), SHGFI_ICON | size_flag) != 0u)
+            {
+                unique_ptr<remove_pointer_t<HICON>, decltype(&DestroyIcon)> icon(information.hIcon, DestroyIcon);
+
+                if(icon)
+                {
+                    return implementation::convert_icon(icon.get(), size);
+                }
+            }
+        }
+        else if(drive)
+        {
+            uint32_t flag = ((SHGFI_ICON | SHGFI_SYSICONINDEX) | (SHGFI_ADDOVERLAYS | SHGFI_OVERLAYINDEX)) | size_flag;
+            bool found = SHGetFileInfoW(path.c_str(), 0u, &information, sizeof(information), flag) != 0u;
+            unique_ptr<remove_pointer_t<HICON>, decltype(&DestroyIcon)> raw(information.hIcon, DestroyIcon);
+            int32_t index = found ? information.iIcon : implementation::get_drive_image_index(path);
+
+            if(auto icon = load_system_file_icon(index, size, false))
+            {
+                return icon;
+            }
+
+            if(raw)
+            {
+                return implementation::convert_icon(raw.get(), size);
+            }
+        }
+        else
+        {
+            if(auto icon = load_system_file_info(path, directory, size).icon)
+            {
+                return icon;
+            }
+        }
+
+        return load_default_file_icon(directory, drive, size);
+    }
+
+    shared_ptr<drawing_image> shell_management::load_system_file_icon(int32_t index, uint32_t size, bool administrator_badge)
+    {
+        static constexpr uint32_t MAXIMUM_SIZE = 256u;
+        REQUIRE((size > 0u) && (size <= MAXIMUM_SIZE), error_key_t::invalid_drawing_image);
+
+        if(index < 0)
+        {
+            return {};
+        }
+
+        auto &cache = implementation::get_system_icon_cache();
+        auto key = tuple{index, size, administrator_badge};
+        lock_guard guard(cache.lock);
+        auto now = chrono::steady_clock::now();
+
+        if(auto found = cache.entry_map.find(key); found != cache.entry_map.end())
+        {
+            if(now < found->second.expires)
+            {
+                return found->second.image;
+            }
+
+            cache.entry_map.erase(found);
+        }
+
+        static thread_local implementation::com_context apartment;
+        unique_ptr<remove_pointer_t<HICON>, decltype(&DestroyIcon)> raw(implementation::get_image_list_icon(index, size), DestroyIcon);
+
+        if(!raw)
+        {
+            return {};
+        }
+
+        auto icon = implementation::convert_icon(raw.get(), size);
+
+        if(administrator_badge)
+        {
+            icon = image_decoder::render_file_icon(*icon, size, true);
+        }
+
+        if(cache.entry_map.size() >= implementation::MAXIMUM_CACHE_ENTRY_COUNT)
+        {
+            cache.entry_map.erase(cache.entry_map.begin());
+        }
+
+        return cache.entry_map.emplace(key, implementation::system_icon_entry_t{move(icon), now + implementation::CACHE_LIFETIME}).first->second.image;
+    }
+
+    system_file_info_t shell_management::load_system_file_info(const filesystem::path &path, bool directory, uint32_t size)
+    {
+        auto extension = directory ? wstring{} : path.extension().wstring();
+
+        ranges::transform(extension, extension.begin(), [](wchar_t value)
+        {
+            return static_cast<wchar_t>(towlower(value));
+        });
+
+        auto key = pair{move(extension), directory};
+        auto &cache = implementation::get_system_icon_cache();
+        implementation::system_icon_cache_t::association_entry_t entry;
+        {
+            lock_guard guard(cache.lock);
+            auto now = chrono::steady_clock::now();
+            auto found = cache.association_map.find(key);
+
+            if((found == cache.association_map.end()) || (found->second.expires <= now))
+            {
+                static thread_local implementation::com_context apartment;
+                SHFILEINFOW information{};
+                uint32_t flags = (SHGFI_SYSICONINDEX | SHGFI_TYPENAME) | SHGFI_USEFILEATTRIBUTES;
+
+                if(SHGetFileInfoW(path.c_str(), directory ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &information, sizeof(information), flags) != 0u)
+                {
+                    entry.type_name = information.szTypeName;
+                    entry.index = information.iIcon;
+                }
+
+                entry.expires = now + implementation::CACHE_LIFETIME;
+
+                if(cache.association_map.size() >= implementation::MAXIMUM_CACHE_ENTRY_COUNT)
+                {
+                    cache.association_map.erase(cache.association_map.begin());
+                }
+
+                cache.association_map.insert_or_assign(move(key), entry);
+            }
+            else
+            {
+                entry = found->second;
+            }
+        }
+
+        return {move(entry.type_name), load_system_file_icon(entry.index, size, false)};
+    }
+
+    void shell_management::refresh_system_icon_cache()
+    {
+        auto &cache = implementation::get_system_icon_cache();
+        lock_guard guard(cache.lock);
+        cache.epoch++;
+        cache.entry_map.clear();
+        cache.association_map.clear();
     }
 
     shared_ptr<drawing_image> shell_management::load_default_file_icon(bool directory, bool drive, uint32_t size)
@@ -561,14 +782,9 @@ namespace easyvrui
         return icon ? implementation::convert_icon(icon.get(), size) : nullptr;
     }
 
-    shell_item_info_t shell_management::get_item_info(const filesystem::path &path, uint32_t icon_size, bool directory_hint)
+    shell_item_info_t shell_management::get_item_info(const filesystem::path &path, uint32_t icon_size, optional<bool> directory_hint)
     {
         return state->get_item_info(path, icon_size, directory_hint);
-    }
-
-    optional<shell_item_info_t> shell_management::get_cached_item_info(const filesystem::path &path, uint32_t icon_size)
-    {
-        return state->get_cached_item_info(path, icon_size);
     }
 
     shell_visibility_t shell_management::get_visibility_setting() const
@@ -579,11 +795,6 @@ namespace easyvrui
     bool shell_management::is_path_visible(const filesystem::path &path, const shell_visibility_t &setting) const
     {
         return state->is_path_visible(path, setting);
-    }
-
-    void shell_management::clear_item_cache()
-    {
-        state->clear_item_cache();
     }
 
     vector<filesystem::path> shell_management::get_place_path_list() const

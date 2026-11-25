@@ -56,20 +56,17 @@
                         "position":
                         {
                             "output": "/actions/easyvrui/in/joystick"
-                        }
-                    },
-                    "mode": "trackpad",
-                    "path": "/user/hand/left/input/trackpad"
-                },
-                {
-                    "inputs":
-                    {
+                        },
                         "click":
                         {
                             "output": "/actions/easyvrui/in/joystick_pressed"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/joystick_touch"
                         }
                     },
-                    "mode": "button",
+                    "mode": "trackpad",
                     "path": "/user/hand/left/input/trackpad"
                 },
                 {
@@ -78,20 +75,17 @@
                         "position":
                         {
                             "output": "/actions/easyvrui/in/joystick"
-                        }
-                    },
-                    "mode": "trackpad",
-                    "path": "/user/hand/right/input/trackpad"
-                },
-                {
-                    "inputs":
-                    {
+                        },
                         "click":
                         {
                             "output": "/actions/easyvrui/in/joystick_pressed"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/joystick_touch"
                         }
                     },
-                    "mode": "button",
+                    "mode": "trackpad",
                     "path": "/user/hand/right/input/trackpad"
                 },
                 {
@@ -115,6 +109,28 @@
                     },
                     "mode": "trigger",
                     "path": "/user/hand/right/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/primary"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/application_menu"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/primary"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/application_menu"
                 }
             ]
         },

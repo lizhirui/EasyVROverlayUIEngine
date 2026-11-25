@@ -509,6 +509,8 @@ void python_control_registration::bind_window(pybind11::module_ &module)
     python_control_binding::bind_event<native_type>(type, "on_scalable_changed", &native_type::on_scalable_changed);
     python_control_binding::bind_event<native_type>(type, "on_load", &native_type::on_load);
     python_control_binding::bind_event<native_type>(type, "on_shown", &native_type::on_shown);
+    python_control_binding::bind_event<native_type>(type, "on_global_pointer_down", &native_type::on_global_pointer_down);
+    python_control_binding::bind_event<native_type>(type, "on_global_pointer_up", &native_type::on_global_pointer_up);
     python_control_binding::bind_event<native_type>(type, "on_hidden", &native_type::on_hidden);
     python_control_binding::bind_event<native_type>(type, "on_closing", &native_type::on_closing);
     python_control_binding::bind_event<native_type>(type, "on_closed", &native_type::on_closed);

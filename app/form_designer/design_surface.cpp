@@ -718,8 +718,36 @@ shared_ptr<control> design_surface::build_node(const design_node_t &node, bool d
         }
     }
 
-    registry->apply_property_map(*item, node.property_map, document ? document->get_path().parent_path() : filesystem::path{}, designer_apply_phase_t::after_children);
+    apply_node_after_layout(node, *item, design_mode);
     return item;
+}
+
+void design_surface::apply_node_after_layout(const design_node_t &node, control &item, bool design_mode)
+{
+    auto path = document ? document->get_path().parent_path() : filesystem::path{};
+
+    if(auto tab = dynamic_cast<tabcontrol *>(&item); design_mode && tab)
+    {
+        auto name = registry->get_property_name(node.type, designer_property_role_t::selection);
+        auto property_map = node.property_map;
+        int64_t initial = property_map.contains(name) ? property_map.get_property<int64_t>(name) : tab->get_selected_index();
+        property_map.remove(name);
+        registry->apply_property_map(item, property_map, path, designer_apply_phase_t::after_children);
+        auto found = tab_view_map.find(node.key);
+        set_tab_view(node.key, *tab, (found == tab_view_map.end()) ? initial : found->second);
+        return;
+    }
+
+    registry->apply_property_map(item, node.property_map, path, designer_apply_phase_t::after_children);
+}
+
+void design_surface::set_tab_view(uint64_t key, tabcontrol &tab, int64_t index)
+{
+    auto count = static_cast<int64_t>(tab.get_page_list().get_size());
+    index = (count == 0) ? int64_t{-1} : clamp(index, int64_t{0}, count - int64_t{1});
+    tab_view_map.insert_or_assign(key, index);
+    tab.set_selected_index(index);
+    invalidate();
 }
 
 void design_surface::emit_selection()
@@ -943,6 +971,20 @@ void design_surface::begin_drag(control_input_event_args_t &event)
     resize_handle = -1;
     drag_rectangle_map.clear();
     extend_selection = event.ctrl || event.shift;
+    uint64_t hit = get_hit_node(document->get_root(), drag_start.x, drag_start.y, false);
+
+    if(auto tab = dynamic_pointer_cast<tabcontrol>(get_preview_control(hit)))
+    {
+        auto rectangle = get_node_rectangle(hit);
+
+        if(auto index = tab->get_header_index_at(drag_start.x - rectangle.left, drag_start.y - rectangle.top))
+        {
+            set_tab_view(hit, *tab, *index);
+            set_selection_list({hit});
+            reset_drag_state();
+            return;
+        }
+    }
 
     if(!tool_type.empty())
     {
@@ -1018,7 +1060,6 @@ void design_surface::begin_drag(control_input_event_args_t &event)
         }
     }
 
-    uint64_t hit = get_hit_node(document->get_root(), drag_start.x, drag_start.y, false);
     bool in_group = (!extend_selection && (selection_list.size() > 1u)) && (ranges::find(selection_list, hit) != selection_list.end());
     auto hit_control = get_preview_control(hit);
     bool movable_container = ((dynamic_pointer_cast<panel>(hit_control) || dynamic_pointer_cast<scrollpanel>(hit_control)) || dynamic_pointer_cast<tabcontrol>(hit_control)) || dynamic_pointer_cast<tabpage>(hit_control);
@@ -1348,6 +1389,7 @@ void design_surface::set_document(shared_ptr<design_document> value, shared_ptr<
     auto previous_selection = selection_list;
     auto previous_preview = preview;
     auto previous_map = instance_map;
+    auto previous_tab_view_map = tab_view_map;
     document = move(value);
     registry = move(factory);
     selection_list.clear();
@@ -1355,6 +1397,7 @@ void design_surface::set_document(shared_ptr<design_document> value, shared_ptr<
     if(document != previous_document)
     {
         instance_map.clear();
+        tab_view_map.clear();
     }
 
     try
@@ -1375,6 +1418,7 @@ void design_surface::set_document(shared_ptr<design_document> value, shared_ptr<
         selection_list = move(previous_selection);
         preview = move(previous_preview);
         instance_map = move(previous_map);
+        tab_view_map = move(previous_tab_view_map);
         throw;
     }
 }
@@ -1417,6 +1461,30 @@ void design_surface::set_selection_list(vector<uint64_t> value)
     {
         selection_list = move(selected);
         emit_selection();
+    }
+}
+
+void design_surface::reveal_node(uint64_t key)
+{
+    if(!document || !document->contains_node(key))
+    {
+        return;
+    }
+
+    for(uint64_t parent_key = document->get_parent_key(key);parent_key != 0u;parent_key = document->get_parent_key(key))
+    {
+        if(auto tab = dynamic_pointer_cast<tabcontrol>(get_preview_control(parent_key)))
+        {
+            auto &child_list = document->get_node(parent_key).child_list;
+            auto found = ranges::find(child_list, key, &design_node_t::key);
+
+            if(found != child_list.end())
+            {
+                set_tab_view(parent_key, *tab, static_cast<int64_t>(distance(child_list.begin(), found)));
+            }
+        }
+
+        key = parent_key;
     }
 }
 
@@ -1593,6 +1661,7 @@ void design_surface::rebuild_preview()
 {
     auto previous = preview;
     auto previous_map = move(instance_map);
+    auto previous_tab_view_map = tab_view_map;
     preview.reset();
     instance_map.clear();
 
@@ -1602,14 +1671,31 @@ void design_surface::rebuild_preview()
         {
             preview = dynamic_pointer_cast<window>(build_node(document->get_root()));
             FORM_DESIGNER_REQUIRE(preview != nullptr, error_key_t::property_type_mismatch, "designer_root_window");
+
+            for(const auto &[key, item] : previous_map)
+            {
+                if(auto previous_panel = dynamic_pointer_cast<scrollpanel>(item))
+                {
+                    if(auto panel = dynamic_pointer_cast<scrollpanel>(get_preview_control(key)))
+                    {
+                        designer_render_context::restore_scroll_position(*panel, *previous_panel);
+                    }
+                }
+            }
         }
     }
     catch(...)
     {
         preview = move(previous);
         instance_map = move(previous_map);
+        tab_view_map = move(previous_tab_view_map);
         throw;
     }
+
+    erase_if(tab_view_map, [this](const auto &entry)
+    {
+        return !instance_map.contains(entry.first);
+    });
 
     vector<uint64_t> selected;
 
@@ -1634,7 +1720,7 @@ void design_surface::refresh_node(uint64_t key)
     {
         const auto &node = document->get_node(key);
         apply_node(node, *item);
-        registry->apply_property_map(*item, node.property_map, document->get_path().parent_path(), designer_apply_phase_t::after_children);
+        apply_node_after_layout(node, *item, true);
     }
 
     refresh_extent();

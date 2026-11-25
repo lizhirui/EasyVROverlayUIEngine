@@ -229,9 +229,14 @@ void drawing_buffer::draw_image(double left, double top, double width, double he
     state->command_list.push_back({{"type", "draw_image"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"image_width", image_width}, {"image_height", image_height}, {"pixel_data", easyvrui::encode_base64(pixel_data)}, {"opacity", opacity}});
 }
 
-void drawing_buffer::draw_screen(double left, double top, double width, double height, uint64_t screen_id)
+void drawing_buffer::draw_screen(double left, double top, double width, double height, uint64_t screen_id, bool accept_pointer)
 {
     state->command_list.push_back({{"type", "draw_screen"}, {"rectangle", encode_rectangle(left, top, width, height)}, {"screen_id", screen_id}});
+
+    if(accept_pointer)
+    {
+        state->command_list.back()["accept_pointer"] = true;
+    }
 }
 
 void drawing_buffer::fill_path(const drawing_path &path, uint32_t color)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "screen_pointer.h"
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -35,6 +36,8 @@ struct screen_surface_t
     uint64_t generation = 0u;
     int32_t error_code = 0;
     bool available = false;
+    uint32_t rotation = 1u;
+    screen_cursor_t cursor;
 };
 
 class screen_capture

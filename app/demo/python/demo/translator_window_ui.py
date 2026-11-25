@@ -11,7 +11,6 @@ class translator_window_ui(easyvrui.window):
         self.listbox_entry = easyvrui.listbox("listbox_entry")
         self.button_dialog = easyvrui.button("button_dialog")
         self.button_duplicate = easyvrui.button("button_duplicate")
-        self.label_error = easyvrui.label("label_error")
         self.tabcontrol_local = easyvrui.tabcontrol("tabcontrol_local")
         self.tabpage_text = easyvrui.tabpage("tabpage_text")
         self.textbox_unicode = easyvrui.textbox("textbox_unicode")
@@ -43,7 +42,6 @@ class translator_window_ui(easyvrui.window):
         self.label_screen = easyvrui.label("label_screen")
         self.button_screen_viewer = easyvrui.button("button_screen_viewer")
         self.tabpage_grid = easyvrui.tabpage("tabpage_grid")
-        self.label_grid_status = easyvrui.label("label_grid_status")
         self.grid_sample = easyvrui.grid("grid_sample")
         self.tabpage_toolbar = easyvrui.tabpage("tabpage_toolbar")
         self.toolbar_sample = easyvrui.toolbar("toolbar_sample")
@@ -75,7 +73,6 @@ class translator_window_ui(easyvrui.window):
         self.control_list.add(self.listbox_entry)
         self.control_list.add(self.button_dialog)
         self.control_list.add(self.button_duplicate)
-        self.control_list.add(self.label_error)
         self.control_list.add(self.tabcontrol_local)
         self.tabpage_text.text = "Text"
         self.tabcontrol_local.page_list.add(self.tabpage_text)
@@ -115,7 +112,6 @@ class translator_window_ui(easyvrui.window):
         self.tabpage_screen.control_list.add(self.button_screen_viewer)
         self.tabpage_grid.text = "Grid"
         self.tabcontrol_local.page_list.add(self.tabpage_grid)
-        self.tabpage_grid.control_list.add(self.label_grid_status)
         self.tabpage_grid.control_list.add(self.grid_sample)
         self.tabpage_toolbar.text = "Tools"
         self.tabcontrol_local.page_list.add(self.tabpage_toolbar)
@@ -152,9 +148,7 @@ class translator_window_ui(easyvrui.window):
         self.button_dialog.text = "Open modal settings"
         self.button_duplicate.rect = easyvrui.rect(312, 230, 286, 42)
         self.button_duplicate.text = "New instance"
-        self.label_error.rect = easyvrui.rect(2, 297, 596, 28)
-        self.label_error.visible = False
-        self.tabcontrol_local.rect = easyvrui.rect(2, 344, 596, 220)
+        self.tabcontrol_local.rect = easyvrui.rect(2, 310, 596, 254)
         self.textbox_unicode.max_length = 64
         self.textbox_unicode.rect = easyvrui.rect(12, 12, 560, 40)
         self.textbox_unicode.text = "Graphemes: e\U00000301 / \U0001f469\U0000200d\U0001f4bb"
@@ -214,8 +208,6 @@ class translator_window_ui(easyvrui.window):
         self.label_screen.text = "View an available display in a separate window."
         self.button_screen_viewer.rect = easyvrui.rect(12, 52, 260, 46)
         self.button_screen_viewer.text = "Open screen viewer"
-        self.label_grid_status.rect = easyvrui.rect(12, 8, 560, 24)
-        self.label_grid_status.visible = False
         grid_sample_column_0 = easyvrui.grid_column()
         grid_sample_column_0.text = "Text"
         grid_sample_column_0.width = 160
@@ -279,7 +271,7 @@ class translator_window_ui(easyvrui.window):
         self.grid_sample[7, 3] = False
         self.grid_sample[7, 4] = "row-08"
         self.grid_sample.multi_select = True
-        self.grid_sample.rect = easyvrui.rect(12, 40, 560, 142)
+        self.grid_sample.rect = easyvrui.rect(12, 8, 560, 174)
         self.toolbar_button_add.separator = False
         self.toolbar_button_add.enabled = True
         self.toolbar_button_add.tooltip_text = ("Add an item. The entire icon button responds to clicks or Enter.")

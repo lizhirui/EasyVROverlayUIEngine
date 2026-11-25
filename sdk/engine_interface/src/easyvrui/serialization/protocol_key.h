@@ -60,6 +60,8 @@ namespace easyvrui
         trigger,
         grip,
         joystick,
+        button,
+        timestamp_ms,
         x,
         y,
         pressed,
@@ -194,7 +196,9 @@ namespace easyvrui
         window_visibility,
         window_close,
         render_error,
-        screen_state
+        screen_state,
+        global_pointer_down,
+        global_pointer_up
     };
 
     ENGINE_INTERFACE_API std::string_view get_event_type_key(event_type_key_t value);

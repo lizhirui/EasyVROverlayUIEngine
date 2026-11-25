@@ -15,7 +15,6 @@ class file_manager_window_ui : public easyvrui::window
         std::shared_ptr<easyvrui::listview> listview_navigation;
         std::shared_ptr<easyvrui::listview> listview_entry;
         std::shared_ptr<easyvrui::blank> blank_iconview_entry;
-        std::shared_ptr<easyvrui::label> label_error;
         std::shared_ptr<easyvrui::button> button_open;
         std::shared_ptr<easyvrui::button> button_run_as_administrator;
         std::shared_ptr<easyvrui::button> button_refresh;

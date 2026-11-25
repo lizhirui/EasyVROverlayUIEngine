@@ -48,7 +48,7 @@ class drawing_buffer
         ENGINE_INTERFACE_API void fill_rounded_rectangle(double left, double top, double width, double height, double radius_x, double radius_y, uint32_t color);
         ENGINE_INTERFACE_API void outline_rounded_rectangle(double left, double top, double width, double height, double radius_x, double radius_y, uint32_t color, double thickness = easyvrui::render_style::NORMAL_OUTLINE_THICKNESS);
         ENGINE_INTERFACE_API void draw_image(double left, double top, double width, double height, uint64_t image_width, uint64_t image_height, std::span<const uint8_t> pixel_data, double opacity = 1.0);
-        ENGINE_INTERFACE_API void draw_screen(double left, double top, double width, double height, uint64_t screen_id);
+        ENGINE_INTERFACE_API void draw_screen(double left, double top, double width, double height, uint64_t screen_id, bool accept_pointer = false);
         ENGINE_INTERFACE_API void fill_path(const drawing_path &path, uint32_t color);
         ENGINE_INTERFACE_API void outline_path(const drawing_path &path, uint32_t color, double thickness = easyvrui::render_style::NORMAL_OUTLINE_THICKNESS);
         ENGINE_INTERFACE_API void fill_circle(double center_x, double center_y, double radius, uint32_t color);

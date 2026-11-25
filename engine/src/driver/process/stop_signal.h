@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <cstdint>
 
 class stop_signal
 {
@@ -18,4 +19,5 @@ class stop_signal
         void watch_service(const wchar_t *stop_name, const wchar_t *lifetime_name);
         void request();
         bool is_requested() const;
+        bool wait_for_event(void *event, void *process, void *cancel, uint32_t timeout) const;
 };

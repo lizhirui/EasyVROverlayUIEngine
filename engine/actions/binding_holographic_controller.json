@@ -56,20 +56,13 @@
                         "position":
                         {
                             "output": "/actions/easyvrui/in/joystick"
-                        }
-                    },
-                    "mode": "joystick",
-                    "path": "/user/hand/left/input/joystick"
-                },
-                {
-                    "inputs":
-                    {
+                        },
                         "click":
                         {
                             "output": "/actions/easyvrui/in/joystick_pressed"
                         }
                     },
-                    "mode": "button",
+                    "mode": "joystick",
                     "path": "/user/hand/left/input/joystick"
                 },
                 {
@@ -78,20 +71,13 @@
                         "position":
                         {
                             "output": "/actions/easyvrui/in/joystick"
-                        }
-                    },
-                    "mode": "joystick",
-                    "path": "/user/hand/right/input/joystick"
-                },
-                {
-                    "inputs":
-                    {
+                        },
                         "click":
                         {
                             "output": "/actions/easyvrui/in/joystick_pressed"
                         }
                     },
-                    "mode": "button",
+                    "mode": "joystick",
                     "path": "/user/hand/right/input/joystick"
                 },
                 {
@@ -115,6 +101,66 @@
                     },
                     "mode": "trigger",
                     "path": "/user/hand/right/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/menu_pressed"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/application_menu"
+                },
+                {
+                    "inputs":
+                    {
+                        "position":
+                        {
+                            "output": "/actions/easyvrui/in/trackpad"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/trackpad_touch"
+                        },
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/trackpad_pressed"
+                        }
+                    },
+                    "mode": "trackpad",
+                    "path": "/user/hand/left/input/trackpad"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/menu_pressed"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/application_menu"
+                },
+                {
+                    "inputs":
+                    {
+                        "position":
+                        {
+                            "output": "/actions/easyvrui/in/trackpad"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/trackpad_touch"
+                        },
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/trackpad_pressed"
+                        }
+                    },
+                    "mode": "trackpad",
+                    "path": "/user/hand/right/input/trackpad"
                 }
             ]
         },

@@ -360,7 +360,7 @@ namespace easyvrui
                 }
             }
 
-            ENGINE_INTERFACE_API void show(window &item);
+            ENGINE_INTERFACE_API void show(window &item, bool visible = true);
             ENGINE_INTERFACE_API void finish_dialog(window &item, dialog_result_t result);
             ENGINE_INTERFACE_API optional<pose_t> get_reference(const window &item) const;
             ENGINE_INTERFACE_API optional<pose_t> get_anchor(const window &item) const;

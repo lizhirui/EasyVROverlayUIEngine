@@ -67,6 +67,7 @@ void python_dialog_binding::bind_type_list(pybind11::module_ &module)
     .def_readwrite("name", &easyvrui::file_filter_t::name)
     .def_readwrite("pattern_list", &easyvrui::file_filter_t::pattern_list);
     module.def("messagebox", pybind11::overload_cast<const u32string &, const u32string &, easyvrui::messagebox_button_set_t, easyvrui::messagebox_icon_t, easyvrui::dialog_result_t, easyvrui::window *>(&easyvrui::messagebox), pybind11::arg("message"), pybind11::arg("title") = U"", pybind11::arg("button_set") = easyvrui::messagebox_button_set_t::ok, pybind11::arg("icon") = easyvrui::messagebox_icon_t::none, pybind11::arg("default_button") = easyvrui::dialog_result_t::none, pybind11::arg("owner") = nullptr, pybind11::call_guard<pybind11::gil_scoped_release>());
+    module.def("show_messagebox", &easyvrui::show_messagebox, pybind11::arg("message"), pybind11::arg("title"), pybind11::arg("icon"), pybind11::arg("owner"));
     pybind11::class_<easyvrui::messagebox_button_t>(module, "messagebox_button")
 
     .def(pybind11::init([](const u32string &name, const u32string &text)

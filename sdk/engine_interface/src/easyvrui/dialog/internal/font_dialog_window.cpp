@@ -1,4 +1,5 @@
 #include "font_dialog_window.h"
+#include "../messagebox.h"
 #include "easyvrui/common/require.h"
 #include "internal/control_access.h"
 #include "common/error.h"
@@ -50,7 +51,6 @@ namespace easyvrui
 
         preview_label->set_font(preview);
         preview_label->set_visible(true);
-        error_label->set_visible(false);
         button_ok->set_enabled(true);
     }
 
@@ -74,7 +74,7 @@ namespace easyvrui
         }
     }
 
-    bool font_dialog_window::update_font_from_editor()
+    bool font_dialog_window::update_font_from_editor(bool notify)
     {
         if(synchronizing)
         {
@@ -90,10 +90,13 @@ namespace easyvrui
 
         if(!family || !valid_size)
         {
-            error_label->set_text(language_pack::get_current().get_text(!family ? U"dialog_font_missing" : U"dialog_font_invalid_size"));
-            error_label->set_visible(true);
             preview_label->set_visible(false);
-            button_ok->set_enabled(false);
+
+            if(notify)
+            {
+                show_messagebox(language_pack::get_current().get_text(!family ? U"dialog_font_missing" : U"dialog_font_invalid_size"), get_title(), messagebox_icon_t::error, *this);
+            }
+
             return false;
         }
 
@@ -145,7 +148,7 @@ namespace easyvrui
 
     void font_dialog_window::button_ok_click()
     {
-        if(!update_font_from_editor())
+        if(!update_font_from_editor(true))
         {
             return;
         }
@@ -204,10 +207,6 @@ namespace easyvrui
         preview_label->set_rect(PREVIEW_RECTANGLE);
         preview_label->set_text(U"AaBbYyZz 0123 汉字 日本語");
         get_control_list().add(preview_label);
-        error_label = make_shared<label>(U"label_error");
-        error_label->set_rect(ERROR_RECTANGLE);
-        error_label->set_visible(false);
-        get_control_list().add(error_label);
 
         auto add_label = [&](const u32string &name, const u32string &key, rectangle_t rectangle)
         {

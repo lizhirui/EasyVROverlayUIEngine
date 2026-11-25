@@ -108,6 +108,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API tabpage_collection &get_page_list();
             ENGINE_INTERFACE_API const tabpage_collection &get_page_list() const;
             ENGINE_INTERFACE_API bool is_focusable() const override;
+            ENGINE_INTERFACE_API optional<int64_t> get_header_index_at(double left, double top) const;
             ENGINE_INTERFACE_API virtual int64_t get_selected_index() const;
             ENGINE_INTERFACE_API virtual void set_selected_index(int64_t value);
             ENGINE_INTERFACE_API virtual tabpage *get_selected_page() const;

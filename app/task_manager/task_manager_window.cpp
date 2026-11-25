@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
+#include <format>
 #include <iomanip>
 #include <limits>
 #include <memory>
@@ -294,6 +296,14 @@ void task_manager_window::update_detail_list()
 
 void task_manager_window::update_end_button()
 {
+    if(is_gpu_page_selected())
+    {
+        auto process = get_gpu_process();
+        button_end->set_text(language.get_text(U"gpu_end_process"));
+        button_end->set_enabled(((((process != nullptr) && (process->creation_time != 0u)) && !confirmation_open) && !confirmation_pending) && (!snapshot_request || !snapshot_request->action));
+        return;
+    }
+
     bool detail_page_selected = tabcontrol_page->get_selected_index() == DETAIL_PAGE_INDEX;
     u32string label = language.get_text(detail_page_selected ? U"end_application" : U"close_window");
 
@@ -315,6 +325,7 @@ void task_manager_window::cancel_confirmation()
 
 void task_manager_window::tabcontrol_page_selection_changed(event_args_t &)
 {
+    gpu_sampler.set_active(get_visible() && is_gpu_page_selected());
     update_end_button();
 }
 
@@ -414,6 +425,12 @@ void task_manager_window::button_end_click(event_args_t &)
         return;
     }
 
+    if(is_gpu_page_selected())
+    {
+        end_gpu_process();
+        return;
+    }
+
     bool detail_page_selected = tabcontrol_page->get_selected_index() == DETAIL_PAGE_INDEX;
     optional<uint64_t> target_session;
     optional<window_entry_t> target_window;
@@ -424,7 +441,7 @@ void task_manager_window::button_end_click(event_args_t &)
 
         if(!item)
         {
-            set_error_text(language.get_text(U"status_select_application"));
+            show_task_error(language.get_text(U"status_select_application"));
             return;
         }
 
@@ -434,7 +451,7 @@ void task_manager_window::button_end_click(event_args_t &)
     {
         if(!selected_window)
         {
-            set_error_text(language.get_text(U"status_select_window"));
+            show_task_error(language.get_text(U"status_select_window"));
             return;
         }
 
@@ -457,7 +474,7 @@ void task_manager_window::button_end_click(event_args_t &)
         if(!get_closed() && !get_disposed())
         {
             cancel_confirmation();
-            set_error_text(format_request_error(language.get_text(detail_page_selected ? U"status_end_failed" : U"status_close_failed"), current_exception()));
+            show_task_error(format_request_error(language.get_text(detail_page_selected ? U"status_end_failed" : U"status_close_failed"), current_exception()));
         }
 
         return;
@@ -481,7 +498,7 @@ void task_manager_window::button_end_click(event_args_t &)
 
     if(((tabcontrol_page->get_selected_index() == DETAIL_PAGE_INDEX) != detail_page_selected) || (!same_detail && !same_window))
     {
-        set_error_text(language.get_text(U"status_selection_changed"));
+        show_task_error(language.get_text(U"status_selection_changed"));
         update_end_button();
         return;
     }
@@ -495,6 +512,14 @@ void task_manager_window::button_end_click(event_args_t &)
 
 void task_manager_window::button_refresh_click(event_args_t &)
 {
+    if(is_gpu_page_selected())
+    {
+        gpu_manual_refresh = true;
+        gpu_sampler.request_refresh();
+        return;
+    }
+
+    manual_snapshot_pending = true;
     refresh_snapshot();
 }
 
@@ -508,8 +533,66 @@ task_manager_window::task_manager_window(const u32string &name) : task_manager_w
     label_window_hint->set_text(language.get_text(U"select_window"));
     tabpage_window->set_text(language.get_text(U"page_window"));
     tabpage_detail->set_text(language.get_text(U"page_detail"));
+    tabpage_gpu->set_text(language.get_text(U"page_gpu"));
     button_end->set_text(language.get_text(U"end_application"));
     button_refresh->set_text(language.get_text(U"refresh"));
+    label_gpu_summary->set_text(language.get_text(U"gpu_collecting"));
+    combobox_gpu_adapter->set_enabled(false);
+    update_gpu_columns();
+
+    on_visible_changed += [this](control_base &, event_args_t &)
+    {
+        gpu_sampler.set_active(get_visible() && is_gpu_page_selected());
+    };
+
+    combobox_gpu_adapter->on_selection_changed += [this](control_base &, event_args_t &)
+    {
+        if(!updating_gpu)
+        {
+            listview_gpu->set_selected_index(NO_SELECTION_INDEX);
+            update_gpu_row_list();
+        }
+    };
+
+    button_gpu_group->on_click += [this](control_base &, event_args_t &)
+    {
+        gpu_grouped = !gpu_grouped;
+        listview_gpu->set_selected_index(NO_SELECTION_INDEX);
+
+        if(gpu_grouped && (gpu_sort_column == gpu_column_t::type))
+        {
+            gpu_sort_column = gpu_column_t::dedicated;
+        }
+
+        update_gpu_columns();
+        update_gpu_row_list();
+    };
+
+    listview_gpu->on_selection_changed += [this](control_base &, event_args_t &)
+    {
+        if(!updating_gpu)
+        {
+            update_end_button();
+        }
+    };
+
+    listview_gpu->on_column_click += [this](control_base &, listview_column_event_args_t &event)
+    {
+        if(event.column && (event.index < listview_gpu->get_column_list().get_size()))
+        {
+            auto index = event.index;
+
+            if(gpu_grouped && (index >= static_cast<size_t>(gpu_column_t::type)))
+            {
+                index++;
+            }
+
+            auto column = static_cast<gpu_column_t>(index);
+            gpu_sort_ascending = (column == gpu_sort_column) ? !gpu_sort_ascending : (column == gpu_column_t::name);
+            gpu_sort_column = column;
+            update_gpu_row_list();
+        }
+    };
 
     tabcontrol_page->on_selection_changed += [this](control_base &, event_args_t &event)
     {
@@ -557,6 +640,11 @@ task_manager_window::task_manager_window(const u32string &name) : task_manager_w
         }
     }
 
+    for(auto *item : tabpage_gpu->get_control_list().get_item_list())
+    {
+        initial_control_list.emplace_back(item, item->get_rect());
+    }
+
     on_size_changed += [this, INITIAL, initial_control_list = move(initial_control_list)](control_base &, event_args_t &)
     {
         const auto CURRENT = get_rect();
@@ -583,7 +671,7 @@ task_manager_window::task_manager_window(const u32string &name) : task_manager_w
         uint64_t list_width = tabcontrol_page->get_rect().width;
         list_width -= min(list_width, uint64_t{32u});
 
-        for(const auto &view : {listview_window, listview_detail})
+        for(const auto &view : {listview_window, listview_detail, listview_gpu})
         {
             auto rectangle = view->get_rect();
             rectangle.width = list_width;
@@ -598,12 +686,18 @@ task_manager_window::task_manager_window(const u32string &name) : task_manager_w
 
 task_manager_window::~task_manager_window()
 {
+    gpu_sampler.set_active(false);
+    on_visible_changed.clear();
     on_size_changed.clear();
     tabcontrol_page->on_selection_changed.clear();
     listview_window->on_selection_changed.clear();
     listview_window->on_row_double_click.clear();
     listview_detail->on_selection_changed.clear();
     listview_detail->on_column_click.clear();
+    combobox_gpu_adapter->on_selection_changed.clear();
+    button_gpu_group->on_click.clear();
+    listview_gpu->on_selection_changed.clear();
+    listview_gpu->on_column_click.clear();
     button_end->on_click.clear();
     button_refresh->on_click.clear();
 }
@@ -627,17 +721,21 @@ void task_manager_window::update_snapshot_list(vector<application_snapshot_t> va
 
     update_window_list();
     update_detail_list();
-
-    if(label_error->get_text().starts_with(language.get_text(U"status_refresh_failed")))
-    {
-        set_error_text(U"");
-    }
+    last_snapshot_error.clear();
 }
 
-void task_manager_window::set_error_text(const u32string &text)
+void task_manager_window::show_task_error(const u32string &text)
 {
-    label_error->set_text(text);
-    label_error->set_visible(!text.empty());
+    show_messagebox(text, get_title(), messagebox_icon_t::error, *this);
+}
+
+void task_manager_window::report_snapshot_error(const u32string &text, bool manual)
+{
+    if(manual || (last_snapshot_error != text))
+    {
+        last_snapshot_error = text;
+        show_task_error(text);
+    }
 }
 
 u32string task_manager_window::format_request_error(const u32string &prefix, exception_ptr error)
@@ -661,10 +759,11 @@ u32string task_manager_window::format_request_error(const u32string &prefix, exc
     }
 }
 
-void task_manager_window::request_snapshot(bool confirmation)
+void task_manager_window::request_snapshot(bool confirmation, bool manual)
 {
     auto pending = make_shared<snapshot_request_t>();
     pending->confirmation = confirmation;
+    pending->manual = manual;
     snapshot_request = pending;
 
     try
@@ -724,7 +823,7 @@ void task_manager_window::complete_confirmation()
     if(!same_detail && !same_window)
     {
         cancel_confirmation();
-        set_error_text(language.get_text(U"status_selection_changed"));
+        show_task_error(language.get_text(U"status_selection_changed"));
         return;
     }
 
@@ -765,7 +864,7 @@ void task_manager_window::complete_confirmation()
     }
     catch(const exception &)
     {
-        set_error_text(language.get_text(same_detail ? U"status_end_failed" : U"status_close_failed"));
+        show_task_error(language.get_text(same_detail ? U"status_end_failed" : U"status_close_failed"));
     }
 }
 
@@ -774,7 +873,12 @@ void task_manager_window::complete_snapshot_request(const snapshot_request_t &re
     if(request.action)
     {
         bool sent = !request.error && request.succeeded;
-        set_error_text(sent ? u32string{} : format_request_error(language.get_text(request.detail_page ? U"status_end_failed" : U"status_close_failed"), request.error));
+
+        if(!sent)
+        {
+            show_task_error(format_request_error(language.get_text(request.detail_page ? U"status_end_failed" : U"status_close_failed"), request.error));
+        }
+
         next_snapshot_refresh = {};
         update_end_button();
         return;
@@ -787,7 +891,7 @@ void task_manager_window::complete_snapshot_request(const snapshot_request_t &re
             cancel_confirmation();
         }
 
-        set_error_text(format_request_error(language.get_text(U"status_refresh_failed"), request.error));
+        report_snapshot_error(format_request_error(language.get_text(U"status_refresh_failed"), request.error), request.manual || request.confirmation);
         return;
     }
 
@@ -807,7 +911,7 @@ void task_manager_window::complete_snapshot_request(const snapshot_request_t &re
             cancel_confirmation();
         }
 
-        set_error_text(format_request_error(language.get_text(U"status_refresh_failed"), current_exception()));
+        report_snapshot_error(format_request_error(language.get_text(U"status_refresh_failed"), current_exception()), request.manual || request.confirmation);
     }
 }
 
@@ -817,11 +921,301 @@ void task_manager_window::refresh_snapshot()
     pump_snapshot();
 }
 
+bool task_manager_window::is_gpu_page_selected() const
+{
+    return tabcontrol_page->get_selected_index() == GPU_PAGE_INDEX;
+}
+
+const gpu_adapter_t *task_manager_window::get_gpu_adapter() const
+{
+    auto index = combobox_gpu_adapter->get_selected_index();
+    return ((index >= 0) && (static_cast<size_t>(index) < gpu_snapshot.adapter_list.size())) ? &gpu_snapshot.adapter_list[static_cast<size_t>(index)] : nullptr;
+}
+
+const gpu_process_t *task_manager_window::get_gpu_process() const
+{
+    auto index = listview_gpu->get_selected_index();
+    return ((!gpu_grouped && (index >= 0)) && (static_cast<size_t>(index) < gpu_row_list.size())) ? &gpu_row_list[static_cast<size_t>(index)] : nullptr;
+}
+
+void task_manager_window::update_gpu_columns()
+{
+    vector<shared_ptr<listview_column>> column_list;
+
+    auto add_column = [&](const u32string &name, uint64_t width)
+    {
+        column_list.push_back(make_shared<listview_column>(language.get_text(name), width));
+    };
+
+    add_column(gpu_grouped ? U"gpu_program_name" : U"gpu_process_name", gpu_grouped ? 244u : 194u);
+    add_column(gpu_grouped ? U"gpu_pid_count" : U"pid", gpu_grouped ? 108u : 82u);
+
+    if(!gpu_grouped)
+    {
+        add_column(U"gpu_type", 76u);
+    }
+
+    add_column(U"gpu_copy_channel", 133u);
+    add_column(U"gpu_dedicated", 124u);
+    add_column(U"gpu_shared", 124u);
+    add_column(U"gpu_utilization", 153u);
+    listview_gpu->get_column_list().assign(move(column_list));
+    button_gpu_group->set_text(language.get_text(gpu_grouped ? U"gpu_show_pid" : U"gpu_show_group"));
+}
+
+void task_manager_window::update_gpu_adapter_list(gpu_snapshot_t value)
+{
+    auto previous = get_gpu_adapter();
+    optional<uint64_t> selected = previous ? optional<uint64_t>{previous->luid} : nullopt;
+    auto found = selected ? ranges::find(value.adapter_list, *selected, &gpu_adapter_t::luid) : value.adapter_list.end();
+    auto index = (found == value.adapter_list.end()) ? (value.adapter_list.empty() ? NO_SELECTION_INDEX : int64_t{0}) : static_cast<int64_t>(distance(value.adapter_list.begin(), found));
+    vector<u32string> name_list;
+
+    for(const auto &adapter : value.adapter_list)
+    {
+        name_list.push_back(filesystem::path(adapter.name).u32string());
+    }
+
+    updating_gpu = true;
+
+    if(gpu_snapshot.adapter_list.empty() || (found == value.adapter_list.end()))
+    {
+        listview_gpu->set_selected_index(NO_SELECTION_INDEX);
+    }
+
+    gpu_snapshot = move(value);
+    gpu_snapshot_ready = true;
+
+    if(combobox_gpu_adapter->get_item_list().get_item_list() != name_list)
+    {
+        combobox_gpu_adapter->get_item_list().assign(move(name_list));
+    }
+
+    combobox_gpu_adapter->set_enabled(index >= 0);
+    combobox_gpu_adapter->set_selected_index(index);
+    updating_gpu = false;
+    update_gpu_row_list();
+}
+
+void task_manager_window::update_gpu_row_list()
+{
+    const auto *adapter = get_gpu_adapter();
+    auto previous_index = listview_gpu->get_selected_index();
+    optional<gpu_process_t> previous;
+
+    if((previous_index >= 0) && (static_cast<size_t>(previous_index) < gpu_row_list.size()))
+    {
+        previous = gpu_row_list[static_cast<size_t>(previous_index)];
+    }
+
+    gpu_row_list.clear();
+    vector<pair<u32string, vector<u32string>>> row_list;
+    auto selected = NO_SELECTION_INDEX;
+    bool high_load = false;
+
+    if(adapter)
+    {
+        auto get_number = [](auto value)
+        {
+            return task_manager_support::convert_str_to_u32str(to_string(value));
+        };
+
+        auto get_memory = [](optional<uint64_t> usage, uint64_t capacity)
+        {
+            static constexpr double GIBIBYTE_BYTE_COUNT = 1073741824.0;
+
+            if(!usage)
+            {
+                return u32string{U"—"};
+            }
+
+            return task_manager_support::convert_str_to_u32str(format("{:.1f}/{:.1f}", static_cast<double>(*usage) / GIBIBYTE_BYTE_COUNT, static_cast<double>(capacity) / GIBIBYTE_BYTE_COUNT));
+        };
+
+        auto graphics = static_cast<size_t>(ranges::count(adapter->process_list, true, &gpu_process_t::graphics));
+        auto compute = static_cast<size_t>(ranges::count(adapter->process_list, true, &gpu_process_t::compute));
+
+        auto client_count = static_cast<size_t>(ranges::count_if(adapter->process_list, [](const auto &process)
+        {
+            return process.graphics || process.compute;
+        }));
+
+        bool nvml = adapter->graphics_available || adapter->compute_available;
+        auto dedicated = adapter->dedicated;
+        auto shared = adapter->shared;
+        uint64_t dedicated_sum = 0u;
+        uint64_t shared_sum = 0u;
+
+        for(const auto &process : adapter->process_list)
+        {
+            dedicated_sum += process.dedicated;
+            shared_sum += process.shared;
+        }
+
+        if(!dedicated && (dedicated_sum != 0u))
+        {
+            dedicated = dedicated_sum;
+        }
+
+        if(!shared && (shared_sum != 0u))
+        {
+            shared = shared_sum;
+        }
+
+        auto summary = ((language.get_text(U"gpu_dedicated") + U" ") + get_memory(dedicated, adapter->dedicated_capacity)) + ((U"  " + language.get_text(U"gpu_shared")) + (U" " + get_memory(shared, adapter->shared_capacity)));
+        summary += (U" GiB\n" + language.get_text(U"gpu_pids")) + (U": " + get_number(nvml ? client_count : adapter->process_list.size()));
+
+        if(nvml)
+        {
+            auto graphics_text = adapter->graphics_available ? get_number(graphics) : u32string{U"—"};
+            auto compute_text = adapter->compute_available ? get_number(compute) : u32string{U"—"};
+            summary += ((U" (G=" + graphics_text) + U" / C=") + (compute_text + U")");
+        }
+
+        label_gpu_summary->set_text(summary);
+        high_load = adapter->nvidia && (max(graphics, compute) >= GPU_HIGH_LOAD_PID_COUNT);
+        gpu_row_list = gpu_grouped ? gpu_usage::group_process_list(adapter->process_list) : adapter->process_list;
+        gpu_usage::sort_process_list(gpu_row_list, gpu_sort_column, gpu_sort_ascending);
+
+        for(const auto &process : gpu_row_list)
+        {
+            auto name = process.name.empty() ? (U"PID " + get_number(process.pid)) : filesystem::path(process.name).u32string();
+            auto key = gpu_grouped ? name : get_number(process.pid);
+            vector<u32string> text_list{name, gpu_grouped ? get_number(process.pid_count) : key};
+
+            if(!gpu_grouped)
+            {
+                u32string type = process.graphics ? (process.compute ? U"G+C" : U"G") : (process.compute ? U"C" : U"PDH");
+                text_list.push_back(move(type));
+            }
+
+            text_list.push_back(get_number(process.copy_channel_set.size()));
+            text_list.push_back(format_memory(process.dedicated));
+            text_list.push_back(format_memory(process.shared));
+            text_list.push_back((format_percent(process.utilization_3d) + U" / ") + format_percent(process.utilization_copy));
+
+            if(previous && (gpu_grouped ? (process.name == previous->name) : ((process.pid == previous->pid) && (process.creation_time == previous->creation_time))))
+            {
+                selected = static_cast<int64_t>(row_list.size());
+            }
+
+            row_list.emplace_back(move(key), move(text_list));
+        }
+    }
+    else
+    {
+        label_gpu_summary->set_text(language.get_text(gpu_snapshot_ready ? U"gpu_no_adapter" : U"gpu_collecting"));
+    }
+
+    label_gpu_summary->set_foreground_color(high_load ? GPU_HIGH_LOAD_COLOR : render_style::TEXT_FOREGROUND_COLOR);
+    updating_gpu = true;
+    update_item_list(*listview_gpu, move(row_list));
+    listview_gpu->set_selected_index(selected);
+    updating_gpu = false;
+    update_end_button();
+}
+
+void task_manager_window::poll_gpu_snapshot()
+{
+    auto value = gpu_sampler.take_snapshot();
+
+    if(!value)
+    {
+        return;
+    }
+
+    bool manual = exchange(gpu_manual_refresh, false);
+
+    if(value->failed)
+    {
+        if(!gpu_failed || manual)
+        {
+            show_task_error(language.get_text(U"gpu_refresh_failed"));
+        }
+
+        gpu_failed = true;
+        return;
+    }
+
+    gpu_failed = false;
+    update_gpu_adapter_list(move(*value));
+}
+
+void task_manager_window::end_gpu_process()
+{
+    auto selection = get_gpu_process();
+
+    if(!selection || (selection->creation_time == 0u))
+    {
+        return;
+    }
+
+    auto retained = get_retained_owner();
+    auto pid = selection->pid;
+    auto creation_time = selection->creation_time;
+    auto name = filesystem::path(selection->name).u32string();
+    auto pid_text = task_manager_support::convert_str_to_u32str(to_string(pid));
+    auto prompt = (language.get_text(U"gpu_end_prompt") + U"\n") + ((name + U" (PID ") + (pid_text + U")"));
+    confirmation_open = true;
+    update_end_button();
+    u32string answer;
+
+    try
+    {
+        answer = messagebox(prompt, language.get_text(U"gpu_end_process"), vector<messagebox_button_t>{{U"confirm", language.get_text(U"confirm")}, {U"cancel", language.get_text(U"cancel")}}, messagebox_icon_t::question, U"cancel", this);
+    }
+    catch(...)
+    {
+        confirmation_open = false;
+
+        if(!get_closed() && !get_disposed())
+        {
+            show_task_error(format_request_error(language.get_text(U"gpu_end_failed"), current_exception()));
+            update_end_button();
+        }
+
+        return;
+    }
+
+    confirmation_open = false;
+
+    if(get_closed() || get_disposed())
+    {
+        return;
+    }
+
+    if(answer == U"confirm")
+    {
+        auto current = get_gpu_process();
+
+        if((!is_gpu_page_selected() || !current) || ((current->pid != pid) || (current->creation_time != creation_time)))
+        {
+            show_task_error(language.get_text(U"status_selection_changed"));
+        }
+        else if(!gpu_usage::end_process(pid, creation_time))
+        {
+            show_task_error(language.get_text(U"gpu_end_failed"));
+        }
+        else
+        {
+            listview_gpu->set_selected_index(NO_SELECTION_INDEX);
+            gpu_sampler.request_refresh();
+        }
+    }
+
+    update_end_button();
+}
+
 void task_manager_window::pump_snapshot()
 {
     if(get_closed())
     {
         return;
+    }
+
+    if(is_gpu_page_selected())
+    {
+        poll_gpu_snapshot();
     }
 
     if(snapshot_request)
@@ -843,10 +1237,11 @@ void task_manager_window::pump_snapshot()
     }
 
     next_snapshot_refresh = now + SNAPSHOT_INTERVAL;
+    bool manual = exchange(manual_snapshot_pending, false) || confirmation_pending;
 
     try
     {
-        request_snapshot(confirmation_pending);
+        request_snapshot(confirmation_pending, manual);
     }
     catch(const exception &error)
     {
@@ -855,6 +1250,6 @@ void task_manager_window::pump_snapshot()
             cancel_confirmation();
         }
 
-        set_error_text((language.get_text(U"status_refresh_failed") + U": ") + get_user_error_message(error));
+        report_snapshot_error((language.get_text(U"status_refresh_failed") + U": ") + get_user_error_message(error), manual);
     }
 }

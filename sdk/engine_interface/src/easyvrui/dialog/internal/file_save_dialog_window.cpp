@@ -111,21 +111,21 @@ namespace easyvrui
         if(error)
         {
             reset_file_choice();
-            set_status_text(language_pack::get_current().get_text(U"dialog_destination_unavailable"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_destination_unavailable"));
             return false;
         }
 
         if(exists && !std::filesystem::is_regular_file(value, error))
         {
             reset_file_choice();
-            set_status_text(language_pack::get_current().get_text(U"dialog_destination_not_file"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_destination_not_file"));
             return false;
         }
 
         if(error)
         {
             reset_file_choice();
-            set_status_text(language_pack::get_current().get_text(U"dialog_destination_unavailable"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_destination_unavailable"));
             return false;
         }
 
@@ -137,7 +137,7 @@ namespace easyvrui
             if(error)
             {
                 reset_file_choice();
-                set_status_text(language_pack::get_current().get_text(U"dialog_destination_unavailable"));
+                show_dialog_error(language_pack::get_current().get_text(U"dialog_destination_unavailable"));
                 return false;
             }
 

@@ -790,7 +790,7 @@ designer_menu_dialog::designer_menu_dialog(const u32string &name) : designer_men
     }
 
     refresh_editor();
-    bind_designer_dialog_layout(*this, std::array{button_add.get(), button_insert.get(), button_remove.get(), button_confirm.get(), button_cancel.get()}, nullptr);
+    bind_designer_dialog_layout(*this, std::array{button_add.get(), button_insert.get(), button_remove.get(), button_confirm.get(), button_cancel.get()});
 }
 
 designer_menu_dialog::~designer_menu_dialog()

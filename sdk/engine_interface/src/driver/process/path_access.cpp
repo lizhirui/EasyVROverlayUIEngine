@@ -67,14 +67,14 @@ namespace easyvrui
 
     static bool get_shortcut_requires_administrator(const filesystem::path &path)
     {
-        HRESULT status = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        static thread_local HRESULT status = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
         if(FAILED(status) && (status != RPC_E_CHANGED_MODE))
         {
             return false;
         }
 
-        unique_ptr<void, decltype([](void *)
+        static thread_local unique_ptr<void, decltype([](void *)
         {
             CoUninitialize();
         })>

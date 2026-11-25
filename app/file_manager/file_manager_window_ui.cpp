@@ -21,7 +21,6 @@ file_manager_window_ui::file_manager_window_ui(const std::u32string &name) : eas
     this->listview_navigation = std::make_shared<easyvrui::listview>(std::u32string{U"listview_navigation", std::size_t{19u}});
     this->listview_entry = std::make_shared<easyvrui::listview>(std::u32string{U"listview_entry", std::size_t{14u}});
     this->blank_iconview_entry = std::make_shared<easyvrui::blank>(std::u32string{U"blank_iconview_entry", std::size_t{20u}});
-    this->label_error = std::make_shared<easyvrui::label>(std::u32string{U"label_error", std::size_t{11u}});
     this->button_open = std::make_shared<easyvrui::button>(std::u32string{U"button_open", std::size_t{11u}});
     this->button_run_as_administrator = std::make_shared<easyvrui::button>(std::u32string{U"button_run_as_administrator", std::size_t{27u}});
     this->button_refresh = std::make_shared<easyvrui::button>(std::u32string{U"button_refresh", std::size_t{14u}});
@@ -33,7 +32,6 @@ file_manager_window_ui::file_manager_window_ui(const std::u32string &name) : eas
     this->get_control_list().add(this->listview_navigation);
     this->get_control_list().add(this->listview_entry);
     this->get_control_list().add(this->blank_iconview_entry);
-    this->get_control_list().add(this->label_error);
     this->get_control_list().add(this->button_open);
     this->get_control_list().add(this->button_run_as_administrator);
     this->get_control_list().add(this->button_refresh);
@@ -59,8 +57,6 @@ file_manager_window_ui::file_manager_window_ui(const std::u32string &name) : eas
     this->listview_entry->set_rect(easyvrui::rectangle_t{258ull, 60ull, 910ull, 564ull});
     this->listview_entry->set_row_height(uint64_t{32ull});
     this->blank_iconview_entry->set_rect(easyvrui::rectangle_t{258ull, 60ull, 910ull, 564ull});
-    this->label_error->set_rect(easyvrui::rectangle_t{258ull, 636ull, 322ull, 44ull});
-    this->label_error->set_visible(false);
     this->button_open->set_rect(easyvrui::rectangle_t{592ull, 636ull, 184ull, 44ull});
     this->button_open->set_text(std::u32string{U"Open", std::size_t{4u}});
     this->button_run_as_administrator->set_rect(easyvrui::rectangle_t{788ull, 636ull, 184ull, 44ull});

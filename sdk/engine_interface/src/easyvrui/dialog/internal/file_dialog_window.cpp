@@ -1,4 +1,5 @@
 #include "file_dialog_window.h"
+#include "../messagebox.h"
 #include "easyvrui/common/require.h"
 #include "internal/control_access.h"
 #include "common/error.h"
@@ -6,6 +7,7 @@
 #include "control/button.h"
 #include "control/combobox.h"
 #include "control/control_collection.h"
+#include "control/file_address_bar.h"
 #include "control/label.h"
 #include "control/listview.h"
 #include "control/textbox.h"
@@ -46,7 +48,7 @@ namespace easyvrui
 
     void file_dialog_window::button_go_click()
     {
-        set_directory(directory_textbox->get_text());
+        address_bar->submit_address();
     }
 
     filesystem::path file_dialog_window::get_file_path_from_text() const
@@ -137,7 +139,7 @@ namespace easyvrui
             }
 
             reset_file_choice();
-            set_status_text(language_pack::get_current().get_text(U"dialog_select_filename"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_select_filename"));
             return;
         }
 
@@ -149,14 +151,14 @@ namespace easyvrui
         }
         catch(const exception &)
         {
-            set_status_text(language_pack::get_current().get_text(U"dialog_invalid_filename"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_invalid_filename"));
             return;
         }
 
         if(value.empty())
         {
             reset_file_choice();
-            set_status_text(language_pack::get_current().get_text(U"dialog_invalid_filename"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_invalid_filename"));
             return;
         }
 
@@ -171,7 +173,7 @@ namespace easyvrui
 
         if(error || value.filename().empty())
         {
-            set_status_text(language_pack::get_current().get_text(U"dialog_invalid_filename"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_invalid_filename"));
             return;
         }
 
@@ -179,7 +181,7 @@ namespace easyvrui
 
         if(!filesystem::is_directory(parent_directory, error) || error)
         {
-            set_status_text(language_pack::get_current().get_text(U"dialog_parent_unavailable"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_parent_unavailable"));
             return;
         }
 
@@ -235,13 +237,12 @@ namespace easyvrui
 
         if(error)
         {
-            set_status_text(language_pack::get_current().get_text(U"dialog_entry_unavailable"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_entry_unavailable"));
         }
         else
         {
             filename_textbox->set_text(directory ? u32string{} : convert_wstr_to_u32str(value.filename().wstring()));
             reset_file_choice();
-            set_status_text(U"");
         }
     }
 
@@ -263,7 +264,7 @@ namespace easyvrui
         }
         else if(error)
         {
-            set_status_text(language_pack::get_current().get_text(U"dialog_entry_unavailable"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_entry_unavailable"));
         }
         else
         {
@@ -301,11 +302,10 @@ namespace easyvrui
         }
 
         refresh_navigation_button();
-        directory_textbox->set_text(convert_wstr_to_u32str(current_directory.wstring()));
+        address_bar->set_directory(current_directory);
         filename_textbox->set_text(U"");
         loading_status_active = true;
         directory_loading = true;
-        status_label->set_text(U"");
         entry_generation = loader->request_directory(directory);
         return true;
     }
@@ -336,7 +336,7 @@ namespace easyvrui
 
             if(!place && loading_status_active)
             {
-                set_status_text(language_pack::get_current().get_text(U"dialog_read_directory_failed"));
+                show_dialog_error(language_pack::get_current().get_text(U"dialog_read_directory_failed"));
             }
 
             return;
@@ -464,9 +464,9 @@ namespace easyvrui
             directory_loading = false;
         }
 
-        if((!place && batch.complete) && loading_status_active)
+        if(((!place && batch.complete) && batch.skipped) && loading_status_active)
         {
-            set_status_text(batch.skipped ? language_pack::get_current().get_text(U"dialog_some_entry_unavailable") : u32string{});
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_some_entry_unavailable"));
         }
     }
 
@@ -498,7 +498,7 @@ namespace easyvrui
 
         if((entry_generation == 0u) && !current_directory.empty())
         {
-            loading_status_active = get_status_text().empty();
+            loading_status_active = true;
             directory_loading = true;
             entry_generation = loader->request_directory(current_directory);
         }
@@ -529,6 +529,15 @@ namespace easyvrui
         directory_textbox = make_shared<textbox>(U"textbox_directory");
         directory_textbox->set_rect(rectangle_t{directory_left, DIRECTORY_TOP, directory_width, DIRECTORY_HEIGHT});
         get_control_list().add(directory_textbox);
+        address_bar = make_shared<file_address_bar>(U"directory_address_bar", directory_textbox);
+        address_bar->set_rect(directory_textbox->get_rect());
+
+        address_bar->configure_navigation([this](const u32string &value)
+        {
+            return set_directory(value);
+        });
+
+        get_control_list().add(address_bar);
         button_go = make_shared<button>(U"button_go");
         button_go->set_rect(rectangle_t{(directory_textbox->get_rect().left + directory_textbox->get_rect().width) + DIRECTORY_GAP, DIRECTORY_TOP, GO_WIDTH, DIRECTORY_HEIGHT});
         configure_navigation_button(*button_go, GO_ICON, language_pack::get_current().get_text(U"dialog_go"));
@@ -594,10 +603,6 @@ namespace easyvrui
         button_cancel->set_rect(rectangle_t{(ACTION_LEFT + ACTION_WIDTH) + ACTION_GAP, ACTION_TOP, ACTION_WIDTH, FILENAME_HEIGHT});
         button_cancel->set_text(language_pack::get_current().get_text(U"dialog_cancel"));
         get_control_list().add(button_cancel);
-        status_label = make_shared<label>(U"label_status");
-        status_label->set_rect(rectangle_t{CONTENT_MARGIN, STATUS_TOP, WINDOW_WIDTH - (CONTENT_MARGIN * 2u), STATUS_HEIGHT});
-        status_label->set_visible(false);
-        get_control_list().add(status_label);
 
         button_back->on_click += [this](control_base &, event_args_t &)
         {
@@ -644,14 +649,9 @@ namespace easyvrui
             place_listview_selection_changed();
         };
 
-        directory_textbox->on_key_down += [this](control_base &, key_event_args_t &event)
-        {
-            textbox_key_down(event, true);
-        };
-
         filename_textbox->on_key_down += [this](control_base &, key_event_args_t &event)
         {
-            textbox_key_down(event, false);
+            filename_textbox_key_down(event);
         };
 
         filename_textbox->on_text_changed += [this](control_base &, event_args_t &)
@@ -700,7 +700,7 @@ namespace easyvrui
         if(!error)
         {
             current_directory = directory.lexically_normal();
-            directory_textbox->set_text(convert_wstr_to_u32str(current_directory.wstring()));
+            address_bar->set_directory(current_directory);
         }
 
         refresh_navigation_button();
@@ -717,7 +717,6 @@ namespace easyvrui
         filter_combobox->on_selection_changed.clear();
         filename_textbox->on_text_changed.clear();
         filename_textbox->on_key_down.clear();
-        directory_textbox->on_key_down.clear();
         button_back->on_click.clear();
         button_forward->on_click.clear();
         button_go->on_click.clear();
@@ -729,7 +728,7 @@ namespace easyvrui
         entry_listview->on_row_double_click.clear();
     }
 
-    void file_dialog_window::textbox_key_down(key_event_args_t &event, bool directory)
+    void file_dialog_window::filename_textbox_key_down(key_event_args_t &event)
     {
         auto key = event.key;
 
@@ -739,32 +738,23 @@ namespace easyvrui
         }
         else if(key == U"Enter")
         {
-            if(directory)
-            {
-                button_go_click();
-            }
-            else
-            {
-                button_confirm_click();
-            }
+            button_confirm_click();
         }
     }
 
     void file_dialog_window::filename_textbox_text_changed()
     {
         reset_file_choice();
-        set_status_text(U"");
     }
 
     void file_dialog_window::reset_file_choice()
     {
     }
 
-    void file_dialog_window::set_status_text(const u32string &value)
+    void file_dialog_window::show_dialog_error(const u32string &value)
     {
-        loading_status_active = value.empty() && directory_loading;
-        status_label->set_text(value);
-        status_label->set_visible(!value.empty());
+        loading_status_active = false;
+        show_messagebox(value, get_title(), messagebox_icon_t::error, *this);
     }
 
     u32string file_dialog_window::get_directory() const
@@ -776,7 +766,7 @@ namespace easyvrui
     {
         if(value.find(U'\0') != u32string::npos)
         {
-            set_status_text(language_pack::get_current().get_text(U"dialog_invalid_directory"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_invalid_directory"));
             return false;
         }
 
@@ -787,24 +777,24 @@ namespace easyvrui
         {
             directory = filesystem::path(convert_u32str_to_wstr(value));
 
-            if(directory.is_relative())
+            if(directory.is_relative() && !shell_management::is_server_root(directory))
             {
                 directory = current_directory / directory;
             }
 
-            directory = directory.lexically_normal();
+            directory = shell_management::is_server_root(directory) ? directory.root_name().make_preferred() : directory.lexically_normal();
         }
         catch(const exception &)
         {
-            set_status_text(language_pack::get_current().get_text(U"dialog_invalid_directory"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_invalid_directory"));
             return false;
         }
 
         error_code error;
 
-        if(!filesystem::is_directory(directory, error) || error)
+        if(!shell_management::is_server_root(directory) && (!filesystem::is_directory(directory, error) || error))
         {
-            set_status_text(language_pack::get_current().get_text(U"dialog_directory_unavailable"));
+            show_dialog_error(language_pack::get_current().get_text(U"dialog_directory_unavailable"));
             return false;
         }
 
@@ -848,11 +838,6 @@ namespace easyvrui
     const u32string &file_dialog_window::get_selected_path() const
     {
         return selected_path;
-    }
-
-    const u32string &file_dialog_window::get_status_text() const
-    {
-        return status_label->get_text();
     }
 
     bool file_dialog_window::get_loading() const
@@ -981,7 +966,8 @@ namespace easyvrui
     {
         button_back->set_enabled(!directory_history.empty() && (directory_history_index > 0u));
         button_forward->set_enabled(!directory_history.empty() && ((directory_history_index + 1u) < directory_history.size()));
-        button_up->set_enabled(!current_directory.empty() && (current_directory.parent_path() != current_directory));
+        auto parent_directory = current_directory.parent_path();
+        button_up->set_enabled(!parent_directory.empty() && (parent_directory != current_directory));
     }
 
     void file_dialog_window::navigate_history(size_t index)

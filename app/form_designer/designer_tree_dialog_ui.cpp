@@ -19,7 +19,6 @@ designer_tree_dialog_ui::designer_tree_dialog_ui(const std::u32string &name) : e
     this->label_text = std::make_shared<easyvrui::label>(std::u32string{U"label_text", std::size_t{10u}});
     this->textbox_text = std::make_shared<easyvrui::textbox>(std::u32string{U"textbox_text", std::size_t{12u}});
     this->checkbox_expanded = std::make_shared<easyvrui::checkbox>(U"checkbox_expanded");
-    this->label_error = std::make_shared<easyvrui::label>(std::u32string{U"label_error", std::size_t{11u}});
     this->button_left = std::make_shared<easyvrui::button>(std::u32string{U"button_left", std::size_t{11u}});
     this->button_right = std::make_shared<easyvrui::button>(std::u32string{U"button_right", std::size_t{12u}});
     this->button_up = std::make_shared<easyvrui::button>(std::u32string{U"button_up", std::size_t{9u}});
@@ -35,7 +34,6 @@ designer_tree_dialog_ui::designer_tree_dialog_ui(const std::u32string &name) : e
     this->get_control_list().add(this->label_text);
     this->get_control_list().add(this->textbox_text);
     this->get_control_list().add(this->checkbox_expanded);
-    this->get_control_list().add(this->label_error);
     this->get_control_list().add(this->button_left);
     this->get_control_list().add(this->button_right);
     this->get_control_list().add(this->button_up);
@@ -54,7 +52,7 @@ designer_tree_dialog_ui::designer_tree_dialog_ui(const std::u32string &name) : e
     this->listbox_node->set_clear_selection_on_blank_click(true);
     this->listbox_node->set_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 18ull, false, false});
     this->listbox_node->set_foreground_color(uint32_t{3521048831u});
-    this->listbox_node->set_rect(easyvrui::rectangle_t{16ull, 78ull, 468ull, 436ull});
+    this->listbox_node->set_rect(easyvrui::rectangle_t{16ull, 78ull, 468ull, 484ull});
     this->label_name->set_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 18ull, false, false});
     this->label_name->set_foreground_color(uint32_t{3521048831u});
     this->label_name->set_rect(easyvrui::rectangle_t{520ull, 78ull, 108ull, 36ull});
@@ -71,9 +69,6 @@ designer_tree_dialog_ui::designer_tree_dialog_ui(const std::u32string &name) : e
     this->textbox_text->set_rect(easyvrui::rectangle_t{628ull, 136ull, 356ull, 36ull});
     this->checkbox_expanded->set_rect(easyvrui::rectangle_t{628ull, 194ull, 356ull, 36ull});
     this->checkbox_expanded->set_text(U"expanded");
-    this->label_error->set_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 18ull, false, false});
-    this->label_error->set_foreground_color(uint32_t{3521048831u});
-    this->label_error->set_rect(easyvrui::rectangle_t{16ull, 526ull, 968ull, 36ull});
     this->button_left->set_font(easyvrui::font_t{std::u32string{U"Segoe UI", std::size_t{8u}}, 18ull, false, false});
     this->button_left->set_foreground_color(uint32_t{3521048831u});
     this->button_left->set_rect(easyvrui::rectangle_t{80ull, 20ull, 76ull, 42ull});

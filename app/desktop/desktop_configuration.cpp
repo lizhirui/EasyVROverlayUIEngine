@@ -5,7 +5,6 @@
 #include <easyvrui.h>
 #include <algorithm>
 #include <cstddef>
-#include <cwctype>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -41,188 +40,22 @@ optional<desktop_text_key_t> desktop_configuration::get_manifest_error(const fil
         return desktop_text_key_t::manifest_unavailable;
     }
 
-    auto extension = path.extension().wstring();
-
-    ranges::transform(extension, extension.begin(), [](wchar_t value)
+    try
     {
-        return static_cast<wchar_t>(towlower(value));
-    });
+        auto entry = easyvrui::read_application_entry(path);
 
-    if(extension != L".easyvrui")
-    {
-        return desktop_text_key_t::manifest_invalid;
-    }
-
-    ifstream source(path, ios::binary);
-
-    if(!source)
-    {
-        return desktop_text_key_t::manifest_unavailable;
-    }
-
-    auto manifest = nlohmann::json::parse(source, nullptr, false);
-
-    auto is_text = [](const nlohmann::json &item, bool allow_empty = false)
-    {
-        if(!item.is_string())
-        {
-            return false;
-        }
-
-        const auto &text = item.get_ref<const string &>();
-        return (allow_empty || !text.empty()) && (text.find('\0') == string::npos);
-    };
-
-    if((!manifest.is_object() || !manifest.contains("name")) || !manifest.contains("launch"))
-    {
-        return desktop_text_key_t::manifest_invalid;
-    }
-
-    static constexpr string_view MANIFEST_FIELD_LIST[]{"id", "name", "type", "launch", "icon"};
-
-    for(const auto &field : manifest.items())
-    {
-        if(ranges::find(MANIFEST_FIELD_LIST, string_view(field.key())) == ranges::end(MANIFEST_FIELD_LIST))
-        {
-            return desktop_text_key_t::manifest_invalid;
-        }
-    }
-
-    const auto &name = manifest.at("name");
-    const auto &launch = manifest.at("launch");
-
-    if((!name.is_object() || !launch.is_object()) || !launch.contains("runtime"))
-    {
-        return desktop_text_key_t::manifest_invalid;
-    }
-
-    if((manifest.contains("id") && !is_text(manifest.at("id"))) || (manifest.contains("type") && (manifest.at("type") != "application")))
-    {
-        return desktop_text_key_t::manifest_invalid;
-    }
-
-    set<string> locale_set;
-
-    for(const auto &entry : name.items())
-    {
-        string locale = entry.key();
-
-        ranges::transform(locale, locale.begin(), [](char character)
-        {
-            if(character == '_')
-            {
-                return '-';
-            }
-
-            return ((character >= 'A') && (character <= 'Z')) ? static_cast<char>(character + ('a' - 'A')) : character;
-        });
-
-        if(((locale.empty() || locale.starts_with('-')) || (locale.ends_with('-') || (locale.find("--") != string::npos))) || (!is_text(entry.value()) || !locale_set.insert(locale).second))
+        if(entry.type != easyvrui::application_type_t::application)
         {
             return desktop_text_key_t::manifest_invalid;
         }
 
-        if(locale.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") != string::npos)
-        {
-            return desktop_text_key_t::manifest_invalid;
-        }
+        const auto &target = (entry.runtime == easyvrui::application_runtime_t::python) ? entry.script : entry.executable;
+        return filesystem::is_regular_file(target, error) ? optional<desktop_text_key_t>{} : desktop_text_key_t::manifest_launch_missing;
     }
-
-    const auto &runtime = launch.at("runtime");
-
-    if(!locale_set.contains("en") || ((runtime != "native") && (runtime != "python")))
+    catch(const exception &)
     {
-        return desktop_text_key_t::manifest_invalid;
+        return ifstream(path, ios::binary) ? desktop_text_key_t::manifest_invalid : desktop_text_key_t::manifest_unavailable;
     }
-
-    const auto *target_field = (runtime == "python") ? "script" : "executable";
-
-    if(!launch.contains(target_field) || !is_text(launch.at(target_field)))
-    {
-        return desktop_text_key_t::manifest_invalid;
-    }
-
-    for(const auto &field : launch.items())
-    {
-        if(((field.key() != "runtime") && (field.key() != target_field)) && ((field.key() != "argument_list") && (field.key() != "run_as_administrator")))
-        {
-            return desktop_text_key_t::manifest_invalid;
-        }
-    }
-
-    if(launch.contains("run_as_administrator") && !launch.at("run_as_administrator").is_boolean())
-    {
-        return desktop_text_key_t::manifest_invalid;
-    }
-
-    if(launch.contains("argument_list"))
-    {
-        const auto &argument_list = launch.at("argument_list");
-
-        if(!argument_list.is_array() || ranges::any_of(argument_list, [&is_text](const auto &argument)
-        {
-            return !is_text(argument, true);
-
-        }))
-        {
-            return desktop_text_key_t::manifest_invalid;
-        }
-    }
-
-    if(manifest.contains("icon"))
-    {
-        const auto &icon = manifest.at("icon");
-
-        if(!icon.is_object() || (icon.size() != 1u))
-        {
-            return desktop_text_key_t::manifest_invalid;
-        }
-
-        if(icon.contains("path"))
-        {
-            if(!is_text(icon.at("path")))
-            {
-                return desktop_text_key_t::manifest_invalid;
-            }
-        }
-        else
-        {
-            if(!icon.contains("base64") || !is_text(icon.at("base64")))
-            {
-                return desktop_text_key_t::manifest_invalid;
-            }
-
-            string_view data = icon.at("base64").get_ref<const string &>();
-            static constexpr string_view ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-            size_t last = min(data.find('='), data.size());
-            size_t padding = data.size() - last;
-
-            if(((data.size() % size_t{4u}) != 0u) || ((padding > 2u) || (data.substr(0u, last).find_first_not_of(ALPHABET) != string::npos)))
-            {
-                return desktop_text_key_t::manifest_invalid;
-            }
-
-            if(padding != 0u)
-            {
-                size_t permitted_bits = (padding == 1u) ? size_t{2u} : size_t{4u};
-
-                if((data.find_first_not_of('=', last) != string::npos) || ((ALPHABET.find(data[last - size_t{1u}]) & ((size_t{1u} << permitted_bits) - size_t{1u})) != 0u))
-                {
-                    return desktop_text_key_t::manifest_invalid;
-                }
-            }
-        }
-    }
-
-    const auto &text = launch.at(target_field).get_ref<const string &>();
-    filesystem::path target(u8string(reinterpret_cast<const char8_t *>(text.data()), text.size()));
-
-    if(!filesystem::is_regular_file(path.parent_path() / target, error))
-    {
-        return desktop_text_key_t::manifest_launch_missing;
-    }
-
-    return {};
 }
 
 optional<u32string> desktop_configuration::get_application_id(const filesystem::path &path)

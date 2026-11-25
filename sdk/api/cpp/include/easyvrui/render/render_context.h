@@ -60,6 +60,8 @@ namespace easyvrui
             virtual void outline_rounded_rectangle(const render_rectangle_t &rectangle, double radius_x, double radius_y, uint32_t color, double thickness = render_style::NORMAL_OUTLINE_THICKNESS) = 0;
             virtual void draw_image(const drawing_image &image, const render_rectangle_t &rectangle, double opacity = 1.0) = 0;
             virtual void draw_screen(uint64_t screen_id, const render_rectangle_t &rectangle) = 0;
+
+            ENGINE_INTERFACE_API virtual void draw_screen(uint64_t screen_id, const render_rectangle_t &rectangle, bool accept_pointer);
             virtual void fill_path(const drawing_path &path, uint32_t color) = 0;
             virtual void outline_path(const drawing_path &path, uint32_t color, double thickness = render_style::NORMAL_OUTLINE_THICKNESS) = 0;
 

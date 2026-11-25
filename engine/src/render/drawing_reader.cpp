@@ -300,7 +300,8 @@ drawing_command_list drawing_reader::decode(const json &command_list)
         {
             auto rectangle = read_rectangle(get_field(value, "rectangle"));
             uint64_t screen_id = read_unsigned(get_field(value, "screen_id"), "screen_id");
-            result.push_back(make_unique<draw_screen_command>(rectangle, screen_id));
+            bool accept_pointer = value.contains("accept_pointer") && read_boolean(get_field(value, "accept_pointer"));
+            result.push_back(make_unique<draw_screen_command>(rectangle, screen_id, accept_pointer));
         }
         else if(type == command_type_t::fill_path)
         {

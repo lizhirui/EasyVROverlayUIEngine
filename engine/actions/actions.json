@@ -8,6 +8,30 @@
             "binding_url": "binding_oculus_touch.json"
         },
         {
+            "controller_type": "oculus_touch_plus",
+            "binding_url": "binding_oculus_touch_plus.json"
+        },
+        {
+            "controller_type": "meta_quest_touch_plus",
+            "binding_url": "binding_meta_quest_touch_plus.json"
+        },
+        {
+            "controller_type": "oculus_touch_pro",
+            "binding_url": "binding_oculus_touch_pro.json"
+        },
+        {
+            "controller_type": "quest_pro",
+            "binding_url": "binding_quest_pro.json"
+        },
+        {
+            "controller_type": "pico_controller",
+            "binding_url": "binding_pico_controller.json"
+        },
+        {
+            "controller_type": "pico4",
+            "binding_url": "binding_pico4.json"
+        },
+        {
             "controller_type": "vive_controller",
             "binding_url": "binding_vive_controller.json"
         },
@@ -69,6 +93,66 @@
             "name": "/actions/easyvrui_pose/in/pointer_pose",
             "requirement": "optional",
             "type": "pose"
+        },
+        {
+            "name": "/actions/easyvrui/in/grip_value",
+            "requirement": "optional",
+            "type": "vector1"
+        },
+        {
+            "name": "/actions/easyvrui/in/trigger_touch",
+            "requirement": "optional",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvrui/in/grip_touch",
+            "requirement": "optional",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvrui/in/primary_touch",
+            "requirement": "optional",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvrui/in/secondary_touch",
+            "requirement": "optional",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvrui/in/joystick_touch",
+            "requirement": "optional",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvrui/in/trackpad",
+            "requirement": "optional",
+            "type": "vector2"
+        },
+        {
+            "name": "/actions/easyvrui/in/trackpad_touch",
+            "requirement": "optional",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvrui/in/trackpad_pressed",
+            "requirement": "optional",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvrui/in/thumbrest_touch",
+            "requirement": "optional",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvrui/in/menu_pressed",
+            "requirement": "optional",
+            "type": "boolean"
+        },
+        {
+            "name": "/actions/easyvrui/in/bumper_pressed",
+            "requirement": "optional",
+            "type": "boolean"
         }
     ],
     "action_sets":

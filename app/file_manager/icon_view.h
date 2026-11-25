@@ -81,7 +81,7 @@ class icon_view : public easyvrui::grid
         static constexpr uint32_t LARGE_ICON_SIZE = 96u;
         static constexpr uint32_t EXTRA_LARGE_ICON_SIZE = 192u;
         static constexpr std::size_t ITEM_NAME_LINE_COUNT = 2u;
-        static constexpr std::chrono::milliseconds DOUBLE_CLICK_INTERVAL{400};
+        static constexpr std::chrono::milliseconds DOUBLE_CLICK_INTERVAL{500};
         std::vector<icon_view_item_t> item_list;
         file_view_mode_t mode = file_view_mode_t::tiles;
         int64_t selected_index = -1;
@@ -143,6 +143,8 @@ class icon_view : public easyvrui::grid
         virtual void set_item_list(std::vector<icon_view_item_t> value);
         virtual void set_mode(file_view_mode_t value);
         int64_t get_selected_index() const override;
+        bool is_blank_at(double local_left, double local_top) const override;
+        void clear_selection() override;
         virtual uint64_t get_visible_count() const;
         void set_selected_index(int64_t value) override;
 };

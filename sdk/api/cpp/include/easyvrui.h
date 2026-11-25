@@ -19,6 +19,7 @@
 #include "easyvrui/control/control.h"
 #include "easyvrui/control/control_base.h"
 #include "easyvrui/control/control_collection.h"
+#include "easyvrui/control/file_address_bar.h"
 #include "easyvrui/control/grid.h"
 #include "easyvrui/control/image.h"
 #include "easyvrui/control/item_collection.h"

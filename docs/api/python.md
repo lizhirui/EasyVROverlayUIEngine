@@ -96,6 +96,8 @@ run("example")
 
 Form Designer是独立app，设计文件扩展名为`.easyvruifrm`，可导出Python和C++设计代码。属性面板propertygrid属于该app内部派生控件，普通应用使用通用grid。生成的Python设计类通过公开API创建控件、配置属性并组装容器。
 
+窗体`settings`导出为`settings_ui.py`，类名为`settings_ui`。项目可同时生成用户文件`settings.py`，其中`settings`继承`settings_ui`。窗体名称已有`_ui`后缀时，界面文件和类沿用单个后缀。设计画布的页签切换只改变当前查看页，生成的界面使用文档的`selected_index`作为运行时初始页。
+
 ### 1.4.参数、返回值与数据类型
 
 接口表使用Python类型描述。绑定中明确声明名称的参数可使用关键字实参；部分直接映射的方法只注册了位置参数。下文签名中的`/`表示应按位置调用，以函数签名中的位置参数标记为准。
@@ -745,6 +747,8 @@ center的模态窗口使用直接父窗口；其它center窗口优先沿用SDK�
 |`on_curvature_adjustable_changed`|曲率交互调整开关变化。参数为`event_args`。|
 |`on_load`|第一次显示时加载，每个窗口一次。参数为`event_args`。|
 |`on_shown`|从隐藏状态显示。参数为`event_args`。|
+|`on_global_pointer_down`|任一手柄的按键按下。参数为`global_pointer_event_args_t`，隐藏及失焦窗口也接收。|
+|`on_global_pointer_up`|任一手柄的按键释放。参数为`global_pointer_event_args_t`，隐藏及失焦窗口也接收。|
 |`on_hidden`|隐藏。参数为`event_args`。|
 |`on_closing`|关闭前询问；可写`event.cancel = True`取消普通关闭。参数为`cancel_event_args`。|
 |`on_closed`|完成关闭；数据可包含关闭`reason`。参数为`event_args`。|
@@ -1115,6 +1119,7 @@ button_ok.on_click -= button_ok_click
 |`tree_node_event_args`|`node: tree_node &#124; None`|操作的树节点。取消选择时`node`为空。|
 |`render_error_event_args`|`message: str`|渲染异常的消息。|
 |`controller_event_args`|`hand: str`、`trigger: bool`、`grip: bool`、`joystick_x: int`、`joystick_y: int`、`joystick_pressed: bool`、`primary: bool`、`secondary: bool`|手柄按键和摇杆状态。摇杆轴范围为0至255，`primary`为左手X或右手A，`secondary`为左手Y或右手B。|
+|`global_pointer_event_args_t`|`hand: str`、`button: str`、`timestamp_ms: int`|全局手柄按键边沿。`hand`为`left`或`right`，按键为`trigger`、`grip`、`joystick`、`primary`或`secondary`，时间为Unix毫秒。|
 |`control_input_event_args`|`type: control_input_type`、`hand: str`、`key: str`、`text: str`、`left: float`、`top: float`、`x: float`、`y: float`、`steps: int`、`horizontal: bool`、`shift: bool`、`ctrl: bool`、`alt: bool`、`meta: bool`、`captured: bool`、`cancelled: bool`、`handled: bool`、`has_position: bool`、`has_local_position: bool`|派生控件的输入分派参数。通过`type`区分输入，按类型读取字段，设置`handled`可标记已消费。|
 
 `control_input_type`的取值为`none`、`click`、`focus_in`、`focus_out`、`pointer_enter`、`pointer_leave`、`pointer_move`、`pointer_down`、`pointer_up`、`scroll`、`key_down`、`key_up`、`text_input`、`controller_input`。
@@ -1379,6 +1384,8 @@ python my_vr_app.py --easyvrui-host=192.0.2.10 --easyvrui-port=49537 --easyvrui-
 |`inputbox(prompt: str, title: str = "", default_text: str = "", max_length: int = 0, owner: window \| None = None) -> str \| None`|确定返回文字，取消返回None；空字符串和文字cancel都是有效输入|
 
 `messagebox_button(name = "", text = "")`保存按钮标识与显示文字。消息框枚举成员及数值与C++一致：
+
+`show_messagebox(message: str, title: str, icon: messagebox_icon, owner: window) -> None`显示仅带确定按钮的模态消息框，调用立即返回。当owner暂时隐藏时，消息框在该窗口显示时打开。
 
 |枚举|成员|
 |---|---|

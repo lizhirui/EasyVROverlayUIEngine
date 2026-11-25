@@ -118,6 +118,7 @@ class service_runtime
         std::unordered_map<uint64_t, std::unordered_set<uint64_t>> closed_id_map;
         std::unordered_map<uint64_t, std::shared_ptr<window_surface_t>> surface_map;
         std::unordered_map<uint64_t, json> tracking_message_cache;
+        std::unordered_map<std::u32string, controller_input_t> global_controller_map;
         std::unordered_map<uint64_t, std::chrono::steady_clock::time_point> hidden_tracking_next_map;
         static constexpr auto HIDDEN_TRACKING_INTERVAL = std::chrono::milliseconds(100);
         static constexpr auto KEYBOARD_RELEASE_INTERVAL = std::chrono::milliseconds(100);
@@ -149,6 +150,7 @@ class service_runtime
         static constexpr double LOGICAL_PIXELS_PER_METER = 1000.0;
         input_provider_manager provider;
         std::function<void(uint64_t, const json &)> send;
+        std::function<void(const json &)> broadcast_event;
         std::function<std::optional<std::u32string>()> get_clipboard;
         std::function<bool(const std::u32string &)> set_clipboard;
         std::function<bool(uint64_t, double, double, std::string_view, int64_t, bool)> inject_screen_pointer;
@@ -183,6 +185,7 @@ class service_runtime
         service_frame_t get_frame_snapshot() const;
         void publish_tracking(uint64_t force_session = 0u);
         void subscribe_tracking(uint64_t session);
+        void update_global_pointer(const std::u32string &hand, const controller_input_t &controller, std::chrono::system_clock::time_point now = std::chrono::system_clock::now());
         void handle_pointer_lost(const std::u32string &hand);
         void update_pointer(const std::u32string &hand, vec3_t origin, vec3_t direction, const controller_input_t &controller, quat_t rotation, std::optional<std::chrono::steady_clock::time_point> sampled = {});
         bool is_pointer_interacting(const std::u32string &hand, vec3_t origin, vec3_t direction) const;

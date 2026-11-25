@@ -66,6 +66,7 @@ class design_exporter::implementation
         string base_name;
         string base_file_stem;
         static constexpr char MAIN_ENTRY_NAME[] = "main";
+        static constexpr string_view UI_SUFFIX = "_ui";
         design_export_result_t output;
 
         static bool is_reserved_identifier(const string &value)
@@ -1212,8 +1213,31 @@ class design_exporter::implementation
                 throw designer_error(U"designer_export_path", "file_stem_is_a_filename");
             }
 
-            base_name = option.create_user_file ? (class_name + "_design") : class_name;
-            base_file_stem = option.create_user_file ? base_name : file_stem;
+            base_name = class_name;
+            base_file_stem = file_stem;
+
+            if(!base_name.ends_with(UI_SUFFIX))
+            {
+                base_name.append(UI_SUFFIX);
+            }
+            else if(option.create_user_file)
+            {
+                class_name = get_identifier(form_designer_support::convert_str_to_u32str(class_name.substr(0u, class_name.size() - UI_SUFFIX.size())));
+            }
+
+            if(!base_file_stem.ends_with(UI_SUFFIX))
+            {
+                base_file_stem.append(UI_SUFFIX);
+            }
+            else if(option.create_user_file)
+            {
+                file_stem.resize(file_stem.size() - UI_SUFFIX.size());
+
+                if(file_stem.empty())
+                {
+                    file_stem = class_name;
+                }
+            }
 
             if(document.get_root().type != U"window")
             {
@@ -1236,7 +1260,7 @@ class design_exporter::implementation
 
         design_export_result_t export_python()
         {
-            if(option.create_project && ((file_stem == MAIN_ENTRY_NAME) || (base_file_stem == MAIN_ENTRY_NAME)))
+            if((option.create_project && option.create_user_file) && (file_stem == MAIN_ENTRY_NAME))
             {
                 throw designer_error(U"designer_export_path", "main.py is reserved for the Python project entry");
             }
@@ -1274,7 +1298,19 @@ class design_exporter::implementation
                 code.pop_back();
             }
 
-            string user = (((((((("from " + base_name) + " import ") + base_name) + "\n\nclass ") + class_name) + "(") + base_name) + ("):\n    def __init__(self, name = " + quote(document.get_root().name, false))) + "):\n        super().__init__(name)";
+            auto module_name = form_designer_support::convert_str_to_u32str(base_file_stem);
+            string user;
+
+            if(get_identifier(module_name) == base_file_stem)
+            {
+                user = ("from " + base_file_stem) + (" import " + base_name);
+            }
+            else
+            {
+                user = ((("from pathlib import Path\nimport runpy\n\n" + base_name) + (" = runpy.run_path(str(Path(__file__).with_name(" + quote(module_name + U".py", false))) + (")))[\"" + base_name)) + "\"]";
+            }
+
+            user += ((((("\n\nclass " + class_name) + "(") + base_name) + "):\n    def __init__(self, name = ") + quote(document.get_root().name, false)) + "):\n        super().__init__(name)";
             filesystem::create_directories(option.directory);
             write_resource();
             write_file(base_file_stem + ".py", code, true);
@@ -1288,8 +1324,8 @@ class design_exporter::implementation
             {
                 string main = "from pathlib import Path\nimport runpy\nimport easyvrui";
                 main += "\n\ndef main():\n    easyvrui.set_application_name(" + quote(document.get_root().name, false);
-                main += ")\n    component = runpy.run_path(str(Path(__file__).with_name(" + quote(form_designer_support::convert_str_to_u32str(file_stem + ".py"), false);
-                main += ")))[" + quote(form_designer_support::convert_str_to_u32str(class_name), false);
+                main += ")\n    component = runpy.run_path(str(Path(__file__).with_name(" + quote(form_designer_support::convert_str_to_u32str((option.create_user_file ? file_stem : base_file_stem) + ".py"), false);
+                main += ")))[" + quote(form_designer_support::convert_str_to_u32str(option.create_user_file ? class_name : base_name), false);
                 main += "]\n    item = component";
                 main += "()\n    item.show()\n    easyvrui.run(" + quote(document.get_root().name, false);
                 main += ")\n\nif __name__ == \"__main__\":\n    main()";
@@ -1342,7 +1378,7 @@ class design_exporter::implementation
             string implementation = ("#include \"" + base_file_stem) + ".h\"\n#include <easyvrui.h>\n#include <cstddef>\n#include <cstdint>\n#include <filesystem>\n#include <limits>\n#include <list>\n#include <memory>\n#include <optional>\n#include <set>\n#include <string>\n#include <vector>\n\n";
             implementation += ((((base_name + "::") + base_name) + "(const std::u32string &name) : ") + root_type) + ("(name)\n{\n" + constructor);
             implementation += "}";
-            string user_header = ((((("#pragma once\n\n#include \"" + base_name) + ".h\"\n\nclass ") + class_name) + " : public ") + base_name) + "\n{\n    public:\n";
+            string user_header = ((((("#pragma once\n\n#include \"" + base_file_stem) + ".h\"\n\nclass ") + class_name) + " : public ") + base_name) + "\n{\n    public:\n";
             string user_source = ((((((("#include \"" + file_stem) + ".h\"\n\n") + class_name) + "::") + class_name) + "(const std::u32string &name) : ") + base_name) + "(name)\n{\n}";
 
             if(!member.empty())
@@ -1383,9 +1419,9 @@ class design_exporter::implementation
 
             if(option.create_project)
             {
-                string main = "#include \"" + file_stem;
+                string main = "#include \"" + (option.create_user_file ? file_stem : base_file_stem);
                 main += ".h\"\n#include <easyvrui.h>\n#include <memory>\n\nint main()\n{\n    easyvrui::set_application_name(" + quote(document.get_root().name, true);
-                main += ");\n    auto item = std::make_shared<" + class_name;
+                main += ");\n    auto item = std::make_shared<" + (option.create_user_file ? class_name : base_name);
                 main += ">();\n    item->show();\n    easyvrui::run(" + quote(document.get_root().name, true);
                 main += ");\n    return 0;\n}";
                 auto entry_stem = get_entry_stem();

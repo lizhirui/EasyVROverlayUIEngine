@@ -76,6 +76,20 @@ namespace easyvrui
                 }
 
                 vector<shell_file_entry_t> result;
+
+                if(shell_management::is_server_root(directory))
+                {
+                    for(auto &path : shell_management::get_server_share_list(directory, canceled))
+                    {
+                        shell_file_entry_t entry;
+                        entry.path = move(path);
+                        entry.directory = true;
+                        result.push_back(move(entry));
+                    }
+
+                    return result;
+                }
+
                 auto visibility = management.get_visibility_setting();
                 error_code error;
                 filesystem::directory_iterator iterator(directory, filesystem::directory_options::none, error);
@@ -339,8 +353,6 @@ namespace easyvrui
 
             void run_detail_worker(bool place)
             {
-                uint64_t cached_generation = 0u;
-
                 while(true)
                 {
                     request_t request;
@@ -382,12 +394,6 @@ namespace easyvrui
                             {
                                 continue;
                             }
-                        }
-
-                        if(place || (request.generation != cached_generation))
-                        {
-                            management.clear_item_cache();
-                            cached_generation = place ? 0u : request.generation;
                         }
 
                         auto detail_list = make_shared<vector<shell_file_entry_t>>();

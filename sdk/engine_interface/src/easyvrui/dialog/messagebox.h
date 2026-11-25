@@ -36,5 +36,6 @@ namespace easyvrui
     };
 
     ENGINE_INTERFACE_API dialog_result_t messagebox(const std::u32string &message, const std::u32string &title = U"", messagebox_button_set_t button_set = messagebox_button_set_t::ok, messagebox_icon_t icon = messagebox_icon_t::none, dialog_result_t default_button = dialog_result_t::none, window *owner = nullptr);
+    ENGINE_INTERFACE_API void show_messagebox(const std::u32string &message, const std::u32string &title, messagebox_icon_t icon, window &owner);
     ENGINE_INTERFACE_API std::u32string messagebox(const std::u32string &message, const std::u32string &title, const std::vector<messagebox_button_t> &button_list, messagebox_icon_t icon = messagebox_icon_t::none, const std::u32string &default_button_name = U"", window *owner = nullptr);
 }

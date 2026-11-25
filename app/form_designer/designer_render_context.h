@@ -31,6 +31,7 @@ class designer_render_context : public easyvrui::render_context
         static easyvrui::render_rectangle_t get_unclipped_rectangle(const easyvrui::control &item);
         static easyvrui::rectangle_t get_clipped_rectangle(const easyvrui::control &item);
         static easyvrui::render_rectangle_t get_viewport_rectangle(const easyvrui::scrollpanel &item, const easyvrui::render_rectangle_t &rectangle);
+        static void restore_scroll_position(easyvrui::scrollpanel &item, const easyvrui::scrollpanel &previous);
         static easyvrui::render_rectangle_t get_menu_item_rectangle(const easyvrui::menubar &menu, const easyvrui::menuitem &item);
         static easyvrui::render_rectangle_t get_menu_area_rectangle(const easyvrui::window &item);
         static easyvrui::render_rectangle_t get_client_rectangle(const easyvrui::window &item);

@@ -34,6 +34,8 @@ namespace easyvrui
             void close_dropdown();
 
         protected:
+            ENGINE_INTERFACE_API virtual uint64_t get_dropdown_width() const;
+            ENGINE_INTERFACE_API virtual void accept_dropdown_item(int64_t index);
             ENGINE_INTERFACE_API uint64_t get_visible_item_count() const override;
             ENGINE_INTERFACE_API void refresh_item_list() override;
             ENGINE_INTERFACE_API void handle_item_list_changed(const vector<u32string> &previous) override;

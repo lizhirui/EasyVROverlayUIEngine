@@ -23,6 +23,7 @@ struct process_launch_option_t
     std::filesystem::path working_directory;
     std::vector<std::pair<std::wstring, std::wstring>> environment_list;
     bool run_as_administrator = false;
+    bool allow_elevation_prompt = true;
 };
 
 class process_watch

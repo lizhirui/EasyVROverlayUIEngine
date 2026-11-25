@@ -12,6 +12,7 @@
 #include "render/command/fill_rectangle_command.h"
 #include "render/command/outline_rectangle_command.h"
 #include "render/command/push_clip_command.h"
+#include "render/command/pop_clip_command.h"
 #include "render/command/fill_ellipse_command.h"
 #include "render/command/outline_ellipse_command.h"
 #include "render/command/fill_rounded_rectangle_command.h"
@@ -202,6 +203,134 @@ class graphics_renderer::implementation
         chrono::steady_clock::time_point next_screen_report = chrono::steady_clock::now() + screen_frame_rate::REPORT_INTERVAL;
         bool screen_state_changed = false;
 
+        struct pointer_hit_t
+        {
+            optional<surface_hit_t> hover;
+            optional<surface_hit_t> capture;
+        };
+
+        struct screen_laser_t
+        {
+            const draw_screen_command *command;
+            screen_cursor_t cursor;
+
+            bool operator==(const screen_laser_t &other) const = default;
+        };
+
+        struct cursor_patch_t
+        {
+            screen_pointer_patch_t patch;
+            screen_bitmap_t bitmap;
+            shared_ptr<void> desktop;
+            screen_cursor_t cursor;
+            uint64_t revision = 0u;
+            uint32_t rotation = 0u;
+        };
+
+        array<pointer_hit_t, 2u> frame_pointer_list;
+        unordered_map<uint64_t, screen_laser_t> window_laser_map;
+        optional<screen_laser_t> laser_cursor;
+        shared_ptr<const screen_pointer_image_t> latest_shape;
+        shared_ptr<const screen_pointer_image_t> uploaded_shape;
+        unique_ptr<screen_pointer> pointer_compositor;
+        cursor_patch_t laser_patch;
+        unordered_map<uint64_t, cursor_patch_t> screen_patch_map;
+
+        static bool contains_hit(const drawing_rectangle_t &rectangle, const surface_hit_t &hit)
+        {
+            return ((rectangle.left <= hit.left) && (hit.left < (rectangle.left + rectangle.width))) && ((rectangle.top <= hit.top) && (hit.top < (rectangle.top + rectangle.height)));
+        }
+
+        static const draw_screen_command *get_hit_screen(const window_surface_t &window, const surface_hit_t &hit)
+        {
+            for(auto node = window.order.rbegin();node != window.order.rend();node++)
+            {
+                const draw_screen_command *target = nullptr;
+                size_t depth = 0u;
+                size_t rejected_depth = 0u;
+
+                for(const auto &command : *window.node_map.at(*node))
+                {
+                    if(auto clip = dynamic_cast<const push_clip_command *>(command.get()))
+                    {
+                        depth++;
+
+                        if((rejected_depth == 0u) && !contains_hit(clip->RECTANGLE, hit))
+                        {
+                            rejected_depth = depth;
+                        }
+                    }
+                    else if(dynamic_cast<const pop_clip_command *>(command.get()))
+                    {
+                        if(depth == rejected_depth)
+                        {
+                            rejected_depth = 0u;
+                        }
+
+                        depth--;
+                    }
+                    else if(auto screen = dynamic_cast<const draw_screen_command *>(command.get()); (screen && (rejected_depth == 0u)) && contains_hit(screen->RECTANGLE, hit))
+                    {
+                        target = screen;
+                    }
+                }
+
+                if(target != nullptr)
+                {
+                    return target;
+                }
+            }
+
+            return nullptr;
+        }
+
+        optional<screen_laser_t> get_laser_cursor(const window_surface_t &window)
+        {
+            if((!window.enabled || !latest_shape) || window_screen_node_map.at(window.id).empty())
+            {
+                return {};
+            }
+
+            // A capture chooses the screen at the original press. Its current hit can move beyond the image.
+
+            for(bool captured : {true, false})
+            {
+                for(const auto &pointer : frame_pointer_list)
+                {
+                    const auto &target = captured ? pointer.capture : pointer.hover;
+
+                    if((!target || (target->window != window.id)) || (!captured && pointer.capture))
+                    {
+                        continue;
+                    }
+
+                    auto command = get_hit_screen(window, *target);
+
+                    if((command == nullptr) || !command->ACCEPT_POINTER)
+                    {
+                        continue;
+                    }
+
+                    const auto &surface = get_screen_surface(command->SCREEN_ID);
+
+                    if(((!surface.available || surface.cursor.embedded) || (surface.width == 0u)) || (surface.height == 0u))
+                    {
+                        continue;
+                    }
+
+                    const auto &hit = pointer.hover ? (*pointer.hover) : (*target);
+                    const auto &rect = command->RECTANGLE;
+                    double x = clamp((hit.left - rect.left) / rect.width, 0.0, 1.0);
+                    double y = clamp((hit.top - rect.top) / rect.height, 0.0, 1.0);
+                    int32_t left = static_cast<int32_t>(lround(x * static_cast<double>(surface.width - 1u))) - latest_shape->hotspot_x;
+                    int32_t top = static_cast<int32_t>(lround(y * static_cast<double>(surface.height - 1u))) - latest_shape->hotspot_y;
+                    return screen_laser_t{command, {left, top, true, latest_shape}};
+                }
+            }
+
+            return {};
+        }
+
         void record_screen_capture(uint64_t screen_id, const screen_surface_t &surface, chrono::steady_clock::time_point now)
         {
             auto &sample = screen_capture_sample_map[screen_id];
@@ -239,6 +368,13 @@ class graphics_renderer::implementation
                 record_screen_capture(screen_id, found->second, chrono::steady_clock::now());
             }
 
+            const auto &shape = found->second.cursor.shape;
+
+            if(shape && (!latest_shape || (shape->revision > latest_shape->revision)))
+            {
+                latest_shape = shape;
+            }
+
             return found->second;
         }
 
@@ -254,6 +390,7 @@ class graphics_renderer::implementation
                 if(!used)
                 {
                     screen_bitmap_map.erase(id);
+                    screen_patch_map.erase(id);
                     frame_screen_map.erase(id);
                     screen_capture_sample_map.erase(id);
 
@@ -262,6 +399,14 @@ class graphics_renderer::implementation
                         capture->release_screen(id);
                     }
                 }
+            }
+
+            if(screen_capture_sample_map.empty())
+            {
+                latest_shape.reset();
+                uploaded_shape.reset();
+                laser_patch = {};
+                pointer_compositor.reset();
             }
         }
 
@@ -352,7 +497,7 @@ class graphics_renderer::implementation
                 const auto &surface = get_screen_surface(screen_id);
                 auto found = previous.find(screen_id);
 
-                if((((found == previous.end()) || (found->second.revision != surface.revision)) || (found->second.texture.get() != surface.texture.get())) || (found->second.available != surface.available))
+                if((((((found == previous.end()) || (found->second.revision != surface.revision)) || (found->second.texture != surface.texture)) || (found->second.available != surface.available)) || (found->second.rotation != surface.rotation)) || ((found->second.cursor.visible || surface.cursor.visible) && (found->second.cursor != surface.cursor)))
                 {
                     changed = true;
                 }
@@ -901,32 +1046,121 @@ class graphics_renderer::implementation
             drawing->DrawBitmap(bitmap, &rectangle, convert_to_d2d_scalar(command.OPACITY), D2D1_INTERPOLATION_MODE_LINEAR, nullptr, nullptr);
         }
 
-        void draw_screen(const draw_screen_command &command)
+        ID2D1Bitmap1 *get_screen_bitmap(screen_bitmap_t &cached, const shared_ptr<void> &image)
         {
-            const auto &surface = get_screen_surface(command.SCREEN_ID);
-
-            if(!surface.available || !surface.texture)
-            {
-                screen_bitmap_map.erase(command.SCREEN_ID);
-                return;
-            }
-
-            auto &cached = screen_bitmap_map[command.SCREEN_ID];
-
-            if((cached.texture.get() != surface.texture.get()) || !cached.bitmap)
+            if((cached.texture != image) || !cached.bitmap)
             {
                 ComPtr<IDXGISurface> source;
-                auto texture = static_cast<ID3D11Texture2D *>(surface.texture.get());
+                auto texture = static_cast<ID3D11Texture2D *>(image.get());
                 CHECK_HRESULT(texture->QueryInterface(IID_PPV_ARGS(&source)), QUERY_WINDOW_SURFACE_OPERATION);
                 auto property = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
                 ComPtr<ID2D1Bitmap1> bitmap;
                 CHECK_HRESULT(drawing->CreateBitmapFromDxgiSurface(source.Get(), &property, (&bitmap)), CREATE_WINDOW_TARGET_OPERATION);
-                cached.texture = surface.texture;
+                cached.texture = image;
                 cached.bitmap = move(bitmap);
             }
 
+            return cached.bitmap.Get();
+        }
+
+        void prepare_cursor_patch(cursor_patch_t &slot, const screen_surface_t &surface, const screen_cursor_t &cursor)
+        {
+            if((((slot.desktop == surface.texture) && (slot.revision == surface.revision)) && (slot.rotation == surface.rotation)) && (slot.cursor == cursor))
+            {
+                return;
+            }
+
+            if(!pointer_compositor)
+            {
+                pointer_compositor = make_unique<screen_pointer>(get_capture_device());
+            }
+
+            if(uploaded_shape != cursor.shape)
+            {
+                CHECK_HRESULT(static_cast<HRESULT>(pointer_compositor->update_image(*cursor.shape)), CREATE_IMAGE_BITMAP_OPERATION);
+                uploaded_shape = cursor.shape;
+            }
+
+            CHECK_HRESULT(static_cast<HRESULT>(pointer_compositor->compose_patch(surface.texture, cursor.left, cursor.top, surface.rotation, slot.patch)), DRAW_WINDOW_OPERATION);
+            slot.desktop = surface.texture;
+            slot.revision = surface.revision;
+            slot.rotation = surface.rotation;
+            slot.cursor = cursor;
+        }
+
+        static D2D1::Matrix3x2F get_screen_transform(const screen_surface_t &surface, const D2D1_RECT_F &rectangle)
+        {
+            float x = (rectangle.right - rectangle.left) / static_cast<float>(surface.width);
+            float y = (rectangle.bottom - rectangle.top) / static_cast<float>(surface.height);
+
+            if(surface.rotation == DXGI_MODE_ROTATION_ROTATE90)
+            {
+                return {0.0f, y, -x, 0.0f, rectangle.right, rectangle.top};
+            }
+
+            if(surface.rotation == DXGI_MODE_ROTATION_ROTATE180)
+            {
+                return {-x, 0.0f, 0.0f, -y, rectangle.right, rectangle.bottom};
+            }
+
+            if(surface.rotation == DXGI_MODE_ROTATION_ROTATE270)
+            {
+                return {0.0f, -y, x, 0.0f, rectangle.left, rectangle.bottom};
+            }
+
+            return {x, 0.0f, 0.0f, y, rectangle.left, rectangle.top};
+        }
+
+        void draw_screen(const draw_screen_command &command)
+        {
+            const auto &surface = get_screen_surface(command.SCREEN_ID);
+
+            if((!surface.available || !surface.texture) || ((surface.width == 0u) || (surface.height == 0u)))
+            {
+                screen_bitmap_map.erase(command.SCREEN_ID);
+                screen_patch_map.erase(command.SCREEN_ID);
+                return;
+            }
+
+            auto bitmap = get_screen_bitmap(screen_bitmap_map[command.SCREEN_ID], surface.texture);
+            auto dimensions = bitmap->GetPixelSize();
+            bool laser = laser_cursor && (laser_cursor->command == &command);
+            const auto &cursor = laser ? laser_cursor->cursor : surface.cursor;
+            ID2D1Bitmap1 *pointer_bitmap = nullptr;
+            D2D1_RECT_F pointer_destination{};
+            D2D1_RECT_F pointer_source{};
+
+            if(cursor.visible && cursor.shape)
+            {
+                auto &slot = laser ? laser_patch : screen_patch_map[command.SCREEN_ID];
+                prepare_cursor_patch(slot, surface, cursor);
+                const auto &patch = slot.patch;
+
+                if((patch.left < patch.right) && (patch.top < patch.bottom))
+                {
+                    pointer_bitmap = get_screen_bitmap(slot.bitmap, patch.texture);
+                    pointer_destination = D2D1::RectF(static_cast<float>(patch.left), static_cast<float>(patch.top), static_cast<float>(patch.right), static_cast<float>(patch.bottom));
+                    pointer_source = D2D1::RectF(0.0f, 0.0f, static_cast<float>(patch.right - patch.left), static_cast<float>(patch.bottom - patch.top));
+                }
+            }
+            else if(!laser)
+            {
+                screen_patch_map.erase(command.SCREEN_ID);
+            }
+
             auto rectangle = convert_to_d2d_rectangle(command.RECTANGLE);
-            drawing->DrawBitmap(cached.bitmap.Get(), &rectangle, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR, nullptr, nullptr);
+            auto desktop = D2D1::RectF(0.0f, 0.0f, static_cast<float>(dimensions.width), static_cast<float>(dimensions.height));
+            D2D1::Matrix3x2F original;
+            drawing->GetTransform(&original);
+            drawing->SetTransform(get_screen_transform(surface, rectangle) * original);
+            drawing->DrawBitmap(bitmap, &desktop, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR, nullptr, nullptr);
+
+            if(pointer_bitmap != nullptr)
+            {
+                drawing->DrawBitmap(pointer_bitmap, &pointer_destination, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR, &pointer_source, nullptr);
+            }
+
+            drawing->SetTransform(original);
         }
 
         ComPtr<ID2D1PathGeometry> create_path_geometry(const drawing_path_t &path)
@@ -1231,6 +1465,13 @@ class graphics_renderer::implementation
 
             screen_state_changed = true;
             screen_bitmap_map.clear();
+            screen_patch_map.clear();
+            window_laser_map.clear();
+            laser_cursor.reset();
+            laser_patch = {};
+            uploaded_shape.reset();
+            latest_shape.reset();
+            pointer_compositor.reset();
             layout_cache = {};
             rich_layout_cache.clear();
             format_cache.clear();
@@ -1310,9 +1551,23 @@ class graphics_renderer::implementation
             CHECK_HRESULT(gpu->GetDeviceRemovedReason(), CHECK_DEVICE_OPERATION);
         }
 
-        bool prepare_frame()
+        bool prepare_frame(const service_frame_t *frame)
         {
             frame_screen_map.clear();
+            frame_pointer_list = {};
+
+            if(frame != nullptr)
+            {
+                const array HAND_LIST{U"left", U"right"};
+
+                for(size_t index = 0u;index < HAND_LIST.size();index++)
+                {
+                    if(auto found = frame->pointer_map.find(HAND_LIST[index]); found != frame->pointer_map.end())
+                    {
+                        frame_pointer_list[index] = {found->second.hover, found->second.capture};
+                    }
+                }
+            }
 
             if(!recovery_pending)
             {
@@ -1377,8 +1632,11 @@ class graphics_renderer::implementation
             size_t height = static_cast<size_t>(item.height);
             bool changed = !is_texture_size(surface.texture, width, height);
             bool screen_changed = update_window_screen_state(item);
+            laser_cursor = get_laser_cursor(item);
+            auto previous_laser = window_laser_map.find(item.id);
+            bool laser_changed = (previous_laser == window_laser_map.end()) ? laser_cursor.has_value() : (!laser_cursor || (previous_laser->second != (*laser_cursor)));
 
-            if((changed || (surface.revision != item.revision)) || screen_changed)
+            if(((changed || (surface.revision != item.revision)) || screen_changed) || laser_changed)
             {
                 auto &target = target_map[item.id];
                 auto &back = staging_target_map[item.id];
@@ -1417,6 +1675,15 @@ class graphics_renderer::implementation
                 surface_generation++;
                 surface.generation = surface_generation;
                 commit_window_screen_state(item.id);
+
+                if(laser_cursor)
+                {
+                    window_laser_map.insert_or_assign(item.id, *laser_cursor);
+                }
+                else
+                {
+                    window_laser_map.erase(item.id);
+                }
             }
 
             return surface;
@@ -1443,6 +1710,7 @@ class graphics_renderer::implementation
             target_map.erase(window);
             window_node_cache.erase(window);
             window_screen_map.erase(window);
+            window_laser_map.erase(window);
 
             if(auto removed = window_screen_sample_map.extract(window); removed)
             {
@@ -1631,7 +1899,7 @@ shared_ptr<void> graphics_renderer::get_capture_device() const
     return state->get_capture_device();
 }
 
-bool graphics_renderer::prepare_frame()
+bool graphics_renderer::prepare_frame(const service_frame_t *frame)
 {
     if(state->is_recovery_pending())
     {
@@ -1639,7 +1907,7 @@ bool graphics_renderer::prepare_frame()
         capture.reset();
     }
 
-    bool ready = state->prepare_frame();
+    bool ready = state->prepare_frame(frame);
 
     if(ready && !capture)
     {

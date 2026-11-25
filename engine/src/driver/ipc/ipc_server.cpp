@@ -481,6 +481,25 @@ class ipc_server::implementation : public enable_shared_from_this<implementation
             return connection && connection->send(message);
         }
 
+        void broadcast_event(const nlohmann::json &message)
+        {
+            vector<shared_ptr<ipc_connection>> connection_list;
+            {
+                lock_guard lock(connection_mutex);
+                connection_list.reserve(connection_map.size());
+
+                for(const auto &[session, connection] : connection_map)
+                {
+                    connection_list.push_back(connection);
+                }
+            }
+
+            for(const auto &connection : connection_list)
+            {
+                connection->send(message);
+            }
+        }
+
         string get_session_name(uint64_t session_id)
         {
             shared_ptr<ipc_connection> connection;
@@ -552,6 +571,11 @@ const string &ipc_server::get_public_key_fingerprint() const
 bool ipc_server::send(uint64_t session_id, const nlohmann::json &message)
 {
     return state->send(session_id, message);
+}
+
+void ipc_server::broadcast_event(const nlohmann::json &message)
+{
+    state->broadcast_event(message);
 }
 
 string ipc_server::get_session_name(uint64_t session_id) const

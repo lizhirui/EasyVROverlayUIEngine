@@ -62,9 +62,10 @@ void translator_window::listview_column_click(listview_column_event_args_t &even
 
 void translator_window::grid_edit_changed(grid_cell_event_args_t &event)
 {
-    bool failed = !event.error.empty();
-    label_grid_status->set_text(failed ? grid_sample->get_edit_error() : u32string{});
-    label_grid_status->set_visible(failed);
+    if(!event.error.empty())
+    {
+        show_messagebox(event.error, get_title(), messagebox_icon_t::error, *this);
+    }
 }
 
 void translator_window::open_font_dialog()
@@ -132,12 +133,10 @@ void translator_window::combobox_frame_selection_changed(event_args_t &)
     try
     {
         reparent(FRAME_ORDER[static_cast<size_t>(selected_index)], true);
-        label_error->set_visible(false);
     }
     catch(const engine_error &error)
     {
-        label_error->set_text(get_user_error_message(error));
-        label_error->set_visible(true);
+        show_messagebox(get_user_error_message(error), get_title(), messagebox_icon_t::error, *this);
         auto iterator = find(FRAME_ORDER.begin(), FRAME_ORDER.end(), get_reference_object());
 
         if(iterator != FRAME_ORDER.end())

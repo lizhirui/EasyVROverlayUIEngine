@@ -17,6 +17,7 @@
 #include "designer_render_context.h"
 #include "document/design_serialization.h"
 #include "driver/design_file.h"
+#include "driver/design_file_monitor.h"
 #include "export/design_exporter.h"
 #include "propertygrid.h"
 #include <easyvrui.h>
@@ -93,6 +94,12 @@ class designer_window::implementation
             unordered_map<uint64_t, weak_ptr<control>> runtime_control_map;
             unordered_map<uint64_t, vector<designer_property_t>> runtime_snapshot;
             bool runtime_locked = false;
+            optional<design_file_fingerprint_t> observed_file;
+            optional<design_file_fingerprint_t> accepted_file;
+            shared_ptr<design_file_snapshot_t> pending_file;
+            function<void()> ready_save;
+            uint64_t file_revision = 0u;
+            bool save_pending = false;
         };
 
         class refresh_guard
@@ -208,13 +215,13 @@ class designer_window::implementation
 
                     if(!raw_size.empty() && (((parsed.ec != errc{}) || (parsed.ptr != (raw_size.data() + raw_size.size()))) || (size == 0u)))
                     {
-                        label_error->set_text(language.get_text(U"rich_text_size_invalid"));
+                        show_messagebox(language.get_text(U"rich_text_size_invalid"), language.get_text(U"error"), messagebox_icon_t::error, *this);
                         return false;
                     }
 
                     if(family.find(U'\0') != u32string::npos)
                     {
-                        label_error->set_text(language.get_text(U"designer_font_value"));
+                        show_messagebox(language.get_text(U"designer_font_value"), language.get_text(U"error"), messagebox_icon_t::error, *this);
                         return false;
                     }
 
@@ -228,7 +235,6 @@ class designer_window::implementation
                         (run.font.*FLAG_MEMBER_LIST[index]) = (flag <= 0) ? optional<bool>{} : optional<bool>{flag == 1};
                     }
 
-                    label_error->set_text({});
                     return true;
                 }
 
@@ -445,7 +451,7 @@ class designer_window::implementation
                         }
                     };
 
-                    bind_designer_dialog_layout(*this, array{button_add.get(), button_remove.get(), button_up.get(), button_down.get(), button_confirm.get(), button_cancel.get()}, label_error.get(), 16u);
+                    bind_designer_dialog_layout(*this, array{button_add.get(), button_remove.get(), button_up.get(), button_down.get(), button_confirm.get(), button_cancel.get()}, 16u);
                     refresh_list(run_list.empty() ? -1 : 0);
                 }
 
@@ -489,6 +495,7 @@ class designer_window::implementation
         designer_window &owner;
         designer_language language;
         designer_configuration configuration;
+        design_file_monitor file_monitor;
         shared_ptr<designer_control_registry> registry;
         shared_ptr<propertygrid> grid_property;
         rectangle_t initial_window_rectangle;
@@ -522,6 +529,10 @@ class designer_window::implementation
         uint64_t runtime_revision = 0u;
         bool runtime_refresh_pending = false;
         uint64_t owner_close_subscription = 0u;
+        bool owner_active = false;
+        bool external_prompt_open = false;
+        uint64_t activation_subscription = 0u;
+        uint64_t deactivation_subscription = 0u;
 
         static u32string get_number_text(uint64_t value)
         {
@@ -868,7 +879,7 @@ class designer_window::implementation
                     }
                     else
                     {
-                        property.design_value = node.property_map.contains(property.name) ? node.property_map.get_value(property.name) : counterpart->value;
+                        property.design_value = get_document_property_value(node, *counterpart);
                     }
                 }
             }
@@ -1062,9 +1073,9 @@ class designer_window::implementation
                             property.value = node.name;
                             property.read_only = (key == document_view->document->get_root().key) || (registry->get_registration(node.type).node_type == designer_node_type_t::surface);
                         }
-                        else if(node.property_map.contains(property.name))
+                        else
                         {
-                            property.value = node.property_map.get_value(property.name);
+                            property.value = get_document_property_value(node, property);
                         }
                     }
 
@@ -1097,11 +1108,7 @@ class designer_window::implementation
 
                                 for(auto &property : other_list)
                                 {
-                                    if(other_node.property_map.contains(property.name))
-                                    {
-                                        property.value = other_node.property_map.get_value(property.name);
-                                    }
-
+                                    property.value = get_document_property_value(other_node, property);
                                     property_map.emplace(property.name, move(property));
                                 }
                             }
@@ -1225,6 +1232,458 @@ class designer_window::implementation
             show_error_message(language.get_error_text(error));
         }
 
+        document_view_t *get_document_view(uint64_t page)
+        {
+            auto found = ranges::find_if(document_list, [page](const auto &view)
+            {
+                return view.page->get_id() == page;
+            });
+
+            return (found == document_list.end()) ? nullptr : &(*found);
+        }
+
+        document_view_t *get_document_view(const shared_ptr<design_document> &document)
+        {
+            auto found = ranges::find(document_list, document, &document_view_t::document);
+            return (found == document_list.end()) ? nullptr : &(*found);
+        }
+
+        static bool is_same_file_content(const design_file_fingerprint_t &first, const design_file_fingerprint_t &second)
+        {
+            return (first.metadata.exists == second.metadata.exists) && (!first.metadata.exists || ((first.metadata.file_size == second.metadata.file_size) && (first.hash == second.hash)));
+        }
+
+        static design_file_watch_t get_file_watch(const document_view_t &view)
+        {
+            return {view.page->get_id(), view.file_revision, view.document->get_path(), view.observed_file};
+        }
+
+        design_file_monitor::receiver_t post_file_result(design_file_monitor::receiver_t receiver)
+        {
+            auto weak_owner = owner.weak_from_this();
+            weak_ptr<uint8_t> token = lifetime;
+
+            return [weak_owner, token, receiver = move(receiver)](design_file_change_t result)
+            {
+                if(auto target = weak_owner.lock())
+                {
+                    target->begin_invoke([token, receiver, result = move(result)]() mutable
+                    {
+                        if(!token.expired())
+                        {
+                            receiver(move(result));
+                        }
+                    });
+                }
+            };
+        }
+
+        void update_file_monitor(bool check_now)
+        {
+            if((owner.get_closed() || owner.get_disposed()) || owner.weak_from_this().expired())
+            {
+                return;
+            }
+
+            vector<design_file_watch_t> watch_list;
+            auto active = get_active_view();
+
+            for(bool active_first : {true, false})
+            {
+                for(const auto &view : document_list)
+                {
+                    if((((&view == active) == active_first) && !view.save_pending) && !view.document->get_path().empty())
+                    {
+                        watch_list.push_back(get_file_watch(view));
+                    }
+                }
+            }
+
+            file_monitor.set_watch_list(move(watch_list), post_file_result([this](design_file_change_t result)
+            {
+                apply_file_observation(move(result));
+            }),
+            check_now);
+        }
+
+        void reset_file_watch(document_view_t &view)
+        {
+            view.observed_file = view.document->get_disk_fingerprint();
+            view.accepted_file = view.observed_file;
+            view.pending_file.reset();
+            view.file_revision++;
+        }
+
+        void apply_file_observation(design_file_change_t result)
+        {
+            auto view = get_document_view(result.watch.page);
+
+            if((((!view || view->save_pending) || !result.snapshot) || (view->file_revision != result.watch.revision)) || (view->document->get_path() != result.watch.path))
+            {
+                return;
+            }
+
+            auto fingerprint = result.snapshot->fingerprint;
+            bool same = view->observed_file && is_same_file_content(*view->observed_file, fingerprint);
+            view->observed_file = fingerprint;
+            view->file_revision++;
+
+            if(same)
+            {
+                if(view->pending_file)
+                {
+                    view->pending_file->fingerprint = fingerprint;
+                }
+            }
+            else
+            {
+                const auto &saved = view->document->get_disk_fingerprint();
+                view->document->set_disk_missing(!fingerprint.metadata.exists);
+
+                if(saved && is_same_file_content(*saved, fingerprint))
+                {
+                    view->pending_file.reset();
+                    view->accepted_file = fingerprint;
+                }
+                else
+                {
+                    view->pending_file = make_shared<design_file_snapshot_t>(move(*result.snapshot));
+                }
+
+                update_document_title(*view);
+            }
+
+            update_file_monitor(false);
+            present_pending_file_change();
+        }
+
+        void restore_file_owner()
+        {
+            if(((!owner_active && owner.get_visible()) && !owner.get_closed()) && !owner.get_disposed())
+            {
+                try
+                {
+                    owner.activate();
+                }
+                catch(const engine_error &error)
+                {
+                    if(error.get_key() != error_key_t::window_activation_failed)
+                    {
+                        throw;
+                    }
+                }
+            }
+        }
+
+        bool ask_file_question(const u32string &key, const filesystem::path &path)
+        {
+            auto target = get_dialog_owner();
+
+            if(!target || !target->get_visible())
+            {
+                return false;
+            }
+
+            refresh_guard guard(external_prompt_open);
+            auto message = (language.get_text(key) + U"\n") + path.filename().u32string();
+            auto answer = messagebox(message, language.get_text(U"designer_external_title"), vector<messagebox_button_t>{{U"yes", language.get_text(U"designer_external_yes")}, {U"no", language.get_text(U"designer_external_no")}}, messagebox_icon_t::question, U"no", target.get());
+            restore_file_owner();
+            return answer == U"yes";
+        }
+
+        void show_file_notice(const u32string &message, const u32string &caption, messagebox_icon_t notice_icon)
+        {
+            auto target = get_dialog_owner();
+
+            if(target && owner_active)
+            {
+                refresh_guard guard(external_prompt_open);
+                messagebox(message, caption, vector<messagebox_button_t>{{U"ok", language.get_text(U"confirm")}}, notice_icon, U"ok", target.get());
+                restore_file_owner();
+            }
+        }
+
+        void reload_external_document(document_view_t &view, const design_file_snapshot_t &snapshot)
+        {
+            design_document replacement;
+            replacement.load_snapshot(view.document->get_path(), snapshot);
+            auto surface = view.page->get_surface();
+            surface->cancel_interaction();
+            view.document->swap_document(replacement);
+
+            try
+            {
+                surface->set_document(view.document, registry);
+            }
+            catch(...)
+            {
+                view.document->swap_document(replacement);
+                throw;
+            }
+
+            stop_preview(view);
+            reset_file_watch(view);
+            refresh_inspector();
+            update_file_monitor(false);
+        }
+
+        void present_pending_file_change()
+        {
+            auto view = get_active_view();
+
+            if((((!view || !owner_active) || external_prompt_open) || owner.get_closed()) || owner.get_disposed())
+            {
+                return;
+            }
+
+            if(view->ready_save)
+            {
+                auto resume = exchange(view->ready_save, {});
+                resume();
+                return;
+            }
+
+            if(view->save_pending || !view->pending_file)
+            {
+                return;
+            }
+
+            auto pending = view->pending_file;
+            auto path = view->document->get_path();
+
+            if(!pending->fingerprint.metadata.exists)
+            {
+                view->pending_file.reset();
+                auto message = (language.get_text(U"designer_external_missing") + U"\n") + path.filename().u32string();
+                show_file_notice(message, language.get_text(U"designer_external_title"), messagebox_icon_t::warning);
+                return;
+            }
+
+            auto page = view->page->get_id();
+            auto document = view->document;
+            weak_ptr<uint8_t> token = lifetime;
+            bool reload = ask_file_question(document->get_dirty() ? U"designer_external_reload_dirty" : U"designer_external_reload_clean", path);
+
+            if((token.expired() || owner.get_closed()) || owner.get_disposed())
+            {
+                return;
+            }
+
+            view = get_document_view(page);
+
+            if(((!view || (view != get_active_view())) || view->save_pending) || !view->pending_file)
+            {
+                return;
+            }
+
+            if(!is_same_file_content(view->pending_file->fingerprint, pending->fingerprint))
+            {
+                defer([this]()
+                {
+                    present_pending_file_change();
+                });
+
+                return;
+            }
+
+            pending = exchange(view->pending_file, {});
+
+            if(!reload)
+            {
+                view->accepted_file = pending->fingerprint;
+                return;
+            }
+
+            try
+            {
+                reload_external_document(*view, *pending);
+            }
+            catch(const exception &error)
+            {
+                auto message = (language.get_text(U"designer_external_reload_failed") + U"\n") + language.get_error_text(error);
+                show_file_notice(message, language.get_text(U"error"), messagebox_icon_t::error);
+            }
+        }
+
+        bool persist_document(const shared_ptr<design_document> &document, const filesystem::path &target, bool move_file_requested, const design_file_metadata_t *expected = nullptr)
+        {
+            auto view = get_document_view(document);
+
+            if((!view || owner.get_closed()) || owner.get_disposed())
+            {
+                return false;
+            }
+
+            view->page->get_surface()->cancel_interaction();
+
+            if(move_file_requested)
+            {
+                document->move_file(target, expected);
+            }
+            else
+            {
+                document->save(target, expected);
+            }
+
+            view->save_pending = false;
+            reset_file_watch(*view);
+            update_file_monitor(false);
+            refresh_all_document(document);
+            return true;
+        }
+
+        static design_file_fingerprint_t get_checked_fingerprint(const design_file_change_t &result)
+        {
+            return result.snapshot ? result.snapshot->fingerprint : result.watch.fingerprint.value_or(design_file_fingerprint_t{});
+        }
+
+        static bool has_save_conflict(const document_view_t &view, const design_file_fingerprint_t &fingerprint)
+        {
+            return fingerprint.metadata.exists && (!view.accepted_file || !is_same_file_content(*view.accepted_file, fingerprint));
+        }
+
+        bool complete_file_save(const shared_ptr<design_document> &document, const filesystem::path &target, bool move_file_requested, design_file_change_t result)
+        {
+            auto view = get_document_view(document);
+
+            if((((!view || owner.get_closed()) || owner.get_disposed()) || (view->file_revision != result.watch.revision)) || (document->get_path() != result.watch.path))
+            {
+                return false;
+            }
+
+            if(result.error)
+            {
+                view->save_pending = false;
+                update_file_monitor(false);
+                rethrow_exception(result.error);
+            }
+
+            auto fingerprint = get_checked_fingerprint(result);
+
+            if(has_save_conflict(*view, fingerprint))
+            {
+                weak_ptr<uint8_t> token = lifetime;
+                bool overwrite = ask_file_question(U"designer_external_overwrite", result.watch.path);
+
+                if((token.expired() || owner.get_closed()) || owner.get_disposed())
+                {
+                    return false;
+                }
+
+                view = get_document_view(document);
+
+                if(!view || (view->file_revision != result.watch.revision))
+                {
+                    return false;
+                }
+
+                if(!overwrite)
+                {
+                    view->observed_file = fingerprint;
+                    view->pending_file.reset();
+                    view->file_revision++;
+                    view->save_pending = false;
+                    update_file_monitor(false);
+                    return false;
+                }
+            }
+
+            return persist_document(document, target, move_file_requested, &fingerprint.metadata);
+        }
+
+        void request_file_save(const shared_ptr<design_document> &document, filesystem::path target, bool move_file_requested, function<void()> continuation)
+        {
+            auto view = get_document_view(document);
+
+            if(!view || view->save_pending)
+            {
+                close_requested = false;
+                return;
+            }
+
+            restore_file_owner();
+
+            if(!move_file_requested && (document->get_path().empty() || !design_file::is_same_path(document->get_path(), target)))
+            {
+                if(persist_document(document, target, false) && continuation)
+                {
+                    continuation();
+                }
+
+                return;
+            }
+
+            auto watch = get_file_watch(*view);
+
+            if(owner.weak_from_this().expired())
+            {
+                auto snapshot = design_file::inspect_file(watch.path, watch.fingerprint, false);
+
+                if(complete_file_save(document, target, move_file_requested, {move(watch), move(snapshot), {}}) && continuation)
+                {
+                    continuation();
+                }
+
+                return;
+            }
+
+            view->save_pending = true;
+            update_file_monitor(false);
+
+            try
+            {
+                design_file_monitor::request_check(move(watch), post_file_result([this, document, target = move(target), move_file_requested, continuation = move(continuation)](design_file_change_t result) mutable
+                {
+                    if(auto current = get_document_view(document); ((current && current->save_pending) && !owner.get_closed()) && !owner.get_disposed())
+                    {
+                        bool requires_prompt = result.error || has_save_conflict(*current, get_checked_fingerprint(result));
+                        current->ready_save = [this, document, target, move_file_requested, continuation = move(continuation), result = move(result)]() mutable
+                        {
+                            try
+                            {
+                                if(!complete_file_save(document, target, move_file_requested, move(result)))
+                                {
+                                    close_requested = false;
+                                }
+                                else if(continuation)
+                                {
+                                    continuation();
+                                }
+                            }
+                            catch(const exception &error)
+                            {
+                                close_requested = false;
+
+                                if(auto view = get_document_view(document))
+                                {
+                                    view->save_pending = false;
+                                }
+
+                                update_file_monitor(true);
+                                report_error(error);
+                            }
+                        };
+
+                        if(requires_prompt)
+                        {
+                            present_pending_file_change();
+                        }
+                        else
+                        {
+                            auto resume = exchange(current->ready_save, {});
+                            resume();
+                        }
+                    }
+                }));
+            }
+            catch(...)
+            {
+                view->save_pending = false;
+                update_file_monitor(false);
+                throw;
+            }
+        }
+
         void refresh_document(document_view_t &document_view)
         {
             document_view.page->get_surface()->rebuild_preview();
@@ -1263,14 +1722,7 @@ class designer_window::implementation
 
                 if(((save && !save_as_requested) && !move_file_requested) && !document->get_path().empty())
                 {
-                    document->save(document->get_path());
-                    refresh_all_document(document);
-
-                    if(continuation)
-                    {
-                        continuation();
-                    }
-
+                    request_file_save(document, document->get_path(), false, move(continuation));
                     return;
                 }
 
@@ -1407,16 +1859,8 @@ class designer_window::implementation
                         return;
                     }
 
-                    if(move_file_requested)
-                    {
-                        document->move_file(path);
-                    }
-                    else
-                    {
-                        document->save(path);
-                    }
-
-                    refresh_all_document(document);
+                    request_file_save(document, move(path), move_file_requested, move(continuation));
+                    return;
                 }
                 else
                 {
@@ -1659,6 +2103,7 @@ class designer_window::implementation
             u32string suffix = get_number_text(next_document++);
             document_view_t document_view;
             document_view.document = move(document);
+            reset_file_watch(document_view);
             auto page = make_shared<document_page>(U"tabpage_document_" + suffix, document_view.document, registry);
             document_view.page = page;
 
@@ -1697,6 +2142,7 @@ class designer_window::implementation
             document_view.page->get_surface()->set_selection_list({document_view.document->get_root().key});
             update_layout();
             refresh_inspector();
+            update_file_monitor(true);
         }
 
         vector<uint64_t> get_top_selection(const document_view_t &document_view) const
@@ -2061,22 +2507,29 @@ class designer_window::implementation
             refresh_all_document(document);
         }
 
-        void export_model(const design_document &document, const filesystem::path &directory, bool python)
+        static design_property_value_t get_document_property_value(const design_node_t &node, const designer_property_t &property)
+        {
+            if(node.property_map.contains(property.name))
+            {
+                return node.property_map.get_value(property.name);
+            }
+
+            if((node.type == U"tabcontrol") && (property.role == designer_property_role_t::selection))
+            {
+                return node.child_list.empty() ? int64_t{-1} : int64_t{0};
+            }
+
+            return property.value;
+        }
+
+        design_export_result_t export_model(const design_document &document, const filesystem::path &directory, bool python)
         {
             design_export_option_t option;
             option.directory = directory;
             option.class_name = document.get_root().name;
-            option.file_stem = document.get_path().empty() ? document.get_root().name : document.get_path().stem().u32string();
+            option.file_stem = option.class_name;
             option.create_user_file = false;
-
-            if(python)
-            {
-                design_exporter::export_python(document, option);
-            }
-            else
-            {
-                design_exporter::export_cpp(document, option);
-            }
+            return python ? design_exporter::export_python(document, option) : design_exporter::export_cpp(document, option);
         }
 
         void prepare_document(const shared_ptr<design_document> &document, function<void()> continuation, bool save_changes = true)
@@ -2121,12 +2574,17 @@ class designer_window::implementation
                     return;
                 }
 
-                export_model(*document, directory, python);
+                auto output = export_model(*document, directory, python);
                 auto target = get_dialog_owner();
 
-                if(target)
+                auto first_source = ranges::find_if(output.written_file_list, [python](const auto &path)
                 {
-                    auto file_name = document->get_path().stem().u32string() + (python ? U".py" : U".h / .cpp");
+                    return path.extension() == (python ? L".py" : L".h");
+                });
+
+                if(target && (first_source != output.written_file_list.end()))
+                {
+                    auto file_name = first_source->filename().u32string() + (python ? U"" : U" / .cpp");
                     messagebox((language.get_text(U"exported") + U"\n") + file_name, language.get_text(U"exported"), vector<messagebox_button_t>{{U"ok", language.get_text(U"confirm")}}, messagebox_icon_t::information, U"ok", target.get());
                 }
             },
@@ -2265,12 +2723,20 @@ class designer_window::implementation
             owner.tabcontrol_document->get_page_list().remove(*page);
             refreshing = false;
             refresh_inspector();
+            update_file_monitor(true);
 
             if(close_requested)
             {
                 defer([this]()
                 {
                     request_exit();
+                });
+            }
+            else
+            {
+                defer([this]()
+                {
+                    present_pending_file_change();
                 });
             }
         }
@@ -2492,9 +2958,9 @@ class designer_window::implementation
             }
 
             uint64_t selected_key = 0u;
-            auto preview = get_active_view();
-            auto tab = preview ? dynamic_pointer_cast<tabcontrol>(preview->page->get_surface()->get_preview_control(key)) : shared_ptr<tabcontrol>{};
-            int64_t selected = tab ? tab->get_selected_index() : int64_t{-1};
+            const auto &tab_node = document.get_node(key);
+            auto selection_name = registry->get_property_name(tab_node.type, designer_property_role_t::selection);
+            int64_t selected = tab_node.property_map.contains(selection_name) ? tab_node.property_map.get_property<int64_t>(selection_name) : int64_t{0};
 
             if((selected >= 0) && (static_cast<size_t>(selected) < original_key_list.size()))
             {
@@ -2975,6 +3441,11 @@ class designer_window::implementation
                 return;
             }
 
+            if(found->save_pending)
+            {
+                return;
+            }
+
             auto document = found->document;
 
             if(!document->get_dirty())
@@ -3017,6 +3488,7 @@ class designer_window::implementation
             }
 
             uint64_t key = stoull(form_designer_support::convert_u32str_to_str(node->get_tag()));
+            surface->reveal_node(key);
             auto selection = extend ? surface->get_selection_list() : vector<uint64_t>{};
 
             if(extend && (key != view->document->get_root().key))
@@ -3243,8 +3715,30 @@ class designer_window::implementation
                     }
 
                     refresh_inspector();
+                    update_file_monitor(true);
+
+                    defer([this]()
+                    {
+                        present_pending_file_change();
+                    });
                 }
             };
+
+            activation_subscription = owner.on_activated.add([this](control_base &, event_args_t &)
+            {
+                owner_active = true;
+                update_file_monitor(true);
+
+                defer([this]()
+                {
+                    present_pending_file_change();
+                });
+            });
+
+            deactivation_subscription = owner.on_deactivated.add([this](control_base &, event_args_t &)
+            {
+                owner_active = false;
+            });
 
             owner.on_closing += [this](control_base &, cancel_event_args_t &event)
             {
@@ -3268,6 +3762,7 @@ class designer_window::implementation
 
                 clear_runtime_subscription();
                 displayed_runtime_property_list.clear();
+                file_monitor.stop_monitor();
 
                 for(auto &view : document_list)
                 {
@@ -3321,7 +3816,10 @@ class designer_window::implementation
             cancel_toolbox_drag();
             clear_runtime_subscription();
             lifetime.reset();
+            file_monitor.stop_monitor();
             owner.on_closed.remove(owner_close_subscription);
+            owner.on_activated.remove(activation_subscription);
+            owner.on_deactivated.remove(deactivation_subscription);
             owner.on_closing.clear();
             owner.on_size_changed.clear();
             owner.treeview_object->on_selection_changed.clear();
@@ -3397,9 +3895,10 @@ class designer_window::implementation
             {
                 const auto &existing = document_list[index].document->get_path();
 
-                if(!existing.empty() && (filesystem::weakly_canonical(existing) == normalized))
+                if(!existing.empty() && (design_file::is_same_path(existing, path) || (filesystem::weakly_canonical(existing) == normalized)))
                 {
                     owner.tabcontrol_document->set_selected_index(static_cast<int64_t>(index));
+                    update_file_monitor(true);
                     return true;
                 }
             }
@@ -3428,13 +3927,30 @@ class designer_window::implementation
 
         void save_document(const filesystem::path &path)
         {
-            auto document = get_active_document();
+            auto view = get_active_view();
 
-            if(document)
+            if(!view || view->save_pending)
             {
-                document->save(path);
+                return;
+            }
+
+            auto document = view->document;
+            bool saved = false;
+
+            if(!document->get_path().empty() && design_file::is_same_path(path, document->get_path()))
+            {
+                auto watch = get_file_watch(*view);
+                auto snapshot = design_file::inspect_file(watch.path, watch.fingerprint, false);
+                saved = complete_file_save(document, path, false, {move(watch), move(snapshot), {}});
+            }
+            else
+            {
+                saved = persist_document(document, path, false);
+            }
+
+            if(saved)
+            {
                 configuration.set_last_directory(filesystem::absolute(path).parent_path());
-                refresh_all_document(document);
             }
         }
 
@@ -3601,7 +4117,7 @@ class designer_window::implementation
                                     return reject(U"designer_property");
                                 }
 
-                                previous = found->value;
+                                previous = get_document_property_value(node, *found);
                             }
 
                             nlohmann::json original = design_serialization::encode_property(previous);
@@ -3740,6 +4256,12 @@ class designer_window::implementation
 
             if(document_view == nullptr)
             {
+                return;
+            }
+
+            if(document_view->save_pending)
+            {
+                close_requested = false;
                 return;
             }
 

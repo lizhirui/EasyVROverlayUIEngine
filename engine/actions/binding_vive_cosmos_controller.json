@@ -56,20 +56,13 @@
                         "position":
                         {
                             "output": "/actions/easyvrui/in/joystick"
-                        }
-                    },
-                    "mode": "joystick",
-                    "path": "/user/hand/left/input/joystick"
-                },
-                {
-                    "inputs":
-                    {
+                        },
                         "click":
                         {
                             "output": "/actions/easyvrui/in/joystick_pressed"
                         }
                     },
-                    "mode": "button",
+                    "mode": "joystick",
                     "path": "/user/hand/left/input/joystick"
                 },
                 {
@@ -100,20 +93,13 @@
                         "position":
                         {
                             "output": "/actions/easyvrui/in/joystick"
-                        }
-                    },
-                    "mode": "joystick",
-                    "path": "/user/hand/right/input/joystick"
-                },
-                {
-                    "inputs":
-                    {
+                        },
                         "click":
                         {
                             "output": "/actions/easyvrui/in/joystick_pressed"
                         }
                     },
-                    "mode": "button",
+                    "mode": "joystick",
                     "path": "/user/hand/right/input/joystick"
                 },
                 {
@@ -159,6 +145,28 @@
                     },
                     "mode": "trigger",
                     "path": "/user/hand/right/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/bumper_pressed"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/bumper"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/bumper_pressed"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/bumper"
                 }
             ]
         },

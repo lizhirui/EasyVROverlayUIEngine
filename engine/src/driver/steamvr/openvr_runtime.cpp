@@ -144,7 +144,12 @@ optional<pose_t> openvr_runtime::create_from_tracking(const vr::TrackedDevicePos
         return {};
     }
 
-    const auto &m = tracking.mDeviceToAbsoluteTracking.m;
+    return create_from_matrix(tracking.mDeviceToAbsoluteTracking);
+}
+
+optional<pose_t> openvr_runtime::create_from_matrix(const vr::HmdMatrix34_t &transform)
+{
+    const auto &m = transform.m;
 
     for(const auto &row : m)
     {

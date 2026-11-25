@@ -132,9 +132,12 @@ void desktop_window::layout_app_tile_list()
     }
 }
 
-void desktop_window::reload_application_list()
+void desktop_window::reload_application_list(bool refresh_configuration)
 {
-    configuration.reload();
+    if(refresh_configuration)
+    {
+        configuration.reload();
+    }
 
     for(control *item : scrollpanel_app->get_control_list().get_item_list())
     {
@@ -173,9 +176,7 @@ void desktop_window::reload_application_list()
     }
 
     layout_app_tile_list();
-    label_error->set_text(failure_text);
-    label_error->set_foreground_color(COLOR_ERROR);
-    label_error->set_visible(!failure_text.empty());
+    show_application_error(failure_text);
 }
 
 void desktop_window::launch_manifest(const filesystem::path &manifest_path, const u32string &name)
@@ -198,7 +199,6 @@ void desktop_window::launch_manifest(const filesystem::path &manifest_path, cons
         }
 
         launch_application(manifest_path, {}, elevate);
-        label_error->set_visible(false);
     }
     catch(const exception &error)
     {
@@ -268,7 +268,7 @@ void desktop_window::remove_user_application(const filesystem::path &manifest_pa
     try
     {
         bool removed = configuration.remove_user_manifest(manifest_path);
-        reload_application_list();
+        reload_application_list(false);
 
         if(!removed)
         {
@@ -299,7 +299,7 @@ void desktop_window::select_application_to_add()
 
         if(configuration.add_user_manifest(path_list.front(), &reason))
         {
-            reload_application_list();
+            reload_application_list(false);
         }
         else
         {
@@ -314,9 +314,7 @@ void desktop_window::select_application_to_add()
 
 void desktop_window::show_application_error(const u32string &text)
 {
-    label_error->set_text(text);
-    label_error->set_foreground_color(COLOR_ERROR);
-    label_error->set_visible(true);
+    show_messagebox(text, get_title(), messagebox_icon_t::error, *this);
 }
 
 void desktop_window::desktop_window_shown(control_base &, event_args_t &)
@@ -327,7 +325,7 @@ void desktop_window::desktop_window_shown(control_base &, event_args_t &)
 desktop_window::desktop_window(const u32string &name, desktop_configuration config) : desktop_window_ui(name), configuration(move(config))
 {
     bind_design_control();
-    reload_application_list();
+    reload_application_list(false);
     update_status();
 
     on_shown += [this](control_base &source, event_args_t &event)
@@ -420,12 +418,11 @@ void desktop_window::update_status()
         label_clock->set_text(clock_text);
     }
 
-    auto now = chrono::steady_clock::now();
+    network_state = desktop_status::get_network_state();
+    auto network_text = get_network_text();
 
-    if(now >= next_network_refresh)
+    if(label_network->get_text() != network_text)
     {
-        network_state = desktop_status::get_network_state();
-        next_network_refresh = now + chrono::seconds(NETWORK_REFRESH_SECOND);
-        label_network->set_text(get_network_text());
+        label_network->set_text(network_text);
     }
 }

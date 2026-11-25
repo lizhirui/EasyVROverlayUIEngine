@@ -217,32 +217,6 @@
                 "type": "button"
             },
             {
-                "child_list": [],
-                "collection_name": "control_list",
-                "key": 9,
-                "name": "label_error",
-                "property_map":
-                {
-                    "rect":
-                    {
-                        "type": "rect",
-                        "value":
-                        {
-                            "height": 28,
-                            "left": 2,
-                            "top": 297,
-                            "width": 596
-                        }
-                    },
-                    "visible":
-                    {
-                        "type": "bool",
-                        "value": false
-                    }
-                },
-                "type": "label"
-            },
-            {
                 "child_list":
                 [
                     {
@@ -1068,32 +1042,6 @@
                             {
                                 "child_list": [],
                                 "collection_name": "control_list",
-                                "key": 41,
-                                "name": "label_grid_status",
-                                "property_map":
-                                {
-                                    "rect":
-                                    {
-                                        "type": "rect",
-                                        "value":
-                                        {
-                                            "height": 24,
-                                            "left": 12,
-                                            "top": 8,
-                                            "width": 560
-                                        }
-                                    },
-                                    "visible":
-                                    {
-                                        "type": "bool",
-                                        "value": false
-                                    }
-                                },
-                                "type": "label"
-                            },
-                            {
-                                "child_list": [],
-                                "collection_name": "control_list",
                                 "column_list":
                                 [
                                     {
@@ -1136,9 +1084,9 @@
                                         "type": "rect",
                                         "value":
                                         {
-                                            "height": 142,
+                                            "height": 174,
                                             "left": 12,
-                                            "top": 40,
+                                            "top": 8,
                                             "width": 560
                                         }
                                     }
@@ -1362,9 +1310,9 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 220,
+                            "height": 254,
                             "left": 2,
-                            "top": 344,
+                            "top": 310,
                             "width": 596
                         }
                     }

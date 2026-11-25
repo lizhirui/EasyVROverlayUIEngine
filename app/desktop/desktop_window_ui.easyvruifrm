@@ -231,7 +231,7 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 390,
+                            "height": 424,
                             "left": 16,
                             "top": 102,
                             "width": 768
@@ -239,37 +239,6 @@
                     }
                 },
                 "type": "scrollpanel"
-            },
-            {
-                "child_list": [],
-                "collection_name": "control_list",
-                "key": 7,
-                "name": "label_error",
-                "property_map":
-                {
-                    "foreground_color":
-                    {
-                        "type": "uint32",
-                        "value": 2746929407
-                    },
-                    "rect":
-                    {
-                        "type": "rect",
-                        "value":
-                        {
-                            "height": 32,
-                            "left": 16,
-                            "top": 500,
-                            "width": 768
-                        }
-                    },
-                    "visible":
-                    {
-                        "type": "bool",
-                        "value": false
-                    }
-                },
-                "type": "label"
             }
         ],
         "collection_name": "",

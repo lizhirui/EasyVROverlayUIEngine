@@ -159,9 +159,16 @@ class image_decoder::implementation
             }
         }
 
-        void initialize_factory()
+        static implementation &get_decoder()
         {
-            require_success(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)));
+            static thread_local implementation decoder;
+
+            if(!decoder.factory)
+            {
+                decoder.require_success(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(decoder.factory.GetAddressOf())));
+            }
+
+            return decoder;
         }
 
         shared_ptr<drawing_image> decode_administrator_shield() const
@@ -284,35 +291,25 @@ class image_decoder::implementation
 
 shared_ptr<drawing_image> image_decoder::load_file(const filesystem::path &path)
 {
-    implementation decoder;
-    decoder.initialize_factory();
-    return decoder.decode_file(path);
+    return implementation::get_decoder().decode_file(path);
 }
 
 shared_ptr<drawing_image> image_decoder::load_memory(span<const uint8_t> data)
 {
-    implementation decoder;
-    decoder.initialize_factory();
-    return decoder.decode_memory(data);
+    return implementation::get_decoder().decode_memory(data);
 }
 
 vector<uint8_t> image_decoder::encode_ico(const drawing_image &image)
 {
-    implementation encoder;
-    encoder.initialize_factory();
-    return encoder.encode_image(image);
+    return implementation::get_decoder().encode_image(image);
 }
 
 shared_ptr<drawing_image> image_decoder::load_administrator_shield()
 {
-    implementation decoder;
-    decoder.initialize_factory();
-    return decoder.decode_administrator_shield();
+    return implementation::get_decoder().decode_administrator_shield();
 }
 
 shared_ptr<drawing_image> image_decoder::render_file_icon(const drawing_image &image, uint32_t size, bool administrator_badge)
 {
-    implementation decoder;
-    decoder.initialize_factory();
-    return decoder.render_icon(image, size, administrator_badge);
+    return implementation::get_decoder().render_icon(image, size, administrator_badge);
 }

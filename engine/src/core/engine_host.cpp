@@ -191,6 +191,11 @@ void engine_host::initialize_runtime()
         }
     };
 
+    runtime->broadcast_event = [this](const json &message)
+    {
+        server->broadcast_event(message);
+    };
+
     runtime->list_application = [this](uint64_t session, process_identity_t process)
     {
         return application->get_snapshot_list(session, process, *runtime);
@@ -377,7 +382,6 @@ void engine_host::connect_steamvr()
         overlay_manager_instance = move(next_overlay);
         screenshot = move(next_screenshot);
         quitting_steamvr_server.reset();
-        next_steamvr_health_check = chrono::steady_clock::now() + STEAMVR_RETRY_INTERVAL;
     }
     catch(const exception &)
     {
@@ -444,8 +448,6 @@ bool engine_host::handle_steamvr_frame()
 
         if(frame_ready)
         {
-            next_steamvr_health_check = chrono::steady_clock::now() + STEAMVR_RETRY_INTERVAL;
-
             if(!handle_frame())
             {
                 handle_steamvr_quit();
@@ -460,12 +462,14 @@ bool engine_host::handle_steamvr_frame()
                 return true;
             }
 
-            auto now = chrono::steady_clock::now();
-
-            if((now >= next_steamvr_health_check) || input->is_interaction_priority_active())
+            input->update(false, false);
             {
-                next_steamvr_health_check = now + STEAMVR_RETRY_INTERVAL;
-                input->update(false, false);
+                lock_guard lock(runtime_mutex);
+
+                for(const u32string &hand : {U"left", U"right"})
+                {
+                    runtime->update_global_pointer(hand, input->get_controller_input(hand));
+                }
             }
 
             discard_missing_window_list();
@@ -778,6 +782,15 @@ bool engine_host::initialize(bool persist_configuration)
     {
         lock_guard lock(runtime_mutex);
         runtime->provider.start_all();
+
+        try
+        {
+            desktop->start_hidden();
+        }
+        catch(...)
+        {
+            report_server_diagnostic(current_exception());
+        }
     }
 
     return true;

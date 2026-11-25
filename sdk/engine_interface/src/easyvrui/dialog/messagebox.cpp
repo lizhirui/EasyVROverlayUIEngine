@@ -10,6 +10,34 @@ namespace easyvrui
 {
     using namespace std;
 
+    void show_messagebox(const u32string &message, const u32string &title, messagebox_icon_t icon, window &owner)
+    {
+        if((message.empty() || owner.get_closed()) || owner.get_disposed())
+        {
+            return;
+        }
+
+        if(!owner.get_visible())
+        {
+            auto subscription = make_shared<uint64_t>();
+
+            *subscription = owner.on_shown.add([message, title, icon, subscription](control_base &source, event_args_t &)
+            {
+                auto &target = static_cast<window &>(source);
+                target.on_shown.remove(*subscription);
+
+                target.begin_invoke([&target, message, title, icon]()
+                {
+                    show_messagebox(message, title, icon, target);
+                });
+            });
+
+            return;
+        }
+
+        dialog_context::show_message(message, title, icon, owner);
+    }
+
     dialog_result_t messagebox(const u32string &message, const u32string &title, messagebox_button_set_t button_set, messagebox_icon_t icon, dialog_result_t default_button, window *owner)
     {
         auto dialog = make_shared<messagebox_window>(U"messagebox");

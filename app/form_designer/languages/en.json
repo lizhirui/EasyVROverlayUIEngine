@@ -270,5 +270,15 @@
     "toolbar_add_separator": "Add separator",
     "toolbar_icon": "Icon",
     "toolbar_tooltip": "Tooltip",
-    "property_icon": "Icon"
+    "property_icon": "Icon",
+    "designer_external_title": "File changed on disk",
+    "designer_external_reload_clean": "This file was modified outside Form Designer. Reload it?",
+    "designer_external_reload_dirty": "This file was modified outside Form Designer. Reload it and discard your unsaved changes?",
+    "designer_external_overwrite": "This file was modified outside Form Designer. Overwrite the version on disk?",
+    "designer_external_missing": "This file was deleted or moved outside Form Designer. Save this tab to restore it.",
+    "designer_external_reload_failed": "The file could not be reloaded. Your open document was kept.",
+    "designer_external_changed_during_read": "The file changed while it was being read. Try again after the other program finishes writing.",
+    "designer_external_changed_during_save": "The file changed again during Save. Review the new version and try again.",
+    "designer_external_yes": "Yes",
+    "designer_external_no": "No"
 }

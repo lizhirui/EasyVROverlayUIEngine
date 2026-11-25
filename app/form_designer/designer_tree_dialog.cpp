@@ -227,7 +227,6 @@ void designer_tree_dialog::textbox_value_changed()
     entry->node.tag = textbox_name->get_text();
     entry->node.text = textbox_text->get_text();
     entry->node.expanded = checkbox_expanded->get_checked();
-    label_error->set_text(U"");
     refresh_list(listbox_node->get_selected_index());
 }
 
@@ -248,7 +247,7 @@ void designer_tree_dialog::confirm_edit()
     if(!get_is_entry_list_valid())
     {
         confirm_pending = false;
-        label_error->set_text(language.get_text(U"designer_tree"));
+        show_messagebox(language.get_text(U"designer_tree"), language.get_text(U"error"), messagebox_icon_t::error, *this);
         return;
     }
 
@@ -259,7 +258,7 @@ void designer_tree_dialog::confirm_edit()
         if(writer && !writer(*this, error))
         {
             confirm_pending = false;
-            label_error->set_text(error);
+            show_messagebox(error, language.get_text(U"error"), messagebox_icon_t::error, *this);
             return;
         }
 
@@ -268,7 +267,7 @@ void designer_tree_dialog::confirm_edit()
     catch(const exception &failure)
     {
         confirm_pending = false;
-        label_error->set_text(language.get_error_text(failure));
+        show_messagebox(language.get_error_text(failure), language.get_text(U"error"), messagebox_icon_t::error, *this);
     }
 }
 
@@ -399,7 +398,6 @@ void designer_tree_dialog::execute_action(const u32string &action)
         }
     }
 
-    label_error->set_text(U"");
     refresh_list(selected);
     request_editor_refresh();
 }
@@ -447,7 +445,7 @@ designer_tree_dialog::designer_tree_dialog(const u32string &name) : designer_tre
 
     refresh_list(-1);
     refresh_editor();
-    bind_designer_dialog_layout(*this, std::array{button_add.get(), button_insert.get(), button_remove.get(), button_confirm.get(), button_cancel.get()}, label_error.get());
+    bind_designer_dialog_layout(*this, std::array{button_add.get(), button_insert.get(), button_remove.get(), button_confirm.get(), button_cancel.get()});
 }
 
 designer_tree_dialog::~designer_tree_dialog()
@@ -487,7 +485,6 @@ void designer_tree_dialog::set_source(const vector<design_tree_node_t> &node_lis
     editor_refresh_pending = false;
     confirm_pending = false;
     writer = move(callback);
-    label_error->set_text(U"");
     refresh_list(entry_list.empty() ? -1 : 0);
     refresh_editor();
 }

@@ -41,6 +41,8 @@ class design_document::implementation
         optional<design_node_t> transaction;
         nlohmann::json saved_root;
         filesystem::path path;
+        optional<design_file_fingerprint_t> disk_fingerprint;
+        bool disk_missing = false;
 
         template <typename node_type>
         static node_type *find_node(node_type &node, uint64_t key)
@@ -260,7 +262,7 @@ class design_document::implementation
             }
         }
 
-        void save_document(const filesystem::path &requested_path, bool move_source)
+        void save_document(const filesystem::path &requested_path, bool move_source, const design_file_metadata_t *expected)
         {
             require_no_transaction();
             filesystem::path target = move_source ? filesystem::absolute(requested_path).lexically_normal() : design_file::get_actual_path(requested_path);
@@ -295,6 +297,7 @@ class design_document::implementation
             }
 
             auto text = design_serialization::format_json(description);
+            design_file_fingerprint_t written;
 
             if(move_source)
             {
@@ -303,11 +306,11 @@ class design_document::implementation
                     throw designer_error(U"designer_io", "!path.empty()");
                 }
 
-                design_file::move_text(path, target, text);
+                design_file::move_text(path, target, text, &written, expected);
             }
             else
             {
-                design_file::write_text(target, text);
+                design_file::write_text(target, text, true, &written, expected);
             }
 
             root = move(next_root);
@@ -315,6 +318,8 @@ class design_document::implementation
             redo_list = move(next_redo_list);
             saved_root = move(saved);
             path = move(target);
+            disk_fingerprint = written;
+            disk_missing = false;
         }
 
         nlohmann::json get_description() const
@@ -738,12 +743,22 @@ bool design_document::redo()
 
 bool design_document::get_dirty() const
 {
-    return design_serialization::encode_node(state->root) != state->saved_root;
+    return state->disk_missing || (design_serialization::encode_node(state->root) != state->saved_root);
+}
+
+void design_document::set_disk_missing(bool value)
+{
+    state->disk_missing = value;
 }
 
 const filesystem::path &design_document::get_path() const
 {
     return state->path;
+}
+
+const optional<design_file_fingerprint_t> &design_document::get_disk_fingerprint() const
+{
+    return state->disk_fingerprint;
 }
 
 string design_document::get_json_text() const
@@ -757,6 +772,8 @@ void design_document::load_json_text(const string &text)
     {
         state->load_description(nlohmann::json::parse(text));
         state->path.clear();
+        state->disk_fingerprint.reset();
+        state->disk_missing = false;
     }
     catch(const designer_error &)
     {
@@ -768,27 +785,42 @@ void design_document::load_json_text(const string &text)
     }
 }
 
-void design_document::save(const filesystem::path &path)
+void design_document::save(const filesystem::path &path, const design_file_metadata_t *expected)
 {
-    state->save_document(path, false);
+    state->save_document(path, false, expected);
 }
 
-void design_document::move_file(const filesystem::path &path)
+void design_document::move_file(const filesystem::path &path, const design_file_metadata_t *expected)
 {
-    state->save_document(path, true);
+    state->save_document(path, true, expected);
 }
 
 void design_document::load(const filesystem::path &path)
 {
+    auto target = design_file::get_actual_path(path);
+    auto snapshot = design_file::inspect_file(target, {}, false);
+
+    if(!snapshot || !snapshot->fingerprint.metadata.exists)
+    {
+        throw designer_error(U"designer_io", "design file exists");
+    }
+
+    load_snapshot(target, *snapshot);
+}
+
+void design_document::load_snapshot(const filesystem::path &path, const design_file_snapshot_t &snapshot)
+{
     try
     {
-        filesystem::path target = design_file::get_actual_path(path);
-        nlohmann::json description = nlohmann::json::parse(design_file::read_text(target));
+        auto target = path;
+        nlohmann::json description = nlohmann::json::parse(snapshot.text);
         auto name = form_designer_support::convert_wstr_to_u32str(target.stem().wstring());
         validate_design_name(name);
         description.at("root").at("name") = form_designer_support::convert_u32str_to_str(name);
         state->load_description(description);
         state->path = move(target);
+        state->disk_fingerprint = snapshot.fingerprint;
+        state->disk_missing = false;
     }
     catch(const designer_error &)
     {
@@ -796,8 +828,15 @@ void design_document::load(const filesystem::path &path)
     }
     catch(const exception &)
     {
-        throw designer_error(U"designer_format", "load_description(nlohmann::json::parse(read_text(path)))");
+        throw designer_error(U"designer_format", "load_description(nlohmann::json::parse(snapshot.text))");
     }
+}
+
+void design_document::swap_document(design_document &other)
+{
+    state->require_no_transaction();
+    other.state->require_no_transaction();
+    state.swap(other.state);
 }
 
 u32string design_document::load_for_designer(const filesystem::path &path)
@@ -810,14 +849,14 @@ u32string design_document::load_for_designer(const filesystem::path &path)
         return U"designer_io";
     }
 
-    ifstream input(target, ios::binary);
+    auto snapshot = design_file::inspect_file(target, {}, false);
 
-    if(!input)
+    if(!snapshot || !snapshot->fingerprint.metadata.exists)
     {
         return U"designer_io";
     }
 
-    auto description = nlohmann::json::parse(input, nullptr, false);
+    auto description = nlohmann::json::parse(snapshot->text, nullptr, false);
 
     if((!description.is_object() || !description.contains("format")) || (description.at("format") != "easyvruifrm"))
     {
@@ -924,8 +963,11 @@ u32string design_document::load_for_designer(const filesystem::path &path)
     }
 
     description.at("root").at("name") = form_designer_support::convert_u32str_to_str(name);
+    auto actual = design_file::get_actual_path(target);
     state->load_description(description);
-    state->path = design_file::get_actual_path(target);
+    state->path = move(actual);
+    state->disk_fingerprint = snapshot->fingerprint;
+    state->disk_missing = false;
     return {};
 }
 

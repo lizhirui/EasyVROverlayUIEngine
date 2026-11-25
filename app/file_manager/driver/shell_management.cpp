@@ -6,6 +6,7 @@
 #include <shlobj.h>
 #include <winnetwk.h>
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -45,7 +46,8 @@ class shell_management::implementation
                 }
         };
 
-        map<pair<filesystem::path, uint32_t>, shell_item_info_t> item_cache;
+        static constexpr chrono::seconds CACHE_LIFETIME{60};
+        map<pair<filesystem::path, uint32_t>, pair<shell_item_info_t, chrono::steady_clock::time_point>> item_cache;
         mutex cache_lock;
         uint64_t cache_epoch = 0u;
 
@@ -192,7 +194,7 @@ class shell_management::implementation
         {
             lock_guard guard(cache_lock);
             auto iterator = item_cache.find({path, icon_size});
-            return (iterator == item_cache.end()) ? optional<shell_item_info_t>{} : iterator->second;
+            return ((iterator == item_cache.end()) || (iterator->second.second <= chrono::steady_clock::now())) ? optional<shell_item_info_t>{} : iterator->second.first;
         }
 
         shell_visibility_t get_visibility_setting() const
@@ -214,60 +216,84 @@ class shell_management::implementation
             return (((attribute & FILE_ATTRIBUTE_HIDDEN) == 0u) || setting.show_hidden) && (((attribute & FILE_ATTRIBUTE_SYSTEM) == 0u) || setting.show_system);
         }
 
-        shell_item_info_t get_item_info(const filesystem::path &path, uint32_t icon_size)
+        shell_item_info_t get_item_info(const filesystem::path &path, uint32_t icon_size, bool directory)
         {
             pair<filesystem::path, uint32_t> key{path, icon_size};
+            bool drive = path.root_path() == path;
             uint64_t epoch = 0u;
             {
                 lock_guard guard(cache_lock);
                 auto iterator = item_cache.find(key);
 
-                if(iterator != item_cache.end())
+                if((iterator != item_cache.end()) && (iterator->second.second > chrono::steady_clock::now()))
                 {
-                    return iterator->second;
+                    return iterator->second.first;
                 }
 
                 epoch = cache_epoch;
             }
 
             media_error_scope error_mode;
-            com_context apartment;
+            static thread_local com_context apartment;
             shell_item_info_t result;
+            bool independent = !directory && easyvrui::get_has_individual_file_icon(path);
 
-            if(path.root_path() == path)
+            if(drive)
             {
                 get_drive_item_info(path, result);
+                result.icon = easyvrui::get_file_icon(path, icon_size);
             }
             else
             {
                 result.display_name = path.filename().empty() ? path.wstring() : path.filename().wstring();
                 SHFILEINFOW information{};
-                uint32_t flags = SHGFI_DISPLAYNAME | SHGFI_TYPENAME | SHGFI_SYSICONINDEX;
+                uint32_t flags = (SHGFI_USEFILEATTRIBUTES | SHGFI_TYPENAME) | (independent ? 0u : SHGFI_SYSICONINDEX);
 
-                if(SHGetFileInfoW(path.c_str(), 0u, &information, sizeof(information), flags) != 0u)
+                if(directory)
                 {
+                    DWORD attribute = GetFileAttributesW(path.c_str());
+
+                    if((attribute != INVALID_FILE_ATTRIBUTES) && ((attribute & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_SYSTEM)) != 0u))
+                    {
+                        flags = (SHGFI_TYPENAME | SHGFI_SYSICONINDEX) | SHGFI_DISPLAYNAME;
+                    }
+                }
+
+                if(!independent && ((flags & SHGFI_USEFILEATTRIBUTES) != 0u))
+                {
+                    auto system = easyvrui::get_system_file_info(path, directory, icon_size);
+                    result.type_name = move(system.type_name);
+                    result.icon = move(system.icon);
+                }
+                else if(SHGetFileInfoW(path.c_str(), directory ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &information, sizeof(information), flags) != 0u)
+                {
+                    result.type_name = information.szTypeName;
+
                     if(information.szDisplayName[0] != L'\0')
                     {
                         result.display_name = information.szDisplayName;
                     }
 
-                    result.type_name = information.szTypeName;
+                    if(!independent)
+                    {
+                        result.icon = easyvrui::get_system_file_icon(information.iIcon, icon_size);
+                    }
                 }
             }
 
-            result.icon = easyvrui::get_file_icon(path, icon_size);
-
-            if(!result.icon)
+            if(independent)
             {
-                bool drive = path.root_path() == path;
-                error_code error;
-                bool directory = drive || filesystem::is_directory(path, error);
-                result.icon = easyvrui::get_default_file_icon(directory, drive, icon_size, easyvrui::get_file_icon_badge(path));
+                result.icon = easyvrui::get_file_icon(path, icon_size);
+            }
+
+            if(!result.icon && !drive)
+            {
+                result.icon = easyvrui::get_default_file_icon(directory, drive, icon_size, independent && easyvrui::get_file_icon_badge(path));
             }
 
             lock_guard guard(cache_lock);
 
-            if(epoch != cache_epoch)
+            if(independent || (epoch != cache_epoch))
             {
                 return result;
             }
@@ -277,7 +303,7 @@ class shell_management::implementation
                 item_cache.erase(item_cache.begin());
             }
 
-            return item_cache.insert_or_assign(key, move(result)).first->second;
+            return item_cache.insert_or_assign(key, pair{move(result), chrono::steady_clock::now() + CACHE_LIFETIME}).first->second.first;
         }
 };
 
@@ -297,9 +323,9 @@ shared_ptr<const drawing_image> shell_management::get_default_icon(bool director
     return state->get_default_icon(directory, drive, icon_size);
 }
 
-shell_item_info_t shell_management::get_item_info(const filesystem::path &path, uint32_t icon_size)
+shell_item_info_t shell_management::get_item_info(const filesystem::path &path, uint32_t icon_size, bool directory)
 {
-    return state->get_item_info(path, icon_size);
+    return state->get_item_info(path, icon_size, directory);
 }
 
 optional<shell_item_info_t> shell_management::get_cached_item_info(const filesystem::path &path, uint32_t icon_size)

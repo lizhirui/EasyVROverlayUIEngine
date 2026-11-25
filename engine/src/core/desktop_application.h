@@ -39,6 +39,7 @@ class desktop_application
         ~desktop_application();
         desktop_application(const desktop_application &) = delete;
         desktop_application &operator=(const desktop_application &) = delete;
+        void start_hidden();
         void request_toggle();
         void observe_session(uint64_t id, const process_identity_t &identity);
         void disconnect_session(uint64_t id);

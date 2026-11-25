@@ -36,14 +36,7 @@ class screen_capture::implementation
             ComPtr<IDXGIKeyedMutex> source_mutex;
             ComPtr<IDXGIKeyedMutex> target_mutex;
             screen_surface_t surface;
-            shared_ptr<void> desktop_texture;
-            unique_ptr<screen_pointer> pointer;
             vector<uint8_t> pointer_buffer;
-            DXGI_OUTDUPL_POINTER_POSITION pointer_position{};
-            uint32_t rotation = DXGI_MODE_ROTATION_IDENTITY;
-            bool pointer_shape_available = false;
-            bool desktop_available = false;
-            bool desktop_changed = false;
             chrono::steady_clock::time_point retry_after{};
             bool shared_pending = false;
         };
@@ -77,13 +70,8 @@ class screen_capture::implementation
         static void set_unavailable(output_t &item, int32_t error_code)
         {
             item.surface.texture.reset();
-            item.desktop_texture.reset();
-            item.pointer.reset();
             item.pointer_buffer.clear();
-            item.pointer_position = {};
-            item.pointer_shape_available = false;
-            item.desktop_available = false;
-            item.desktop_changed = false;
+            item.surface.cursor = {};
             item.surface.width = 0u;
             item.surface.height = 0u;
             item.surface.available = false;
@@ -128,86 +116,6 @@ class screen_capture::implementation
             result.Usage = D3D11_USAGE_DEFAULT;
             result.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
             return result;
-        }
-
-        shared_ptr<void> share_device() const
-        {
-            renderer_device->AddRef();
-
-            return shared_ptr<void>(renderer_device.Get(), [](void *native)
-            {
-                static_cast<ID3D11Device *>(native)->Release();
-            });
-        }
-
-        int32_t update_pointer(output_t &item, const DXGI_OUTDUPL_FRAME_INFO &frame_info)
-        {
-            // Invisible positions are undefined; retain the previous origin when hiding.
-
-            if(frame_info.LastMouseUpdateTime.QuadPart != 0)
-            {
-                item.pointer_position.Visible = frame_info.PointerPosition.Visible;
-
-                if(frame_info.PointerPosition.Visible)
-                {
-                    item.pointer_position.Position = frame_info.PointerPosition.Position;
-                }
-            }
-
-            if((frame_info.PointerShapeBufferSize == 0u) && (item.pointer_shape_available || !item.pointer_position.Visible))
-            {
-                return static_cast<int32_t>(S_OK);
-            }
-
-            item.pointer_buffer.resize(max(item.pointer_buffer.size(), static_cast<size_t>(frame_info.PointerShapeBufferSize)));
-            uint32_t required = 0u;
-            DXGI_OUTDUPL_POINTER_SHAPE_INFO description{};
-            HRESULT result = item.duplication->GetFramePointerShape(static_cast<uint32_t>(item.pointer_buffer.size()), item.pointer_buffer.empty() ? nullptr : item.pointer_buffer.data(), &required, &description);
-
-            if(result == DXGI_ERROR_MORE_DATA)
-            {
-                item.pointer_buffer.resize(static_cast<size_t>(required));
-                result = item.duplication->GetFramePointerShape(required, item.pointer_buffer.data(), &required, &description);
-            }
-
-            if(FAILED(result))
-            {
-                return static_cast<int32_t>(result);
-            }
-
-            screen_pointer_shape_t shape{description.Type, description.Width, description.Height, description.Pitch, static_cast<int32_t>(description.HotSpot.x), static_cast<int32_t>(description.HotSpot.y)};
-            int32_t shape_result = item.pointer->update_shape(shape, item.pointer_buffer);
-            item.pointer_shape_available = shape_result == S_OK;
-            return shape_result;
-        }
-
-        screen_surface_t compose_surface(output_t &item)
-        {
-            if(!item.desktop_available)
-            {
-                return item.surface;
-            }
-
-            bool changed = false;
-            int32_t result = item.pointer->compose_texture(item.desktop_texture, item.surface.texture, static_cast<int32_t>(item.pointer_position.Position.x), static_cast<int32_t>(item.pointer_position.Position.y), item.rotation, item.pointer_position.Visible != FALSE, item.desktop_changed, changed);
-
-            if(result != S_OK)
-            {
-                set_unavailable(item, result);
-                return item.surface;
-            }
-
-            item.desktop_changed = false;
-
-            if(changed)
-            {
-                renderer_context->Flush();
-                item.surface.revision++;
-            }
-
-            item.surface.available = true;
-            item.surface.error_code = 0;
-            return item.surface;
         }
 
         void create_output_list()
@@ -317,8 +225,7 @@ class screen_capture::implementation
             {
                 DXGI_OUTDUPL_DESC description{};
                 duplication->GetDesc(&description);
-                item.pointer = make_unique<screen_pointer>(share_device());
-                item.rotation = description.Rotation;
+                item.surface.rotation = description.Rotation;
                 item.duplication = move(duplication);
             }
 
@@ -337,19 +244,10 @@ class screen_capture::implementation
             }
 
             item.surface.texture = share_texture(move(target));
-            ComPtr<ID3D11Texture2D> desktop;
-            result = renderer_device->CreateTexture2D(&target_description, nullptr, (&desktop));
-
-            if(FAILED(result))
-            {
-                return static_cast<int32_t>(result);
-            }
-
-            item.desktop_texture = share_texture(move(desktop));
-            item.desktop_available = false;
-            item.desktop_changed = false;
-            item.surface.width = static_cast<size_t>(description.Width);
-            item.surface.height = static_cast<size_t>(description.Height);
+            item.surface.available = false;
+            bool swap_axis = (item.surface.rotation == DXGI_MODE_ROTATION_ROTATE90) || (item.surface.rotation == DXGI_MODE_ROTATION_ROTATE270);
+            item.surface.width = swap_axis ? description.Height : description.Width;
+            item.surface.height = swap_axis ? description.Width : description.Height;
             item.surface.generation = NEXT_SURFACE_GENERATION.fetch_add(1u);
             return static_cast<int32_t>(S_OK);
         }
@@ -408,9 +306,14 @@ class screen_capture::implementation
 
         int32_t prepare_texture(output_t &item, const D3D11_TEXTURE2D_DESC &description)
         {
-            if(((item.surface.width == static_cast<size_t>(description.Width)) && (item.surface.height == static_cast<size_t>(description.Height))) && item.surface.texture)
+            if(item.surface.texture)
             {
-                return static_cast<int32_t>(S_OK);
+                auto current = get_texture_description(static_cast<ID3D11Texture2D *>(item.surface.texture.get()));
+
+                if((current.Width == description.Width) && (current.Height == description.Height))
+                {
+                    return static_cast<int32_t>(S_OK);
+                }
             }
 
             item.surface.texture.reset();
@@ -442,15 +345,15 @@ class screen_capture::implementation
                 return static_cast<int32_t>(result);
             }
 
-            renderer_context->CopyResource(static_cast<ID3D11Texture2D *>(item.desktop_texture.get()), item.shared_target.Get());
+            renderer_context->CopyResource(static_cast<ID3D11Texture2D *>(item.surface.texture.get()), item.shared_target.Get());
             renderer_context->Flush();
             result = item.target_mutex->ReleaseSync(SOURCE_MUTEX_KEY);
 
             if(SUCCEEDED(result))
             {
                 item.shared_pending = false;
-                item.desktop_changed = true;
-                item.desktop_available = true;
+                item.surface.revision++;
+                item.surface.available = true;
             }
 
             return static_cast<int32_t>(result);
@@ -460,10 +363,10 @@ class screen_capture::implementation
         {
             if(item.same_adapter)
             {
-                renderer_context->CopyResource(static_cast<ID3D11Texture2D *>(item.desktop_texture.get()), source);
+                renderer_context->CopyResource(static_cast<ID3D11Texture2D *>(item.surface.texture.get()), source);
                 renderer_context->Flush();
-                item.desktop_changed = true;
-                item.desktop_available = true;
+                item.surface.revision++;
+                item.surface.available = true;
                 return static_cast<int32_t>(S_OK);
             }
 
@@ -595,7 +498,7 @@ class screen_capture::implementation
 
             if(result == DXGI_ERROR_WAIT_TIMEOUT)
             {
-                return compose_surface(item);
+                return item.surface;
             }
 
             if(result == DXGI_ERROR_ACCESS_LOST)
@@ -616,9 +519,14 @@ class screen_capture::implementation
 
             try
             {
-                copy_result = update_pointer(item, frame_info);
+                screen_pointer::read_capture(item.duplication.Get(), item.surface.cursor, item.pointer_buffer, frame_info.LastMouseUpdateTime.QuadPart != 0, frame_info.PointerPosition.Visible != FALSE, static_cast<int32_t>(frame_info.PointerPosition.Position.x), static_cast<int32_t>(frame_info.PointerPosition.Position.y), frame_info.PointerShapeBufferSize);
 
-                if((copy_result == S_OK) && ((frame_info.LastPresentTime.QuadPart != 0) || !item.desktop_available))
+                if((item.surface.cursor.visible || (frame_info.LastPresentTime.QuadPart != 0)) || !item.surface.available)
+                {
+                    item.surface.cursor.embedded = !item.surface.cursor.visible && screen_pointer::is_cursor_embedded(item.info.left, item.info.top, item.info.width, item.info.height);
+                }
+
+                if((frame_info.LastPresentTime.QuadPart != 0) || !item.surface.available)
                 {
                     ComPtr<ID3D11Texture2D> source;
                     result = resource.As(&source);
@@ -667,7 +575,7 @@ class screen_capture::implementation
                 set_unavailable(item, static_cast<int32_t>(result));
             }
 
-            return compose_surface(item);
+            return item.surface;
         }
 };
 

@@ -237,32 +237,6 @@
             {
                 "child_list": [],
                 "collection_name": "control_list",
-                "key": 10,
-                "name": "label_error",
-                "property_map":
-                {
-                    "rect":
-                    {
-                        "type": "rect",
-                        "value":
-                        {
-                            "height": 44,
-                            "left": 258,
-                            "top": 636,
-                            "width": 322
-                        }
-                    },
-                    "visible":
-                    {
-                        "type": "bool",
-                        "value": false
-                    }
-                },
-                "type": "label"
-            },
-            {
-                "child_list": [],
-                "collection_name": "control_list",
                 "key": 11,
                 "name": "button_open",
                 "property_map":

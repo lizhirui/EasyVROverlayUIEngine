@@ -165,7 +165,6 @@ void designer_toolbar_dialog::update_entry()
     textbox_tooltip->set_enabled(interactive);
     button_choose_icon->set_enabled(interactive);
     image_icon->set_enabled(interactive);
-    label_error->set_text(U"");
     refresh_list(listbox_button->get_selected_index());
 }
 
@@ -203,7 +202,6 @@ void designer_toolbar_dialog::choose_icon()
     }
 
     entry->value.icon = picker->get_encoded_data();
-    label_error->set_text(U"");
     refresh_editor();
 }
 
@@ -219,13 +217,13 @@ void designer_toolbar_dialog::confirm_edit()
 
             if(name.empty() || (name.find(U'\0') != u32string::npos))
             {
-                label_error->set_text(language.get_text(U"designer_invalid_name"));
+                show_messagebox(language.get_text(U"designer_invalid_name"), language.get_text(U"error"), messagebox_icon_t::error, *this);
                 return;
             }
 
             if(!name_set.insert(name).second)
             {
-                label_error->set_text(language.get_text(U"designer_duplicate_name"));
+                show_messagebox(language.get_text(U"designer_duplicate_name"), language.get_text(U"error"), messagebox_icon_t::error, *this);
                 return;
             }
         }
@@ -235,7 +233,7 @@ void designer_toolbar_dialog::confirm_edit()
 
         if(writer && !writer(*this, error))
         {
-            label_error->set_text(error);
+            show_messagebox(error, language.get_text(U"error"), messagebox_icon_t::error, *this);
             return;
         }
 
@@ -243,7 +241,7 @@ void designer_toolbar_dialog::confirm_edit()
     }
     catch(const exception &failure)
     {
-        label_error->set_text(language.get_error_text(failure));
+        show_messagebox(language.get_error_text(failure), language.get_text(U"error"), messagebox_icon_t::error, *this);
     }
 }
 
@@ -333,7 +331,6 @@ void designer_toolbar_dialog::execute_action(const u32string &action)
         }
     }
 
-    label_error->set_text(U"");
     refresh_list(selected);
     request_editor_refresh();
 }
@@ -403,7 +400,7 @@ designer_toolbar_dialog::designer_toolbar_dialog(const u32string &name) : design
 
     refresh_list(-1);
     refresh_editor();
-    bind_designer_dialog_layout(*this, std::array{button_toolbar_add_button.get(), button_toolbar_add_separator.get(), button_remove.get(), button_up.get(), button_down.get(), button_confirm.get(), button_cancel.get()}, label_error.get());
+    bind_designer_dialog_layout(*this, std::array{button_toolbar_add_button.get(), button_toolbar_add_separator.get(), button_remove.get(), button_up.get(), button_down.get(), button_confirm.get(), button_cancel.get()});
 }
 
 designer_toolbar_dialog::~designer_toolbar_dialog()
@@ -436,7 +433,6 @@ void designer_toolbar_dialog::set_source(const vector<design_toolbar_button_t> &
 
     entry_list = move(next_list);
     writer = move(callback);
-    label_error->set_text(U"");
     refresh_list(entry_list.empty() ? -1 : 0);
     refresh_editor();
 }

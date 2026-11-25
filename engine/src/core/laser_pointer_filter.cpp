@@ -23,6 +23,7 @@ void laser_pointer_filter::reset_pointer()
     sampled.reset();
     button_down = false;
     dragging = false;
+    second_press = false;
     pinch_active = false;
     pinch_position.reset();
     click_position.reset();
@@ -79,20 +80,23 @@ laser_sample_t laser_pointer_filter::update_pointer(uint64_t window, laser_point
         dragging = false;
         press_raw = point;
         press_position = smooth;
+        bool recent_pinch = pinch_position && ((now - pinch_time) <= PRE_PINCH_INTERVAL);
 
-        if((pinch_position && ((now - pinch_time) <= PRE_PINCH_INTERVAL)) && (get_distance(point, *pinch_position) <= PRE_PINCH_RADIUS))
+        if(recent_pinch && (get_distance(point, *pinch_position) <= PRE_PINCH_RADIUS))
         {
             press_position = *pinch_position;
         }
 
-        if((click_position && ((now - click_time) <= DOUBLE_CLICK_INTERVAL)) && (get_distance(press_position, *click_position) <= DOUBLE_CLICK_RADIUS))
+        second_press = (click_position && ((now - click_time) <= DOUBLE_CLICK_INTERVAL)) && ((get_distance(smooth, *click_position) <= DOUBLE_CLICK_RADIUS) || (recent_pinch && (get_distance(*pinch_position, *click_position) <= DOUBLE_CLICK_RADIUS)));
+
+        if(second_press)
         {
             press_position = *click_position;
         }
 
         click_position.reset();
     }
-    else if(down && (get_distance(point, press_raw) > DRAG_RADIUS))
+    else if(down && (get_distance(point, press_raw) > (second_press ? SECOND_PRESS_DRAG_RADIUS : DRAG_RADIUS)))
     {
         dragging = true;
     }

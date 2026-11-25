@@ -36,5 +36,6 @@ class ipc_server
         const string &get_public_key_fingerprint() const;
         string get_session_name(uint64_t session_id) const;
         bool send(uint64_t session_id, const nlohmann::json &message);
+        void broadcast_event(const nlohmann::json &message);
         bool disconnect(uint64_t session_id);
 };

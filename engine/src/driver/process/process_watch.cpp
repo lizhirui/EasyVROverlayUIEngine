@@ -248,6 +248,11 @@ class process_watch::implementation
 
             if(option.run_as_administrator && !elevated)
             {
+                if(!option.allow_elevation_prompt)
+                {
+                    return;
+                }
+
                 REQUIRE(executable.is_absolute() && option.environment_list.empty(), error_key_t::process_launch_failed);
                 SHELLEXECUTEINFOW launch{};
                 launch.cbSize = sizeof(launch);

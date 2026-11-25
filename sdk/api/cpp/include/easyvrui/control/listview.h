@@ -50,7 +50,7 @@ namespace easyvrui
             static constexpr uint64_t DEFAULT_HEADER_HEIGHT = 32u;
             static constexpr double ICON_PADDING = 4.0;
             static constexpr double RESIZE_MARGIN = 4.0;
-            static constexpr std::chrono::milliseconds DOUBLE_CLICK_INTERVAL{400};
+            static constexpr std::chrono::milliseconds DOUBLE_CLICK_INTERVAL{500};
             listview_column_collection column_list;
             listview_item_collection item_list;
             std::vector<uint64_t> column_offset{0u};

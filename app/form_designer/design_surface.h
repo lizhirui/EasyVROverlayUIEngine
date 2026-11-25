@@ -45,6 +45,7 @@ class design_surface : public easyvrui::control
         std::shared_ptr<design_document> document;
         std::shared_ptr<easyvrui::window> preview;
         std::unordered_map<uint64_t, std::shared_ptr<easyvrui::control>> instance_map;
+        std::unordered_map<uint64_t, int64_t> tab_view_map;
         std::vector<uint64_t> selection_list;
         std::unordered_map<uint64_t, easyvrui::rectangle_t> drag_rectangle_map;
         std::u32string tool_type;
@@ -109,6 +110,8 @@ class design_surface : public easyvrui::control
         uint64_t get_hit_node(const design_node_t &node, double left, double top, bool container_only) const;
         void apply_node(const design_node_t &node, easyvrui::control &item) const;
         std::shared_ptr<easyvrui::control> build_node(const design_node_t &node, bool design_mode = true);
+        void apply_node_after_layout(const design_node_t &node, easyvrui::control &item, bool design_mode);
+        void set_tab_view(uint64_t key, easyvrui::tabcontrol &tab, int64_t index);
         void emit_selection();
         void reset_drag_state();
         void report_error(const std::exception &error);
@@ -137,6 +140,7 @@ class design_surface : public easyvrui::control
         virtual const std::vector<uint64_t> &get_selection_list() const;
         virtual easyvrui::render_rectangle_t get_design_rectangle() const;
         virtual void set_selection_list(std::vector<uint64_t> value);
+        void reveal_node(uint64_t key);
         virtual void set_tool_type(const std::u32string &value);
         virtual std::shared_ptr<easyvrui::control> create_control_preview(const std::u32string &type) const;
         virtual bool get_control_placement(const std::u32string &type, double local_left, double local_top, uint64_t &parent_key, easyvrui::rectangle_t &rectangle) const;

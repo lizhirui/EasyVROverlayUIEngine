@@ -4,6 +4,7 @@
 #include <Windows.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -11,6 +12,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 using namespace std;
@@ -61,6 +63,115 @@ filesystem::path design_file::get_actual_path(const filesystem::path &path)
     return target.parent_path() / entry.cFileName;
 }
 
+bool design_file::is_same_path(const filesystem::path &first, const filesystem::path &second)
+{
+    auto left = filesystem::absolute(first).lexically_normal().make_preferred();
+    auto right = filesystem::absolute(second).lexically_normal().make_preferred();
+    return CompareStringOrdinal(left.c_str(), -1, right.c_str(), -1, TRUE) == CSTR_EQUAL;
+}
+
+design_file_metadata_t design_file::get_metadata(const filesystem::path &path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+
+    if(!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data))
+    {
+        auto error = GetLastError();
+
+        if((error == ERROR_FILE_NOT_FOUND) || (error == ERROR_PATH_NOT_FOUND))
+        {
+            return {};
+        }
+
+        throw designer_error(U"designer_io", "GetFileAttributesExW(path)");
+    }
+
+    if((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0u)
+    {
+        return {};
+    }
+
+    uint64_t last_write_time = (static_cast<uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32u) | static_cast<uint64_t>(data.ftLastWriteTime.dwLowDateTime);
+    uint64_t file_size = (static_cast<uint64_t>(data.nFileSizeHigh) << 32u) | static_cast<uint64_t>(data.nFileSizeLow);
+    return {last_write_time, file_size, true};
+}
+
+uint64_t design_file::hash_data(span<const uint8_t> data)
+{
+    static constexpr uint64_t FNV_OFFSET = 14695981039346656037ull;
+    static constexpr uint64_t FNV_PRIME = 1099511628211ull;
+    uint64_t hash = FNV_OFFSET;
+
+    for(uint8_t value : data)
+    {
+        hash = (hash ^ static_cast<uint64_t>(value)) * FNV_PRIME;
+    }
+
+    return hash;
+}
+
+optional<design_file_snapshot_t> design_file::inspect_file(const filesystem::path &path, const optional<design_file_fingerprint_t> &previous, bool debounce)
+{
+    static constexpr chrono::milliseconds SETTLE_INTERVAL{200};
+    static constexpr size_t RETRY_COUNT = 3u;
+    const size_t ATTEMPT_COUNT = debounce ? RETRY_COUNT : 1u;
+
+    for(size_t index = 0u;index < ATTEMPT_COUNT;index++)
+    {
+        try
+        {
+            auto metadata = get_metadata(path);
+
+            if(previous && (metadata == previous->metadata))
+            {
+                return {};
+            }
+
+            if(debounce)
+            {
+                this_thread::sleep_for(SETTLE_INTERVAL);
+
+                if(get_metadata(path) != metadata)
+                {
+                    continue;
+                }
+            }
+
+            if(!metadata.exists)
+            {
+                return design_file_snapshot_t{};
+            }
+
+            auto text = read_text(path);
+
+            if((text.size() == metadata.file_size) && (get_metadata(path) == metadata))
+            {
+                uint64_t hash = hash_data(span<const uint8_t>(reinterpret_cast<const uint8_t *>(text.data()), text.size()));
+                return design_file_snapshot_t{{metadata, hash}, move(text)};
+            }
+        }
+        catch(const exception &)
+        {
+            if((index + 1u) == ATTEMPT_COUNT)
+            {
+                throw;
+            }
+
+            this_thread::sleep_for(SETTLE_INTERVAL);
+        }
+    }
+
+    throw designer_error(U"designer_external_changed_during_read", "file metadata remains stable during read");
+}
+
+void design_file::verify_metadata(const filesystem::path &path, const design_file_metadata_t *expected)
+{
+    if(expected && (get_metadata(path) != *expected))
+    {
+        throw designer_error(U"designer_external_changed_during_save", "file metadata still matches the confirmed version");
+    }
+}
+
 string design_file::read_text(const filesystem::path &path)
 {
     uintmax_t size = filesystem::file_size(path);
@@ -90,12 +201,12 @@ string design_file::read_text(const filesystem::path &path)
     return result;
 }
 
-bool design_file::write_text(const filesystem::path &path, const string &text, bool replace)
+bool design_file::write_text(const filesystem::path &path, const string &text, bool replace, design_file_fingerprint_t *fingerprint, const design_file_metadata_t *expected)
 {
-    return write_data(path, span<const uint8_t>(reinterpret_cast<const uint8_t *>(text.data()), text.size()), replace);
+    return write_data(path, span<const uint8_t>(reinterpret_cast<const uint8_t *>(text.data()), text.size()), replace, fingerprint, expected);
 }
 
-bool design_file::write_data(const filesystem::path &path, span<const uint8_t> data, bool replace)
+bool design_file::write_data(const filesystem::path &path, span<const uint8_t> data, bool replace, design_file_fingerprint_t *fingerprint, const design_file_metadata_t *expected)
 {
     filesystem::path target = filesystem::absolute(path).lexically_normal();
     filesystem::path temporary = target;
@@ -132,7 +243,16 @@ bool design_file::write_data(const filesystem::path &path, span<const uint8_t> d
 
         CloseHandle(handle);
         handle = INVALID_HANDLE_VALUE;
-        DWORD flag = MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0u);
+        design_file_fingerprint_t written;
+
+        if(fingerprint)
+        {
+            written = {get_metadata(temporary), hash_data(data)};
+        }
+
+        verify_metadata(target, expected);
+        bool overwrite = replace && (!expected || expected->exists);
+        DWORD flag = MOVEFILE_WRITE_THROUGH | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0u);
 
         if(MoveFileExW(temporary.c_str(), target.c_str(), flag) == FALSE)
         {
@@ -140,12 +260,22 @@ bool design_file::write_data(const filesystem::path &path, span<const uint8_t> d
             error_code cleanup_error;
             filesystem::remove(temporary, cleanup_error);
 
-            if(!replace && ((error == ERROR_ALREADY_EXISTS) || (error == ERROR_FILE_EXISTS)))
+            if(!overwrite && ((error == ERROR_ALREADY_EXISTS) || (error == ERROR_FILE_EXISTS)))
             {
+                if(expected)
+                {
+                    throw designer_error(U"designer_external_changed_during_save", "the destination still does not exist");
+                }
+
                 return false;
             }
 
             throw designer_error(U"designer_io", "MoveFileExW(...) != FALSE");
+        }
+
+        if(fingerprint)
+        {
+            *fingerprint = written;
         }
 
         return true;
@@ -163,7 +293,7 @@ bool design_file::write_data(const filesystem::path &path, span<const uint8_t> d
     }
 }
 
-void design_file::move_text(const filesystem::path &source, const filesystem::path &target, const string &text)
+void design_file::move_text(const filesystem::path &source, const filesystem::path &target, const string &text, design_file_fingerprint_t *fingerprint, const design_file_metadata_t *expected)
 {
     filesystem::path original = filesystem::absolute(source).lexically_normal();
     filesystem::path destination = filesystem::absolute(target).lexically_normal();
@@ -178,7 +308,7 @@ void design_file::move_text(const filesystem::path &source, const filesystem::pa
 
     if(same_parent && same_name)
     {
-        write_text(destination, text);
+        write_text(destination, text, true, fingerprint, expected);
         return;
     }
 
@@ -200,8 +330,10 @@ void design_file::move_text(const filesystem::path &source, const filesystem::pa
     try
     {
         staging = get_temporary_path(destination);
-        write_text(staging, text);
+        design_file_fingerprint_t written;
+        write_text(staging, text, true, fingerprint ? &written : nullptr);
         backup = get_temporary_path(original);
+        verify_metadata(original, expected);
 
         if(MoveFileExW(original.c_str(), backup.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == FALSE)
         {
@@ -225,6 +357,11 @@ void design_file::move_text(const filesystem::path &source, const filesystem::pa
 
         source_moved = false;
         backup.clear();
+
+        if(fingerprint)
+        {
+            *fingerprint = written;
+        }
     }
     catch(...)
     {

@@ -399,6 +399,7 @@ class python_event_binding::signal_binding
             bind_signal<easyvrui::control_base, easyvrui::tree_node_event_args_t>(module, "_tree_node_event_args_signal");
             bind_signal<easyvrui::control_base, easyvrui::render_error_event_args_t>(module, "_render_error_event_args_signal");
             bind_signal<easyvrui::control_base, easyvrui::controller_event_args_t>(module, "_controller_event_args_signal");
+            bind_signal<easyvrui::control_base, easyvrui::global_pointer_event_args_t>(module, "_global_pointer_event_args_signal");
             bind_signal<easyvrui::input_provider, easyvrui::input_ui_state_t>(module, "input_ui_state_event");
             bind_signal<easyvrui::input_provider, easyvrui::input_event_t>(module, "input_event_signal");
         }
@@ -422,6 +423,7 @@ void python_event_binding::bind_type_list(py::module_ &module)
     .value("text_input", easyvrui::control_input_type_t::text_input)
     .value("controller_input", easyvrui::control_input_type_t::controller_input);
     py::class_<easyvrui::event_args_t, shared_ptr<easyvrui::event_args_t>>(module, "event_args", py::dynamic_attr()).def(py::init<>());
+    py::class_<easyvrui::global_pointer_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::global_pointer_event_args_t>>(module, "global_pointer_event_args_t", py::dynamic_attr()).def(py::init<>()).def_readwrite("hand", &easyvrui::global_pointer_event_args_t::hand).def_readwrite("button", &easyvrui::global_pointer_event_args_t::button).def_readwrite("timestamp_ms", &easyvrui::global_pointer_event_args_t::timestamp_ms);
     py::class_<easyvrui::cancel_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::cancel_event_args_t>>(module, "cancel_event_args", py::dynamic_attr()).def(py::init<>()).def_readwrite("cancel", &easyvrui::cancel_event_args_t::cancel);
     py::class_<easyvrui::key_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::key_event_args_t>>(module, "key_event_args", py::dynamic_attr()).def(py::init<>()).def_readwrite("key", &easyvrui::key_event_args_t::key).def_readwrite("shift", &easyvrui::key_event_args_t::shift).def_readwrite("ctrl", &easyvrui::key_event_args_t::ctrl).def_readwrite("alt", &easyvrui::key_event_args_t::alt).def_readwrite("meta", &easyvrui::key_event_args_t::meta).def_readwrite("handled", &easyvrui::key_event_args_t::handled);
     py::class_<easyvrui::text_input_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::text_input_event_args_t>>(module, "text_input_event_args", py::dynamic_attr()).def(py::init<>()).def_readwrite("text", &easyvrui::text_input_event_args_t::text).def_readwrite("handled", &easyvrui::text_input_event_args_t::handled);

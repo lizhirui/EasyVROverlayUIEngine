@@ -38,7 +38,7 @@
                         "type": "rect",
                         "value":
                         {
-                            "height": 436,
+                            "height": 484,
                             "left": 16,
                             "top": 78,
                             "width": 468
@@ -230,43 +230,6 @@
                     }
                 },
                 "type": "checkbox"
-            },
-            {
-                "child_list": [],
-                "collection_name": "control_list",
-                "key": 7,
-                "name": "label_error",
-                "property_map":
-                {
-                    "font":
-                    {
-                        "type": "font",
-                        "value":
-                        {
-                            "bold": false,
-                            "family": "Segoe UI",
-                            "italic": false,
-                            "size": 18
-                        }
-                    },
-                    "foreground_color":
-                    {
-                        "type": "uint32",
-                        "value": 3521048831
-                    },
-                    "rect":
-                    {
-                        "type": "rect",
-                        "value":
-                        {
-                            "height": 36,
-                            "left": 16,
-                            "top": 526,
-                            "width": 968
-                        }
-                    }
-                },
-                "type": "label"
             },
             {
                 "child_list": [],

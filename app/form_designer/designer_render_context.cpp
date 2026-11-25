@@ -15,8 +15,12 @@ class designer_render_context::scroll_access : public scrollpanel
 {
     public:
         using scrollpanel::get_clipped_rectangle;
+        using scrollpanel::get_horizontal_scroll_offset;
         using scrollpanel::get_unclipped_rectangle;
+        using scrollpanel::get_vertical_scroll_offset;
         using scrollpanel::get_viewport_rectangle;
+        using scrollpanel::set_horizontal_scroll_offset;
+        using scrollpanel::set_vertical_scroll_offset;
 };
 
 class designer_render_context::menu_access : public menubar
@@ -51,6 +55,12 @@ rectangle_t designer_render_context::get_clipped_rectangle(const control &item)
 render_rectangle_t designer_render_context::get_viewport_rectangle(const scrollpanel &item, const render_rectangle_t &rectangle)
 {
     return (item.*(&scroll_access::get_viewport_rectangle))(rectangle);
+}
+
+void designer_render_context::restore_scroll_position(scrollpanel &item, const scrollpanel &previous)
+{
+    (item.*(&scroll_access::set_horizontal_scroll_offset))((previous.*(&scroll_access::get_horizontal_scroll_offset))());
+    (item.*(&scroll_access::set_vertical_scroll_offset))((previous.*(&scroll_access::get_vertical_scroll_offset))());
 }
 
 render_rectangle_t designer_render_context::get_menu_item_rectangle(const menubar &menu, const menuitem &item)

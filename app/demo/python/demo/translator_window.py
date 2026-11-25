@@ -1,4 +1,4 @@
-from easyvrui import get_user_error_message, reference_object
+from easyvrui import get_user_error_message, messagebox_icon, reference_object, show_messagebox
 from weakref import ref
 from easyvrui.common.font import font
 from easyvrui.dialog.font_dialog import font_dialog
@@ -97,9 +97,8 @@ class translator_window(translator_window_ui):
         removed.dispose()
 
     def grid_edit_changed(self, event):
-        failed = bool(event.error)
-        self.label_grid_status.text = event.error
-        self.label_grid_status.visible = failed
+        if event.error:
+            show_messagebox(event.error, self.title, messagebox_icon.error, self)
 
     def open_font_dialog(self):
         caption = self.label_caption
@@ -162,9 +161,7 @@ class translator_window(translator_window_ui):
 
         try:
             self.reparent(frame, keep_world = True)
-            self.control_list["label_error"].visible = False
         except (ValueError, RuntimeError) as exc:
-            self.control_list["label_error"].text = get_user_error_message(exc)
-            self.control_list["label_error"].visible = True
+            show_messagebox(get_user_error_message(exc), self.title, messagebox_icon.error, self)
             previous_frame = self.reference_object
             self.control_list["combobox_frame"].selected_index = (frame_list.index(previous_frame) if (previous_frame in frame_list) else (-1))

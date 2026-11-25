@@ -17,7 +17,6 @@ class designer_toolbar_dialog_ui : public easyvrui::window
         std::shared_ptr<easyvrui::checkbox> checkbox_enabled;
         std::shared_ptr<easyvrui::label> label_tooltip;
         std::shared_ptr<easyvrui::textbox> textbox_tooltip;
-        std::shared_ptr<easyvrui::label> label_error;
         std::shared_ptr<easyvrui::button> button_toolbar_add_button;
         std::shared_ptr<easyvrui::button> button_toolbar_add_separator;
         std::shared_ptr<easyvrui::button> button_remove;

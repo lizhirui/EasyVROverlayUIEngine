@@ -1482,6 +1482,12 @@ namespace easyvrui
         get_runtime().hide(*this);
     }
 
+    void window::show_hidden()
+    {
+        auto retained = get_retained_owner();
+        get_runtime().show(*this, false);
+    }
+
     bool window::close(bool force)
     {
         auto retained = get_retained_owner();

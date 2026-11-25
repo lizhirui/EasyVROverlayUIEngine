@@ -18,7 +18,23 @@ using namespace std;
 
 void drive_management::refresh_drive_volume(drive_entry_t &drive, stop_token stop)
 {
-    volume_query::refresh_volume(drive, stop, get_executable_directory() / L"easyvrui_volume_query.exe");
+    get_volume_query().refresh_volume(drive, stop);
+}
+
+volume_query &drive_management::get_volume_query()
+{
+    static volume_query pool(get_executable_directory() / L"easyvrui_volume_query.exe");
+    return pool;
+}
+
+void drive_management::prepare_volume_worker()
+{
+    get_volume_query().prepare_worker();
+}
+
+void drive_management::invalidate_volume_cache()
+{
+    get_volume_query().invalidate_cache();
 }
 
 wstring drive_management::get_byte_count_text(uint64_t byte_count)

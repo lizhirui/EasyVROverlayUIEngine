@@ -1,0 +1,265 @@
+{
+    "action_manifest_version": 1,
+    "bindings":
+    {
+        "/actions/easyvrui":
+        {
+            "sources":
+            [
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/trigger"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/trigger"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/grip"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/grip_touch"
+                        }
+                    },
+                    "mode": "button",
+                    "parameters":
+                    {
+                        "click_activate_threshold": "0.8",
+                        "click_deactivate_threshold": "0.7",
+                        "force_input": "value"
+                    },
+                    "path": "/user/hand/left/input/grip"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/grip"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/grip_touch"
+                        }
+                    },
+                    "mode": "button",
+                    "parameters":
+                    {
+                        "click_activate_threshold": "0.8",
+                        "click_deactivate_threshold": "0.7",
+                        "force_input": "value"
+                    },
+                    "path": "/user/hand/right/input/grip"
+                },
+                {
+                    "inputs":
+                    {
+                        "position":
+                        {
+                            "output": "/actions/easyvrui/in/joystick"
+                        },
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/joystick_pressed"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/joystick_touch"
+                        }
+                    },
+                    "mode": "joystick",
+                    "path": "/user/hand/left/input/joystick"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/primary"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/primary_touch"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/x"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/secondary"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/secondary_touch"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/y"
+                },
+                {
+                    "inputs":
+                    {
+                        "position":
+                        {
+                            "output": "/actions/easyvrui/in/joystick"
+                        },
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/joystick_pressed"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/joystick_touch"
+                        }
+                    },
+                    "mode": "joystick",
+                    "path": "/user/hand/right/input/joystick"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/primary"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/primary_touch"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/a"
+                },
+                {
+                    "inputs":
+                    {
+                        "click":
+                        {
+                            "output": "/actions/easyvrui/in/secondary"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/secondary_touch"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/b"
+                },
+                {
+                    "inputs":
+                    {
+                        "pull":
+                        {
+                            "output": "/actions/easyvrui/in/trigger_value"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/trigger_touch"
+                        }
+                    },
+                    "mode": "trigger",
+                    "path": "/user/hand/left/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "pull":
+                        {
+                            "output": "/actions/easyvrui/in/trigger_value"
+                        },
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/trigger_touch"
+                        }
+                    },
+                    "mode": "trigger",
+                    "path": "/user/hand/right/input/trigger"
+                },
+                {
+                    "inputs":
+                    {
+                        "pull":
+                        {
+                            "output": "/actions/easyvrui/in/grip_value"
+                        }
+                    },
+                    "mode": "trigger",
+                    "path": "/user/hand/left/input/grip"
+                },
+                {
+                    "inputs":
+                    {
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/thumbrest_touch"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/left/input/thumbrest"
+                },
+                {
+                    "inputs":
+                    {
+                        "pull":
+                        {
+                            "output": "/actions/easyvrui/in/grip_value"
+                        }
+                    },
+                    "mode": "trigger",
+                    "path": "/user/hand/right/input/grip"
+                },
+                {
+                    "inputs":
+                    {
+                        "touch":
+                        {
+                            "output": "/actions/easyvrui/in/thumbrest_touch"
+                        }
+                    },
+                    "mode": "button",
+                    "path": "/user/hand/right/input/thumbrest"
+                }
+            ]
+        },
+        "/actions/easyvrui_pose":
+        {
+            "poses":
+            [
+                {
+                    "output": "/actions/easyvrui_pose/in/pointer_pose",
+                    "path": "/user/hand/left/pose/tip"
+                },
+                {
+                    "output": "/actions/easyvrui_pose/in/pointer_pose",
+                    "path": "/user/hand/right/pose/tip"
+                }
+            ]
+        }
+    },
+    "controller_type": "meta_quest_touch_plus",
+    "description": "EasyVRUI controller bindings for Meta Quest Touch Plus",
+    "name": "EasyVRUI Meta Quest Touch Plus bindings"
+}

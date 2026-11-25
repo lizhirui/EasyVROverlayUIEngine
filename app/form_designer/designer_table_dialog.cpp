@@ -151,7 +151,7 @@ void designer_table_dialog::execute_action(const u32string &action)
 
         if(writer && !writer(row_list, error))
         {
-            label_error->set_text(error);
+            show_messagebox(error, language.get_text(U"error"), messagebox_icon_t::error, *this);
             return;
         }
 
@@ -232,7 +232,7 @@ designer_table_dialog::designer_table_dialog(const u32string &name) : designer_t
     bind_action(U"down");
     bind_action(U"confirm");
     bind_action(U"cancel");
-    bind_designer_dialog_layout(*this, std::array{button_add.get(), button_remove.get(), button_up.get(), button_down.get(), button_confirm.get(), button_cancel.get()}, label_error.get(), 16u);
+    bind_designer_dialog_layout(*this, std::array{button_add.get(), button_remove.get(), button_up.get(), button_down.get(), button_confirm.get(), button_cancel.get()}, 16u);
 }
 
 designer_table_dialog::~designer_table_dialog()

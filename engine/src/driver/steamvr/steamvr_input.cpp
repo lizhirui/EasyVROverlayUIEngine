@@ -31,33 +31,91 @@ steamvr_input::steamvr_input(vr::IVRInput &input, const filesystem::path &manife
 
 array<vr::VRActiveActionSet_t, steamvr_input::ACTIVE_ACTION_SET_COUNT> steamvr_input::create_active_action_set_list(vr::VRActionSetHandle_t interaction, vr::VRActionSetHandle_t pose, vr::VRInputValueHandle_t left, vr::VRInputValueHandle_t right, bool left_interacting, bool right_interacting)
 {
-    return {vr::VRActiveActionSet_t{pose, vr::k_ulInvalidInputValueHandle, vr::k_ulInvalidActionSetHandle, 0u, 0}, vr::VRActiveActionSet_t{interaction, left, vr::k_ulInvalidActionSetHandle, 0u, left_interacting ? vr::k_nActionSetOverlayGlobalPriorityMin : 0}, vr::VRActiveActionSet_t{interaction, right, vr::k_ulInvalidActionSetHandle, 0u, right_interacting ? vr::k_nActionSetOverlayGlobalPriorityMin : 0}};
+    return {vr::VRActiveActionSet_t{pose, vr::k_ulInvalidInputValueHandle, vr::k_ulInvalidActionSetHandle, 0u, 0}, vr::VRActiveActionSet_t{interaction, left, vr::k_ulInvalidActionSetHandle, 0u, left_interacting ? vr::k_nActionSetOverlayGlobalPriorityMax : 0}, vr::VRActiveActionSet_t{interaction, right, vr::k_ulInvalidActionSetHandle, 0u, right_interacting ? vr::k_nActionSetOverlayGlobalPriorityMax : 0}};
 }
 
 void steamvr_input::update(bool left_interacting, bool right_interacting)
 {
     auto active = create_active_action_set_list(action_set, pose_action_set, source_map.at(U"left"), source_map.at(U"right"), left_interacting, right_interacting);
     CHECK_VR(input.UpdateActionState(active.data(), sizeof(vr::VRActiveActionSet_t), static_cast<uint32_t>(active.size())), "IVRInput::UpdateActionState");
-    interaction_priority_active = left_interacting || right_interacting;
-}
-
-bool steamvr_input::is_interaction_priority_active() const
-{
-    return interaction_priority_active;
 }
 
 vr::InputDigitalActionData_t steamvr_input::read_digital_action(vr::VRActionHandle_t action, const u32string &hand) const
 {
     vr::InputDigitalActionData_t state{};
-    CHECK_VR(input.GetDigitalActionData(action, &state, sizeof(state), source_map.at(hand)), "IVRInput::GetDigitalActionData");
+    auto result = input.GetDigitalActionData(action, &state, sizeof(state), source_map.at(hand));
+
+    if((result == vr::VRInputError_NoData) || (result == vr::VRInputError_InvalidDevice))
+    {
+        return {};
+    }
+
+    CHECK_VR(result, "IVRInput::GetDigitalActionData");
     return state;
 }
 
 optional<pose_t> steamvr_input::get_pointer_pose(const u32string &hand, float prediction) const
 {
     vr::InputPoseActionData_t state{};
-    auto error = input.GetPoseActionDataRelativeToNow(pointer_pose_action, vr::TrackingUniverseStanding, prediction, &state, sizeof(state), source_map.at(hand));
+    auto source = source_map.at(hand);
+    auto error = input.GetPoseActionDataForNextFrame(pointer_pose_action, vr::TrackingUniverseStanding, &state, sizeof(state), source);
+
+    if((error == vr::VRInputError_None) && state.bActive)
+    {
+        if(auto pose = openvr_runtime::create_from_tracking(state.pose))
+        {
+            return pose;
+        }
+    }
+
+    state = {};
+    error = input.GetPoseActionDataRelativeToNow(pointer_pose_action, vr::TrackingUniverseStanding, prediction, &state, sizeof(state), source);
     return ((error == vr::VRInputError_None) && state.bActive) ? openvr_runtime::create_from_tracking(state.pose) : nullopt;
+}
+
+optional<pose_t> steamvr_input::resolve_render_model_tip(const pose_t &device, const vr::RenderModel_ComponentState_t &component)
+{
+    auto local = openvr_runtime::create_from_matrix(component.mTrackingToComponentLocal);
+    return local ? optional<pose_t>{device * (*local)} : nullopt;
+}
+
+optional<pose_t> steamvr_input::get_render_model_tip(const u32string &hand, vr::IVRSystem &system, vr::TrackedDeviceIndex_t index, const pose_t &device) const
+{
+    auto model = vr::VRRenderModels();
+
+    if(model == nullptr)
+    {
+        return {};
+    }
+
+    array<char, vr::k_unMaxPropertyStringSize> name{};
+    vr::ETrackedPropertyError error = vr::TrackedProp_Success;
+    uint32_t length = system.GetStringTrackedDeviceProperty(index, vr::Prop_RenderModelName_String, name.data(), static_cast<uint32_t>(name.size()), &error);
+
+    if(((error != vr::TrackedProp_Success) || (length <= 1u)) || (length > name.size()))
+    {
+        return {};
+    }
+
+    vr::RenderModel_ControllerMode_State_t mode{};
+    vr::RenderModel_ComponentState_t component{};
+
+    if(model->GetComponentStateForDevicePath(name.data(), vr::k_pch_Controller_Component_Tip, source_map.at(hand), &mode, &component))
+    {
+        return resolve_render_model_tip(device, component);
+    }
+
+    vr::VRControllerState_t controller{};
+
+    if(model->RenderModelHasComponent(name.data(), vr::k_pch_Controller_Component_Tip) && system.GetControllerState(index, &controller, sizeof(controller)))
+    {
+        if(model->GetComponentState(name.data(), vr::k_pch_Controller_Component_Tip, &controller, &mode, &component))
+        {
+            return resolve_render_model_tip(device, component);
+        }
+    }
+
+    return {};
 }
 
 pose_t steamvr_input::resolve_pointer_pose(pointer_pose_state_t &state, const optional<pose_t> &tip, const pose_t &fallback, chrono::steady_clock::time_point now)
@@ -93,7 +151,14 @@ pose_t steamvr_input::resolve_pointer_pose(pointer_pose_state_t &state, const op
 vr::InputAnalogActionData_t steamvr_input::read_analog_action(vr::VRActionHandle_t action, const u32string &hand) const
 {
     vr::InputAnalogActionData_t state{};
-    CHECK_VR(input.GetAnalogActionData(action, &state, sizeof(state), source_map.at(hand)), "IVRInput::GetAnalogActionData");
+    auto result = input.GetAnalogActionData(action, &state, sizeof(state), source_map.at(hand));
+
+    if((result == vr::VRInputError_NoData) || (result == vr::VRInputError_InvalidDevice))
+    {
+        return {};
+    }
+
+    CHECK_VR(result, "IVRInput::GetAnalogActionData");
     return state;
 }
 

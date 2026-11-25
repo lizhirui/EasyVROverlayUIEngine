@@ -359,7 +359,7 @@ namespace easyvrui
         return local;
     }
 
-    void ui_runtime::show(window &item)
+    void ui_runtime::show(window &item, bool visible)
     {
         REQUIRE(!item.closed && !item.closing, error_key_t::window_closing);
 
@@ -369,7 +369,7 @@ namespace easyvrui
             REQUIRE(!item.closed && !item.closing, error_key_t::window_closing);
         }
 
-        if(item.get_visible() && item.loaded)
+        if(item.loaded && (item.get_visible() || !visible))
         {
             return;
         }
@@ -422,7 +422,7 @@ namespace easyvrui
             state->console_signal.emplace();
         }
 
-        item.control::set_visible(true);
+        item.control::set_visible(visible);
 
         if(!item.loaded)
         {
@@ -445,6 +445,11 @@ namespace easyvrui
             {
                 item.startup_position_applied = false;
             }
+        }
+
+        if(!visible && !(item.get_closed() || item.get_disposed()))
+        {
+            notify_changed(item);
         }
 
         if((item.closed || item.closing) || (item.get_disposed() || !item.get_visible()))

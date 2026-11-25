@@ -57,6 +57,8 @@ enum class common_key_t
     trigger,
     grip,
     joystick,
+    button,
+    timestamp_ms,
     x,
     y,
     pressed,
@@ -191,7 +193,9 @@ enum class event_type_key_t
     window_visibility,
     window_close,
     render_error,
-    screen_state
+    screen_state,
+    global_pointer_down,
+    global_pointer_up
 };
 
 std::string_view get_event_type_key(event_type_key_t value);

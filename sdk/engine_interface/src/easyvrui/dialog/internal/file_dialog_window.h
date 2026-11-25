@@ -16,6 +16,7 @@ namespace easyvrui
     class label;
     class listview;
     class textbox;
+    class file_address_bar;
     class combobox;
     class shell_management;
     class shell_file_loader;
@@ -35,16 +36,14 @@ namespace easyvrui
             static constexpr uint64_t GO_WIDTH = 40u;
             static constexpr uint64_t UP_WIDTH = 40u;
             static constexpr uint64_t LIST_TOP = 104u;
-            static constexpr uint64_t LIST_HEIGHT = 368u;
+            static constexpr uint64_t LIST_HEIGHT = 410u;
             static constexpr uint64_t PLACE_WIDTH = 224u;
             static constexpr uint64_t PLACE_GAP = 16u;
-            static constexpr uint64_t FILENAME_TOP = 500u;
+            static constexpr uint64_t FILENAME_TOP = 542u;
             static constexpr uint64_t FILENAME_HEIGHT = 40u;
             static constexpr uint64_t ACTION_WIDTH = 128u;
             static constexpr uint64_t ACTION_TOP = (WINDOW_HEIGHT - CONTENT_MARGIN) - FILENAME_HEIGHT;
             static constexpr uint64_t ACTION_LEFT = (WINDOW_WIDTH - ((ACTION_WIDTH * 2u) + ACTION_GAP)) / 2u;
-            static constexpr uint64_t STATUS_TOP = 612u;
-            static constexpr uint64_t STATUS_HEIGHT = 28u;
             static constexpr uint64_t FIELD_LABEL_WIDTH = 192u;
             static constexpr uint64_t COLUMN_SCROLLBAR_RESERVE = 16u;
             static constexpr uint64_t ROW_HEIGHT = 40u;
@@ -80,10 +79,10 @@ namespace easyvrui
             std::shared_ptr<combobox> filter_combobox;
             std::vector<std::filesystem::path> place_path_list;
             std::shared_ptr<textbox> directory_textbox;
+            std::shared_ptr<file_address_bar> address_bar;
             std::shared_ptr<textbox> filename_textbox;
             std::shared_ptr<listview> place_listview;
             std::shared_ptr<listview> entry_listview;
-            std::shared_ptr<label> status_label;
             std::shared_ptr<button> button_back;
             std::shared_ptr<button> button_forward;
             std::shared_ptr<button> button_up;
@@ -97,7 +96,7 @@ namespace easyvrui
             void apply_loader_batch(const shell_file_batch_t &batch);
             void cancel_loading();
             void file_dialog_visible_changed();
-            void textbox_key_down(key_event_args_t &event, bool directory);
+            void filename_textbox_key_down(key_event_args_t &event);
             void filename_textbox_text_changed();
             void refresh_navigation_button();
             void navigate_history(std::size_t index);
@@ -120,7 +119,7 @@ namespace easyvrui
             void configure_multi_select(bool value);
             std::vector<std::filesystem::path> get_selected_file_list() const;
             file_dialog_window(const std::u32string &name, const std::u32string &title, const std::u32string &action_text);
-            void set_status_text(const std::u32string &value);
+            void show_dialog_error(const std::u32string &value);
             void confirm_file_choice();
             virtual void reset_file_choice();
             virtual std::filesystem::path prepare_file_path(const std::filesystem::path &value) const;
@@ -136,7 +135,6 @@ namespace easyvrui
             void set_filename(const std::u32string &value);
             void set_confirm_text(const std::u32string &value);
             const std::u32string &get_selected_path() const;
-            const std::u32string &get_status_text() const;
             bool get_loading() const;
             const std::vector<file_filter_t> &get_filter_list() const;
             void set_filter_list(const std::vector<file_filter_t> &value);

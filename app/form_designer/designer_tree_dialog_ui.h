@@ -13,7 +13,6 @@ class designer_tree_dialog_ui : public easyvrui::window
         std::shared_ptr<easyvrui::label> label_text;
         std::shared_ptr<easyvrui::textbox> textbox_text;
         std::shared_ptr<easyvrui::checkbox> checkbox_expanded;
-        std::shared_ptr<easyvrui::label> label_error;
         std::shared_ptr<easyvrui::button> button_left;
         std::shared_ptr<easyvrui::button> button_right;
         std::shared_ptr<easyvrui::button> button_up;

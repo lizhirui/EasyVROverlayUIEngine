@@ -10,6 +10,8 @@
 
 窗口、控件、事件、几何和应用接口位于`easyvrui`命名空间，包括`get_preferred_ui_language()`。`drawing_image`和`drawing_path`位于全局命名空间。
 
+Form Designer将窗体`settings`导出为`settings_ui.h`和`settings_ui.cpp`，界面类名为`settings_ui`。项目可同时生成用户类`settings`及其对应文件。窗体名称已有`_ui`后缀时，界面文件和类沿用单个后缀。
+
 使用C++20，将API头文件与同一构建版本的预编译`engine_interface`库组合使用。静态库调用方定义`ENGINE_INTERFACE_STATIC`；DLL调用方使用导入声明，并与DLL使用兼容的动态CRT。C++接口包含标准库字符串、容器和回调，调用程序应使用兼容的编译器、标准库、编译配置和ABI。具体应用负责关联头文件与静态库或动态库。
 
 声明中的`ENGINE_INTERFACE_API`是导出标记，以下签名省略该标记。头文件中为方便使用而引入的`using std::...`按标准库原义理解。
@@ -209,12 +211,18 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 |`std::shared_ptr<drawing_image> get_file_icon(const std::filesystem::path &path, uint32_t size = 48u, bool include_administrator_badge = true)`|返回指定大小的正方形图标。清单图标等比居中，普通文件使用Shell图标。`size`范围为1至256，读取不到清单图标时返回空指针，管理员盾牌可独立开关。|
 |`std::shared_ptr<drawing_image> get_default_file_icon(bool directory, bool drive, uint32_t size, bool administrator_badge = false)`|按文件、文件夹或驱动器类型返回Windows默认图标，可在回退图标上叠加盾牌。|
 |`bool get_file_icon_badge(const std::filesystem::path &path)`|返回该路径的图标是否应叠加管理员盾牌，供启动器绘制回退图标时使用。|
+|`bool get_has_individual_file_icon(const std::filesystem::path &path)`|按扩展名判断文件是否使用独立图标解析。|
+|`std::shared_ptr<drawing_image> get_system_file_icon(int32_t index, uint32_t size, bool administrator_badge = false)`|按Shell图像列表索引读取共享图标。索引可包含Shell叠加标志。|
+|`system_file_info_t get_system_file_info(const std::filesystem::path &path, bool directory, uint32_t size)`|按文件类型和目录标志获取共享图标及本地化类型名。|
+|`void refresh_system_icon_cache()`|刷新进程内的共享系统图标，供界面的手动刷新操作调用。|
 |`std::vector<application_snapshot_t> get_application_snapshot_list()`|查询引擎返回的本机已验证应用快照列表，含会话名称与窗口列表。|
 |`bool terminate_application(uint64_t session_id)`|结束目标会话对应的进程，返回引擎给出的操作结果。|
 |`bool close_application_window(uint64_t session_id, uint64_t window_id)`|请求目标会话正常关闭指定窗口，返回事件是否送达。|
 |`void request_application_snapshot_list(std::function<void(std::vector<application_snapshot_t>, std::exception_ptr)> completion)`|异步查询应用快照。|
 |`void request_terminate_application(uint64_t session_id, std::function<void(bool, std::exception_ptr)> completion)`|异步请求结束目标应用。|
 |`void request_close_application_window(uint64_t session_id, uint64_t window_id, std::function<void(bool, std::exception_ptr)> completion)`|异步请求正常关闭目标窗口。|
+
+系统图标按Shell图像索引、叠加索引、尺寸及盾牌状态缓存，有效期为60秒。独立的文件图标按文件大小和修改时间验证，应用清单引用的外部图标按相同方式验证。
 
 清单解析与启动都在SDK本地完成，因此程序与引擎可以位于不同机器。单实例由应用自身实现。实例协调由目标app使用进程实例锁等方式执行。应用列表与结束操作要求经验证的引擎本机会话；列表包含Desktop，过滤输入组件。Desktop和输入组件受结束操作保护。
 
@@ -518,6 +526,7 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |`tree_node_event_args_t`|`tree_node *node = nullptr`|操作的树节点。取消选择时`node`为空。|
 |`render_error_event_args_t`|`std::string message`|渲染异常的消息。|
 |`controller_event_args_t`|`std::u32string hand`、`bool trigger = false`、`bool grip = false`、`uint8_t joystick_x = 128u`、`uint8_t joystick_y = 128u`、`bool joystick_pressed = false`、`bool primary = false`、`bool secondary = false`|手柄按键和摇杆状态。摇杆轴范围为0至255，`primary`为左手X或右手A，`secondary`为左手Y或右手B。|
+|`global_pointer_event_args_t`|`std::u32string hand`、`std::u32string button`、`uint64_t timestamp_ms = 0u`|全局手柄按键边沿。`hand`为`left`或`right`，按键为`trigger`、`grip`、`joystick`、`primary`或`secondary`，时间为Unix毫秒。|
 |`control_input_event_args_t`|`control_input_type_t type = control_input_type_t::none`、`std::u32string hand`、`std::u32string key`、`std::u32string text`、`double left = 0.0`、`double top = 0.0`、`double x = 0.0`、`double y = 0.0`、`int64_t steps = 0`、`bool horizontal = false`、`bool shift = false`、`bool ctrl = false`、`bool alt = false`、`bool meta = false`、`bool captured = false`、`bool cancelled = false`、`bool handled = false`、`bool has_position = false`、`bool has_local_position = false`|派生控件的输入分派参数。通过`type`区分输入，按类型读取字段，设置`handled`可标记已消费。|
 
 `control_input_type_t`的取值为`none`、`click`、`focus_in`、`focus_out`、`pointer_enter`、`pointer_leave`、`pointer_move`、`pointer_down`、`pointer_up`、`scroll`、`key_down`、`key_up`、`text_input`、`controller_input`。
@@ -2065,6 +2074,8 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`event_container<event_args_t> on_scalable_changed`|物理缩放开关变化时触发。|
 |`event_container<event_args_t> on_load`|窗口首次显示加载时触发一次。|
 |`event_container<event_args_t> on_shown`|窗口显示时触发。|
+|`event_container<global_pointer_event_args_t> on_global_pointer_down`|任一手柄的按键按下时触发，隐藏及失焦窗口也接收。|
+|`event_container<global_pointer_event_args_t> on_global_pointer_up`|任一手柄的按键释放时触发，隐藏及失焦窗口也接收。|
 |`event_container<event_args_t> on_hidden`|窗口隐藏时触发。|
 |`event_container<cancel_event_args_t> on_closing`|普通关闭前触发。`event.cancel = true`可中止此次关闭。|
 |`event_container<event_args_t> on_closed`|窗口关闭完成时触发。|
@@ -2130,6 +2141,7 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`virtual double get_physical_height() const`|返回完整表面的高度，单位米。|
 |`~window() override`|析构对象，结束其资源或引用的生命周期。|
 |`virtual void show()`|显示窗口；首次显示触发load，显示状态变化触发shown。|
+|`void show_hidden()`|加载窗口并提交初始隐藏状态，首次加载触发load。随后调用`show()`即可显示。|
 |`virtual void hide()`|隐藏窗口并释放相关捕获、焦点和输入界面；保留控件对象供再次显示。|
 |`virtual bool close(bool force = false)`|请求关闭。成功时返回true。force=true时跳过关闭取消回调。|
 |`virtual void activate()`|激活本对象所属窗口；窗口重载激活自身。|
@@ -2935,6 +2947,8 @@ std::u32string messagebox(const std::u32string &message, const std::u32string &t
 
 `messagebox_button_t`保存name与text。标准重载返回`dialog_result_t`；自定义按钮重载返回所选按钮的name。
 
+`show_messagebox(message, title, icon, owner)`显示仅带确定按钮的模态消息框，调用立即返回。当owner暂时隐藏时，消息框在该窗口显示时打开。
+
 |枚举|成员及数值|
 |---|---|
 |`messagebox_icon_t`|`none=0`、`error=0x10`、`question=0x20`、`warning=0x30`、`information=0x40`|
@@ -2959,6 +2973,8 @@ std::optional<std::filesystem::path> file_save_dialog(const std::u32string &titl
 ```
 
 `initial_directory`为空时使用记忆目录。`initial_filename`用于预填文件名。打开后焦点位于文件名输入框，预填文件名的主名处于选中状态。筛选列表为空时采用默认筛选，`filter_index`从0开始。`file_filter_t`的`pattern_list`支持`*`和`?`。`confirm_text`为空时使用本地化确认按钮。目录和筛选回调在UI线程收到初始值及后续变化。
+
+地址栏默认显示可点击的目录层级。点击`>`打开子目录菜单，点击`<<`查看折叠的上级目录。点击地址栏空白处、按`Alt+D`或`Ctrl+L`可编辑完整路径，编辑开始时全选路径。按`Enter`导航，按`Esc`或移开焦点可返回当前目录的层级显示。
 
 打开返回所选路径列表，取消返回空列表。启用`multi_select`可以选择多个文件。保存返回目标路径，取消返回`std::nullopt`。`default_extension`为空时按当前筛选推导，`confirm_overwrite`控制覆盖确认。
 

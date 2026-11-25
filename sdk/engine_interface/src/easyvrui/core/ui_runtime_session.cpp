@@ -750,6 +750,35 @@ namespace easyvrui
             return;
         }
 
+        if((type == event_type_key_t::global_pointer_down) || (type == event_type_key_t::global_pointer_up))
+        {
+            global_pointer_event_args_t event;
+            event.hand = convert_str_to_u32str(message.at(get_common_key(common_key_t::hand)).get<string>());
+            event.button = convert_str_to_u32str(message.at(get_common_key(common_key_t::button)).get<string>());
+            event.timestamp_ms = message.at(get_common_key(common_key_t::timestamp_ms)).get<uint64_t>();
+            vector<uint64_t> target_list;
+
+            for(const auto &[id, item] : object_map)
+            {
+                if(dynamic_cast<window *>(item.get()) != nullptr)
+                {
+                    target_list.push_back(id);
+                }
+            }
+
+            for(uint64_t id : target_list)
+            {
+                if(auto target = get_window_by_id(id); (target && !target->get_disposed()) && !target->get_closed())
+                {
+                    auto value = event;
+                    auto &handler = ((*type) == event_type_key_t::global_pointer_down) ? target->on_global_pointer_down : target->on_global_pointer_up;
+                    handler.call(*target, value);
+                }
+            }
+
+            return;
+        }
+
         if(type == event_type_key_t::tracking)
         {
             auto decode_pose = [](const json &value)

@@ -41,6 +41,7 @@ struct screen_helper_request_t
     uint32_t reserved = 0u;
     uint64_t screen_id = 0u;
     uint64_t generation = 0u;
+    uint64_t shape_revision = 0u;
 };
 
 struct screen_helper_keyboard_t
@@ -79,6 +80,18 @@ struct screen_helper_frame_t
     uint64_t shared_handle = 0u;
     int32_t error_code = 0;
     uint32_t available = 0u;
+    uint32_t rotation = 1u;
+    uint32_t cursor_visible = 0u;
+    uint32_t cursor_embedded = 0u;
+    int64_t cursor_x = 0;
+    int64_t cursor_y = 0;
+    uint64_t shape_revision = 0u;
+    int32_t hotspot_x = 0;
+    int32_t hotspot_y = 0;
+    uint32_t shape_width = 0u;
+    uint32_t shape_height = 0u;
+    uint32_t shape_type = 0u;
+    uint32_t shape_byte_count = 0u;
 };
 
 struct screen_helper_keyboard_sync_request_t

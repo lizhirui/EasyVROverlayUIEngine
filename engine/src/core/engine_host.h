@@ -72,7 +72,6 @@ class engine_host
         std::optional<int32_t> graphics_adapter;
         std::filesystem::path action_manifest;
         std::chrono::steady_clock::time_point next_steamvr_attempt;
-        std::chrono::steady_clock::time_point next_steamvr_health_check;
         unique_ptr<vr_screenshot> screenshot;
         unique_ptr<clipboard_image_writer> screenshot_clipboard;
         bool screenshot_requested = false;

@@ -38,8 +38,12 @@ class overlay_manager
         static constexpr double POINTER_VERTICAL_OFFSET = -0.065;
         static constexpr uint32_t WINDOW_SORT_ORDER = 0u;
         static constexpr uint32_t LASER_SORT_ORDER = std::numeric_limits<uint32_t>::max();
-        static constexpr double BEAM_ORIGIN_OFFSET = -0.070;
         static constexpr double BEAM_TARGET_OFFSET = 0.002;
+        static constexpr size_t DOT_TEXTURE_EDGE = 64u;
+        static constexpr double DOT_SURFACE_OFFSET = 0.0015;
+        static constexpr double DOT_WIDTH_PER_METER = 0.006;
+        static constexpr double DOT_MINIMUM_WIDTH = 0.004;
+        static constexpr double DOT_MAXIMUM_WIDTH = 0.011;
         static constexpr double MINIMUM_BEAM_LENGTH = 0.020;
         static constexpr double BEAM_THICKNESS_SCALE = 16.0;
         static constexpr double BEAM_BASE_THICKNESS = 0.010;
@@ -47,12 +51,14 @@ class overlay_manager
         static constexpr double MAXIMUM_BEAM_ASPECT = 100.0;
         static constexpr double BEAM_NORMAL_AXIS_THRESHOLD = 0.9;
         static constexpr double MAXIMUM_BACK_SAG_ERROR_METERS = 0.001;
-        static constexpr uint32_t RESERVED_FRONT_AND_LASER_OVERLAY_COUNT = 3u;
+        static constexpr uint32_t RESERVED_FRONT_AND_LASER_OVERLAY_COUNT = 5u;
         inline static const u32string LEFT_HAND = U"left";
         inline static const u32string RIGHT_HAND = U"right";
         inline static const u32string HEAD_FRAME = U"head";
         static constexpr char OVERLAY_PREFIX[] = "com.easyvrui.service.";
         static constexpr char LASER_OVERLAY_SEGMENT[] = ".laser.";
+        static constexpr char DOT_OVERLAY_SEGMENT[] = ".laser_dot.";
+        static constexpr char DOT_OVERLAY_TITLE[] = "EasyVRUI laser contact";
         static constexpr char WINDOW_OVERLAY_SEGMENT[] = ".window.";
         static constexpr char BACK_OVERLAY_SUFFIX[] = ".back";
         static constexpr char LASER_OVERLAY_TITLE[] = "EasyVRUI laser";
@@ -83,6 +89,7 @@ class overlay_manager
         steamvr_input &input;
         graphics_renderer &graphics;
         shared_ptr<void> beam_texture;
+        shared_ptr<void> dot_texture;
         string prefix;
         bool handles_abandoned = false;
 
@@ -92,6 +99,7 @@ class overlay_manager
         void get_tracking(service_runtime &runtime);
         void render_window_list(service_runtime &runtime, const service_frame_t &frame);
         void render_beam(const u32string &hand, const service_frame_t &frame);
+        void render_dot(const u32string &hand, const service_frame_t &frame);
         void render_beam_list(const service_frame_t &frame);
 
     public:

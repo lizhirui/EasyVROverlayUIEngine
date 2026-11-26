@@ -4,9 +4,12 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class service_runtime;
@@ -21,6 +24,9 @@ class desktop_application
         std::vector<std::u32string> argument_list;
         bool run_as_administrator = false;
         std::unique_ptr<process_watch> process;
+        std::future<std::unique_ptr<process_watch>> process_launch;
+        std::unordered_map<uint64_t, process_identity_t> launch_session_map;
+        std::unordered_set<uint64_t> session_set;
         uint64_t session = 0u;
         uint64_t command_window = 0u;
         bool pending = false;
@@ -30,6 +36,7 @@ class desktop_application
 
         static std::chrono::steady_clock::time_point get_start_deadline(std::chrono::steady_clock::time_point now);
         void clear_request();
+        void finish_launch();
         std::shared_ptr<window_surface_t> find_surface(const service_runtime &runtime) const;
         bool has_tracking(const service_runtime &runtime, const window_surface_t &surface) const;
         void send_visibility(service_runtime &runtime, const window_surface_t &surface);

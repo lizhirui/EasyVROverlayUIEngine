@@ -43,7 +43,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API json request(json message, std::chrono::milliseconds timeout = std::chrono::seconds(15));
             ENGINE_INTERFACE_API uint64_t send(json message, std::function<void(const json &)> completion = {});
             ENGINE_INTERFACE_API void post(std::function<void()> callback);
-            ENGINE_INTERFACE_API std::function<void(std::function<void()>)> get_dispatcher() const;
+            ENGINE_INTERFACE_API std::function<void(std::function<void()>)> get_dispatcher(bool preserve_on_close = false) const;
             ENGINE_INTERFACE_API void pump();
             ENGINE_INTERFACE_API void wait_until(std::optional<std::chrono::steady_clock::time_point> deadline = std::nullopt);
     };

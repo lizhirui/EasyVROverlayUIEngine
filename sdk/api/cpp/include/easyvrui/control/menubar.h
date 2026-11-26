@@ -70,6 +70,9 @@ namespace easyvrui
             double get_text_width(const std::u32string &text) const;
             std::shared_ptr<const layout_t> get_layout() const;
             layout_t calculate_layout(const render_rectangle_t &body, const render_rectangle_t &rectangle) const;
+            const menu_container *get_scroll_container(double left, double top) const;
+            bool can_scroll_item_list(double left, double top, double direction) const;
+            void scroll_item_list(double left, double top, int32_t step);
             bool begin_menu();
             void select_item(menuitem &item);
             void open_item(menuitem &item, bool select_first);

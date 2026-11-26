@@ -129,7 +129,7 @@ class python_menubar_trampoline : public python_menu_container_trampoline<base_t
 
         bool get_is_submenu_open(const easyvrui::menuitem &item) const override
         {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_is_submenu_open");
+            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "is_submenu_open");
             const auto &python_override_callback = python_override_guard.get_callback();
 
             if(python_override_callback)
@@ -197,7 +197,7 @@ class python_menubar_trampoline : public python_menu_container_trampoline<base_t
 
         void open() override
         {
-            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "open");
+            auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "open_menu");
             const auto &python_override_callback = python_override_guard.get_callback();
 
             if(python_override_callback)

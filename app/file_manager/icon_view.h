@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <map>
 #include <optional>
@@ -42,6 +43,7 @@ struct icon_view_item_t
     uint64_t free_byte_count = 0u;
     bool capacity_available = false;
     bool drive = false;
+    std::filesystem::path path;
 };
 
 struct icon_view_item_event_args_t

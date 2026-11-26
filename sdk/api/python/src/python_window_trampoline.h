@@ -118,7 +118,7 @@ class python_window_trampoline : public python_container_trampoline<base_type>
 
         void render_window_frame(easyvrui::render_context &context, bool spatial_handle) const override
         {
-            if(!this->invoke_render("render_window_frame", context, this->convert_override_argument(spatial_handle)))
+            if(!this->invoke_render("render_window_frame", context, spatial_handle))
             {
                 base_type::render_window_frame(context, spatial_handle);
             }
@@ -160,6 +160,11 @@ class python_window_trampoline : public python_container_trampoline<base_type>
 
     public:
         using python_container_trampoline<base_type>::python_container_trampoline;
+
+        const std::shared_ptr<easyvrui::menubar> &get_retained_menu_override() const
+        {
+            return get_menu_override_value;
+        }
 
         const std::shared_ptr<easyvrui::menubar> &get_menu() const override
         {
@@ -1025,6 +1030,11 @@ class python_window_trampoline : public python_container_trampoline<base_type>
         easyvrui::render_rectangle_t call_base_get_menu_rectangle() const
         {
             return base_type::get_menu_rectangle();
+        }
+
+        easyvrui::render_rectangle_t call_base_get_client_rectangle() const
+        {
+            return base_type::get_client_rectangle();
         }
 
         void call_base_render_window_frame(easyvrui::render_context &context, bool spatial_handle) const

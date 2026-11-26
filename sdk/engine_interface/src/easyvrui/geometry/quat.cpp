@@ -35,8 +35,18 @@ namespace easyvrui
     vec3_t quat_t::rotate(vec3_t v) const
     {
         auto q = get_normalized();
+        double maximum = max({abs(v.x), abs(v.y), abs(v.z)});
+        // Each Hamilton product component can sum four terms.
+        constexpr double SAFE_COMPONENT_LIMIT = numeric_limits<double>::max() / 4.0;
+        double scale = (isfinite(maximum) && (maximum > SAFE_COMPONENT_LIMIT)) ? maximum : 1.0;
+
+        if(scale != 1.0)
+        {
+            v = {v.x / scale, v.y / scale, v.z / scale};
+        }
+
         auto result = (q * quat_t{v.x, v.y, v.z, 0.0}) * q.get_inverse();
-        return {result.x, result.y, result.z};
+        return {result.x * scale, result.y * scale, result.z * scale};
     }
 
     quat_t quat_t::get_axis(vec3_t v, double angle)
@@ -107,6 +117,9 @@ namespace easyvrui
 
     quat_t quat_t::blend(quat_t a, quat_t b, double t)
     {
+        a = a.get_normalized();
+        b = b.get_normalized();
+
         if(((((a.x * b.x) + (a.y * b.y)) + (a.z * b.z)) + (a.w * b.w)) < 0.0)
         {
             b = {-b.x, -b.y, -b.z, -b.w};

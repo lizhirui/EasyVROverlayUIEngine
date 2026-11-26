@@ -16,6 +16,8 @@ struct screen_input_setting_t;
 class screen_toolbar_window : public screen_toolbar_ui
 {
     private:
+        class hover_target;
+
         struct control_geometry_t
         {
             easyvrui::text_control *item;
@@ -30,6 +32,8 @@ class screen_toolbar_window : public screen_toolbar_ui
         static constexpr uint64_t MAXIMUM_TEXTURE_WIDTH = 3840u;
         std::shared_ptr<screen_toolbar_icon_button> pin_button;
         std::shared_ptr<screen_toolbar_icon_button> power_button;
+        std::shared_ptr<hover_target> virtual_keyboard_hover;
+        std::shared_ptr<hover_target> ime_hover;
         easyvrui::rectangle_t base_panel_rectangle;
         easyvrui::rectangle_t base_window_rectangle;
         std::vector<control_geometry_t> geometry_list;

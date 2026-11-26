@@ -34,6 +34,16 @@ class python_screen_trampoline : public python_control_trampoline<base_type>
     public:
         using python_control_trampoline<base_type>::python_control_trampoline;
 
+        double get_capture_frame_rate() const override
+        {
+            PYBIND11_OVERRIDE(double, base_type, get_capture_frame_rate);
+        }
+
+        double get_render_frame_rate() const override
+        {
+            PYBIND11_OVERRIDE(double, base_type, get_render_frame_rate);
+        }
+
         uint64_t get_screen_id() const override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_screen_id");

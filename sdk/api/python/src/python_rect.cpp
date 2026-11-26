@@ -1,5 +1,6 @@
 #include "python_rect.h"
 #include "python_error.h"
+#include "_internal/binding_support.h"
 #include "easyvrui/control/control.h"
 #include <Python.h>
 #include <pybind11/pybind11.h>
@@ -12,22 +13,18 @@ python_rect::python_rect(const easyvrui::rectangle_t &value) : value(value)
 {
 }
 
-python_rect::python_rect(const shared_ptr<easyvrui::control> &owner) : owner(owner), attached(true)
+python_rect::python_rect(easyvrui::control &owner) : owner(&owner), lifetime(easyvrui::binding_support::get_control_dispatch_token(owner))
 {
-    if(owner == nullptr)
-    {
-        python_error::raise_error(pybind11::handle(PyExc_ValueError), "control_required");
-    }
 }
 
 easyvrui::rectangle_t python_rect::get_value() const
 {
-    if(!attached)
+    if(owner == nullptr)
     {
         return value;
     }
 
-    if((owner != nullptr) && (!owner->get_disposed()))
+    if(!lifetime.expired())
     {
         return owner->get_rect();
     }
@@ -37,13 +34,13 @@ easyvrui::rectangle_t python_rect::get_value() const
 
 void python_rect::set_value(const easyvrui::rectangle_t &next)
 {
-    if(!attached)
+    if(owner == nullptr)
     {
         value = next;
         return;
     }
 
-    if((owner != nullptr) && (!owner->get_disposed()))
+    if(!lifetime.expired())
     {
         owner->set_rect(next);
         return;
@@ -102,5 +99,5 @@ void python_rect::set_height(uint64_t size)
 
 bool python_rect::refers_to(const easyvrui::control &item) const
 {
-    return attached && (owner.get() == &item);
+    return (owner == &item) && !lifetime.expired();
 }

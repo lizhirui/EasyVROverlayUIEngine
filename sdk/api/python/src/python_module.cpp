@@ -171,27 +171,18 @@ void python_module::set_application_name(const string &application_name)
 
 void python_module::run_application(const string &application_name)
 {
-    constexpr uint64_t SIGNAL_CHECK_INTERVAL_MILLISECOND = 100u;
-    set_application_name(application_name);
+    auto name = pybind11::str(application_name).cast<u32string>();
+    pybind11::gil_scoped_release release;
 
-    for(;;)
+    easyvrui::binding_support::run_application(name, []()
     {
+        pybind11::gil_scoped_acquire acquire;
+
         if(PyErr_CheckSignals() != 0)
         {
             throw pybind11::error_already_set();
         }
-
-        bool running;
-        {
-            pybind11::gil_scoped_release release;
-            running = easyvrui::pump(SIGNAL_CHECK_INTERVAL_MILLISECOND);
-        }
-
-        if(!running)
-        {
-            return;
-        }
-    }
+    });
 }
 
 void python_module::shutdown_application()
@@ -256,6 +247,13 @@ void python_module::bind_module(pybind11::module_ &module)
     module.def("open_system_path", &easyvrui::open_system_path, pybind11::arg("path"), pybind11::arg("run_as_administrator") = false);
     module.def("get_system_path_requires_administrator", &easyvrui::get_system_path_requires_administrator, pybind11::arg("path"));
     module.def("get_file_icon", &easyvrui::get_file_icon, pybind11::arg("path"), pybind11::arg("size") = 48u, pybind11::arg("include_administrator_badge") = true);
+    module.def("get_default_file_icon", &easyvrui::get_default_file_icon, pybind11::arg("directory"), pybind11::arg("drive"), pybind11::arg("size"), pybind11::arg("administrator_badge") = false);
+    module.def("get_file_icon_badge", &easyvrui::get_file_icon_badge, pybind11::arg("path"));
+    module.def("get_has_individual_file_icon", &easyvrui::get_has_individual_file_icon, pybind11::arg("path"));
+    module.def("get_system_file_icon", &easyvrui::get_system_file_icon, pybind11::arg("index"), pybind11::arg("size"), pybind11::arg("administrator_badge") = false);
+    pybind11::class_<easyvrui::system_file_info_t>(module, "system_file_info").def_readonly("type_name", &easyvrui::system_file_info_t::type_name).def_readonly("icon", &easyvrui::system_file_info_t::icon);
+    module.def("get_system_file_info", &easyvrui::get_system_file_info, pybind11::arg("path"), pybind11::arg("directory"), pybind11::arg("size"));
+    module.def("refresh_system_icon_cache", &easyvrui::refresh_system_icon_cache);
 
     module.def("launch_application", [](const filesystem::path &manifest_path, pybind11::object extra_argument_list, bool run_as_administrator)
     {
@@ -293,7 +291,7 @@ void python_module::bind_module(pybind11::module_ &module)
 
     module.def("run", &run_application, pybind11::arg("application_name"));
     module.def("set_application_name", &set_application_name, pybind11::arg("application_name"));
-    module.def("pump", &easyvrui::pump, pybind11::arg("timeout_millisecond") = uint64_t{0u});
+    module.def("pump", &easyvrui::pump, pybind11::arg("timeout_millisecond") = uint64_t{0u}, pybind11::call_guard<pybind11::gil_scoped_release>());
 
     module.def("show_input_ui", [](easyvrui::window &item, pybind11::object rectangle, pybind11::object completion)
     {

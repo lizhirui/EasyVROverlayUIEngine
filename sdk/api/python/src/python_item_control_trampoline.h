@@ -110,7 +110,7 @@ class python_item_control_trampoline : public python_selection_trampoline<base_t
 
         void render_item_list(easyvrui::render_context &context, const easyvrui::render_rectangle_t &rectangle) const override
         {
-            if(!this->invoke_render("render_item_list", context, this->convert_override_argument(rectangle)))
+            if(!this->invoke_render("render_item_list", context, rectangle))
             {
                 base_type::render_item_list(context, rectangle);
             }

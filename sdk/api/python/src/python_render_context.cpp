@@ -215,11 +215,11 @@ void python_render_context::bind_type(pybind11::module_ &module)
     },
     pybind11::arg("image"), pybind11::arg("rectangle"), pybind11::arg("opacity") = 1.0)
 
-    .def("draw_screen", [](python_render_context &self, uint64_t screen_id, pybind11::object rectangle)
+    .def("draw_screen", [](python_render_context &self, uint64_t screen_id, pybind11::object rectangle, bool accept_pointer)
     {
-        self.get_context().draw_screen(screen_id, get_rectangle_value(rectangle));
+        self.get_context().draw_screen(screen_id, get_rectangle_value(rectangle), accept_pointer);
     },
-    pybind11::arg("screen_id"), pybind11::arg("rectangle"))
+    pybind11::arg("screen_id"), pybind11::arg("rectangle"), pybind11::arg("accept_pointer").noconvert() = false)
 
     .def("fill_path", [](python_render_context &self, const drawing_path &path, uint32_t color)
     {

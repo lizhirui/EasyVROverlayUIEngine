@@ -32,11 +32,11 @@ double screen_application::get_curvature_limit(double width)
 
 void screen_application::apply_window_pose(screen_window &item, const screen_window_pose_t &pose)
 {
-    item.set_curvature(0.0);
+    item.set_layout_curvature(0.0);
     item.set_physical_scale(pose.physical_scale);
     item.set_position(pose.position);
     item.set_rotation(pose.rotation);
-    item.set_curvature(clamp(pose.curvature, 0.0, get_curvature_limit(item.get_physical_width())));
+    item.set_layout_curvature(clamp(pose.curvature, 0.0, get_curvature_limit(item.get_physical_width())));
 }
 
 void screen_application::apply_input_setting(screen_window &item, const screen_input_setting_t &setting)
@@ -72,7 +72,7 @@ void screen_application::show_error(const u32string &message, screen_window *own
     }
     else
     {
-        messagebox(message, title, messagebox_button_set_t::ok, messagebox_icon_t::error);
+        show_native_messagebox(screen_support::convert_u32str_to_str(message));
     }
 }
 
@@ -136,10 +136,15 @@ void screen_application::configure_toolbar()
         exit_requested = true;
     };
 
+    toolbar->on_closed.add([this](control_base &, const event_args_t &)
+    {
+        exit_requested = true;
+    });
+
     toolbar->show_hidden();
 }
 
-void screen_application::bind_window(const shared_ptr<screen_window> &item, const u32string &key)
+void screen_application::bind_window(const shared_ptr<screen_window> &item)
 {
     item->set_icon(icon);
     weak_ptr<screen_window> weak = item;
@@ -152,10 +157,18 @@ void screen_application::bind_window(const shared_ptr<screen_window> &item, cons
         }
     };
 
-    item->save_transform = [this, key](screen_window &source)
+    item->save_transform = [this](screen_window &source)
     {
-        configuration.set_monitor_pose(key, source.get_position(), source.get_rotation(), source.get_physical_scale(), source.get_curvature());
-        schedule_save();
+        auto selected = ranges::find_if(window_map, [&source](const auto &entry)
+        {
+            return entry.second.get() == &source;
+        });
+
+        if(selected != window_map.end())
+        {
+            configuration.set_monitor_pose(selected->first, source.get_position(), source.get_rotation(), source.get_physical_scale(), source.get_curvature());
+            schedule_save();
+        }
 
         if(target.get() == &source)
         {
@@ -296,6 +309,48 @@ void screen_application::position_toolbar(bool refresh_density)
     auto center = target->get_position() + orientation.rotate({width * 0.5, height * -0.5, 0.0});
     auto pose = screen_layout::get_toolbar_pose(center, target->get_rotation(), screen_scale, screen_height, toolbar->get_rect().height, toolbar_scale);
 
+    auto get_occlusion = [this](const vec3_t &destination)
+    {
+        double fraction = 1.0;
+
+        for(const auto &[key, item] : window_map)
+        {
+            if((item != target) && (!item->get_closed() && item->get_visible()))
+            {
+                auto rotation = quat_t::create_from_euler(item->get_rotation());
+                double item_width = item->get_physical_width();
+                double item_height = item->get_physical_height();
+                auto item_center = item->get_position() + rotation.rotate({item_width * 0.5, item_height * -0.5, 0.0});
+                auto hit = screen_layout::get_surface_hit_fraction({item_center, rotation}, item_width, item_height, item->get_curvature(), layout_origin.position, destination);
+
+                if(hit)
+                {
+                    fraction = min(fraction, *hit);
+                }
+            }
+        }
+
+        return fraction;
+    };
+
+    double obstruction = get_occlusion(pose.position);
+
+    if(obstruction < 1.0)
+    {
+        auto below = center - (pose.position - center);
+
+        if(get_occlusion(below) == 1.0)
+        {
+            pose.position = below;
+        }
+        else
+        {
+            static constexpr double OCCLUSION_CLEARANCE = 0.025;
+            auto ray = pose.position - layout_origin.position;
+            pose.position = layout_origin.position + (ray * max(0.0, obstruction - (OCCLUSION_CLEARANCE / ray.get_length())));
+        }
+    }
+
     if(toolbar->get_physical_scale() != toolbar_scale)
     {
         toolbar->set_curvature(0.0);
@@ -317,8 +372,28 @@ void screen_application::sync_display(vector<display_monitor_t> candidate_list)
     {
         if(display.monitor_key.starts_with(DEVICE_NAME_PREFIX))
         {
+            auto device_prefix = display.monitor_key + U":";
             auto resolution = to_string(display.width) + ("x" + to_string(display.height));
-            display.monitor_key += U":" + screen_support::convert_str_to_u32str(resolution);
+            display.monitor_key = device_prefix + screen_support::convert_str_to_u32str(resolution);
+
+            if(!window_map.contains(display.monitor_key))
+            {
+                auto previous = ranges::find_if(monitor_list, [&device_prefix](const display_monitor_t &item)
+                {
+                    return item.monitor_key.starts_with(device_prefix);
+                });
+
+                if(previous != monitor_list.end())
+                {
+                    auto entry = window_map.extract(previous->monitor_key);
+
+                    if(!entry.empty())
+                    {
+                        entry.key() = display.monitor_key;
+                        window_map.insert(move(entry));
+                    }
+                }
+            }
         }
     }
 
@@ -382,37 +457,47 @@ void screen_application::sync_display(vector<display_monitor_t> candidate_list)
 
         if(resized)
         {
-            item->set_curvature(0.0);
+            item->set_layout_curvature(0.0);
         }
 
         auto size = screen_layout::get_window_size(display.width, display.height);
         item->set_title(language.get_text(U"title") + (U" · " + display.display_name));
         item->bind_display(display.screen_id, display.width, display.height, size.width, size.height);
 
-        if(!setting.has_pose)
+        if(!added && resized)
+        {
+            auto rectangle = item->get_absolute_rectangle();
+            double scale = (previous_width / static_cast<double>(rectangle.width)) * render_style::LOGICAL_PIXELS_PER_METER;
+            double next_height = (static_cast<double>(rectangle.height) / static_cast<double>(rectangle.width)) * previous_width;
+            auto orientation = quat_t::create_from_euler(item->get_rotation());
+            auto position = item->get_position() + orientation.rotate({0.0, (next_height - previous_height) * 0.5, 0.0});
+            apply_window_pose(*item, {position, item->get_rotation(), scale, previous_curvature});
+            configuration.set_monitor_pose(display.monitor_key, item->get_position(), item->get_rotation(), item->get_physical_scale(), item->get_curvature());
+            schedule_save();
+        }
+        else if(!setting.has_pose)
         {
             apply_window_pose(*item, get_anchored_pose(pose->second));
         }
         else if(added)
         {
-            apply_window_pose(*item, {setting.position, setting.rotation, setting.physical_scale, setting.curvature});
-        }
-        else if(resized)
-        {
-            double ratio = previous_width / item->get_physical_width();
-            double adjusted_scale = item->get_physical_scale() * ratio;
-            double next_height = item->get_physical_height() * ratio;
-            auto orientation = quat_t::create_from_euler(item->get_rotation());
-            auto position = item->get_position() + orientation.rotate({0.0, (next_height - previous_height) * 0.5, 0.0});
-            apply_window_pose(*item, {position, item->get_rotation(), adjusted_scale, previous_curvature});
-            configuration.set_monitor_pose(display.monitor_key, item->get_position(), item->get_rotation(), item->get_physical_scale(), item->get_curvature());
-            schedule_save();
+            try
+            {
+                apply_window_pose(*item, {setting.position, setting.rotation, setting.physical_scale, setting.curvature});
+            }
+            catch(const exception &error)
+            {
+                apply_window_pose(*item, get_anchored_pose(pose->second));
+                configuration.reset_monitor_pose(display.monitor_key);
+                schedule_save();
+                pending_configuration_error += ((display.display_name + U"\n") + get_user_error_message(error)) + U"\n";
+            }
         }
 
         if(added)
         {
             apply_input_setting(*item, configuration.get_input_setting());
-            bind_window(item, display.monitor_key);
+            bind_window(item);
             item->show();
             window_map.emplace(display.monitor_key, item);
         }
@@ -443,6 +528,11 @@ void screen_application::poll_display(chrono::steady_clock::time_point now)
         {
             sync_display(display_query.get());
             display_error_reported = false;
+
+            if(!pending_configuration_error.empty())
+            {
+                show_error(exchange(pending_configuration_error, {}));
+            }
         }
         catch(const exception &error)
         {
@@ -468,12 +558,21 @@ void screen_application::schedule_save()
 
 void screen_application::save_configuration()
 {
-    save_after.reset();
-
-    if(!configuration.save())
+    if(configuration.save())
     {
-        const error_diagnostic diagnostic(source_location::current(), "configuration.save()");
-        show_native_messagebox(diagnostic.get_message("operation_failed", "EasyVRScreen configuration could not be saved"));
+        save_after.reset();
+        save_error_reported = false;
+    }
+    else
+    {
+        save_after = chrono::steady_clock::now() + DISPLAY_POLL_INTERVAL;
+
+        if(!save_error_reported)
+        {
+            save_error_reported = true;
+            const error_diagnostic DIAGNOSTIC(source_location::current(), "configuration.save()");
+            show_native_messagebox(DIAGNOSTIC.get_message("operation_failed", "EasyVRScreen configuration could not be saved"));
+        }
     }
 }
 
@@ -482,7 +581,7 @@ void screen_application::reset_window(screen_window &item, const u32string &key)
     update_layout_origin();
     auto pose_map = screen_layout::get_default_pose_map(monitor_list);
     auto size = screen_layout::get_window_size(item.get_display_width(), item.get_display_height());
-    item.set_curvature(0.0);
+    item.set_layout_curvature(0.0);
     item.set_size(size.width, size.height);
     apply_window_pose(item, get_anchored_pose(pose_map.at(key)));
     configuration.reset_monitor_pose(key);
@@ -493,18 +592,38 @@ void screen_application::reset_window(screen_window &item, const u32string &key)
 void screen_application::run()
 {
     auto manifest = read_application_entry(get_application_directory() / "easyvrscreen.easyvrui");
-    icon = drawing_image::load_memory(manifest.icon_data);
+
+    if(!manifest.icon_data.empty())
+    {
+        icon = drawing_image::load_memory(manifest.icon_data);
+    }
+    else if(!manifest.icon_path.empty())
+    {
+        icon = drawing_image::load_file(manifest.icon_path);
+    }
+
     bool load_failed = configuration_path.empty() || (filesystem::exists(configuration_path) && !configuration.load());
     configure_toolbar();
+
+    for(const auto &key : configuration.get_invalid_monitor_key_list())
+    {
+        const error_diagnostic DIAGNOSTIC(source_location::current(), "saved monitor pose is valid");
+        pending_configuration_error += (screen_support::convert_str_to_u32str(DIAGNOSTIC.get_message("operation_failed")) + (U"\n" + key)) + U"\n";
+    }
 
     if(load_failed)
     {
         const error_diagnostic DIAGNOSTIC(source_location::current(), "configuration.load()");
-        show_error(screen_support::convert_str_to_u32str(DIAGNOSTIC.get_message("operation_failed", "EasyVRScreen configuration could not be loaded")));
+        pending_configuration_error += screen_support::convert_str_to_u32str(DIAGNOSTIC.get_message("operation_failed", "EasyVRScreen configuration could not be loaded"));
     }
 
     while(!exit_requested && pump(PUMP_TIMEOUT_MILLISECOND))
     {
+        if(exit_requested)
+        {
+            break;
+        }
+
         auto now = chrono::steady_clock::now();
         anchor_layout();
         poll_display(now);
@@ -535,5 +654,8 @@ void screen_application::run()
         item->close(true);
     }
 
-    toolbar->close(true);
+    if(!toolbar->get_closed())
+    {
+        toolbar->close(true);
+    }
 }

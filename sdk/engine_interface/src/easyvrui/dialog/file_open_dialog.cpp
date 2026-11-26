@@ -21,6 +21,13 @@ namespace easyvrui
             return {};
         }
 
-        return dialog->get_selected_path_list();
+        const auto &path_list = dialog->get_selected_path_list();
+
+        if(!path_list.empty())
+        {
+            dialog_context::remember_directory(path_list.front().parent_path());
+        }
+
+        return path_list;
     }
 }

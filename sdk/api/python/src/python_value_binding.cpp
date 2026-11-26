@@ -27,7 +27,27 @@ uint64_t python_value_binding::get_unsigned_integer(py::handle value, const char
         python_error::raise_error(py::handle(PyExc_TypeError), "unsigned_integer_required", {name});
     }
 
-    return value.cast<uint64_t>();
+    auto number = static_cast<uint64_t>(PyLong_AsUnsignedLongLong(value.ptr()));
+
+    if(PyErr_Occurred())
+    {
+        PyErr_Clear();
+        python_error::raise_error(py::handle(PyExc_OverflowError), "unsigned_integer_required", {name});
+    }
+
+    return number;
+}
+
+uint32_t python_value_binding::get_color_integer(py::handle value, const char *name)
+{
+    uint64_t number = get_unsigned_integer(value, name);
+
+    if(number > static_cast<uint64_t>(numeric_limits<uint32_t>::max()))
+    {
+        python_error::raise_error(py::handle(PyExc_OverflowError), "unsigned_integer_required", {name});
+    }
+
+    return static_cast<uint32_t>(number);
 }
 
 bool python_value_binding::get_boolean(py::handle value)
@@ -47,12 +67,7 @@ easyvrui::color_t python_value_binding::parse_color(py::handle value)
         return py::cast<easyvrui::color_t>(value);
     }
 
-    if((!py::isinstance<py::int_>(value)) || py::isinstance<py::bool_>(value))
-    {
-        python_error::raise_error(py::handle(PyExc_TypeError), "unsigned_integer_required", {"color"});
-    }
-
-    return easyvrui::color_t(py::cast<uint32_t>(value));
+    return easyvrui::color_t(get_color_integer(value, "color"));
 }
 
 void python_value_binding::bind_type_list(py::module_ &module)
@@ -125,19 +140,30 @@ void python_value_binding::bind_type_list(py::module_ &module)
             cosine = -cosine;
         }
 
+        if(amount == 0.0)
+        {
+            return first;
+        }
+
+        if(amount == 1.0)
+        {
+            return second;
+        }
+
         double angle = acos(clamp(cosine, 0.0, 1.0));
         double denominator = sin(angle);
 
         if(denominator <= numeric_limits<double>::epsilon())
         {
-            return first;
+            return easyvrui::quat_t::blend(first, second, amount);
         }
 
         double a = sin((1.0 - amount) * angle) / denominator;
         double b = sin(amount * angle) / denominator;
         return easyvrui::quat_t{(a * first.x) + (b * second.x), (a * first.y) + (b * second.y), (a * first.z) + (b * second.z), (a * first.w) + (b * second.w)}.get_normalized();
     },
-    py::arg("target"), py::arg("amount"));
+    py::arg("target"), py::arg("amount"))
+    .def("blend", &easyvrui::quat_t::blend, py::arg("target"), py::arg("amount"));
     py::class_<easyvrui::pose_t>(module, "pose")
 
     .def(py::init([](const easyvrui::vec3_t &position, const easyvrui::quat_t &rotation)
@@ -232,7 +258,22 @@ void python_value_binding::bind_type_list(py::module_ &module)
     .def_readwrite("strikethrough", &easyvrui::rich_text_font_t::strikethrough)
     .def(py::self == py::self);
     py::class_<easyvrui::rich_text_t>(module, "rich_text").def(py::init<u32string, optional<uint32_t>, optional<uint32_t>, easyvrui::rich_text_font_t>(), py::arg("text") = U"", py::arg("foreground_color") = py::none(), py::arg("background_color") = py::none(), py::arg("font") = easyvrui::rich_text_font_t{}).def_readwrite("text", &easyvrui::rich_text_t::text).def_readwrite("foreground_color", &easyvrui::rich_text_t::foreground_color).def_readwrite("background_color", &easyvrui::rich_text_t::background_color).def_readwrite("font", &easyvrui::rich_text_t::font).def(py::self == py::self);
-    py::class_<python_rect>(module, "rect")
+    py::class_<python_rect>(module, "rect", py::dynamic_attr())
+
+    .def("__setattr__", [](py::object self, const py::str &name, py::object value)
+    {
+        string field = name.cast<string>();
+
+        if((Py_TYPE(self.ptr()) == reinterpret_cast<PyTypeObject *>(py::type::of<python_rect>().ptr())) && (((field != "left") && (field != "top")) && (((field != "width") && (field != "height")) && (field != "_native_rect_owner"))))
+        {
+            python_error::raise_error(py::handle(PyExc_AttributeError), "property_type_mismatch", {field});
+        }
+
+        if(PyObject_GenericSetAttr(self.ptr(), name.ptr(), value.ptr()) != 0)
+        {
+            throw py::error_already_set();
+        }
+    })
 
     .def(py::init([](py::handle left, py::handle top, py::handle width, py::handle height)
     {
@@ -274,24 +315,7 @@ void python_value_binding::bind_type_list(py::module_ &module)
 
     [](easyvrui::color_t &value, py::handle incoming)
     {
-        if(!py::isinstance<py::int_>(incoming) || py::isinstance<py::bool_>(incoming))
-        {
-            python_error::raise_error(py::handle(PyExc_TypeError), "unsigned_integer_required", {"color.value"});
-        }
-
-        uint64_t number = static_cast<uint64_t>(PyLong_AsUnsignedLongLong(incoming.ptr()));
-
-        if(PyErr_Occurred())
-        {
-            throw py::error_already_set();
-        }
-
-        if(number > static_cast<uint64_t>(numeric_limits<uint32_t>::max()))
-        {
-            python_error::raise_error(py::handle(PyExc_OverflowError), "unsigned_integer_required", {"color.value (uint32_t)"});
-        }
-
-        value.value = static_cast<uint32_t>(number);
+        value.value = get_color_integer(incoming, "color.value");
     })
 
     .def_property("r", [](const easyvrui::color_t &value)

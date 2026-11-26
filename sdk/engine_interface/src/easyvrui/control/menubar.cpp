@@ -315,7 +315,7 @@ namespace easyvrui
         double left = min(right, rectangle.left + TEXT_PADDING);
         auto header_list = get_visible_item_list(*this, false);
         auto first = first_visible_map.find(get_id());
-        size_t offset = (first == first_visible_map.end()) ? 0u : min(first->second, header_list.size());
+        size_t offset = ((first == first_visible_map.end()) || header_list.empty()) ? 0u : min(first->second, header_list.size() - size_t{1u});
 
         for(size_t index = offset;index < header_list.size();index++)
         {
@@ -404,7 +404,7 @@ namespace easyvrui
             render_rectangle_t popup{popup_left, popup_top, width, height};
             result.popup_list.push_back({menu_parent, popup});
             first = first_visible_map.find(parent_id);
-            offset = (first == first_visible_map.end()) ? 0u : min(first->second, child_list.size());
+            offset = ((first == first_visible_map.end()) || child_list.empty()) ? 0u : min(first->second, child_list.size() - size_t{1u});
             double top = popup_top;
 
             for(size_t index = offset;index < child_list.size();index++)
@@ -547,6 +547,79 @@ namespace easyvrui
         }
 
         return (menu_mode && (revision == expected)) && (surface->get_menu().get() == this);
+    }
+
+    const menu_container *menubar::get_scroll_container(double left, double top) const
+    {
+        auto contains = [left, top](const render_rectangle_t &rectangle)
+        {
+            return ((left >= rectangle.left) && (left < (rectangle.left + rectangle.width))) && ((top >= rectangle.top) && (top < (rectangle.top + rectangle.height)));
+        };
+
+        auto layout = get_layout();
+
+        for(auto iterator = layout->popup_list.rbegin();iterator != layout->popup_list.rend();iterator++)
+        {
+            if(contains(iterator->rectangle))
+            {
+                return iterator->item.get();
+            }
+        }
+
+        auto owner = get_runtime().get_owning_window(*this);
+        return (owner && contains(owner->get_menu_rectangle())) ? this : nullptr;
+    }
+
+    bool menubar::can_scroll_item_list(double left, double top, double direction) const
+    {
+        auto container = get_scroll_container(left, top);
+
+        if(!container)
+        {
+            return false;
+        }
+
+        auto item_list = get_visible_item_list(*container, false);
+
+        if(item_list.empty())
+        {
+            return false;
+        }
+
+        if(direction < 0.0)
+        {
+            auto first = first_visible_map.find(container->get_id());
+            return (first != first_visible_map.end()) && ((first->second > 0u) && (item_list.size() > 1u));
+        }
+
+        auto rectangle = get_item_rectangle(*item_list.back());
+        return (rectangle.width <= 0.0) || (rectangle.height <= 0.0);
+    }
+
+    void menubar::scroll_item_list(double left, double top, int32_t step)
+    {
+        auto container = get_scroll_container(left, top);
+
+        if(!container || !can_scroll_item_list(left, top, static_cast<double>(step)))
+        {
+            return;
+        }
+
+        auto item_list = get_visible_item_list(*container, false);
+        uint64_t id = container->get_id();
+        size_t maximum = item_list.size() - size_t{1u};
+        size_t current = min(first_visible_map[id], maximum);
+        size_t distance = static_cast<size_t>(abs(static_cast<int64_t>(step)));
+        first_visible_map[id] = (step < 0) ? (current - min(current, distance)) : (current + min(maximum - current, distance));
+        highlighted = 0u;
+        size_t depth = 0u;
+
+        if(auto branch = ranges::find(open_path, id); branch != open_path.end())
+        {
+            depth = static_cast<size_t>(branch - open_path.begin()) + size_t{1u};
+        }
+
+        close_branch(depth);
     }
 
     void menubar::select_item(menuitem &item)
@@ -748,8 +821,10 @@ namespace easyvrui
         invalidate();
         exception_ptr failure;
         auto surface = get_runtime().get_owning_window(*this);
+        bool pending = get_runtime().pending_focus == get_id();
+        bool selected = get_runtime().focus == get_id();
 
-        if((restore_focus && (get_runtime().focus == get_id())) && (surface && (get_runtime().active == surface->get_id())))
+        if((restore_focus && (selected || pending)) && (surface && (get_runtime().active == surface->get_id())))
         {
             auto target = get_runtime().get_widget(focus_target);
 
@@ -761,6 +836,10 @@ namespace easyvrui
             {
                 failure = current_exception();
             }
+        }
+        else if(pending)
+        {
+            get_runtime().pending_focus = 0u;
         }
 
         for(auto iterator = removed.rbegin();iterator != removed.rend();iterator++)

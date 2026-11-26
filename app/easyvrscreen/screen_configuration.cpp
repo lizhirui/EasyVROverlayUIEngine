@@ -1,5 +1,6 @@
 #include "screen_configuration.h"
 #include "application_support.h"
+#include "driver/configuration_lock.h"
 #include <json.hpp>
 #include <cmath>
 #include <cstddef>
@@ -8,6 +9,7 @@
 #include <fstream>
 #include <random>
 #include <sstream>
+#include <stdexcept>
 #include <system_error>
 #include <utility>
 
@@ -20,7 +22,8 @@ bool screen_configuration::is_finite_pose(const screen_monitor_setting_t &settin
         return (isfinite(value.x) && isfinite(value.y)) && isfinite(value.z);
     };
 
-    return ((is_finite_vector(setting.position) && is_finite_vector(setting.rotation)) && isfinite(setting.physical_scale)) && isfinite(setting.curvature);
+    bool valid_scale = isfinite(setting.physical_scale) && (setting.physical_scale > 0.0);
+    return ((is_finite_vector(setting.position) && is_finite_vector(setting.rotation)) && valid_scale) && (isfinite(setting.curvature) && (setting.curvature >= 0.0));
 }
 
 void screen_configuration::write_configuration_json(ostream &output, const string &formatted)
@@ -59,6 +62,8 @@ bool screen_configuration::load()
         return false;
     }
 
+    invalid_monitor_key_list.clear();
+
     try
     {
         ifstream input(config_path, ios::binary);
@@ -85,23 +90,31 @@ bool screen_configuration::load()
 
         for(const auto &[key, entry] : setting_map.items())
         {
-            screen_monitor_setting_t setting;
-            setting.has_pose = entry.at("has_pose").get<bool>();
-
-            if(setting.has_pose)
+            try
             {
-                setting.position = read_vector(entry.at("position"));
-                setting.rotation = read_vector(entry.at("rotation"));
-                setting.physical_scale = entry.at("physical_scale").get<double>();
-                setting.curvature = entry.at("curvature").get<double>();
+                screen_monitor_setting_t setting;
+                setting.has_pose = entry.at("has_pose").get<bool>();
 
-                if(!is_finite_pose(setting))
+                if(setting.has_pose)
                 {
-                    return false;
-                }
-            }
+                    setting.position = read_vector(entry.at("position"));
+                    setting.rotation = read_vector(entry.at("rotation"));
+                    setting.physical_scale = entry.at("physical_scale").get<double>();
+                    setting.curvature = entry.at("curvature").get<double>();
 
-            loaded_map.emplace(screen_support::convert_str_to_u32str(key), setting);
+                    if(!is_finite_pose(setting))
+                    {
+                        invalid_monitor_key_list.push_back(screen_support::convert_str_to_u32str(key));
+                        continue;
+                    }
+                }
+
+                loaded_map.emplace(screen_support::convert_str_to_u32str(key), setting);
+            }
+            catch(const exception &)
+            {
+                invalid_monitor_key_list.push_back(screen_support::convert_str_to_u32str(key));
+            }
         }
 
         bool loaded_pin = value.value("toolbar_pinned", false);
@@ -113,6 +126,9 @@ bool screen_configuration::load()
         monitor_map.swap(loaded_map);
         toolbar_pinned = loaded_pin;
         input_setting = loaded_input;
+        saved_toolbar_pinned = loaded_pin;
+        saved_input_setting = loaded_input;
+        changed_monitor_set.clear();
         return true;
     }
     catch(const exception &)
@@ -121,7 +137,60 @@ bool screen_configuration::load()
     }
 }
 
-bool screen_configuration::save() const
+const vector<u32string> &screen_configuration::get_invalid_monitor_key_list() const
+{
+    return invalid_monitor_key_list;
+}
+
+bool screen_configuration::save()
+{
+    if(config_path.empty())
+    {
+        return false;
+    }
+
+    try
+    {
+        filesystem::create_directories(config_path.parent_path());
+        configuration_lock lock(config_path);
+        screen_configuration latest(config_path);
+        latest.load();
+
+        for(const auto &key : changed_monitor_set)
+        {
+            latest.monitor_map.insert_or_assign(key, monitor_map.at(key));
+        }
+
+        if(toolbar_pinned != saved_toolbar_pinned)
+        {
+            latest.toolbar_pinned = toolbar_pinned;
+        }
+
+        for(auto field : {&screen_input_setting_t::accept_pointer, &screen_input_setting_t::accept_keyboard, &screen_input_setting_t::enable_virtual_keyboard, &screen_input_setting_t::enable_ime})
+        {
+            if((input_setting.*field) != (saved_input_setting.*field))
+            {
+                latest.input_setting.*field = input_setting.*field;
+            }
+        }
+
+        if(!latest.write_configuration())
+        {
+            return false;
+        }
+
+        changed_monitor_set.clear();
+        saved_toolbar_pinned = toolbar_pinned;
+        saved_input_setting = input_setting;
+        return true;
+    }
+    catch(const exception &)
+    {
+        return false;
+    }
+}
+
+bool screen_configuration::write_configuration() const
 {
     if(config_path.empty())
     {
@@ -229,6 +298,7 @@ screen_monitor_setting_t screen_configuration::get_monitor_setting(const u32stri
 
 void screen_configuration::set_monitor_pose(const u32string &monitor_key, const easyvrui::vec3_t &position, const easyvrui::vec3_t &rotation, double physical_scale, double curvature)
 {
+    changed_monitor_set.insert(monitor_key);
     auto &setting = monitor_map[monitor_key];
     setting.has_pose = true;
     setting.position = position;
@@ -239,6 +309,7 @@ void screen_configuration::set_monitor_pose(const u32string &monitor_key, const 
 
 void screen_configuration::reset_monitor_pose(const u32string &monitor_key)
 {
+    changed_monitor_set.insert(monitor_key);
     auto found = monitor_map.find(monitor_key);
 
     if(found == monitor_map.end())

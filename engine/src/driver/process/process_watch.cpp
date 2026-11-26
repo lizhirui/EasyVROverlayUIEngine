@@ -261,7 +261,7 @@ class process_watch::implementation
                 launch.lpFile = executable.c_str();
                 launch.lpParameters = (command.size() >= argument_offset) ? (command.c_str() + argument_offset) : nullptr;
                 launch.lpDirectory = directory.empty() ? nullptr : directory.c_str();
-                launch.nShow = SW_SHOWNORMAL;
+                launch.nShow = SW_HIDE;
 
                 if(!ShellExecuteExW(&launch) || (launch.hProcess == nullptr))
                 {
@@ -269,6 +269,7 @@ class process_watch::implementation
                 }
 
                 handle = launch.hProcess;
+                owned = true;
                 process_id = static_cast<uint32_t>(GetProcessId(handle));
                 read_identity();
                 return;
@@ -413,6 +414,11 @@ bool process_watch::wait_for_exit(chrono::milliseconds timeout) const noexcept
 bool process_watch::terminate() noexcept
 {
     return state->terminate();
+}
+
+bool process_watch::request_termination() noexcept
+{
+    return state->request_termination();
 }
 
 filesystem::path process_watch::get_executable_path() const

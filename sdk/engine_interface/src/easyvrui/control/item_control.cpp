@@ -184,10 +184,10 @@ namespace easyvrui
     void item_control::notify_selection_changed(int64_t previous_index, const u32string &previous_item, int64_t next_index, const u32string &next_item)
     {
         auto retained_owner = get_retained_owner();
-        auto changed = notify_property_changed(U"selected_index", previous_index, next_index, &on_selected_index_changed);
-        notify_property_changed(U"selected_item", previous_item, next_item);
+        bool index_changed = notify_property_changed(U"selected_index", previous_index, next_index, &on_selected_index_changed);
+        bool item_changed = notify_property_changed(U"selected_item", previous_item, next_item);
 
-        if(changed)
+        if(index_changed || item_changed)
         {
             event_args_t event;
             on_selection_changed.call(*this, event);

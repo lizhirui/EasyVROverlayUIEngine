@@ -11,6 +11,8 @@
 #include "easyvrui/control/tabpage_collection.h"
 #include "easyvrui/control/tabcontrol.h"
 #include "_internal/binding_support.h"
+#include "easyvrui/control/menubar.h"
+#include "python_window_trampoline.h"
 #include <Python.h>
 #include <pybind11/stl.h>
 #include <algorithm>
@@ -124,22 +126,48 @@ int python_collection_binding::traverse_control_owner(PyObject *self, visitproc 
         return status;
     }
 
-    py::detail::make_caster<easyvrui::control_base> instance;
+    auto *instance = reinterpret_cast<py::detail::instance *>(self);
+    auto *control_type = reinterpret_cast<PyTypeObject *>(py::type::of<easyvrui::control_base>().ptr());
 
-    if(!instance.load(py::handle(self), false))
+    for(auto &value : py::detail::values_and_holders(instance))
     {
-        return 0;
+        if(PyType_IsSubtype(value.type->type, control_type) == 0)
+        {
+            continue;
+        }
+
+        if(!value || !value.holder_constructed())
+        {
+            return 0;
+        }
+
+        py::detail::make_caster<easyvrui::control_base> caster;
+
+        if(!caster.load(py::handle(self), false))
+        {
+            return 0;
+        }
+
+        auto *source = py::detail::cast_op<easyvrui::control_base *>(caster);
+        pair<visitproc, void *> context{visit, argument};
+
+        if(auto window = dynamic_cast<const python_window_trampoline<> *>(source))
+        {
+            if(const auto &menu = window->get_retained_menu_override(); menu)
+            {
+                int32_t result = visit_trampoline(menu, &context);
+
+                if(result != 0)
+                {
+                    return result;
+                }
+            }
+        }
+
+        return source ? easyvrui::binding_support::visit_owned_control(*source, &visit_trampoline, &context) : 0;
     }
 
-    auto *source = py::detail::cast_op<easyvrui::control_base *>(instance);
-
-    if(source == nullptr)
-    {
-        return 0;
-    }
-
-    pair<visitproc, void *> context{visit, argument};
-    return easyvrui::binding_support::visit_owned_control(*source, &visit_trampoline, &context);
+    return 0;
 }
 
 int python_collection_binding::clear_owner(PyObject *self)

@@ -1,4 +1,5 @@
 #include "treeview.h"
+#include "common/keyboard_key.h"
 #include "easyvrui/common/require.h"
 #include "core/ui_runtime.h"
 #include "common/value.h"
@@ -343,6 +344,16 @@ namespace easyvrui
             auto [node, depth] = visible_node_list[index];
             bool glyph = (node->get_node_list().get_size() != 0u) && (pressed_left < ((static_cast<double>(depth) * INDENT_WIDTH) + GLYPH_WIDTH));
 
+            if(event.has_local_position)
+            {
+                bool release_glyph = (node->get_node_list().get_size() != 0u) && (event.x < ((static_cast<double>(depth) * INDENT_WIDTH) + GLYPH_WIDTH));
+
+                if((get_row_at(event.x, event.y) != static_cast<int64_t>(index)) || (glyph != release_glyph))
+                {
+                    return;
+                }
+            }
+
             if(glyph)
             {
                 last_click_node = nullptr;
@@ -374,7 +385,7 @@ namespace easyvrui
             return;
         }
 
-        if(((event.type == control_input_type_t::key_down) && (event.key == U"Enter")) && selected_node)
+        if(((event.type == control_input_type_t::key_down) && (parse_keyboard_key(event.key) == keyboard_key_t::enter)) && selected_node)
         {
             emit_node_event(on_node_activated, selected_node);
         }

@@ -4,12 +4,16 @@
 #include "driver/application_environment.h"
 #include <easyvrui.h>
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <random>
+#include <sstream>
 #include <system_error>
+#include <thread>
 #include <set>
 #include <string>
 #include <utility>
@@ -33,11 +37,27 @@ filesystem::path desktop_configuration::get_user_path(const filesystem::path &pa
 
 optional<desktop_text_key_t> desktop_configuration::get_manifest_error(const filesystem::path &path)
 {
+    auto reason = desktop_text_key_t::application_rejected;
+    return get_application_id(path, &reason) ? optional<desktop_text_key_t>{} : optional{reason};
+}
+
+optional<u32string> desktop_configuration::get_application_id(const filesystem::path &path, desktop_text_key_t *failure)
+{
+    auto reject = [failure](desktop_text_key_t reason) -> optional<u32string>
+    {
+        if(failure)
+        {
+            *failure = reason;
+        }
+
+        return {};
+    };
+
     error_code error;
 
     if(!filesystem::is_regular_file(path, error))
     {
-        return desktop_text_key_t::manifest_unavailable;
+        return reject(desktop_text_key_t::manifest_unavailable);
     }
 
     try
@@ -46,33 +66,34 @@ optional<desktop_text_key_t> desktop_configuration::get_manifest_error(const fil
 
         if(entry.type != easyvrui::application_type_t::application)
         {
-            return desktop_text_key_t::manifest_invalid;
+            return reject(desktop_text_key_t::manifest_invalid);
         }
 
         const auto &target = (entry.runtime == easyvrui::application_runtime_t::python) ? entry.script : entry.executable;
-        return filesystem::is_regular_file(target, error) ? optional<desktop_text_key_t>{} : desktop_text_key_t::manifest_launch_missing;
+
+        if(!filesystem::is_regular_file(target, error))
+        {
+            return reject(desktop_text_key_t::manifest_launch_missing);
+        }
+
+        auto id = move(entry.id);
+
+        ranges::transform(id, id.begin(), [](char32_t value)
+        {
+            return ((value >= U'A') && (value <= U'Z')) ? static_cast<char32_t>(value + (U'a' - U'A')) : value;
+        });
+
+        return ((id == U"desktop") || (id == U"easyvrui_desktop")) ? reject(desktop_text_key_t::application_rejected) : optional{move(id)};
     }
     catch(const exception &)
     {
-        return ifstream(path, ios::binary) ? desktop_text_key_t::manifest_invalid : desktop_text_key_t::manifest_unavailable;
+        return reject(ifstream(path, ios::binary) ? desktop_text_key_t::manifest_invalid : desktop_text_key_t::manifest_unavailable);
     }
 }
 
 optional<u32string> desktop_configuration::get_application_id(const filesystem::path &path)
 {
-    if(get_manifest_error(path))
-    {
-        return {};
-    }
-
-    u32string id = easyvrui::read_application_entry(path).id;
-
-    ranges::transform(id, id.begin(), [](char32_t value)
-    {
-        return ((value >= U'A') && (value <= U'Z')) ? static_cast<char32_t>(value + (U'a' - U'A')) : value;
-    });
-
-    return ((id == U"desktop") || (id == U"easyvrui_desktop")) ? optional<u32string>{} : optional<u32string>{move(id)};
+    return get_application_id(path, nullptr);
 }
 
 bool desktop_configuration::matches_manifest(const filesystem::path &manifest, const filesystem::path &target, const optional<u32string> &id)
@@ -128,8 +149,7 @@ void desktop_configuration::write_user_manifest_path_list(const vector<filesyste
         text_list.push_back(desktop_support::convert_u32str_to_str(configured.u32string()));
     }
 
-    ofstream output(user_path, ios::binary | ios::trunc);
-    DESKTOP_REQUIRE(static_cast<bool>(output), easyvrui::error_key_t::operation_failed, desktop_support::convert_u32str_to_str(user_path.u32string()));
+    ostringstream output;
 
     if(text_list.empty())
     {
@@ -148,22 +168,69 @@ void desktop_configuration::write_user_manifest_path_list(const vector<filesyste
         output << "    ]\n}";
     }
 
-    DESKTOP_REQUIRE(static_cast<bool>(output), easyvrui::error_key_t::operation_failed, desktop_support::convert_u32str_to_str(user_path.u32string()));
+    random_device random;
+    auto staging_directory = directory / (".desktop-" + to_string(random()));
+    DESKTOP_REQUIRE(filesystem::create_directory(staging_directory), easyvrui::error_key_t::operation_failed);
+    auto staging_path = staging_directory / user_path.filename();
+
+    try
+    {
+        ofstream staging(staging_path, ios::binary);
+        staging.exceptions(ios::badbit | ios::failbit);
+        staging << output.str();
+        staging.flush();
+        staging.close();
+        static constexpr size_t PUBLISH_ATTEMPT_COUNT = 4u;
+        static constexpr chrono::milliseconds PUBLISH_RETRY_DELAY{40};
+        error_code error;
+
+        for(size_t attempt = 0u;attempt < PUBLISH_ATTEMPT_COUNT;attempt++)
+        {
+            filesystem::rename(staging_path, user_path, error);
+
+            if(((error != errc::permission_denied) && (error != errc::device_or_resource_busy)) || ((attempt + 1u) == PUBLISH_ATTEMPT_COUNT))
+            {
+                break;
+            }
+
+            this_thread::sleep_for(PUBLISH_RETRY_DELAY);
+        }
+
+        DESKTOP_REQUIRE(!error, easyvrui::error_key_t::operation_failed, desktop_support::convert_u32str_to_str(user_path.u32string()));
+    }
+    catch(...)
+    {
+        error_code ignored;
+        filesystem::remove(staging_path, ignored);
+        filesystem::remove(staging_directory, ignored);
+        throw;
+    }
+
+    error_code ignored;
+    filesystem::remove(staging_directory, ignored);
 }
 
-desktop_configuration::desktop_configuration(const filesystem::path &user, const filesystem::path &system) : user_path(get_user_path(user)), system_path(system.empty() ? (easyvrui::get_application_directory() / "config.json") : filesystem::absolute(system).lexically_normal())
+desktop_configuration::desktop_configuration(const filesystem::path &user, const filesystem::path &system, bool load_on_start) : user_path(get_user_path(user)), system_path(system.empty() ? (easyvrui::get_application_directory() / "config.json") : filesystem::absolute(system).lexically_normal())
 {
     if(!filesystem::exists(user_path))
     {
         write_user_manifest_path_list({});
     }
 
-    reload();
+    if(load_on_start)
+    {
+        reload();
+    }
 }
 
 const vector<filesystem::path> &desktop_configuration::get_manifest_path_list() const
 {
     return manifest_path_list;
+}
+
+u32string desktop_configuration::take_user_load_error()
+{
+    return exchange(user_load_error, {});
 }
 
 bool desktop_configuration::is_user_manifest(const filesystem::path &path) const
@@ -175,22 +242,16 @@ bool desktop_configuration::add_user_manifest(const filesystem::path &path, desk
 {
     error_code error;
     auto target = filesystem::absolute(path, error).lexically_normal();
-    auto reason = error ? optional{desktop_text_key_t::manifest_unavailable} : get_manifest_error(target);
-
-    if(reason)
-    {
-        if(failure)
-        {
-            *failure = *reason;
-        }
-
-        return false;
-    }
-
-    auto id = get_application_id(target);
+    auto reason = desktop_text_key_t::manifest_unavailable;
+    auto id = error ? optional<u32string>{} : get_application_id(target, &reason);
 
     if(!id)
     {
+        if(failure)
+        {
+            *failure = reason;
+        }
+
         return false;
     }
 
@@ -253,7 +314,23 @@ void desktop_configuration::reload()
 
     for(const auto *path : {&system_path, &user_path})
     {
-        for(auto &manifest : read_manifest_path_list(*path))
+        vector<filesystem::path> path_list;
+
+        try
+        {
+            path_list = read_manifest_path_list(*path);
+        }
+        catch(const exception &error)
+        {
+            if(path != &user_path)
+            {
+                throw;
+            }
+
+            user_load_error = (user_path.u32string() + U"\n") + easyvrui::get_user_error_message(error);
+        }
+
+        for(auto &manifest : path_list)
         {
             auto id = get_application_id(manifest);
 

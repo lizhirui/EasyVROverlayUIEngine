@@ -82,6 +82,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual void notify_selected_index(int64_t previous);
             ENGINE_INTERFACE_API void refresh_layout() override;
             ENGINE_INTERFACE_API size_t get_focus_target_count() const override;
+            ENGINE_INTERFACE_API size_t get_focus_target_index() const override;
             ENGINE_INTERFACE_API virtual size_t get_focus_target_at(double left, double top) const;
             ENGINE_INTERFACE_API optional<rectangle_t> get_managed_control_rectangle(const control &item, const rectangle_t &rectangle) const override;
             ENGINE_INTERFACE_API optional<int64_t> get_selection_index_at(double left, double top, const rectangle_t &rectangle) const override;

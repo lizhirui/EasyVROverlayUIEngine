@@ -283,9 +283,19 @@ namespace easyvrui
             }
 
             begin_dialog(*surface, owner.get());
+
+            if(((selector.surface != surface) || surface->get_closed()) || (owner->get_closed() || (get_blocking_dialog(*owner) != surface)))
+            {
+                return;
+            }
+
             clear_reference_pose(*surface);
             surface->reparent(reference_object_t::world, get_world_pose(*surface).has_value());
-            set_focus(get_id(*selector.layout));
+
+            if(((selector.surface == surface) && !surface->get_closed()) && selector.layout)
+            {
+                set_focus(get_id(*selector.layout));
+            }
         });
     }
 

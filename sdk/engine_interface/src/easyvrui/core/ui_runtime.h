@@ -93,6 +93,8 @@ namespace easyvrui
         optional<reference_object_t> tracking_mode;
         optional<size_t> rotation_handle;
         optional<resize_state_t> resize;
+        std::chrono::steady_clock::time_point pressed_at{};
+        bool curvature_changed = false;
     };
 
     struct pointer_state_t
@@ -107,7 +109,9 @@ namespace easyvrui
         vec3_t direction{0.0, 0.0, -1.0};
         quat_t rotation;
         optional<ray_hit_t> hover;
+        uint64_t entered_control = 0u;
         optional<capture_state_t> capture;
+        uint64_t capture_generation = 0u;
     };
 
     class connection;
@@ -125,6 +129,8 @@ namespace easyvrui
             {
                 uint64_t id = 0u;
                 uint64_t revision = 0u;
+                uint64_t visibility_generation = 0u;
+                bool close_committing = false;
             };
 
             static constexpr int64_t NO_ITEM_INDEX = -1;
@@ -184,7 +190,8 @@ namespace easyvrui
             rectangle_t get_input_area_rectangle(const control &item) const;
             static bool can_open_input_ui(const control *item);
             static input_capability_t get_input_capability(const control *item);
-            void send_input_ui(window &item, const rectangle_t &rectangle, input_capability_t capability, reply completion);
+            void send_input_ui(window &item, const rectangle_t &rectangle, input_capability_t capability, reply completion, bool explicit_request = false);
+            void request_input_hide(reply completion);
             void sync_input_ui(const screen &item);
             uint64_t get_visible_row_count(const item_control &item) const;
             bool begin_scrollbar_drag(control &item, double left, double top);
@@ -385,6 +392,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API void reparent(window &item, reference_object_t reference_object, bool keep_world);
             ENGINE_INTERFACE_API void cancel_window(uint64_t id, bool preserve_focus = false);
             ENGINE_INTERFACE_API void cancel_control(uint64_t id);
+            void cancel_control(uint64_t id, uint64_t former_window);
             ENGINE_INTERFACE_API void release(const u32string &hand, bool cancelled);
             ENGINE_INTERFACE_API void activate_control(uint64_t id, const u32string &pointer, double left, double top);
             ENGINE_INTERFACE_API void tick(double elapsed);

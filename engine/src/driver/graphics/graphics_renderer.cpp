@@ -239,6 +239,7 @@ class graphics_renderer::implementation
         shared_ptr<const screen_pointer_image_t> uploaded_shape;
         unique_ptr<screen_pointer> pointer_compositor;
         cursor_patch_t laser_patch;
+        optional<uint64_t> laser_patch_screen;
         unordered_map<uint64_t, cursor_patch_t> screen_patch_map;
 
         static bool contains_hit(const drawing_rectangle_t &rectangle, const surface_hit_t &hit)
@@ -339,6 +340,7 @@ class graphics_renderer::implementation
         void record_screen_capture(uint64_t screen_id, const screen_surface_t &surface, chrono::steady_clock::time_point now)
         {
             auto &sample = screen_capture_sample_map[screen_id];
+            auto captured = (surface.capture_time == chrono::steady_clock::time_point{}) ? now : min(surface.capture_time, now);
 
             if((sample.generation != surface.generation) || (surface.revision < sample.revision))
             {
@@ -348,7 +350,7 @@ class graphics_renderer::implementation
 
                 if(surface.available && (surface.revision != 0u))
                 {
-                    sample.rate.record_frame(now);
+                    sample.rate.record_frame(captured);
                 }
             }
             else if(!surface.available)
@@ -358,7 +360,7 @@ class graphics_renderer::implementation
             }
             else if(surface.revision > sample.revision)
             {
-                sample.rate.record_frame(now, surface.revision - sample.revision);
+                sample.rate.record_frame(captured, surface.revision - sample.revision);
                 sample.revision = surface.revision;
             }
         }
@@ -396,6 +398,13 @@ class graphics_renderer::implementation
                 {
                     screen_bitmap_map.erase(id);
                     screen_patch_map.erase(id);
+
+                    if(laser_patch_screen == id)
+                    {
+                        laser_patch = {};
+                        laser_patch_screen.reset();
+                    }
+
                     frame_screen_map.erase(id);
                     screen_capture_sample_map.erase(id);
 
@@ -1145,6 +1154,12 @@ class graphics_renderer::implementation
             if(cursor.visible && cursor.shape)
             {
                 auto &slot = laser ? laser_patch : screen_patch_map[command.SCREEN_ID];
+
+                if(laser)
+                {
+                    laser_patch_screen = command.SCREEN_ID;
+                }
+
                 prepare_cursor_patch(slot, surface, cursor);
                 const auto &patch = slot.patch;
 
@@ -1483,6 +1498,7 @@ class graphics_renderer::implementation
             window_laser_map.clear();
             laser_cursor.reset();
             laser_patch = {};
+            laser_patch_screen.reset();
             uploaded_shape.reset();
             latest_shape.reset();
             pointer_compositor.reset();
@@ -1629,6 +1645,11 @@ class graphics_renderer::implementation
 
         shared_ptr<void> get_capture_device() const
         {
+            if(!gpu)
+            {
+                return {};
+            }
+
             gpu->AddRef();
 
             return shared_ptr<void>(gpu.Get(), [](void *device)
@@ -2008,7 +2029,12 @@ vector<screen_state_t> graphics_renderer::take_screen_state_list()
 
 vector<screen_info_t> graphics_renderer::get_screen_list() const
 {
-    return capture->get_screen_list();
+    return capture ? capture->get_screen_list() : vector<screen_info_t>{};
+}
+
+shared_ptr<screen_helper_client> graphics_renderer::get_screen_helper() const
+{
+    return capture ? capture->get_screen_helper() : nullptr;
 }
 
 bool graphics_renderer::get_screen_helper_active() const

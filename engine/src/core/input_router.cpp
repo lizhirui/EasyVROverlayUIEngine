@@ -104,7 +104,7 @@ void input_router::publish_state(bool include_provider_list)
 
 bool input_router::has_required_provider(uint64_t session, bool virtual_keyboard, bool ime) const
 {
-    return (!ime || (runtime.provider.get_selected_ime_session(session) != 0u)) && ((physical || !virtual_keyboard) || (runtime.provider.get_active_session(provider_role_key_t::layout) != 0u));
+    return (!ime || is_session_live(runtime.provider.get_selected_ime_session(session))) && ((physical || !virtual_keyboard) || is_session_live(runtime.provider.get_active_session(provider_role_key_t::layout)));
 }
 
 void input_router::refresh_route()
@@ -112,7 +112,7 @@ void input_router::refresh_route()
     bool active = (get_current_window_id() != 0u) && !rectangle.is_null();
     auto owner = runtime.get_surface_by_id(get_current_window_id());
     ime_session = ((active && enable_ime) && owner) ? runtime.provider.get_selected_ime_session(owner->session) : 0u;
-    layout_session = ((active && !physical) && enable_virtual_keyboard) ? runtime.provider.get_active_session(provider_role_key_t::layout) : 0u;
+    layout_session = (((active && !physical) && enable_virtual_keyboard) && (!enable_ime || is_session_live(ime_session))) ? runtime.provider.get_active_session(provider_role_key_t::layout) : 0u;
 }
 
 void input_router::process_queue()
@@ -143,11 +143,11 @@ void input_router::process_queue()
                 }
 
                 auto position = task_queue.begin();
-                bool needs_input = (get_current_window_id() != 0u) && !rectangle.is_null();
+                bool needs_ime = (physical && enable_ime) && !rectangle.is_null();
                 auto owner = runtime.get_surface_by_id(get_current_window_id());
-                bool ready = owner && has_required_provider(owner->session, enable_virtual_keyboard, enable_ime);
+                bool ready = !owner || is_session_live(runtime.provider.get_selected_ime_session(owner->session));
 
-                if((needs_input && !ready) && (position->type == task_type_t::input))
+                if((needs_ime && !ready) && (position->type == task_type_t::input))
                 {
                     if(recovery_queue.empty())
                     {
@@ -247,12 +247,19 @@ void input_router::finish_transition()
     catch(...)
     {
         finishing = false;
+        state_response = {};
         throw;
     }
 
     finishing = false;
     refresh_route();
     publish_state(true);
+
+    if(auto respond = exchange(state_response, {}))
+    {
+        respond();
+    }
+
     process_queue();
 }
 
@@ -302,6 +309,18 @@ void input_router::begin_transition(function<void()> action)
         if(key == U"Alt")
         {
             release[get_common_key(common_key_t::alt)] = false;
+        }
+        else if(key == U"Shift")
+        {
+            release[get_common_key(common_key_t::shift)] = false;
+        }
+        else if(key == U"Ctrl")
+        {
+            release[get_common_key(common_key_t::ctrl)] = false;
+        }
+        else if(key == U"Meta")
+        {
+            release[get_common_key(common_key_t::meta)] = false;
         }
 
         if((old_ime != 0u) && is_session_live(old_ime))
@@ -540,9 +559,9 @@ void input_router::route_key(json event)
     }
 }
 
-void input_router::send_failure(const function<void(const json &)> &respond, const exception &error) const
+void input_router::send_failure(const function<void(const json &)> &respond, const exception &error, const source_location &location) const
 {
-    respond(json{{"ok", false}, {"error", encode_error_payload(error)}});
+    respond(json{{"ok", false}, {"error", encode_error_payload(error, location)}});
 }
 
 input_router::input_router(service_runtime &runtime) : runtime(runtime)
@@ -691,7 +710,7 @@ bool input_router::handle_operation(uint64_t session, const json &request, const
     {
         try
         {
-            REQUIRE(draining && (waiting_session == session), error_key_t::control_focus_failed);
+            REQUIRE((draining && (waiting_session == session)) && (chrono::steady_clock::now() < deadline), error_key_t::control_focus_failed);
             advance_drain();
             respond(json{{"ok", true}, {"value", nullptr}});
         }
@@ -703,7 +722,24 @@ bool input_router::handle_operation(uint64_t session, const json &request, const
         return true;
     }
 
-    bool management = ((operation == operation_key_t::input_provider_register) || (operation == operation_key_t::input_provider_start)) || (operation == operation_key_t::input_provider_select);
+    if(operation == operation_key_t::input_provider_register)
+    {
+        if(runtime.provider.is_registration_waiting_for_launch(process))
+        {
+            REQUIRE(!registration_map.contains(session), error_key_t::invalid_session);
+
+            registration_map.emplace(session, make_pair(process, [this, session, request, respond, process]()
+            {
+                runtime.execute(session, request, respond, process);
+            }));
+
+            return true;
+        }
+
+        return false;
+    }
+
+    bool management = (operation == operation_key_t::input_provider_start) || (operation == operation_key_t::input_provider_select);
 
     if((!management && (operation != operation_key_t::show_input_ui)) && (operation != operation_key_t::hide_input_ui))
     {
@@ -727,7 +763,7 @@ bool input_router::handle_operation(uint64_t session, const json &request, const
                 uint64_t id = runtime.find_surface(session, read_unsigned(request.at(get_common_key(common_key_t::window)), get_common_key(common_key_t::window)));
                 REQUIRE(id == get_current_window_id(), error_key_t::control_focus_failed);
                 const json &value = request.at(get_common_key(common_key_t::rectangle));
-                REQUIRE(value.is_object(), error_key_t::object_required);
+                REQUIRE(value.is_object(), error_key_t::object_required, string(get_common_key(common_key_t::rectangle)));
                 json next = json::object();
 
                 for(string_view name : {get_common_key(common_key_t::left), get_common_key(common_key_t::top), get_common_key(common_key_t::width), get_common_key(common_key_t::height)})
@@ -758,9 +794,20 @@ bool input_router::handle_operation(uint64_t session, const json &request, const
                         rectangle = next;
                         enable_virtual_keyboard = virtual_keyboard;
                         enable_ime = ime;
-                        refresh_route();
-                        publish_state(true);
-                        respond(json{{"ok", true}, {"value", nullptr}});
+
+                        if(finishing)
+                        {
+                            state_response = [respond]()
+                            {
+                                respond(json{{"ok", true}, {"value", nullptr}});
+                            };
+                        }
+                        else
+                        {
+                            refresh_route();
+                            publish_state(true);
+                            respond(json{{"ok", true}, {"value", nullptr}});
+                        }
                     }
                     catch(const exception &error)
                     {
@@ -792,13 +839,14 @@ bool input_router::handle_operation(uint64_t session, const json &request, const
                 begin_transition([this, session, respond]()
                 {
                     rectangle = nullptr;
-                    refresh_route();
-                    publish_state();
 
-                    if(is_session_live(session))
+                    state_response = [this, session, respond]()
                     {
-                        respond(json{{"ok", true}, {"value", nullptr}});
-                    }
+                        if(is_session_live(session))
+                        {
+                            respond(json{{"ok", true}, {"value", nullptr}});
+                        }
+                    };
                 });
             }
         }
@@ -807,7 +855,7 @@ bool input_router::handle_operation(uint64_t session, const json &request, const
             send_failure(respond, error);
         }
     },
-    task_type_t::recovery);
+    management ? task_type_t::recovery : task_type_t::control);
     return true;
 }
 
@@ -856,6 +904,7 @@ void input_router::forward_provider_event(uint64_t session, const json &event)
     if(layout)
     {
         REQUIRE(draining || !physical, error_key_t::control_focus_failed);
+        REQUIRE(!enable_ime || ((target != 0u) && is_session_live(target)), error_key_t::control_focus_failed);
         auto switch_requested = process_ime_shortcut(message, *type);
 
         if((target != 0u) && is_session_live(target))
@@ -945,7 +994,7 @@ void input_router::handle_provider_changed()
 
     auto owner = runtime.get_surface_by_id(get_current_window_id());
     uint64_t selected_ime = (enable_ime && owner) ? runtime.provider.get_selected_ime_session(owner->session) : 0u;
-    uint64_t selected_layout = (!physical && enable_virtual_keyboard) ? runtime.provider.get_active_session(provider_role_key_t::layout) : 0u;
+    uint64_t selected_layout = ((!physical && enable_virtual_keyboard) && (!enable_ime || is_session_live(selected_ime))) ? runtime.provider.get_active_session(provider_role_key_t::layout) : 0u;
 
     if(!rectangle.is_null() && ((ime_session != selected_ime) || (layout_session != selected_layout)))
     {
@@ -1110,12 +1159,12 @@ void input_router::deliver_pointer(uint64_t id, const json &event)
     {
         auto surface = runtime.get_surface_by_id(id);
 
-        if(((*pointer_lifetime) && surface) && (value->value(get_common_key(common_key_t::lost), false) || (surface->visible && surface->enabled)))
+        if(((*pointer_lifetime) && surface) && (value->value(get_common_key(common_key_t::lost), false) || ((surface->visible && surface->enabled) && (!surface->auxiliary || is_input_ui_surface_active(*surface)))))
         {
             send_window_event(surface, *value);
         }
     },
-    task_type_t::input, !movement);
+    task_type_t::control, !movement);
 
     if(movement)
     {
@@ -1225,9 +1274,9 @@ void input_router::handle_key(const u32string &key, bool down, bool shift, bool 
         {
             pressed_key_map.insert_or_assign(key, event);
         }
-        else
+        else if(pressed_key_map.erase(key) == 0u)
         {
-            pressed_key_map.erase(key);
+            return;
         }
 
         route_key(event);
@@ -1237,6 +1286,19 @@ void input_router::handle_key(const u32string &key, bool down, bool shift, bool 
 
 void input_router::update(chrono::steady_clock::time_point now)
 {
+    for(auto iterator = registration_map.begin();iterator != registration_map.end();)
+    {
+        if(runtime.provider.is_registration_waiting_for_launch(iterator->second.first))
+        {
+            iterator++;
+            continue;
+        }
+
+        auto action = move(iterator->second.second);
+        iterator = registration_map.erase(iterator);
+        action();
+    }
+
     for(const auto &[id, count] : pending_selection_count_map)
     {
         auto target = runtime.get_surface_by_id(id);
@@ -1281,6 +1343,8 @@ void input_router::update(chrono::steady_clock::time_point now)
 
 void input_router::disconnect(uint64_t session)
 {
+    registration_map.erase(session);
+
     if(auto found = session_lifetime_map.find(session); found != session_lifetime_map.end())
     {
         *found->second = false;
@@ -1322,6 +1386,8 @@ void input_router::disconnect(uint64_t session)
         invalidate_window(current_window);
     }
 
+    runtime.provider.disconnect(session);
+
     if(draining && (waiting_session == session))
     {
         advance_drain();
@@ -1334,6 +1400,7 @@ void input_router::shutdown()
     task_queue.clear();
     recovery_queue.clear();
     system_queue.clear();
+    registration_map.clear();
     session_lifetime_map.clear();
     motion_cache.clear();
     pointer_state_map.clear();

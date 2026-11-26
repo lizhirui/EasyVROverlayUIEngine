@@ -76,7 +76,9 @@ namespace easyvrui
     toolbar_button &toolbar_button_collection::insert(size_t index, const u32string &name)
     {
         auto item = make_shared<toolbar_button>(name);
+        auto expected_owner = owner;
         insert(index, item);
+        REQUIRE(item->get_parent() == expected_owner, error_key_t::item_not_in_collection);
         return *item;
     }
 

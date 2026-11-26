@@ -99,9 +99,7 @@ namespace easyvrui
     void text_editor::clamp_selection()
     {
         auto retained_owner = owner.get_retained_owner();
-        layout_dirty = true;
-        caret_visibility_pending = true;
-        boundary_dirty = true;
+        invalidate_text_layout();
 
         if(!edit_active)
         {
@@ -110,6 +108,13 @@ namespace easyvrui
         }
 
         set_selection(selection_anchor, selection_active);
+    }
+
+    void text_editor::invalidate_text_layout()
+    {
+        layout_dirty = true;
+        caret_visibility_pending = true;
+        boundary_dirty = true;
     }
 
     const vector<uint64_t> &text_editor::get_boundary_list() const
@@ -389,6 +394,9 @@ namespace easyvrui
         }
 
         uint64_t position = min(static_cast<uint64_t>(before.size() + inserted.size()), static_cast<uint64_t>(get_text().size()));
+        const auto &boundary = get_boundary_list();
+        auto caret = lower_bound(boundary.begin(), boundary.end(), position);
+        position = (caret == boundary.end()) ? boundary.back() : (*caret);
         set_selection(position, position);
 
         if(get_text() != updated)
@@ -466,12 +474,12 @@ namespace easyvrui
 
     bool text_editor::get_can_undo() const
     {
-        return !undo_list.empty();
+        return ((!read_only && selectable) && !edit_active) && !undo_list.empty();
     }
 
     bool text_editor::get_can_redo() const
     {
-        return !redo_list.empty();
+        return ((!read_only && selectable) && !edit_active) && !redo_list.empty();
     }
 
     bool text_editor::undo()

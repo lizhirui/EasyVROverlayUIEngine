@@ -26,7 +26,7 @@ class design_file_monitor
         class implementation;
         std::shared_ptr<implementation> state;
 
-        static design_file_change_t read_change(design_file_watch_t watch);
+        static design_file_change_t read_change(design_file_watch_t watch, bool debounce);
 
     public:
         using receiver_t = std::function<void(design_file_change_t)>;

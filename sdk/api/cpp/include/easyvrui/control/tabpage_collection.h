@@ -16,7 +16,7 @@ namespace easyvrui
     class tabpage_collection : public control_collection
     {
         private:
-            void notify_selection_changed(int64_t previous, int64_t next);
+            void notify_selection_changed(int64_t previous, int64_t next, bool page_changed = false);
 
         protected:
             ENGINE_INTERFACE_API void notify_control_added(control &item, size_t index) override;

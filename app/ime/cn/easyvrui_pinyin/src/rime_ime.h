@@ -17,6 +17,7 @@ class rime_ime : public easyvrui::input_provider
             easyvrui::input_event_t event;
             bool consumed = false;
             bool passed_to_rime = false;
+            bool direct_text = false;
         };
 
         rime_engine engine;

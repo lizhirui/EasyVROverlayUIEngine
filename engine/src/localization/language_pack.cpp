@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -43,7 +44,7 @@ optional<unordered_map<u32string, u32string>> language_pack::load(const u32strin
 {
     string locale = convert_u32str_to_str(code);
     string path_text = locale + ".json";
-    json document;
+    string content;
 
     if(directory.empty())
     {
@@ -58,7 +59,7 @@ optional<unordered_map<u32string, u32string>> language_pack::load(const u32strin
             return nullopt;
         }
 
-        document = json::parse(entry->second, nullptr, false);
+        content = entry->second;
     }
     else
     {
@@ -72,7 +73,18 @@ optional<unordered_map<u32string, u32string>> language_pack::load(const u32strin
         path_text = convert_u32str_to_str(path.u32string());
         ifstream stream(path, ios::binary);
         REQUIRE(stream.good(), error_key_t::language_pack_unavailable, path_text);
-        document = json::parse(stream, nullptr, false);
+        content.assign(istreambuf_iterator<char>(stream), istreambuf_iterator<char>());
+    }
+
+    json document;
+
+    try
+    {
+        document = json::parse(content);
+    }
+    catch(const json::exception &error)
+    {
+        fail(error_key_t::language_pack_invalid_json, path_text, source_location::current(), error.what());
     }
 
     REQUIRE(document.is_object(), error_key_t::language_pack_object_required, path_text);

@@ -1,6 +1,7 @@
 #include "toolbar.h"
 #include "easyvrui/common/require.h"
 #include "toolbar_button.h"
+#include "scrollpanel.h"
 #include "common/error.h"
 #include "render/render_context.h"
 #include <algorithm>
@@ -160,7 +161,8 @@ namespace easyvrui
 
     bool toolbar::is_control_active(const control &child) const
     {
-        auto rectangle = get_managed_control_rectangle(child, get_rect());
+        auto bounds = scrollpanel::get_unclipped_rectangle(*this);
+        auto rectangle = get_managed_control_rectangle(child, {0u, 0u, static_cast<uint64_t>(bounds.width), static_cast<uint64_t>(bounds.height)});
         return rectangle && ((rectangle->width > 0u) && (rectangle->height > 0u));
     }
 

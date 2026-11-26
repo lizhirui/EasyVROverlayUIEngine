@@ -126,15 +126,16 @@ class design_exporter::implementation
         {
             string value = form_designer_support::convert_u32str_to_str(name);
             static const set<string> RESERVED_MEMBER{"activate", "begin_invoke", "capture_pointer", "close", "dispose", "focus", "get_control_list", "get_disposed", "get_id", "get_name", "get_parent", "get_type", "hide", "invalidate", "is_focusable", "process_input", "release_pointer", "render", "render_overlay", "show", "show_dialog"};
+            static const set<string> RESERVED_PROPERTY{"absolute_rectangle", "active_item_list", "closed", "control_list", "disposed", "focused", "id", "loaded", "owning_window", "parent", "physical_height", "physical_width", "world_transform"};
 
             bool valid_character = !value.empty() && ranges::all_of(value, [](char character)
             {
                 return (((character >= 'a') && (character <= 'z')) || ((character >= '0') && (character <= '9'))) || (character == '_');
             });
 
-            if(((!valid_character || ((value.front() >= '0') && (value.front() <= '9'))) || (is_reserved_identifier(value) || RESERVED_MEMBER.contains(value))) || (((value == base_name) || (value == class_name)) || (value.starts_with("on_") || (value.find("__") != string::npos))))
+            if(((!valid_character || ((value.front() >= '0') && (value.front() <= '9'))) || ((is_reserved_identifier(value) || RESERVED_MEMBER.contains(value)) || RESERVED_PROPERTY.contains(value))) || (((value == base_name) || (value == class_name)) || (value.starts_with("on_") || (value.find("__") != string::npos))))
             {
-                throw designer_error(U"designer_name", "export_member_name_is_a_valid_unreserved_identifier");
+                throw designer_error(U"designer_name", ("export_member_name_is_a_valid_unreserved_identifier: " + value));
             }
 
             for(const auto &definition : registry.get_property_definition_list(document.get_root().type))
@@ -745,7 +746,18 @@ class design_exporter::implementation
             {
                 auto first_phase = item.schema.at(first.first).phase;
                 auto second_phase = item.schema.at(second.first).phase;
-                return (first_phase == second_phase) ? (first.first < second.first) : (first_phase < second_phase);
+
+                if(first_phase != second_phase)
+                {
+                    return first_phase < second_phase;
+                }
+
+                if((first.first == U"curvature") != (second.first == U"curvature"))
+                {
+                    return second.first == U"curvature";
+                }
+
+                return first.first < second.first;
             });
 
             return result;
@@ -835,8 +847,8 @@ class design_exporter::implementation
 
             if(minimum || maximum)
             {
-                string threshold = minimum ? render_value(design_serialization::encode_property(item.node->property_map.get_value(*minimum)), cpp) : (object + (cpp ? "->get_minimum()" : ".get_minimum()"));
-                string current_maximum = object + (cpp ? "->get_maximum()" : ".get_maximum()");
+                string threshold = minimum ? render_value(design_serialization::encode_property(item.node->property_map.get_value(*minimum)), cpp) : (object + (cpp ? "->get_minimum()" : ".minimum"));
+                string current_maximum = object + (cpp ? "->get_maximum()" : ".maximum");
                 string inner_indent = indent + "    ";
 
                 auto append_bound = [&](const optional<u32string> &name)
@@ -1115,7 +1127,7 @@ class design_exporter::implementation
         {
             string entry = MAIN_ENTRY_NAME;
 
-            while((entry == file_stem) || (entry == base_file_stem))
+            while(design_file::is_same_path(get_output_path(entry + ".cpp"), get_output_path(file_stem + ".cpp")) || design_file::is_same_path(get_output_path(entry + ".cpp"), get_output_path(base_file_stem + ".cpp")))
             {
                 entry = "entry_" + entry;
             }
@@ -1196,6 +1208,69 @@ class design_exporter::implementation
             }
         }
 
+        string get_application_id() const
+        {
+            if(!option.application_id.empty())
+            {
+                return form_designer_support::convert_u32str_to_str(option.application_id);
+            }
+
+            auto manifest_path = get_output_path("app.easyvrui");
+
+            if(filesystem::is_regular_file(manifest_path))
+            {
+                auto manifest = nlohmann::json::parse(design_file::read_text(manifest_path), nullptr, false);
+
+                if((manifest.is_object() && manifest.contains("id")) && manifest.at("id").is_string())
+                {
+                    return manifest.at("id").get<string>();
+                }
+            }
+
+            static constexpr uint64_t FNV_OFFSET = 14695981039346656037ull;
+            static constexpr uint64_t FNV_PRIME = 1099511628211ull;
+            uint64_t hash = FNV_OFFSET;
+
+            for(char32_t character : filesystem::weakly_canonical(filesystem::absolute(option.directory)).generic_u32string())
+            {
+                hash = (hash ^ static_cast<uint64_t>(character)) * FNV_PRIME;
+            }
+
+            return "form_" + to_string(hash);
+        }
+
+        void claim_export(bool cpp)
+        {
+            if(document.get_path().empty())
+            {
+                return;
+            }
+
+            auto owner_directory = option.directory / ".easyvrui_export";
+            filesystem::create_directories(owner_directory);
+            auto source_path = filesystem::weakly_canonical(document.get_path());
+            auto source = form_designer_support::convert_u32str_to_str(source_path.generic_u32string());
+            vector<filesystem::path> claim_list{owner_directory / filesystem::path(form_designer_support::convert_str_to_u32str((cpp ? "cpp-file-" : "py-file-") + base_file_stem))};
+
+            if(cpp)
+            {
+                claim_list.push_back(owner_directory / ("cpp-class-" + base_name));
+            }
+
+            for(const auto &path : claim_list)
+            {
+                if(!design_file::write_text(path, source, false))
+                {
+                    auto previous = design_file::read_text(path);
+
+                    if(!design_file::is_same_path(source_path, filesystem::path(form_designer_support::convert_str_to_u32str(previous))))
+                    {
+                        throw designer_error(U"designer_export_path", (("export source " + source) + (" conflicts with " + previous)));
+                    }
+                }
+            }
+        }
+
     public:
         implementation(const design_document &document, const design_export_option_t &option) : document(document), option(option)
         {
@@ -1260,7 +1335,20 @@ class design_exporter::implementation
 
         design_export_result_t export_python()
         {
-            if((option.create_project && option.create_user_file) && (file_stem == MAIN_ENTRY_NAME))
+            if(option.create_user_file)
+            {
+                auto module_path = get_output_path(file_stem + ".py");
+
+                for(const char *reserved : {"easyvrui.py", "pathlib.py", "runpy.py"})
+                {
+                    if(design_file::is_same_path(module_path, get_output_path(reserved)))
+                    {
+                        throw designer_error(U"designer_export_path", ("Python business module name is reserved: " + file_stem));
+                    }
+                }
+            }
+
+            if((option.create_project && option.create_user_file) && design_file::is_same_path(get_output_path(file_stem + ".py"), get_output_path("main.py")))
             {
                 throw designer_error(U"designer_export_path", "main.py is reserved for the Python project entry");
             }
@@ -1299,19 +1387,10 @@ class design_exporter::implementation
             }
 
             auto module_name = form_designer_support::convert_str_to_u32str(base_file_stem);
-            string user;
-
-            if(get_identifier(module_name) == base_file_stem)
-            {
-                user = ("from " + base_file_stem) + (" import " + base_name);
-            }
-            else
-            {
-                user = ((("from pathlib import Path\nimport runpy\n\n" + base_name) + (" = runpy.run_path(str(Path(__file__).with_name(" + quote(module_name + U".py", false))) + (")))[\"" + base_name)) + "\"]";
-            }
-
+            string user = ((("from pathlib import Path\nimport runpy\n\n" + base_name) + (" = runpy.run_path(str(Path(__file__).with_name(" + quote(module_name + U".py", false))) + (")))[\"" + base_name)) + "\"]";
             user += ((((("\n\nclass " + class_name) + "(") + base_name) + "):\n    def __init__(self, name = ") + quote(document.get_root().name, false)) + "):\n        super().__init__(name)";
             filesystem::create_directories(option.directory);
+            claim_export(false);
             write_resource();
             write_file(base_file_stem + ".py", code, true);
 
@@ -1332,7 +1411,7 @@ class design_exporter::implementation
                 string entry_stem = MAIN_ENTRY_NAME;
                 write_file(entry_stem + ".py", main, true);
                 write_file("requirements.txt", "", false);
-                nlohmann::json manifest{{"name", nlohmann::json{{"en", form_designer_support::convert_u32str_to_str(document.get_root().name)}}}, {"launch", nlohmann::json{{"runtime", "python"}, {"script", "main.py"}}}};
+                nlohmann::json manifest{{"id", get_application_id()}, {"name", nlohmann::json{{"en", form_designer_support::convert_u32str_to_str(document.get_root().name)}}}, {"launch", nlohmann::json{{"runtime", "python"}, {"script", "main.py"}}}};
                 write_file("app.easyvrui", design_serialization::format_json(manifest), true);
             }
 
@@ -1341,6 +1420,25 @@ class design_exporter::implementation
 
         design_export_result_t export_cpp()
         {
+            if(option.create_user_file && (class_name == "easyvrui"))
+            {
+                throw designer_error(U"designer_export_path", ("C++ business class name is reserved: " + class_name));
+            }
+
+            if(option.create_project && option.create_user_file)
+            {
+                auto header_path = get_output_path(file_stem + ".h");
+                auto source_path = get_output_path(file_stem + ".cpp");
+                bool has_header = filesystem::is_regular_file(header_path);
+                bool has_source = filesystem::is_regular_file(source_path);
+
+                if(has_header != has_source)
+                {
+                    auto missing = (has_header ? source_path : header_path).generic_u32string();
+                    throw designer_error(U"designer_export_path", ("business file is missing: " + form_designer_support::convert_u32str_to_str(missing)));
+                }
+            }
+
             string member;
             string constructor;
             string root_type = "easyvrui::" + form_designer_support::convert_u32str_to_str(document.get_root().type);
@@ -1389,6 +1487,7 @@ class design_exporter::implementation
             header += (("        explicit " + base_name) + "(const std::u32string &name = ") + (quote(document.get_root().name, true, false) + ");\n};");
             user_header += (("        explicit " + class_name) + "(const std::u32string &name = ") + (quote(document.get_root().name, true, false) + ");\n};");
             filesystem::create_directories(option.directory);
+            claim_export(true);
             write_resource();
             write_file(base_file_stem + ".h", header, true);
             write_file(base_file_stem + ".cpp", implementation, true);
@@ -1435,11 +1534,12 @@ class design_exporter::implementation
                 }
 
                 ostringstream cmake;
+                string target = "easyvrui_form_" + class_name;
                 cmake << "cmake_minimum_required(VERSION 3.24)\n";
                 ((cmake << "project(") << class_name) << " LANGUAGES CXX)\n";
                 ((((((cmake << "set(EASYVRUI_SDK_SOURCE [") << bracket) << "[") << sdk) << "]") << bracket) << "] CACHE PATH \"\")\n";
                 cmake << "include(\"${EASYVRUI_SDK_SOURCE}/engine_interface/cmake/EngineInterfaceApplication.cmake\")\n";
-                (((((cmake << "add_executable(") << class_name) << " ") << get_cmake_argument(entry_stem + ".cpp")) << " ") << get_cmake_argument(base_file_stem + ".cpp");
+                (((((cmake << "add_executable(") << target) << " ") << get_cmake_argument(entry_stem + ".cpp")) << " ") << get_cmake_argument(base_file_stem + ".cpp");
 
                 if(option.create_user_file)
                 {
@@ -1447,15 +1547,15 @@ class design_exporter::implementation
                 }
 
                 cmake << ")\n";
-                ((cmake << "easyvrui_link_selected_api(") << class_name) << ")\n";
-                ((cmake << "easyvrui_deploy_runtime(") << class_name) << " \"${EASYVRUI_API_LINK_SHARED}\")\n";
-                ((cmake << "target_compile_options(") << class_name) << " PRIVATE /utf-8 /EHsc)\n";
-                ((((cmake << "add_custom_command(TARGET ") << class_name) << " POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different \"${CMAKE_CURRENT_SOURCE_DIR}/app.easyvrui\" \"$<TARGET_FILE_DIR:") << class_name) << ">/app.easyvrui\")\n";
-                cmake << "if(EXISTS \"${CMAKE_CURRENT_SOURCE_DIR}/resources\")\n";
-                ((((cmake << "    add_custom_command(TARGET ") << class_name) << " POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory \"${CMAKE_CURRENT_SOURCE_DIR}/resources\" \"$<TARGET_FILE_DIR:") << class_name) << ">/resources\")\n";
-                cmake << "endif()";
+                ((((cmake << "set_target_properties(") << target) << " PROPERTIES OUTPUT_NAME ") << class_name) << ")\n";
+                ((cmake << "easyvrui_link_selected_api(") << target) << ")\n";
+                ((cmake << "easyvrui_deploy_runtime(") << target) << " \"${EASYVRUI_API_LINK_SHARED}\")\n";
+                ((cmake << "target_compile_options(") << target) << " PRIVATE /utf-8 /EHsc)\n";
+                ((((cmake << "add_custom_command(TARGET ") << target) << " POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different \"${CMAKE_CURRENT_SOURCE_DIR}/app.easyvrui\" \"$<TARGET_FILE_DIR:") << target) << ">/app.easyvrui\")\n";
+                filesystem::create_directories(option.directory / "resources");
+                ((((cmake << "add_custom_command(TARGET ") << target) << " POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory \"${CMAKE_CURRENT_SOURCE_DIR}/resources\" \"$<TARGET_FILE_DIR:") << target) << ">/resources\")";
                 write_file("CMakeLists.txt", cmake.str(), false);
-                nlohmann::json manifest{{"name", nlohmann::json{{"en", form_designer_support::convert_u32str_to_str(document.get_root().name)}}}, {"launch", nlohmann::json{{"runtime", "native"}, {"executable", class_name + ".exe"}}}};
+                nlohmann::json manifest{{"id", get_application_id()}, {"name", nlohmann::json{{"en", form_designer_support::convert_u32str_to_str(document.get_root().name)}}}, {"launch", nlohmann::json{{"runtime", "native"}, {"executable", class_name + ".exe"}}}};
                 write_file("app.easyvrui", design_serialization::format_json(manifest), true);
             }
 

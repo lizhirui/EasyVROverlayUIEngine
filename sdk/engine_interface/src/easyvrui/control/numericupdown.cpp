@@ -91,6 +91,7 @@ namespace easyvrui
         }
 
         edit_text = filtered;
+        editor->invalidate_text_layout();
         invalidate();
         string narrow;
         narrow.reserve(edit_text.size());

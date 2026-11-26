@@ -35,6 +35,7 @@ class python_control_trampoline : public base_type, public python_control_hook, 
 {
     private:
         mutable std::u32string get_name_override_value{};
+        mutable std::u32string tag_cache;
         mutable std::u32string get_type_override_value{};
         mutable easyvrui::rectangle_t get_rect_override_value{};
 
@@ -88,7 +89,7 @@ class python_control_trampoline : public base_type, public python_control_hook, 
 
             try
             {
-                callback(view, std::forward<argument_type_list>(argument_list)...);
+                callback(view, this->convert_override_argument(std::forward<argument_type_list>(argument_list))...);
                 view->close_context();
             }
             catch(...)
@@ -244,6 +245,14 @@ class python_control_trampoline : public base_type, public python_control_hook, 
         {
         }
 
+        template <typename argument_type>
+        python_control_trampoline(const std::u32string &name, argument_type &&value)
+        requires(std::is_constructible_v<base_type, const std::u32string &, argument_type>)
+
+        : base_type(name, std::forward<argument_type>(value))
+        {
+        }
+
         uint64_t get_id() const override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_id");
@@ -326,6 +335,20 @@ class python_control_trampoline : public base_type, public python_control_hook, 
             }
 
             base_type::begin_invoke(callback);
+        }
+
+        const std::u32string &get_tag() const override
+        {
+            auto scope = this->get_override_scope(static_cast<const base_type *>(this), "get_tag");
+            const auto &callback = scope.get_callback();
+
+            if(callback)
+            {
+                tag_cache = this->template convert_override_value<std::u32string>(callback());
+                return tag_cache;
+            }
+
+            return base_type::get_tag();
         }
 
         const std::u32string &get_name() const override

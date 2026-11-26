@@ -39,7 +39,7 @@ class drive_management
     public:
         static std::wstring get_byte_count_text(uint64_t byte_count);
         static void refresh_drive_volume(drive_entry_t &drive, std::stop_token stop = {});
-        static void prepare_volume_worker();
+        static void prepare_volume_worker(std::stop_token stop);
         static void invalidate_volume_cache();
         static std::vector<drive_entry_t> get_drive_list();
         static std::filesystem::path get_executable_directory();

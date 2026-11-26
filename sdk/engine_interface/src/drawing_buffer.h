@@ -1,8 +1,8 @@
 #pragma once
 
 #include "engine_interface_api.h"
-#include "easyvrui/common/value.h"
-#include "easyvrui/render/render_style.h"
+#include <easyvrui/common/value.h>
+#include <easyvrui/render/render_style.h>
 #include <json.hpp>
 #include <cstddef>
 #include <cstdint>

@@ -29,8 +29,8 @@ class drawing_reader
         };
 
         static const nlohmann::json &get_field(const nlohmann::json &value, std::string_view field);
-        static const std::string &read_text(const nlohmann::json &value);
-        static bool read_boolean(const nlohmann::json &value);
+        static const std::string &read_text(const nlohmann::json &value, std::string_view field);
+        static bool read_boolean(const nlohmann::json &value, std::string_view field);
         static double read_coordinate(const nlohmann::json &value, std::string_view field);
         static double read_radius(const nlohmann::json &value, std::string_view field);
         static double read_thickness(const nlohmann::json &value);

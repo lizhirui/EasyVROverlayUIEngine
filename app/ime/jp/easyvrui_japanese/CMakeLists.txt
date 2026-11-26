@@ -23,7 +23,7 @@ target_link_libraries(easyvrui_japanese_rime PRIVATE easyvrui_japanese_rime_core
 target_compile_features(easyvrui_japanese_rime PUBLIC cxx_std_20)
 target_compile_options(easyvrui_japanese_rime PRIVATE /W4 /permissive- /utf-8 /EHsc /bigobj)
 
-add_executable(easyvrui_japanese_rime_deployer src/rime_deployer.cpp)
+add_executable(easyvrui_japanese_rime_deployer src/rime_deployer.cpp utf8.manifest)
 easyvrui_link_selected_api(easyvrui_japanese_rime_deployer)
 target_link_libraries(easyvrui_japanese_rime_deployer PRIVATE easyvrui_japanese_rime)
 target_compile_options(easyvrui_japanese_rime_deployer PRIVATE /W4 /permissive- /utf-8 /EHsc)

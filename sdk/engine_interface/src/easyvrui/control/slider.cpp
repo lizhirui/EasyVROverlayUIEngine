@@ -1,4 +1,5 @@
 #include "slider.h"
+#include "scrollpanel.h"
 #include "easyvrui/common/require.h"
 #include "common/error.h"
 #include "common/keyboard_key.h"
@@ -96,7 +97,8 @@ namespace easyvrui
         }
 
         bool vertical = orientation == orientation_t::vertical;
-        double extent = vertical ? static_cast<double>(get_rect().height) : static_cast<double>(get_rect().width);
+        auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
+        double extent = vertical ? rectangle.height : rectangle.width;
 
         if(extent <= (THUMB_RADIUS * 2.0))
         {
@@ -154,18 +156,23 @@ namespace easyvrui
             return;
         }
 
-        if(event.type == control_input_type_t::pointer_down)
+        if((event.type == control_input_type_t::pointer_down) && !dragging)
         {
             dragging = true;
+            drag_hand = event.hand;
             event_args_t started;
             on_drag_start.call(*this, started);
-            update_from_pointer(event);
+
+            if(dragging)
+            {
+                update_from_pointer(event);
+            }
         }
-        else if((event.type == control_input_type_t::pointer_move) && dragging)
+        else if((event.type == control_input_type_t::pointer_move) && (dragging && (event.hand == drag_hand)))
         {
             update_from_pointer(event);
         }
-        else if((event.type == control_input_type_t::pointer_up) && dragging)
+        else if((event.type == control_input_type_t::pointer_up) && (dragging && (event.hand == drag_hand)))
         {
             dragging = false;
             interaction_end_event_args_t ended{{}, event.cancelled};
@@ -197,7 +204,7 @@ namespace easyvrui
 
     void slider::render(render_context &context) const
     {
-        auto rectangle = context.get_rectangle(*this);
+        auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
         context.fill(rectangle, get_background_color());
         bool vertical = orientation == orientation_t::vertical;
         double extent = vertical ? rectangle.height : rectangle.width;

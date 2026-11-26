@@ -362,6 +362,7 @@ class python_control_binding : private python_override_support
             bind_base_method<native_type, alias_type>(type, "get_managed_control_rectangle", &alias_type::call_base_get_managed_control_rectangle, pybind11::arg("item"), pybind11::arg("rectangle"));
             bind_base_method<native_type, alias_type>(type, "get_selection_index_at", &alias_type::call_base_get_selection_index_at, pybind11::arg("left"), pybind11::arg("top"), pybind11::arg("rectangle"));
             bind_base_method<native_type, alias_type>(type, "get_menu_rectangle", &alias_type::call_base_get_menu_rectangle);
+            bind_base_method<native_type, alias_type>(type, "get_client_rectangle", &alias_type::call_base_get_client_rectangle);
             bind_base_method<native_type, alias_type>(type, "render_window_frame", &alias_type::call_base_render_window_frame, pybind11::arg("context"), pybind11::arg("spatial_handle"));
         }
 
@@ -597,8 +598,9 @@ class python_control_binding : private python_override_support
             {
                 if constexpr(std::is_same_v<value_type, easyvrui::rectangle_t>)
                 {
-                    auto owner = pybind11::cast(&self, pybind11::return_value_policy::reference).template cast<std::shared_ptr<easyvrui::control>>();
-                    return pybind11::cast(python_rect(owner));
+                    auto view = pybind11::cast(python_rect(self));
+                    view.attr("_native_rect_owner") = pybind11::cast(&self, pybind11::return_value_policy::reference);
+                    return view;
                 }
                 else if constexpr(std::is_same_v<value_type, std::set<easyvrui::reference_object_t>>)
                 {

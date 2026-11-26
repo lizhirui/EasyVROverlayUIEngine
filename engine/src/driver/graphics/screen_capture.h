@@ -1,6 +1,7 @@
 #pragma once
 
 #include "screen_pointer.h"
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -38,6 +39,7 @@ struct screen_surface_t
     bool available = false;
     uint32_t rotation = 1u;
     screen_cursor_t cursor;
+    std::chrono::steady_clock::time_point capture_time{};
 };
 
 class screen_capture
@@ -45,7 +47,7 @@ class screen_capture
     private:
         class implementation;
         unique_ptr<implementation> state;
-        unique_ptr<screen_helper_client> helper;
+        shared_ptr<screen_helper_client> helper;
         graphics_renderer &renderer;
         uint64_t helper_device_generation = 0u;
 
@@ -55,6 +57,7 @@ class screen_capture
         ~screen_capture();
         screen_capture &operator=(const screen_capture &) = delete;
         vector<screen_info_t> get_screen_list() const;
+        shared_ptr<screen_helper_client> get_screen_helper() const;
         void refresh_screen_list();
         void release_screen(uint64_t screen_id);
         screen_surface_t capture_screen(uint64_t screen_id);

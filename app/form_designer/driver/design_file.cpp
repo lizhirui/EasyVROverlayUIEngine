@@ -122,24 +122,9 @@ optional<design_file_snapshot_t> design_file::inspect_file(const filesystem::pat
         {
             auto metadata = get_metadata(path);
 
-            if(previous && (metadata == previous->metadata))
-            {
-                return {};
-            }
-
-            if(debounce)
-            {
-                this_thread::sleep_for(SETTLE_INTERVAL);
-
-                if(get_metadata(path) != metadata)
-                {
-                    continue;
-                }
-            }
-
             if(!metadata.exists)
             {
-                return design_file_snapshot_t{};
+                return (previous && !previous->metadata.exists) ? optional<design_file_snapshot_t>{} : design_file_snapshot_t{};
             }
 
             auto text = read_text(path);
@@ -147,7 +132,24 @@ optional<design_file_snapshot_t> design_file::inspect_file(const filesystem::pat
             if((text.size() == metadata.file_size) && (get_metadata(path) == metadata))
             {
                 uint64_t hash = hash_data(span<const uint8_t>(reinterpret_cast<const uint8_t *>(text.data()), text.size()));
-                return design_file_snapshot_t{{metadata, hash}, move(text)};
+                design_file_fingerprint_t fingerprint{metadata, hash};
+
+                if(previous && ((*previous) == fingerprint))
+                {
+                    return {};
+                }
+
+                if(debounce)
+                {
+                    this_thread::sleep_for(SETTLE_INTERVAL);
+
+                    if(((get_metadata(path) != metadata) || (read_text(path) != text)) || (get_metadata(path) != metadata))
+                    {
+                        continue;
+                    }
+                }
+
+                return design_file_snapshot_t{fingerprint, move(text)};
             }
         }
         catch(const exception &)
@@ -164,11 +166,11 @@ optional<design_file_snapshot_t> design_file::inspect_file(const filesystem::pat
     throw designer_error(U"designer_external_changed_during_read", "file metadata remains stable during read");
 }
 
-void design_file::verify_metadata(const filesystem::path &path, const design_file_metadata_t *expected)
+void design_file::verify_fingerprint(const filesystem::path &path, const design_file_fingerprint_t *expected)
 {
-    if(expected && (get_metadata(path) != *expected))
+    if(expected && (inspect_file(path, {}, false)->fingerprint != *expected))
     {
-        throw designer_error(U"designer_external_changed_during_save", "file metadata still matches the confirmed version");
+        throw designer_error(U"designer_external_changed_during_save", "file contents still match the confirmed version");
     }
 }
 
@@ -201,12 +203,12 @@ string design_file::read_text(const filesystem::path &path)
     return result;
 }
 
-bool design_file::write_text(const filesystem::path &path, const string &text, bool replace, design_file_fingerprint_t *fingerprint, const design_file_metadata_t *expected)
+bool design_file::write_text(const filesystem::path &path, const string &text, bool replace, design_file_fingerprint_t *fingerprint, const design_file_fingerprint_t *expected)
 {
     return write_data(path, span<const uint8_t>(reinterpret_cast<const uint8_t *>(text.data()), text.size()), replace, fingerprint, expected);
 }
 
-bool design_file::write_data(const filesystem::path &path, span<const uint8_t> data, bool replace, design_file_fingerprint_t *fingerprint, const design_file_metadata_t *expected)
+bool design_file::write_data(const filesystem::path &path, span<const uint8_t> data, bool replace, design_file_fingerprint_t *fingerprint, const design_file_fingerprint_t *expected)
 {
     filesystem::path target = filesystem::absolute(path).lexically_normal();
     filesystem::path temporary = target;
@@ -250,13 +252,62 @@ bool design_file::write_data(const filesystem::path &path, span<const uint8_t> d
             written = {get_metadata(temporary), hash_data(data)};
         }
 
-        verify_metadata(target, expected);
-        bool overwrite = replace && (!expected || expected->exists);
-        DWORD flag = MOVEFILE_WRITE_THROUGH | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0u);
+        verify_fingerprint(target, expected);
 
-        if(MoveFileExW(temporary.c_str(), target.c_str(), flag) == FALSE)
+        if((replace && expected) && expected->metadata.exists)
         {
-            DWORD error = GetLastError();
+            auto backup = get_temporary_path(target);
+
+            if(ReplaceFileW(target.c_str(), temporary.c_str(), backup.c_str(), 0u, nullptr, nullptr) == FALSE)
+            {
+                throw designer_error(U"designer_io", ("ReplaceFileW(target, temporary, backup) != FALSE: " + backup.string()));
+            }
+
+            // The replacement can race the preflight check. Keep the displaced version on conflict.
+
+            if(inspect_file(backup, {}, false)->fingerprint != *expected)
+            {
+                throw designer_error(U"designer_external_changed_during_save", ("displaced version matches the confirmed version: " + backup.string()));
+            }
+
+            error_code cleanup_error;
+            filesystem::remove(backup, cleanup_error);
+
+            if(fingerprint)
+            {
+                *fingerprint = written;
+            }
+
+            return true;
+        }
+
+        bool overwrite = replace && !expected;
+        DWORD flag = MOVEFILE_WRITE_THROUGH | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0u);
+        constexpr uint32_t PUBLISH_ATTEMPT_COUNT = 4u;
+        constexpr DWORD PUBLISH_RETRY_DELAY_MILLISECOND = 15u;
+        DWORD error = ERROR_SUCCESS;
+        bool published = false;
+
+        for(uint32_t attempt = 0u;attempt < PUBLISH_ATTEMPT_COUNT;attempt++)
+        {
+            if(MoveFileExW(temporary.c_str(), target.c_str(), flag) != FALSE)
+            {
+                published = true;
+                break;
+            }
+
+            error = GetLastError();
+
+            if(((error != ERROR_SHARING_VIOLATION) && (error != ERROR_LOCK_VIOLATION)) || ((attempt + 1u) == PUBLISH_ATTEMPT_COUNT))
+            {
+                break;
+            }
+
+            Sleep(PUBLISH_RETRY_DELAY_MILLISECOND);
+        }
+
+        if(!published)
+        {
             error_code cleanup_error;
             filesystem::remove(temporary, cleanup_error);
 
@@ -270,7 +321,7 @@ bool design_file::write_data(const filesystem::path &path, span<const uint8_t> d
                 return false;
             }
 
-            throw designer_error(U"designer_io", "MoveFileExW(...) != FALSE");
+            throw designer_error(U"designer_io", ("MoveFileExW(temporary, target) != FALSE, Windows error " + to_string(static_cast<uint32_t>(error))));
         }
 
         if(fingerprint)
@@ -293,7 +344,7 @@ bool design_file::write_data(const filesystem::path &path, span<const uint8_t> d
     }
 }
 
-void design_file::move_text(const filesystem::path &source, const filesystem::path &target, const string &text, design_file_fingerprint_t *fingerprint, const design_file_metadata_t *expected)
+void design_file::move_text(const filesystem::path &source, const filesystem::path &target, const string &text, design_file_fingerprint_t *fingerprint, const design_file_fingerprint_t *expected)
 {
     filesystem::path original = filesystem::absolute(source).lexically_normal();
     filesystem::path destination = filesystem::absolute(target).lexically_normal();
@@ -312,6 +363,13 @@ void design_file::move_text(const filesystem::path &source, const filesystem::pa
         return;
     }
 
+    DWORD attribute = GetFileAttributesW(original.c_str());
+
+    if((attribute == INVALID_FILE_ATTRIBUTES) || ((attribute & FILE_ATTRIBUTE_READONLY) != 0u))
+    {
+        throw designer_error(U"designer_io", "source file attributes allow removal");
+    }
+
     if(filesystem::exists(destination))
     {
         bool case_only = same_parent && (CompareStringOrdinal(original.filename().c_str(), -1, destination.filename().c_str(), -1, TRUE) == CSTR_EQUAL);
@@ -325,7 +383,6 @@ void design_file::move_text(const filesystem::path &source, const filesystem::pa
     filesystem::path staging;
     filesystem::path backup;
     bool source_moved = false;
-    bool published = false;
 
     try
     {
@@ -333,28 +390,25 @@ void design_file::move_text(const filesystem::path &source, const filesystem::pa
         design_file_fingerprint_t written;
         write_text(staging, text, true, fingerprint ? &written : nullptr);
         backup = get_temporary_path(original);
-        verify_metadata(original, expected);
+        verify_fingerprint(original, expected);
 
         if(MoveFileExW(original.c_str(), backup.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == FALSE)
         {
-            throw designer_error(U"designer_io", "MoveFileExW(source, backup) != FALSE");
+            auto error = static_cast<uint32_t>(GetLastError());
+            throw designer_error(U"designer_io", ("MoveFileExW(source, backup) != FALSE: " + to_string(error)));
         }
 
         source_moved = true;
+        verify_fingerprint(backup, expected);
 
         if(MoveFileExW(staging.c_str(), destination.c_str(), MOVEFILE_WRITE_THROUGH) == FALSE)
         {
             throw designer_error(U"designer_io", "MoveFileExW(staging, destination) != FALSE");
         }
 
-        published = true;
         staging.clear();
-
-        if(DeleteFileW(backup.c_str()) == FALSE)
-        {
-            throw designer_error(U"designer_io", "DeleteFileW(backup) != FALSE");
-        }
-
+        error_code cleanup_error;
+        filesystem::remove(backup, cleanup_error);
         source_moved = false;
         backup.clear();
 
@@ -367,14 +421,9 @@ void design_file::move_text(const filesystem::path &source, const filesystem::pa
     {
         bool restored = true;
 
-        if(published && (DeleteFileW(destination.c_str()) == FALSE))
-        {
-            restored = false;
-        }
-
         if(source_moved)
         {
-            if(restored && (MoveFileExW(backup.c_str(), original.c_str(), MOVEFILE_WRITE_THROUGH) != FALSE))
+            if(MoveFileExW(backup.c_str(), original.c_str(), MOVEFILE_WRITE_THROUGH) != FALSE)
             {
                 source_moved = false;
                 backup.clear();

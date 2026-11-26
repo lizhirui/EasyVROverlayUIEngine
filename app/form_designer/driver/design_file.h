@@ -40,7 +40,7 @@ class design_file
 
         static std::filesystem::path get_temporary_path(const std::filesystem::path &path);
         static uint64_t hash_data(std::span<const uint8_t> data);
-        static void verify_metadata(const std::filesystem::path &path, const design_file_metadata_t *expected);
+        static void verify_fingerprint(const std::filesystem::path &path, const design_file_fingerprint_t *expected);
 
     public:
         static std::filesystem::path get_actual_path(const std::filesystem::path &path);
@@ -48,8 +48,8 @@ class design_file
         static design_file_metadata_t get_metadata(const std::filesystem::path &path);
         static std::optional<design_file_snapshot_t> inspect_file(const std::filesystem::path &path, const std::optional<design_file_fingerprint_t> &previous, bool debounce);
         static std::string read_text(const std::filesystem::path &path);
-        static bool write_text(const std::filesystem::path &path, const std::string &text, bool replace = true, design_file_fingerprint_t *fingerprint = nullptr, const design_file_metadata_t *expected = nullptr);
-        static bool write_data(const std::filesystem::path &path, std::span<const uint8_t> data, bool replace = true, design_file_fingerprint_t *fingerprint = nullptr, const design_file_metadata_t *expected = nullptr);
-        static void move_text(const std::filesystem::path &source, const std::filesystem::path &target, const std::string &text, design_file_fingerprint_t *fingerprint = nullptr, const design_file_metadata_t *expected = nullptr);
+        static bool write_text(const std::filesystem::path &path, const std::string &text, bool replace = true, design_file_fingerprint_t *fingerprint = nullptr, const design_file_fingerprint_t *expected = nullptr);
+        static bool write_data(const std::filesystem::path &path, std::span<const uint8_t> data, bool replace = true, design_file_fingerprint_t *fingerprint = nullptr, const design_file_fingerprint_t *expected = nullptr);
+        static void move_text(const std::filesystem::path &source, const std::filesystem::path &target, const std::string &text, design_file_fingerprint_t *fingerprint = nullptr, const design_file_fingerprint_t *expected = nullptr);
         static std::vector<uint8_t> encode_bitmap(const drawing_image &image);
 };

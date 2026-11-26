@@ -127,14 +127,15 @@ python_property_value_t python_property_binding::decode_value(pybind11::handle v
 
     if(pybind11::isinstance<pybind11::int_>(value))
     {
-        int32_t negative = PyObject_RichCompareBool(value.ptr(), pybind11::int_(0).ptr(), Py_LT);
+        int32_t overflow = 0;
+        auto signed_value = PyLong_AsLongLongAndOverflow(value.ptr(), &overflow);
 
-        if(negative < 0)
+        if(PyErr_Occurred())
         {
             throw pybind11::error_already_set();
         }
 
-        return (negative != 0) ? python_property_value_t(value.cast<int64_t>()) : python_property_value_t(value.cast<uint64_t>());
+        return ((overflow < 0) || ((overflow == 0) && (signed_value < 0))) ? python_property_value_t(value.cast<int64_t>()) : python_property_value_t(value.cast<uint64_t>());
     }
 
     if(pybind11::isinstance<pybind11::float_>(value))
@@ -252,7 +253,7 @@ nlohmann::json python_property_binding::convert_to_json(pybind11::handle value)
 {
     struct conversion_frame_t
     {
-        PyObject *source;
+        pybind11::object source;
         nlohmann::json result;
         size_t index = 0u;
         Py_ssize_t position = 0;
@@ -272,43 +273,45 @@ nlohmann::json python_property_binding::convert_to_json(pybind11::handle value)
     vector<conversion_frame_t> frame_list;
     unordered_set<PyObject *> active_container_set;
     active_container_set.insert(value.ptr());
-    frame_list.push_back(conversion_frame_t{value.ptr(), PyDict_Check(value.ptr()) ? nlohmann::json::object() : nlohmann::json::array()});
+    frame_list.push_back(conversion_frame_t{pybind11::reinterpret_borrow<pybind11::object>(value), PyDict_Check(value.ptr()) ? nlohmann::json::object() : nlohmann::json::array()});
 
     while(!frame_list.empty())
     {
         auto &frame = frame_list.back();
-        PyObject *child = nullptr;
+        auto *source = frame.source.ptr();
+        pybind11::object child;
         string child_key;
 
-        if(PyDict_Check(frame.source))
+        if(PyDict_Check(source))
         {
             PyObject *key = nullptr;
+            PyObject *entry = nullptr;
 
-            if(PyDict_Next(frame.source, &frame.position, &key, &child) == 0)
+            if(PyDict_Next(source, &frame.position, &key, &entry) != 0)
             {
-                child = nullptr;
-            }
-            else
-            {
-                child_key = pybind11::cast<string>(pybind11::handle(key));
+                child = pybind11::reinterpret_borrow<pybind11::object>(entry);
+                auto retained_key = pybind11::reinterpret_borrow<pybind11::object>(key);
+                child_key = retained_key.cast<string>();
             }
         }
         else
         {
-            size_t count = PyTuple_Check(frame.source) ? static_cast<size_t>(PyTuple_GET_SIZE(frame.source)) : static_cast<size_t>(PyList_GET_SIZE(frame.source));
+            size_t count = PyTuple_Check(source) ? static_cast<size_t>(PyTuple_GET_SIZE(source)) : static_cast<size_t>(PyList_GET_SIZE(source));
 
             if(frame.index < count)
             {
-                child = PyTuple_Check(frame.source) ? PyTuple_GET_ITEM(frame.source, static_cast<Py_ssize_t>(frame.index)) : PyList_GET_ITEM(frame.source, static_cast<Py_ssize_t>(frame.index));
+                auto index = static_cast<Py_ssize_t>(frame.index);
+                auto *entry = PyTuple_Check(source) ? PyTuple_GET_ITEM(source, index) : PyList_GET_ITEM(source, index);
+                child = pybind11::reinterpret_borrow<pybind11::object>(entry);
                 frame.index++;
             }
         }
 
-        if(child == nullptr)
+        if(!child)
         {
             auto completed = std::move(frame.result);
             auto completed_key = std::move(frame.key);
-            active_container_set.erase(frame.source);
+            active_container_set.erase(source);
             frame_list.pop_back();
 
             if(frame_list.empty())
@@ -318,7 +321,7 @@ nlohmann::json python_property_binding::convert_to_json(pybind11::handle value)
 
             auto &parent = frame_list.back();
 
-            if(PyDict_Check(parent.source))
+            if(PyDict_Check(parent.source.ptr()))
             {
                 parent.result[completed_key] = std::move(completed);
             }
@@ -330,17 +333,18 @@ nlohmann::json python_property_binding::convert_to_json(pybind11::handle value)
             continue;
         }
 
-        if(is_container(child))
+        if(is_container(child.ptr()))
         {
-            bool inserted = active_container_set.insert(child).second;
+            bool inserted = active_container_set.insert(child.ptr()).second;
             PYTHON_REQUIRE(inserted, easyvrui::error_key_t::cyclic_json_container);
-            frame_list.push_back(conversion_frame_t{child, PyDict_Check(child) ? nlohmann::json::object() : nlohmann::json::array(), 0u, 0, std::move(child_key)});
+            auto result = PyDict_Check(child.ptr()) ? nlohmann::json::object() : nlohmann::json::array();
+            frame_list.push_back(conversion_frame_t{std::move(child), std::move(result), 0u, 0, std::move(child_key)});
             continue;
         }
 
-        auto converted = convert_json_scalar(pybind11::handle(child));
+        auto converted = convert_json_scalar(child);
 
-        if(PyDict_Check(frame.source))
+        if(PyDict_Check(source))
         {
             frame.result[child_key] = std::move(converted);
         }

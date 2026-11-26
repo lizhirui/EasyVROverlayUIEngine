@@ -295,6 +295,10 @@ void virtual_keyboard::refresh_keyboard()
             {
                 label_width = max(label_width, measure_text(key.upper, face));
             }
+            else if(key.command == U"numpad")
+            {
+                label_width = max(label_width, measure_text(key.alternate, face));
+            }
 
             double available_width = max(1.0, static_cast<double>(item->get_rect().width) - (render_style::BUTTON_HORIZONTAL_PADDING * 2.0));
 
@@ -320,6 +324,10 @@ void virtual_keyboard::refresh_keyboard()
         {
             bool letter = (key.lower.size() == 1u) && ((key.lower[0u] >= U'a') && (key.lower[0u] <= U'z'));
             caption = letter ? ((capital_lock != shift) ? key.upper : key.lower) : (shift ? key.upper : key.lower);
+        }
+        else if((key.command == U"numpad") && (num_lock == shift))
+        {
+            caption = key.alternate;
         }
 
         bool selected = ((((((key.command == U"Shift") && shift) || ((key.command == U"CapsLock") && capital_lock)) || ((key.command == U"Ctrl") && ctrl)) || ((key.command == U"Alt") && alt)) || ((key.command == U"Meta") && meta)) || ((key.command == U"NumLock") && num_lock);
@@ -510,6 +518,7 @@ void virtual_keyboard::activate_key(uint64_t control)
         }
 
         send_key(U"CapsLock", shift, ctrl, U"", alt, meta);
+        release_modifier_state();
         refresh_keyboard();
         return;
     }
@@ -542,6 +551,7 @@ void virtual_keyboard::activate_key(uint64_t control)
     {
         num_lock = !num_lock;
         send_key(U"NumLock", shift, ctrl, U"", alt, meta);
+        release_modifier_state();
         refresh_keyboard();
         return;
     }

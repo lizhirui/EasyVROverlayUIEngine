@@ -38,6 +38,7 @@ namespace easyvrui
             mutable double cached_hue = -1.0;
             mutable uint32_t cached_rgb = 0u;
             bool dragging = false;
+            u32string drag_hand;
             class gradient_layer;
             shared_ptr<gradient_layer> layer;
 
@@ -144,18 +145,23 @@ namespace easyvrui
                     return;
                 }
 
-                if(event.type == control_input_type_t::pointer_down)
+                if((event.type == control_input_type_t::pointer_down) && !dragging)
                 {
                     dragging = true;
+                    drag_hand = event.hand;
                     update_from_pointer(event);
                 }
-                else if((event.type == control_input_type_t::pointer_move) && dragging)
+                else if((event.type == control_input_type_t::pointer_move) && (dragging && (event.hand == drag_hand)))
                 {
                     update_from_pointer(event);
                 }
-                else if((event.type == control_input_type_t::pointer_up) && dragging)
+                else if((event.type == control_input_type_t::pointer_up) && (dragging && (event.hand == drag_hand)))
                 {
-                    update_from_pointer(event);
+                    if(!event.cancelled)
+                    {
+                        update_from_pointer(event);
+                    }
+
                     dragging = false;
                 }
                 else if(event.type == control_input_type_t::focus_out)

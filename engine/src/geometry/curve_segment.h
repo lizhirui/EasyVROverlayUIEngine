@@ -17,5 +17,6 @@ struct curve_segment_t
     double u_max = 1.0;
 };
 
-size_t get_curve_segment_count(double width, double curvature, double maximum_sag_error, size_t maximum_segment_count);
+double get_effective_curvature(double width, double curvature);
+size_t get_curve_segment_count(double width, double curvature, double maximum_sag_error, size_t maximum_segment_count, bool limit_to_budget = false);
 curve_segment_t get_curve_back_segment(double width, double curvature, size_t index, size_t count);

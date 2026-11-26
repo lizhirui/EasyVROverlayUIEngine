@@ -219,7 +219,21 @@ void python_input::bind_type_list(py::module_ &module)
     .def_property_readonly("draining", &easyvrui::input_provider::get_draining)
     .def_property_readonly("connected", &easyvrui::input_provider::get_connected)
     .def_property_readonly("session_id", &easyvrui::input_provider::get_session_id)
-    .def("run", &easyvrui::input_provider::run, py::call_guard<py::gil_scoped_release>())
+
+    .def("run", [](easyvrui::input_provider &self)
+    {
+        py::gil_scoped_release release;
+
+        easyvrui::binding_support::run_input_provider(self, []()
+        {
+            py::gil_scoped_acquire acquire;
+
+            if(PyErr_CheckSignals() != 0)
+            {
+                throw py::error_already_set();
+            }
+        });
+    })
 
     .def_property("on_state_changed", [](easyvrui::input_provider &provider)
     {

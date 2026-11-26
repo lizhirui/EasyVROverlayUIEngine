@@ -72,6 +72,7 @@ pybind11::object python_error::create_error(pybind11::handle type, const string 
 
     auto result = pybind11::reinterpret_borrow<pybind11::object>(type)(message);
     result.attr("language_key") = key;
+    result.attr("_native_diagnostic") = pybind11::cast(diagnostic);
     result.attr("argument_list") = pybind11::cast(argument_list);
     result.attr("file") = diagnostic.get_file();
     result.attr("line") = diagnostic.get_line();

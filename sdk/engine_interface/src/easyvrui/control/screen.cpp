@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "scrollpanel.h"
 #include "render/render_context.h"
 #include "core/ui_runtime.h"
 #include "client/connection.h"
@@ -237,8 +238,8 @@ namespace easyvrui
             return false;
         }
 
-        auto absolute = get_absolute_rectangle();
-        auto display = get_display_rectangle({0.0, 0.0, static_cast<double>(absolute.width), static_cast<double>(absolute.height)});
+        auto absolute = scrollpanel::get_unclipped_rectangle(*this);
+        auto display = get_display_rectangle({0.0, 0.0, absolute.width, absolute.height});
 
         if((display.width <= 0.0) || (display.height <= 0.0))
         {
@@ -258,24 +259,29 @@ namespace easyvrui
         return inside;
     }
 
-    void screen::send_pointer_input(string_view action, double horizontal, double vertical, int64_t steps, bool horizontal_scroll)
+    void screen::send_pointer_input(string_view action, double horizontal, double vertical, int64_t steps, bool horizontal_scroll, uint64_t window_id)
     {
-        auto owner = get_runtime().get_owning_window(*this);
-
-        if(!owner)
+        if(window_id == 0u)
         {
-            return;
+            auto owner = get_runtime().get_owning_window(*this);
+
+            if(!owner)
+            {
+                return;
+            }
+
+            window_id = owner->get_id();
         }
 
-        get_runtime().get_connection().send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::screen_pointer_input)}, {get_common_key(common_key_t::window), owner->get_id()}, {get_common_key(common_key_t::screen_id), screen_id}, {get_common_key(common_key_t::x), horizontal}, {get_common_key(common_key_t::y), vertical}, {get_common_key(common_key_t::action), action}, {get_common_key(common_key_t::steps), steps}, {get_common_key(common_key_t::horizontal), horizontal_scroll}});
+        get_runtime().send_request({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::screen_pointer_input)}, {get_common_key(common_key_t::window), window_id}, {get_common_key(common_key_t::screen_id), screen_id}, {get_common_key(common_key_t::x), horizontal}, {get_common_key(common_key_t::y), vertical}, {get_common_key(common_key_t::action), action}, {get_common_key(common_key_t::steps), steps}, {get_common_key(common_key_t::horizontal), horizontal_scroll}});
     }
 
-    void screen::release_pointer()
+    void screen::release_pointer(uint64_t window_id)
     {
         if(pointer_active)
         {
-            send_pointer_input("up", pointer_horizontal, pointer_vertical);
             pointer_active = false;
+            send_pointer_input("up", pointer_horizontal, pointer_vertical, 0, false, window_id);
         }
     }
 
@@ -340,20 +346,21 @@ namespace easyvrui
         double vertical = pointer_vertical;
         bool inside = get_pointer_position(event, horizontal, vertical, pointer_active);
 
-        if((event.type == control_input_type_t::pointer_down) && inside)
+        if(((event.type == control_input_type_t::pointer_down) && inside) && !pointer_active)
         {
             pointer_horizontal = horizontal;
             pointer_vertical = vertical;
             pointer_active = true;
+            pointer_hand = event.hand;
             send_pointer_input("down", horizontal, vertical);
         }
-        else if((event.type == control_input_type_t::pointer_move) && (inside || pointer_active))
+        else if((event.type == control_input_type_t::pointer_move) && (pointer_active ? (event.hand == pointer_hand) : inside))
         {
             pointer_horizontal = horizontal;
             pointer_vertical = vertical;
             send_pointer_input("move", horizontal, vertical);
         }
-        else if((event.type == control_input_type_t::pointer_up) && pointer_active)
+        else if((event.type == control_input_type_t::pointer_up) && (pointer_active && (event.hand == pointer_hand)))
         {
             pointer_horizontal = horizontal;
             pointer_vertical = vertical;

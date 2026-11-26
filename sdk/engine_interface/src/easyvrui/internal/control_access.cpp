@@ -79,6 +79,11 @@ namespace easyvrui
         return source.get_retained_owner();
     }
 
+    std::weak_ptr<uint8_t> control_access::get_dispatch_token(const control_base &source)
+    {
+        return source.dispatch_token;
+    }
+
     void control_access::render(const control &source, render_context &context)
     {
         source.render(context);

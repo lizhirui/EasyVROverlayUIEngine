@@ -13,14 +13,14 @@ class python_rect
 {
     private:
         easyvrui::rectangle_t value;
-        std::shared_ptr<easyvrui::control> owner;
-        bool attached = false;
+        easyvrui::control *owner = nullptr;
+        std::weak_ptr<uint8_t> lifetime;
 
         void set_value(const easyvrui::rectangle_t &next);
 
     public:
         explicit python_rect(const easyvrui::rectangle_t &value = easyvrui::rectangle_t{});
-        explicit python_rect(const std::shared_ptr<easyvrui::control> &owner);
+        explicit python_rect(easyvrui::control &owner);
         easyvrui::rectangle_t get_value() const;
         bool refers_to(const easyvrui::control &item) const;
         uint64_t get_left() const;

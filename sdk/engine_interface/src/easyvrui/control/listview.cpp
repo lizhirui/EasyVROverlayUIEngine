@@ -30,15 +30,20 @@ namespace easyvrui
         layout.header = min(static_cast<double>(header_height), layout.height);
         double body = layout.height - layout.header;
         double total_width = static_cast<double>(column_offset.back());
-        double total_height = static_cast<double>(item_list.get_size()) * static_cast<double>(row_height);
+        uint64_t count = static_cast<uint64_t>(item_list.get_size());
         double bar = render_style::SCROLLBAR_WIDTH;
         bool horizontal = total_width > layout.width;
-        bool vertical = total_height > max(0.0, body - (horizontal ? bar : 0.0));
+
+        auto get_visible_count = [&](bool show_horizontal)
+        {
+            return max(uint64_t{1u}, static_cast<uint64_t>(max(0.0, body - (show_horizontal ? bar : 0.0)) / static_cast<double>(row_height)));
+        };
+
+        bool vertical = count > get_visible_count(horizontal);
         layout.body_width = max(0.0, layout.width - (vertical ? bar : 0.0));
         horizontal = total_width > layout.body_width;
         layout.body_height = max(0.0, body - (horizontal ? bar : 0.0));
-        layout.visible_count = max(uint64_t{1u}, static_cast<uint64_t>(layout.body_height / static_cast<double>(row_height)));
-        uint64_t count = static_cast<uint64_t>(item_list.get_size());
+        layout.visible_count = get_visible_count(horizontal);
         layout.row_maximum = count - min(count, layout.visible_count);
         layout.column_maximum = column_offset.back() - min(column_offset.back(), static_cast<uint64_t>(layout.body_width));
         return layout;
@@ -115,6 +120,18 @@ namespace easyvrui
     void listview::notify_column_list_changed(bool emit, const shared_ptr<listview_column> &column, size_t index)
     {
         auto retained = get_retained_owner();
+
+        if(emit)
+        {
+            hover_column.reset();
+            pressed_column.reset();
+
+            if(drag_type == drag_type_t::column)
+            {
+                end_scrollbar_drag();
+            }
+        }
+
         column_offset.resize(column_list.get_size() + size_t{1u});
 
         for(size_t column_index = 0u;column_index < column_list.get_size();column_index++)
@@ -462,8 +479,9 @@ namespace easyvrui
         {
             auto row = exchange(pressed_row, nullopt);
             auto column = exchange(pressed_column, nullopt);
+            auto current_column = event.has_local_position ? get_column_at(event.x, event.y) : hover_column;
 
-            if(column && (hover_column == column))
+            if((column && (current_column == column)) && ((*column) < column_list.get_size()))
             {
                 listview_column_event_args_t column_event{{}, column_list[*column], *column};
                 on_column_click.call(*this, column_event);

@@ -17,19 +17,37 @@ namespace easyvrui
     class event_signal
     {
         private:
+            using callback_type = std::function<void(source_type &, argument_type_list &...)>;
+
             struct handler_t
             {
                 uint64_t token;
-                std::function<void(source_type &, argument_type_list &...)> callback;
+                std::shared_ptr<callback_type> callback;
+                bool copy_on_dispatch;
             };
 
             friend class input_provider;
             uint64_t next_token = 1u;
             std::vector<handler_t> handler_list;
 
+            std::vector<handler_t> get_dispatch_snapshot() const
+            {
+                auto snapshot = handler_list;
+
+                for(auto &handler : snapshot)
+                {
+                    if(handler.copy_on_dispatch)
+                    {
+                        handler.callback = std::make_shared<callback_type>(*handler.callback);
+                    }
+                }
+
+                return snapshot;
+            }
+
             void call_with_lifetime(source_type &source, const std::weak_ptr<uint8_t> &owner, argument_type_list &...argument_list) const
             {
-                auto current = handler_list;
+                auto current = get_dispatch_snapshot();
 
                 for(const auto &handler : current)
                 {
@@ -38,12 +56,12 @@ namespace easyvrui
                         return;
                     }
 
-                    handler.callback(source, argument_list...);
+                    (*handler.callback)(source, argument_list...);
                 }
             }
 
         public:
-            uint64_t add(std::function<void(source_type &, argument_type_list &...)> callback)
+            uint64_t add(callback_type callback, bool copy_on_dispatch = false)
             {
                 if(!callback)
                 {
@@ -51,7 +69,7 @@ namespace easyvrui
                 }
 
                 uint64_t token = next_token++;
-                handler_list.push_back(handler_t{token, std::move(callback)});
+                handler_list.push_back(handler_t{token, std::make_shared<callback_type>(std::move(callback)), copy_on_dispatch});
                 return token;
             }
 
@@ -98,11 +116,11 @@ namespace easyvrui
 
             void call(source_type &source, argument_type_list &...argument_list) const
             {
-                auto current = handler_list;
+                auto current = get_dispatch_snapshot();
 
                 for(const auto &handler : current)
                 {
-                    handler.callback(source, argument_list...);
+                    (*handler.callback)(source, argument_list...);
                 }
             }
     };

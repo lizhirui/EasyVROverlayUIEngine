@@ -25,5 +25,6 @@ class desktop_pointer_input
     public:
         desktop_pointer_input() = default;
         static desktop_pointer_position_t map_position(const screen_info_t &screen, const virtual_desktop_t &desktop, double horizontal, double vertical);
+        bool release_pointer() const;
         bool send_pointer(const screen_info_t &screen, double horizontal, double vertical, std::string_view action, int64_t steps, bool horizontal_scroll) const;
 };

@@ -375,6 +375,11 @@ class rime_engine::implementation
             {
                 result.is_last_page = true;
             }
+            else if((context.menu.highlighted_candidate_index >= 0) && (static_cast<size_t>(context.menu.highlighted_candidate_index) < candidate_count))
+            {
+                result.selected_candidate = static_cast<size_t>(context.menu.highlighted_candidate_index);
+                result.highlight_candidate = true;
+            }
 
             return result;
         }
@@ -469,6 +474,13 @@ class rime_engine::implementation
             }
 
             return api->process_key(session, keycode.value(), get_modifier_mask(event, released)) != False;
+        }
+
+        void cancel_modifier_gesture()
+        {
+            lock_guard lock(api_mutex);
+            // A non-printable release clears the pending standalone modifier gesture.
+            api->process_key(session, RimeGetKeycodeByName("VoidSymbol"), static_cast<int32_t>(kReleaseMask));
         }
 
         bool select_candidate(size_t index)
@@ -578,6 +590,11 @@ bool rime_engine::commit_composition()
 bool rime_engine::process_key(const easyvrui::input_event_t &event)
 {
     return state->process_key(event);
+}
+
+void rime_engine::cancel_modifier_gesture()
+{
+    state->cancel_modifier_gesture();
 }
 
 bool rime_engine::select_candidate(size_t index)

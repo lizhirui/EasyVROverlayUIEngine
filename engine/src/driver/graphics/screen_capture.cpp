@@ -31,26 +31,22 @@ class screen_capture::implementation
             ComPtr<ID3D11Device> capture_device;
             ComPtr<ID3D11DeviceContext> capture_context;
             ComPtr<IDXGIOutputDuplication> duplication;
-            ComPtr<ID3D11Texture2D> shared_source;
-            ComPtr<ID3D11Texture2D> shared_target;
-            ComPtr<IDXGIKeyedMutex> source_mutex;
-            ComPtr<IDXGIKeyedMutex> target_mutex;
+            ComPtr<ID3D11Texture2D> staging_texture;
             screen_surface_t surface;
             vector<uint8_t> pointer_buffer;
             chrono::steady_clock::time_point retry_after{};
-            bool shared_pending = false;
+            bool upload_pending = false;
+            chrono::steady_clock::time_point pending_capture_time{};
         };
 
         static constexpr uint32_t FIRST_ADAPTER_INDEX = 0u;
         static constexpr uint32_t FIRST_OUTPUT_INDEX = 0u;
         static constexpr uint32_t FRAME_WAIT_MILLISECOND = 0u;
-        static constexpr uint32_t MUTEX_WAIT_MILLISECOND = 0u;
-        static constexpr uint64_t SOURCE_MUTEX_KEY = 0u;
-        static constexpr uint64_t TARGET_MUTEX_KEY = 1u;
         static constexpr uint32_t TEXTURE_MIP_LEVEL_COUNT = 1u;
         static constexpr uint32_t TEXTURE_ARRAY_SIZE = 1u;
         static constexpr uint32_t TEXTURE_SAMPLE_COUNT = 1u;
         static constexpr chrono::milliseconds RETRY_DELAY{250};
+        static constexpr chrono::seconds SCREEN_LIST_REFRESH_INTERVAL{1};
         inline static atomic<uint64_t> NEXT_SURFACE_GENERATION{1u};
         uint64_t device_generation;
         ComPtr<ID3D11Device> renderer_device;
@@ -58,6 +54,7 @@ class screen_capture::implementation
         ComPtr<IDXGIFactory1> factory;
         LUID renderer_luid{};
         vector<output_t> output_list;
+        chrono::steady_clock::time_point next_screen_list_refresh{};
 
         static shared_ptr<void> share_texture(ComPtr<ID3D11Texture2D> texture)
         {
@@ -76,12 +73,9 @@ class screen_capture::implementation
             item.surface.height = 0u;
             item.surface.available = false;
             item.surface.error_code = error_code;
-            item.shared_pending = false;
+            item.upload_pending = false;
             item.duplication.Reset();
-            item.shared_source.Reset();
-            item.shared_target.Reset();
-            item.source_mutex.Reset();
-            item.target_mutex.Reset();
+            item.staging_texture.Reset();
 
             if(((error_code == static_cast<int32_t>(DXGI_ERROR_DEVICE_REMOVED)) || (error_code == static_cast<int32_t>(DXGI_ERROR_DEVICE_RESET))) || (error_code == static_cast<int32_t>(DXGI_ERROR_DEVICE_HUNG)))
             {
@@ -252,56 +246,13 @@ class screen_capture::implementation
             return static_cast<int32_t>(S_OK);
         }
 
-        int32_t create_shared_texture(output_t &item, const D3D11_TEXTURE2D_DESC &description)
+        int32_t create_staging_texture(output_t &item, const D3D11_TEXTURE2D_DESC &description)
         {
-            auto shared_description = get_target_description(description);
-            shared_description.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
-            HRESULT result = item.capture_device->CreateTexture2D(&shared_description, nullptr, (&item.shared_source));
-
-            if(FAILED(result))
-            {
-                return static_cast<int32_t>(result);
-            }
-
-            ComPtr<IDXGIResource1> resource;
-            result = item.shared_source.As(&resource);
-
-            if(FAILED(result))
-            {
-                return static_cast<int32_t>(result);
-            }
-
-            HANDLE handle = nullptr;
-            result = resource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, &handle);
-
-            if(FAILED(result))
-            {
-                return static_cast<int32_t>(result);
-            }
-
-            ComPtr<ID3D11Device1> renderer_device1;
-            result = renderer_device.As(&renderer_device1);
-
-            if(SUCCEEDED(result))
-            {
-                result = renderer_device1->OpenSharedResource1(handle, IID_PPV_ARGS(&item.shared_target));
-            }
-
-            CloseHandle(handle);
-
-            if(FAILED(result))
-            {
-                return static_cast<int32_t>(result);
-            }
-
-            result = item.shared_source.As(&item.source_mutex);
-
-            if(SUCCEEDED(result))
-            {
-                result = item.shared_target.As(&item.target_mutex);
-            }
-
-            return static_cast<int32_t>(result);
+            auto staging = get_target_description(description);
+            staging.Usage = D3D11_USAGE_STAGING;
+            staging.BindFlags = 0u;
+            staging.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            return static_cast<int32_t>(item.capture_device->CreateTexture2D(&staging, nullptr, (&item.staging_texture)));
         }
 
         int32_t prepare_texture(output_t &item, const D3D11_TEXTURE2D_DESC &description)
@@ -317,27 +268,25 @@ class screen_capture::implementation
             }
 
             item.surface.texture.reset();
-            item.shared_source.Reset();
-            item.shared_target.Reset();
-            item.source_mutex.Reset();
-            item.target_mutex.Reset();
+            item.staging_texture.Reset();
             int32_t result = create_local_texture(item, description);
 
             if((result >= 0) && !item.same_adapter)
             {
-                result = create_shared_texture(item, description);
+                result = create_staging_texture(item, description);
             }
 
             return result;
         }
 
-        int32_t copy_shared_texture(output_t &item)
+        int32_t upload_staging_texture(output_t &item)
         {
-            HRESULT result = item.target_mutex->AcquireSync(TARGET_MUTEX_KEY, MUTEX_WAIT_MILLISECOND);
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            HRESULT result = item.capture_context->Map(item.staging_texture.Get(), 0u, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped);
 
-            if(result == WAIT_TIMEOUT)
+            if(result == DXGI_ERROR_WAS_STILL_DRAWING)
             {
-                return static_cast<int32_t>(result);
+                return static_cast<int32_t>(WAIT_TIMEOUT);
             }
 
             if(result != S_OK)
@@ -345,49 +294,34 @@ class screen_capture::implementation
                 return static_cast<int32_t>(result);
             }
 
-            renderer_context->CopyResource(static_cast<ID3D11Texture2D *>(item.surface.texture.get()), item.shared_target.Get());
-            renderer_context->Flush();
-            result = item.target_mutex->ReleaseSync(SOURCE_MUTEX_KEY);
-
-            if(SUCCEEDED(result))
-            {
-                item.shared_pending = false;
-                item.surface.revision++;
-                item.surface.available = true;
-            }
-
-            return static_cast<int32_t>(result);
+            renderer_context->UpdateSubresource(static_cast<ID3D11Texture2D *>(item.surface.texture.get()), 0u, nullptr, mapped.pData, mapped.RowPitch, 0u);
+            item.capture_context->Unmap(item.staging_texture.Get(), 0u);
+            item.upload_pending = false;
+            item.surface.revision++;
+            item.surface.available = true;
+            item.surface.capture_time = item.pending_capture_time;
+            return static_cast<int32_t>(S_OK);
         }
 
         int32_t copy_frame(output_t &item, ID3D11Texture2D *source)
         {
+            auto now = chrono::steady_clock::now();
+
             if(item.same_adapter)
             {
                 renderer_context->CopyResource(static_cast<ID3D11Texture2D *>(item.surface.texture.get()), source);
                 renderer_context->Flush();
                 item.surface.revision++;
                 item.surface.available = true;
+                item.surface.capture_time = now;
                 return static_cast<int32_t>(S_OK);
             }
 
-            HRESULT result = item.source_mutex->AcquireSync(SOURCE_MUTEX_KEY, MUTEX_WAIT_MILLISECOND);
-
-            if(result != S_OK)
-            {
-                return static_cast<int32_t>(result);
-            }
-
-            item.capture_context->CopyResource(item.shared_source.Get(), source);
+            item.capture_context->CopyResource(item.staging_texture.Get(), source);
             item.capture_context->Flush();
-            result = item.source_mutex->ReleaseSync(TARGET_MUTEX_KEY);
-
-            if(FAILED(result))
-            {
-                return static_cast<int32_t>(result);
-            }
-
-            item.shared_pending = true;
-            return copy_shared_texture(item);
+            item.upload_pending = true;
+            item.pending_capture_time = now;
+            return upload_staging_texture(item);
         }
 
     public:
@@ -455,7 +389,18 @@ class screen_capture::implementation
         {
             if(screen_id >= static_cast<uint64_t>(output_list.size()))
             {
-                return {};
+                auto now = chrono::steady_clock::now();
+
+                if(now >= next_screen_list_refresh)
+                {
+                    next_screen_list_refresh = now + SCREEN_LIST_REFRESH_INTERVAL;
+                    create_output_list();
+                }
+
+                if(screen_id >= static_cast<uint64_t>(output_list.size()))
+                {
+                    return {};
+                }
             }
 
             auto &item = output_list[static_cast<size_t>(screen_id)];
@@ -476,9 +421,9 @@ class screen_capture::implementation
                 }
             }
 
-            if(item.shared_pending)
+            if(item.upload_pending)
             {
-                int32_t result = copy_shared_texture(item);
+                int32_t result = upload_staging_texture(item);
 
                 if(result == static_cast<int32_t>(WAIT_TIMEOUT))
                 {
@@ -583,7 +528,7 @@ screen_capture::screen_capture(graphics_renderer &renderer) : renderer(renderer)
 {
     if(screen_helper_client::get_configured())
     {
-        helper = make_unique<screen_helper_client>(renderer.get_capture_device());
+        helper = make_shared<screen_helper_client>(renderer.get_capture_device());
         helper_device_generation = renderer.get_device_generation();
     }
     else
@@ -597,6 +542,11 @@ screen_capture::~screen_capture() = default;
 vector<screen_info_t> screen_capture::get_screen_list() const
 {
     return helper ? helper->get_screen_list() : state->get_screen_list();
+}
+
+shared_ptr<screen_helper_client> screen_capture::get_screen_helper() const
+{
+    return helper;
 }
 
 void screen_capture::refresh_screen_list()

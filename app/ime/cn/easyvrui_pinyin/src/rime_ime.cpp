@@ -49,6 +49,7 @@ void rime_ime::commit_visible_composition()
 
 void rime_ime::submit_direct_text(const u32string &text)
 {
+    engine.cancel_modifier_gesture();
     commit_visible_composition();
     commit_text(text);
 }
@@ -227,7 +228,12 @@ void rime_ime::process_input(easyvrui::input_event_t &event)
 
     if(found != key_state_map.end())
     {
-        if(found->second.passed_to_rime && found->second.consumed)
+        if((((found->second.direct_text && !event.text.empty()) && !event.ctrl) && !event.alt) && !event.meta)
+        {
+            submit_direct_text(event.text);
+            refresh_context();
+        }
+        else if(found->second.passed_to_rime && found->second.consumed)
         {
             process_key_event(event, easyvrui::input_event_type_t::key_down);
         }
@@ -259,15 +265,16 @@ void rime_ime::process_input(easyvrui::input_event_t &event)
 
     bool passed_to_rime = event.text.size() <= 1u;
     bool consumed = passed_to_rime && process_key_event(event, easyvrui::input_event_type_t::key_down);
+    bool direct_text = (can_process && !passed_to_rime) && !event.text.empty();
 
-    if((can_process && !passed_to_rime) && !event.text.empty())
+    if(direct_text)
     {
         submit_direct_text(event.text);
         refresh_context();
         consumed = true;
     }
 
-    key_state_map.emplace(event.key, key_state_t{event, consumed, passed_to_rime});
+    key_state_map.emplace(event.key, key_state_t{event, consumed, passed_to_rime, direct_text});
     event.handled = consumed;
 }
 

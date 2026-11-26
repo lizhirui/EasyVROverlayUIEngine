@@ -46,6 +46,7 @@ namespace easyvrui
             {
                 uint64_t sequence;
                 function<void()> callback;
+                bool preserve_on_close;
             };
 
 #if !defined(ENGINE_INTERFACE_STATIC)
@@ -101,9 +102,9 @@ namespace easyvrui
                 }
             }
 
-            void enqueue_callback(function<void()> callback)
+            void enqueue_callback(function<void()> callback, bool preserve_on_close = false)
             {
-                callback_list.push_back({next_sequence++, move(callback)});
+                callback_list.push_back({next_sequence++, move(callback), preserve_on_close});
                 ready.notify_all();
             }
 
@@ -373,7 +374,17 @@ namespace easyvrui
             state->accept_callback_flag = false;
             state->disconnected = true;
             state->session_generation++;
-            abandoned.swap(state->callback_list);
+
+            erase_if(state->callback_list, [&abandoned](auto &item)
+            {
+                if(item.preserve_on_close)
+                {
+                    return false;
+                }
+
+                abandoned.push_back(move(item));
+                return true;
+            });
         }
 
         state->ready.notify_all();
@@ -576,11 +587,11 @@ namespace easyvrui
         }
     }
 
-    function<void(function<void()>)> connection::get_dispatcher() const
+    function<void(function<void()>)> connection::get_dispatcher(bool preserve_on_close) const
     {
         weak_ptr<implementation> owner = state;
 
-        return [owner](function<void()> callback)
+        return [owner, preserve_on_close](function<void()> callback)
         {
             REQUIRE(static_cast<bool>(callback), error_key_t::callable_required, "dispatcher");
 
@@ -588,9 +599,9 @@ namespace easyvrui
             {
                 lock_guard lock(dispatcher->gate);
 
-                if(dispatcher->accept_callback_flag)
+                if(dispatcher->accept_callback_flag || preserve_on_close)
                 {
-                    dispatcher->enqueue_callback(move(callback));
+                    dispatcher->enqueue_callback(move(callback), preserve_on_close);
                 }
             }
         };

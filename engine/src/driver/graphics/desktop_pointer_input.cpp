@@ -25,9 +25,31 @@ desktop_pointer_position_t desktop_pointer_input::map_position(const screen_info
     int64_t desktop_y_span = max(int64_t{1}, static_cast<int64_t>(desktop.height) - int64_t{1});
     int64_t relative_x = clamp(x - static_cast<int64_t>(desktop.left), int64_t{0}, desktop_x_span);
     int64_t relative_y = clamp(y - static_cast<int64_t>(desktop.top), int64_t{0}, desktop_y_span);
-    uint32_t absolute_x = static_cast<uint32_t>(llround((static_cast<double>(relative_x) * 65535.0) / static_cast<double>(desktop_x_span)));
-    uint32_t absolute_y = static_cast<uint32_t>(llround((static_cast<double>(relative_y) * 65535.0) / static_cast<double>(desktop_y_span)));
+
+    auto get_absolute_axis = [](int64_t relative, int32_t extent)
+    {
+        static constexpr int64_t ABSOLUTE_EXTENT = 65536;
+        int64_t pixel_count = static_cast<int64_t>(extent);
+
+        if((pixel_count > int64_t{1}) && (relative == (pixel_count - int64_t{1})))
+        {
+            return static_cast<uint32_t>(ABSOLUTE_EXTENT - int64_t{1});
+        }
+
+        return static_cast<uint32_t>(min(ABSOLUTE_EXTENT - int64_t{1}, ((relative * ABSOLUTE_EXTENT) + (pixel_count - int64_t{1})) / pixel_count));
+    };
+
+    uint32_t absolute_x = get_absolute_axis(relative_x, desktop.width);
+    uint32_t absolute_y = get_absolute_axis(relative_y, desktop.height);
     return {static_cast<int32_t>(x), static_cast<int32_t>(y), absolute_x, absolute_y};
+}
+
+bool desktop_pointer_input::release_pointer() const
+{
+    INPUT input{};
+    input.type = INPUT_MOUSE;
+    input.mi.dwFlags = MOUSEEVENTF_LEFTUP;
+    return SendInput(1u, &input, sizeof(input)) == 1u;
 }
 
 bool desktop_pointer_input::send_pointer(const screen_info_t &screen, double horizontal, double vertical, string_view action, int64_t steps, bool horizontal_scroll) const

@@ -1,11 +1,9 @@
 #include "gpu_usage.h"
 #include <Windows.h>
-#include <winternl.h>
-#include <d3dkmthk.h>
+#include <ShlObj.h>
 #include <dxgi1_4.h>
 #include <pdh.h>
 #include <pdhmsg.h>
-#include <tlhelp32.h>
 #include <wrl/client.h>
 #include <algorithm>
 #include <array>
@@ -13,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <filesystem>
 #include <format>
 #include <map>
 #include <mutex>
@@ -55,6 +54,10 @@ class gpu_usage::implementation
                 using nvml_index = int32_t (*)(uint32_t, nvml_device *);
                 using nvml_pci = int32_t (*)(const char *, nvml_device *);
                 using nvml_query = int32_t (*)(nvml_device, uint32_t *, nvml_process_t *);
+                using cuda_count = int32_t (*)(int32_t *);
+                using cuda_index = int32_t (*)(int32_t *, int32_t);
+                using cuda_luid = int32_t (*)(char *, uint32_t *, int32_t);
+                using cuda_pci = int32_t (*)(char *, int32_t, int32_t);
                 static constexpr int32_t NVML_SUCCESS_CODE = 0;
                 static constexpr int32_t NVML_INSUFFICIENT_SIZE_CODE = 7;
                 static constexpr uint32_t NVIDIA_VENDOR_ID = 0x10deu;
@@ -63,12 +66,14 @@ class gpu_usage::implementation
                 PDH_HQUERY query = nullptr;
                 array<counter_t, 5u> counter_list{{{gpu_counter_type_t::dedicated, L"\\GPU Process Memory(*)\\Dedicated Usage"}, {gpu_counter_type_t::shared, L"\\GPU Process Memory(*)\\Shared Usage"}, {gpu_counter_type_t::engine, L"\\GPU Engine(*)\\Utilization Percentage"}, {gpu_counter_type_t::adapter_dedicated, L"\\GPU Adapter Memory(*)\\Dedicated Usage"}, {gpu_counter_type_t::adapter_shared, L"\\GPU Adapter Memory(*)\\Shared Usage"}}};
                 HMODULE nvml = nullptr;
+                HMODULE cuda = nullptr;
                 nvml_init shutdown = nullptr;
                 nvml_count get_count = nullptr;
                 nvml_index get_by_index = nullptr;
                 nvml_pci get_by_pci = nullptr;
                 nvml_query get_graphics = nullptr;
                 nvml_query get_compute = nullptr;
+                map<uint64_t, nvml_device> device_map;
 
                 template <typename function_type>
                 function_type get_nvml_function(const char *name) const
@@ -87,8 +92,18 @@ class gpu_usage::implementation
                     DWORD format = engine ? (PDH_FMT_DOUBLE | PDH_FMT_NOCAP100) : PDH_FMT_LARGE;
                     DWORD bytes = 0u;
                     DWORD count = 0u;
+                    auto status = PdhGetFormattedCounterArrayW(counter.handle, format, &bytes, &count, nullptr);
+                    bool process_counter = (counter.counter_type != gpu_counter_type_t::adapter_dedicated) && (counter.counter_type != gpu_counter_type_t::adapter_shared);
 
-                    if((PdhGetFormattedCounterArrayW(counter.handle, format, &bytes, &count, nullptr) != PDH_MORE_DATA) || (bytes > MAXIMUM_BUFFER_BYTES))
+                    if(((status == ERROR_SUCCESS) && (count == 0u)) && process_counter)
+                    {
+                        for(auto &adapter : adapter_list)
+                        {
+                            adapter.process_data_available = true;
+                        }
+                    }
+
+                    if((status != PDH_MORE_DATA) || (bytes > MAXIMUM_BUFFER_BYTES))
                     {
                         return;
                     }
@@ -103,9 +118,9 @@ class gpu_usage::implementation
                     for(DWORD index = 0u;index < count;index++)
                     {
                         const auto &item = buffer[index];
-                        auto status = item.FmtValue.CStatus;
+                        auto item_status = item.FmtValue.CStatus;
 
-                        if(item.szName && ((status == PDH_CSTATUS_VALID_DATA) || (status == PDH_CSTATUS_NEW_DATA)))
+                        if(item.szName && ((item_status == PDH_CSTATUS_VALID_DATA) || (item_status == PDH_CSTATUS_NEW_DATA)))
                         {
                             uint64_t memory = engine ? 0u : static_cast<uint64_t>(max(0ll, item.FmtValue.largeValue));
                             merge_counter(adapter_list, counter.counter_type, item.szName, memory, engine ? item.FmtValue.doubleValue : 0.0);
@@ -113,34 +128,60 @@ class gpu_usage::implementation
                     }
                 }
 
-                nvml_device get_nvml_device(LUID luid, size_t nvidia_count) const
+                void collect_device_identity()
                 {
-                    nvml_device device = nullptr;
-
-                    if(get_by_pci)
+                    if(!get_by_pci)
                     {
-                        D3DKMT_OPENADAPTERFROMLUID open{luid, 0u};
+                        return;
+                    }
 
-                        if(D3DKMTOpenAdapterFromLuid(&open) == 0)
+                    cuda = LoadLibraryExW(L"nvcuda.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+
+                    if(!cuda)
+                    {
+                        return;
+                    }
+
+                    auto initialize = bit_cast<int32_t (*)(uint32_t)>(GetProcAddress(cuda, "cuInit"));
+                    auto get_device_count = bit_cast<cuda_count>(GetProcAddress(cuda, "cuDeviceGetCount"));
+                    auto get_device = bit_cast<cuda_index>(GetProcAddress(cuda, "cuDeviceGet"));
+                    auto get_luid = bit_cast<cuda_luid>(GetProcAddress(cuda, "cuDeviceGetLuid"));
+                    auto get_pci = bit_cast<cuda_pci>(GetProcAddress(cuda, "cuDeviceGetPCIBusId"));
+                    int32_t count = 0;
+
+                    if((((((!initialize || !get_device_count) || !get_device) || !get_luid) || !get_pci) || (initialize(0u) != 0)) || (get_device_count(&count) != 0))
+                    {
+                        return;
+                    }
+
+                    for(int32_t index = 0;index < count;index++)
+                    {
+                        int32_t ordinal = 0;
+                        array<char, sizeof(uint64_t)> luid{};
+                        uint32_t node_mask = 0u;
+                        array<char, 32u> pci{};
+                        nvml_device device = nullptr;
+
+                        if((((get_device(&ordinal, index) == 0) && (get_luid(luid.data(), &node_mask, ordinal) == 0)) && (get_pci(pci.data(), static_cast<int32_t>(pci.size()), ordinal) == 0)) && (get_by_pci(pci.data(), &device) == NVML_SUCCESS_CODE))
                         {
-                            D3DKMT_ADAPTERADDRESS address{};
-                            D3DKMT_QUERYADAPTERINFO address_query{open.hAdapter, KMTQAITYPE_ADAPTERADDRESS, &address, sizeof(address)};
-                            auto status = D3DKMTQueryAdapterInfo(&address_query);
-                            D3DKMT_CLOSEADAPTER close{open.hAdapter};
-                            D3DKMTCloseAdapter(&close);
+                            auto [entry, inserted] = device_map.try_emplace(bit_cast<uint64_t>(luid), device);
 
-                            if(status == 0)
+                            if(!inserted && (entry->second != device))
                             {
-                                auto pci = format("0000:{:02x}:{:02x}.{:x}", address.BusNumber, address.DeviceNumber, address.FunctionNumber);
-
-                                if(get_by_pci(pci.c_str(), &device) == NVML_SUCCESS_CODE)
-                                {
-                                    return device;
-                                }
+                                entry->second = nullptr;
                             }
                         }
                     }
+                }
 
+                nvml_device get_nvml_device(uint64_t luid, size_t nvidia_count) const
+                {
+                    if(auto found = device_map.find(luid); found != device_map.end())
+                    {
+                        return found->second;
+                    }
+
+                    nvml_device device = nullptr;
                     uint32_t count = 0u;
 
                     if((((nvidia_count == 1u) && get_count) && get_by_index) && ((get_count(&count) == NVML_SUCCESS_CODE) && (count == 1u)))
@@ -216,57 +257,40 @@ class gpu_usage::implementation
                     {
                         if(adapter.nvidia)
                         {
-                            auto device = get_nvml_device(bit_cast<LUID>(adapter.luid), count);
+                            auto device = get_nvml_device(adapter.luid, count);
                             adapter.graphics_available = collect_nvml_process(adapter, device, get_graphics, true);
                             adapter.compute_available = collect_nvml_process(adapter, device, get_compute, false);
                         }
                     }
                 }
 
-                static void read_process_name(vector<gpu_adapter_t> &adapter_list)
+                static void read_process_identity(vector<gpu_adapter_t> &adapter_list, uint64_t sampled_at)
                 {
-                    map<uint32_t, wstring> name_map;
-                    auto raw = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0u);
-
-                    if(raw != INVALID_HANDLE_VALUE)
-                    {
-                        handle_ptr snapshot(raw);
-                        PROCESSENTRY32W item{};
-                        item.dwSize = sizeof(item);
-
-                        if(Process32FirstW(snapshot.get(), &item))
-                        {
-                            do
-                            {
-                                name_map.emplace(item.th32ProcessID, item.szExeFile);
-                            }
-                            while(Process32NextW(snapshot.get(), &item));
-                        }
-                    }
-
-                    map<uint32_t, uint64_t> time_map;
+                    static constexpr DWORD IMAGE_PATH_CAPACITY = 32768u;
+                    map<uint32_t, pair<wstring, uint64_t>> identity_map;
+                    wstring image_path(IMAGE_PATH_CAPACITY, L'\0');
 
                     for(auto &adapter : adapter_list)
                     {
                         for(auto &process : adapter.process_list)
                         {
-                            if(auto found = name_map.find(process.pid); found != name_map.end())
-                            {
-                                process.name = found->second;
-                            }
+                            auto [entry, inserted] = identity_map.try_emplace(process.pid);
 
-                            if(process.pid != GetCurrentProcessId())
+                            if(inserted)
                             {
-                                auto [entry, inserted] = time_map.try_emplace(process.pid, 0u);
+                                handle_ptr handle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process.pid));
+                                uint64_t creation_time = get_creation_time(handle.get());
+                                DWORD capacity = IMAGE_PATH_CAPACITY;
 
-                                if(inserted)
+                                if(((creation_time != 0u) && (creation_time < sampled_at)) && QueryFullProcessImageNameW(handle.get(), 0u, image_path.data(), &capacity))
                                 {
-                                    handle_ptr handle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process.pid));
-                                    entry->second = get_creation_time(handle.get());
+                                    entry->second.first = filesystem::path(wstring_view(image_path.data(), capacity)).filename().native();
+                                    entry->second.second = (process.pid == GetCurrentProcessId()) ? 0u : creation_time;
                                 }
-
-                                process.creation_time = entry->second;
                             }
+
+                            process.name = entry->second.first;
+                            process.creation_time = entry->second.second;
                         }
                     }
                 }
@@ -302,7 +326,7 @@ class gpu_usage::implementation
                         item.name = description.Description;
                         item.luid = bit_cast<uint64_t>(description.AdapterLuid);
                         item.nvidia = description.VendorId == NVIDIA_VENDOR_ID;
-                        item.dedicated_capacity = description.DedicatedVideoMemory;
+                        item.dedicated_capacity = description.DedicatedVideoMemory + description.DedicatedSystemMemory;
                         item.shared_capacity = description.SharedSystemMemory;
                         ComPtr<IDXGIAdapter3> memory_query;
 
@@ -342,6 +366,17 @@ class gpu_usage::implementation
 
                     nvml = LoadLibraryExW(L"nvml.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
 
+                    if(!nvml)
+                    {
+                        wchar_t directory[MAX_PATH]{};
+
+                        if(SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PROGRAM_FILES, nullptr, SHGFP_TYPE_CURRENT, directory)))
+                        {
+                            auto library = filesystem::path(directory) / L"NVIDIA Corporation/NVSMI/nvml.dll";
+                            nvml = LoadLibraryExW(library.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+                        }
+                    }
+
                     if(nvml)
                     {
                         auto initialize = get_nvml_function<nvml_init>("nvmlInit_v2");
@@ -354,12 +389,18 @@ class gpu_usage::implementation
                             get_count = get_nvml_function<nvml_count>("nvmlDeviceGetCount_v2");
                             get_graphics = get_nvml_function<nvml_query>("nvmlDeviceGetGraphicsRunningProcesses_v3");
                             get_compute = get_nvml_function<nvml_query>("nvmlDeviceGetComputeRunningProcesses_v3");
+                            collect_device_identity();
                         }
                     }
                 }
 
                 ~sampler()
                 {
+                    if(cuda)
+                    {
+                        FreeLibrary(cuda);
+                    }
+
                     if(shutdown)
                     {
                         shutdown();
@@ -379,6 +420,8 @@ class gpu_usage::implementation
                 gpu_snapshot_t collect_snapshot() const
                 {
                     auto result = get_adapter_snapshot();
+                    FILETIME sample_time{};
+                    GetSystemTimePreciseAsFileTime(&sample_time);
 
                     if(query && (PdhCollectQueryData(query) == ERROR_SUCCESS))
                     {
@@ -389,7 +432,16 @@ class gpu_usage::implementation
                     }
 
                     collect_nvml(result.adapter_list);
-                    read_process_name(result.adapter_list);
+
+                    for(auto &adapter : result.adapter_list)
+                    {
+                        erase_if(adapter.process_list, [](const gpu_process_t &item)
+                        {
+                            return ((((!item.graphics && !item.compute) && (item.dedicated == 0u)) && (item.shared == 0u)) && (item.utilization_3d == 0.0)) && (item.utilization_copy == 0.0);
+                        });
+                    }
+
+                    read_process_identity(result.adapter_list, bit_cast<uint64_t>(sample_time));
                     return result;
                 }
         };
@@ -495,6 +547,11 @@ class gpu_usage::implementation
 
         static void add_usage(gpu_process_t &target, const gpu_process_t &value)
         {
+            bool first = target.pid_count == 0u;
+            target.dedicated_available = (first || target.dedicated_available) && value.dedicated_available;
+            target.shared_available = (first || target.shared_available) && value.shared_available;
+            target.utilization_3d_available = (first || target.utilization_3d_available) && value.utilization_3d_available;
+            target.utilization_copy_available = (first || target.utilization_copy_available) && value.utilization_copy_available;
             target.dedicated += value.dedicated;
             target.shared += value.shared;
             target.utilization_3d += value.utilization_3d;
@@ -528,7 +585,7 @@ class gpu_usage::implementation
                 }
 
                 auto current = revision;
-                refresh = false;
+                bool manual = exchange(refresh, false);
                 lock.unlock();
                 gpu_snapshot_t result;
 
@@ -550,8 +607,9 @@ class gpu_usage::implementation
                 sampled_revision = current;
                 lock.lock();
 
-                if((!stopped && active) && (revision == current))
+                if((!stopped && active) && ((revision == current) && !refresh))
                 {
+                    result.manual = manual || (snapshot && snapshot->manual);
                     snapshot = move(result);
                 }
             }
@@ -586,6 +644,7 @@ class gpu_usage::implementation
         {
             lock_guard lock(gate);
             refresh = active;
+            snapshot.reset();
             wake.notify_one();
         }
 
@@ -641,30 +700,38 @@ class gpu_usage::implementation
                 uint32_t physical = 0u;
                 uint32_t engine = 0u;
 
-                if(!(isfinite(utilization) && (utilization > 0.0)) || (!(consume_prefix(name, L"_phys_") && read_number(name, physical)) || !(consume_prefix(name, L"_eng_") && read_number(name, engine))))
+                if(!(isfinite(utilization) && (utilization >= 0.0)) || (!(consume_prefix(name, L"_phys_") && read_number(name, physical)) || !(consume_prefix(name, L"_eng_") && read_number(name, engine))))
                 {
                     return;
                 }
 
-                auto &process = get_process_entry(*adapter, pid);
+                adapter->process_data_available = true;
 
                 if(name.starts_with(L"_engtype_Copy"))
                 {
-                    if(process.copy_channel_set.insert(combine_identifier(physical, engine)).second)
+                    auto &process = get_process_entry(*adapter, pid);
+                    process.utilization_copy_available = true;
+
+                    if((utilization > 0.0) && process.copy_channel_set.insert(combine_identifier(physical, engine)).second)
                     {
                         process.utilization_copy += utilization;
                     }
                 }
                 else if(name.starts_with(L"_engtype_3D"))
                 {
+                    auto &process = get_process_entry(*adapter, pid);
+                    process.utilization_3d_available = true;
                     process.utilization_3d += utilization;
                 }
             }
-            else if(memory != 0u)
+            else
             {
+                adapter->process_data_available = true;
                 auto &process = get_process_entry(*adapter, pid);
                 auto &total = (counter_type == gpu_counter_type_t::dedicated) ? process.dedicated : process.shared;
+                auto &available = (counter_type == gpu_counter_type_t::dedicated) ? process.dedicated_available : process.shared_available;
                 total += memory;
+                available = true;
             }
         }
 
@@ -686,8 +753,8 @@ class gpu_usage::implementation
                 }
 
                 auto &group = result[entry->second];
-                group.pid_count++;
                 add_usage(group, item);
+                group.pid_count++;
             }
 
             return result;

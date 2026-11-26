@@ -121,11 +121,16 @@ class python_override_support
             }
             else if constexpr(std::is_base_of_v<easyvrui::control_base, type>)
             {
+                if(auto retained = value.weak_from_this().lock())
+                {
+                    return pybind11::cast(std::move(retained));
+                }
+
                 return pybind11::cast(&value, pybind11::return_value_policy::reference);
             }
             else
             {
-                return pybind11::cast(std::forward<value_type>(value), pybind11::return_value_policy::reference);
+                return pybind11::cast(type(std::forward<value_type>(value)));
             }
         }
 

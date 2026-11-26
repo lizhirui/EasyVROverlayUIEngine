@@ -8,7 +8,8 @@ namespace easyvrui
 
     pose_t pose_t::operator*(const pose_t &b) const
     {
-        return {position + rotation.rotate(b.position), rotation * b.rotation};
+        auto orientation = rotation.get_normalized();
+        return {position + orientation.rotate(b.position), (orientation * b.rotation.get_normalized()).get_normalized()};
     }
 
     pose_t pose_t::get_inverse() const

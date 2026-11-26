@@ -306,7 +306,19 @@ void input_provider_manager::process_selection(provider_role_key_t role, chrono:
             {
                 if(queue.front().fallback_list.empty())
                 {
+                    uint64_t owner = queue.front().owner;
                     queue.pop_front();
+
+                    if((role == provider_role_key_t::ime) && ((owner != 0u) && (owner == selection_owner)))
+                    {
+                        uint64_t fallback = get_session_ime(owner);
+
+                        if((fallback != 0u) && is_running(record_map.at(fallback)))
+                        {
+                            queue.push_front(selection_t{fallback, owner, false, false});
+                        }
+                    }
+
                     continue;
                 }
 
@@ -315,9 +327,17 @@ void input_provider_manager::process_selection(provider_role_key_t role, chrono:
                 queue.front().id = next;
                 auto candidate = record_map.find(next);
 
-                if((candidate != record_map.end()) && ((candidate->second.state == state_t::stopped) && candidate->second.configured))
+                if(candidate != record_map.end())
                 {
-                    start_record(candidate->second, now);
+                    if(role == provider_role_key_t::ime)
+                    {
+                        save_ime_selection(queue.front().owner, next);
+                    }
+
+                    if((candidate->second.state == state_t::stopped) && candidate->second.configured)
+                    {
+                        start_record(candidate->second, now);
+                    }
                 }
 
                 continue;
@@ -370,10 +390,16 @@ void input_provider_manager::stop_record(record_t &record)
 {
     if(((record.owns_process && (record.process.id != 0u)) && (record.process.created != 0u)) && stop_process)
     {
+        if(record.definition.run_as_administrator)
+        {
+            record.retiring_process = record.process;
+        }
+
         stop_process(record.process);
     }
 
     record.process = {};
+    record.finish_launch = {};
     record.owns_process = false;
     record.state = state_t::stopped;
 }
@@ -416,11 +442,25 @@ bool input_provider_manager::start_record(record_t &record, chrono::steady_clock
     }
 
     REQUIRE(record.configured, error_key_t::unknown_object);
+
+    if(((record.retiring_process.id != 0u) && is_process_alive) && is_process_alive(record.retiring_process))
+    {
+        return false;
+    }
+
+    record.retiring_process = {};
     record.failed = false;
     record.error.clear();
 
     try
     {
+        if(begin_process_launch)
+        {
+            record.finish_launch = begin_process_launch(record.definition);
+            record.state = state_t::starting;
+            return true;
+        }
+
         REQUIRE(static_cast<bool>(launch_process), error_key_t::input_provider_start_failed, convert_u32str_to_str(record.definition.name));
         record.process = launch_process(record.definition);
         REQUIRE((record.process.id != 0u) && (record.process.created != 0u), error_key_t::input_provider_start_failed, convert_u32str_to_str(record.definition.name));
@@ -718,17 +758,23 @@ void input_provider_manager::set_default_ime(const u32string &name, const string
     default_ime_language = language;
 }
 
-void input_provider_manager::set_default_provider(uint64_t id)
+void input_provider_manager::verify_default_provider(uint64_t id) const
 {
     auto found = record_map.find(id);
     REQUIRE((found != record_map.end()) && (found->second.definition.role == provider_role_key_t::ime), error_key_t::invalid_input_provider_role);
+}
+
+void input_provider_manager::set_default_provider(uint64_t id)
+{
+    verify_default_provider(id);
+    const auto &definition = record_map.at(id).definition;
 
     if(on_default_ime_changed)
     {
-        on_default_ime_changed(found->second.definition.name, found->second.definition.language);
+        on_default_ime_changed(definition.name, definition.language);
     }
 
-    set_default_ime(found->second.definition.name, found->second.definition.language);
+    set_default_ime(definition.name, definition.language);
     notify_changed();
 }
 
@@ -1035,11 +1081,11 @@ void input_provider_manager::cancel_activation(provider_role_key_t role, uint64_
     }
 
     pending_active_map.erase(pending);
-    process_selection(role);
+    recover_role(role, chrono::steady_clock::now());
     notify_changed();
 }
 
-void input_provider_manager::register_provider(uint64_t session, process_identity_t process, provider_role_key_t role, const u32string &name, bool default_provider, const string &language)
+void input_provider_manager::register_provider(uint64_t session, process_identity_t process, provider_role_key_t role, const u32string &name, bool default_provider, const string &language, chrono::steady_clock::time_point now)
 {
     REQUIRE(!stopping, error_key_t::service_stopped);
     REQUIRE(session != 0u, error_key_t::invalid_session);
@@ -1066,7 +1112,7 @@ void input_provider_manager::register_provider(uint64_t session, process_identit
     {
         if(((candidate.configured && (candidate.definition.role == role)) && (candidate.definition.name == name)) && ((role != provider_role_key_t::ime) || (candidate.definition.language == language)))
         {
-            bool launched = (candidate.state == state_t::starting) && (candidate.process == process);
+            bool launched = ((candidate.state == state_t::starting) && (candidate.process == process)) && (now < candidate.deadline);
             bool verified = ((candidate.state == state_t::stopped) && (process.id != 0u)) && (is_process_matching && is_process_matching(process, candidate.definition.executable));
             REQUIRE(launched || verified, error_key_t::invalid_session);
         }
@@ -1075,8 +1121,7 @@ void input_provider_manager::register_provider(uint64_t session, process_identit
         {
             bool same_process = (process.id != 0u) && (candidate.process == process);
             bool same_name = ((candidate.definition.role == role) && (candidate.definition.name == name)) && ((role != provider_role_key_t::ime) || (candidate.definition.language == language));
-            bool same_configured_executable = (((candidate.configured && (candidate.definition.role == role)) && ((role != provider_role_key_t::ime) || (candidate.definition.language == language))) && (process.id != 0u)) && (is_process_matching && is_process_matching(process, candidate.definition.executable));
-            REQUIRE(!((same_process || same_name) || same_configured_executable), error_key_t::invalid_input_provider_role);
+            REQUIRE(!(same_process || same_name), error_key_t::invalid_input_provider_role);
         }
 
         if((candidate.configured && (candidate.process == process)) && (process.id != 0u))
@@ -1102,6 +1147,7 @@ void input_provider_manager::register_provider(uint64_t session, process_identit
 
         if(launched || external)
         {
+            REQUIRE(!launched || (now < candidate.deadline), error_key_t::invalid_session);
             REQUIRE((role != provider_role_key_t::ime) || (candidate.definition.language == language), error_key_t::invalid_input_provider_role);
             id = candidate_id;
             break;
@@ -1144,9 +1190,34 @@ void input_provider_manager::register_provider(uint64_t session, process_identit
         queue.push_back(selection_t{id, session, false, true});
     }
 
-    process_selection(role);
-    recover_role(role, chrono::steady_clock::now());
+    recover_role(role, now);
     notify_changed();
+}
+
+bool input_provider_manager::is_registration_waiting_for_launch(process_identity_t process) const
+{
+    if((process.id == 0u) || !is_process_matching)
+    {
+        return false;
+    }
+
+    for(const auto &[id, record] : record_map)
+    {
+        if(record.process == process)
+        {
+            return false;
+        }
+    }
+
+    for(const auto &[id, record] : record_map)
+    {
+        if(record.finish_launch && is_process_matching(process, record.definition.executable))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 void input_provider_manager::disconnect(uint64_t session, chrono::steady_clock::time_point now)
@@ -1209,6 +1280,33 @@ void input_provider_manager::update(chrono::steady_clock::time_point now)
         }
 
         auto &record = found->second;
+
+        if(record.finish_launch)
+        {
+            try
+            {
+                auto process = record.finish_launch();
+
+                if(!process)
+                {
+                    continue;
+                }
+
+                REQUIRE((process->id != 0u) && (process->created != 0u), error_key_t::input_provider_start_failed, convert_u32str_to_str(record.definition.name));
+                record.process = *process;
+                record.owns_process = true;
+                record.finish_launch = {};
+                record.deadline = get_registration_deadline(now);
+            }
+            catch(const exception &error)
+            {
+                record_failure(record, get_localized_error_message(error));
+            }
+
+            changed = true;
+            continue;
+        }
+
         bool dead = ((record.process.id != 0u) && is_process_alive) && !is_process_alive(record.process);
 
         if((record.state == state_t::running) && dead)

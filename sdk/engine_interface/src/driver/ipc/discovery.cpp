@@ -346,6 +346,7 @@ namespace wire
         }
 
         easyvrui::REQUIRE_TRANSPORT(filesystem::is_regular_file(executable), easyvrui::language_key_t::native_service_required);
+        executable = filesystem::absolute(executable).lexically_normal();
         wstring command = (L"\"" + executable.wstring()) + L"\"";
         STARTUPINFOW startup{};
         startup.cb = static_cast<DWORD>(sizeof(startup));

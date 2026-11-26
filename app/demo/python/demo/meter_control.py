@@ -16,7 +16,6 @@ class meter_control(control):
         super().__init__(name)
         self._value = self.DEFAULT_VALUE
         self._font = font()
-        self._render_rectangle = (0, 0, 0, 0)
         self._active_pointer_set = set()
 
     def get_value(self):
@@ -43,24 +42,19 @@ class meter_control(control):
     def render(self, context):
         super().render(context)
         left, top, width, height = context.get_rectangle(self)
-        self._render_rectangle = (left, top, width, height)
         filled_width = max(0, width - (self.BAR_INSET * 2)) * self.value
         context.fill((left + self.BAR_INSET, top + self.BAR_INSET, filled_width, max(0, height - (self.BAR_INSET * 2)),), self.BAR_COLOR,)
         context.draw_text("Native custom control: %d%%" % round(self.value * self.PERCENT_FACTOR), self._font, (left, top, width, height), self.TEXT_COLOR, center = True,)
 
     def _get_pointer_value(self, event):
-        left, _, width, _ = self._render_rectangle
+        rectangle = self.absolute_rectangle
 
-        if width <= 0:
-            left = self.rect.left
-            width = self.rect.width
-
-        if event.has_position:
-            coordinate = event.left - left
-        else:
+        if event.has_local_position:
             coordinate = event.x
+        else:
+            coordinate = event.left - rectangle.left
 
-        return (coordinate - self.BAR_INSET) / max(1, width - (self.BAR_INSET * 2))
+        return (coordinate - self.BAR_INSET) / max(1, rectangle.width - (self.BAR_INSET * 2))
 
     def process_input(self, event):
         super().process_input(event)

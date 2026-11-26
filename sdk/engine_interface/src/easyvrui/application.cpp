@@ -2,6 +2,7 @@
 #include "easyvrui/serialization/wire_value.h"
 #include "core/ui_runtime.h"
 #include "client/connection.h"
+#include "internal/binding_support.h"
 #include "serialization/protocol_key.h"
 #include <algorithm>
 #include <chrono>
@@ -85,50 +86,6 @@ namespace easyvrui
 
     void run(const std::u32string &application_name)
     {
-        auto &runtime = ui_runtime::get_current();
-        runtime.set_session_name(application_name);
-
-        if(!runtime.get_has_window())
-        {
-            return;
-        }
-
-        try
-        {
-            for(;;)
-            {
-                while(runtime.get_has_window() && !runtime.stopped)
-                {
-                    pump();
-
-                    if(runtime.get_has_window() && !runtime.stopped)
-                    {
-                        runtime.wait_for_activity();
-                    }
-                }
-
-                runtime.finish_run();
-
-                if(!runtime.get_has_window() || runtime.stopped)
-                {
-                    return;
-                }
-            }
-        }
-        catch(...)
-        {
-            auto failure = std::current_exception();
-
-            try
-            {
-                runtime.finish_run();
-            }
-            catch(...)
-            {
-            }
-
-            runtime.get_connection().close();
-            std::rethrow_exception(failure);
-        }
+        binding_support::run_application(application_name);
     }
 }

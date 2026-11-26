@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -79,6 +80,8 @@ namespace easyvrui
             std::shared_ptr<combobox> filter_combobox;
             std::vector<std::filesystem::path> place_path_list;
             std::shared_ptr<textbox> directory_textbox;
+            std::optional<std::u32string> pending_directory;
+            uint64_t pending_directory_generation = 0u;
             std::shared_ptr<file_address_bar> address_bar;
             std::shared_ptr<textbox> filename_textbox;
             std::shared_ptr<listview> place_listview;

@@ -21,6 +21,9 @@
 #include "python_listbox_trampoline.h"
 #include "python_label_trampoline.h"
 #include "easyvrui/control/rich_label.h"
+#include "python_rich_label_trampoline.h"
+#include "easyvrui/control/file_address_bar.h"
+#include <pybind11/stl/filesystem.h>
 #include "python_item_control_trampoline.h"
 #include "python_image_trampoline.h"
 #include "python_combobox_trampoline.h"
@@ -95,6 +98,18 @@ void python_control_registration::bind_control_base(pybind11::module_ &module)
     python_control_binding::bind_event<native_type>(type, "on_disposed", &native_type::on_disposed);
     python_control_binding::bind_event<native_type>(type, "on_property_changed", &native_type::on_property_changed);
     python_control_binding::bind_event<native_type>(type, "on_tag_changed", &native_type::on_tag_changed);
+    python_protected_access::mark_method(type, "on_controller_input");
+
+    type.def_property("on_controller_input", [](native_type &self)
+    {
+        return python_event_binding::get_event(self, "on_controller_input", easyvrui::binding_support::get_controller_input_event(self));
+    },
+
+    [](native_type &self, easyvrui::event_container<easyvrui::controller_event_args_t> &value)
+    {
+        PYTHON_REQUIRE(&easyvrui::binding_support::get_controller_input_event(self) == &value, easyvrui::error_key_t::property_type_mismatch);
+    });
+
     python_control_binding::bind_attribute<native_type>(type, "tag", &native_type::get_tag, &native_type::set_tag);
     type.def_property_readonly("name", &native_type::get_name);
     type.def_property_readonly("type", &native_type::get_type);
@@ -263,6 +278,20 @@ void python_control_registration::bind_panel(pybind11::module_ &module)
     python_control_binding::bind_panel_protected<native_type, alias_type>(type);
 }
 
+void python_control_registration::bind_file_address_bar(pybind11::module_ &module)
+{
+    using native_type = easyvrui::file_address_bar;
+    using alias_type = python_panel_trampoline<native_type>;
+    pybind11::class_<native_type, easyvrui::panel, alias_type, pybind11::smart_holder> type(module, "file_address_bar", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &, shared_ptr<easyvrui::textbox>>(), pybind11::arg("name"), pybind11::arg("editor"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_panel_protected<native_type, alias_type>(type);
+    type.def("configure_navigation", &native_type::configure_navigation, pybind11::arg("handler"), pybind11::arg("root_text") = U"", pybind11::arg("root_reader") = std::function<std::vector<std::filesystem::path>()>{});
+    type.def("set_directory", &native_type::set_directory, pybind11::arg("path"));
+    type.def("start_editing", &native_type::start_editing);
+    type.def("submit_address", &native_type::submit_address);
+}
+
 void python_control_registration::bind_tabpage(pybind11::module_ &module)
 {
     using native_type = easyvrui::tabpage;
@@ -296,11 +325,17 @@ void python_control_registration::bind_label(pybind11::module_ &module)
 void python_control_registration::bind_rich_label(pybind11::module_ &module)
 {
     using native_type = easyvrui::rich_label;
-    using alias_type = python_text_control_trampoline<native_type>;
+    using alias_type = python_rich_label_trampoline<native_type>;
     pybind11::class_<native_type, easyvrui::text_control, alias_type, pybind11::smart_holder> type(module, "rich_label", pybind11::dynamic_attr());
     type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
     python_control_binding::bind_render<native_type>(type);
-    type.def_property("rich_text_list", &native_type::get_rich_text_list, &native_type::set_rich_text_list);
+    python_control_binding::bind_text_control_protected<native_type, alias_type>(type);
+
+    type.def_property("rich_text_list", [](const native_type &item)
+    {
+        return item.get_rich_text_list();
+    },
+    &native_type::set_rich_text_list);
     python_control_binding::bind_attribute<native_type>(type, "multiline", &native_type::get_multiline, &native_type::set_multiline);
     python_control_binding::bind_attribute<native_type>(type, "horizontal_alignment", &native_type::get_horizontal_alignment, &native_type::set_horizontal_alignment);
     python_control_binding::bind_attribute<native_type>(type, "vertical_alignment", &native_type::get_vertical_alignment, &native_type::set_vertical_alignment);
@@ -447,6 +482,7 @@ void python_control_registration::bind_tabcontrol(pybind11::module_ &module)
     });
 
     type.def_property_readonly("selected_page", &native_type::get_selected_page, pybind11::return_value_policy::reference_internal);
+    type.def("get_header_index_at", &native_type::get_header_index_at, pybind11::arg("left"), pybind11::arg("top"));
 }
 
 void python_control_registration::bind_window(pybind11::module_ &module)
@@ -531,6 +567,11 @@ void python_control_registration::bind_window(pybind11::module_ &module)
     type.def("show", [](const shared_ptr<native_type> &self)
     {
         self->show();
+    });
+
+    type.def("show_hidden", [](const shared_ptr<native_type> &self)
+    {
+        self->show_hidden();
     });
 
     type.def("hide", &native_type::hide);
@@ -658,11 +699,17 @@ void python_control_registration::bind_treeview(pybind11::module_ &module)
         return parent ? parent->weak_from_this().lock() : shared_ptr<tree_node>{};
     })
 
-    .def_property("node_list", pybind11::overload_cast<>(&tree_node::get_node_list), [](tree_node &self, vector<shared_ptr<tree_node>> value)
+    .def_property("node_list", [](pybind11::object owner)
+    {
+        auto &item = owner.cast<tree_node &>();
+        return python_collection_binding::get_reference(owner, pybind11::cast(&item.get_node_list(), pybind11::return_value_policy::reference));
+    },
+
+    [](tree_node &self, vector<shared_ptr<tree_node>> value)
     {
         self.get_node_list().assign(move(value));
-    },
-    pybind11::return_value_policy::reference_internal);
+    });
+
     using native_type = easyvrui::treeview;
     using alias_type = python_treeview_trampoline<native_type>;
     pybind11::class_<native_type, easyvrui::selection_control, alias_type, pybind11::smart_holder> type(module, "treeview", pybind11::dynamic_attr());
@@ -685,11 +732,17 @@ void python_control_registration::bind_treeview(pybind11::module_ &module)
     python_control_binding::bind_event<native_type>(type, "on_node_collapsed", &native_type::on_node_collapsed);
     python_control_binding::bind_event<native_type>(type, "on_node_activated", &native_type::on_node_activated);
 
-    type.def_property("node_list", pybind11::overload_cast<>(&native_type::get_node_list), [](native_type &self, vector<shared_ptr<tree_node>> value)
+    type.def_property("node_list", [](pybind11::object owner)
+    {
+        auto &item = owner.cast<native_type &>();
+        return python_collection_binding::get_reference(owner, pybind11::cast(&item.get_node_list(), pybind11::return_value_policy::reference));
+    },
+
+    [](native_type &self, vector<shared_ptr<tree_node>> value)
     {
         self.get_node_list().assign(move(value));
-    },
-    pybind11::return_value_policy::reference_internal);
+    });
+
     type.def_property_readonly("row_height", &native_type::get_row_height);
     type.def_property_readonly("vertical_scrollbar_visible", &native_type::get_vertical_scrollbar_visible);
 }
@@ -805,6 +858,7 @@ void python_control_registration::bind_type_list(pybind11::module_ &module)
     bind_rich_label(module);
     bind_button(module);
     bind_textbox(module);
+    bind_file_address_bar(module);
     bind_combobox(module);
     bind_listbox(module);
     bind_tabcontrol(module);

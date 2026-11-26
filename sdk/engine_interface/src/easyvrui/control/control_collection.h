@@ -32,6 +32,8 @@ namespace easyvrui
 
         public:
             ENGINE_INTERFACE_API explicit control_collection(container_control &owner);
+            control_collection(const control_collection &) = delete;
+            control_collection &operator=(const control_collection &) = delete;
             ENGINE_INTERFACE_API virtual ~control_collection();
             ENGINE_INTERFACE_API size_t get_size() const;
             ENGINE_INTERFACE_API bool is_empty() const;

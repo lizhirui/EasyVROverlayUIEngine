@@ -84,6 +84,7 @@ class file_manager_window : public file_manager_window_ui
         {
             uint64_t generation = 0u;
             std::filesystem::path path;
+            bool address = false;
         };
 
         struct scan_result_t
@@ -92,11 +93,14 @@ class file_manager_window : public file_manager_window_ui
             std::vector<entry_t> entry_list;
             std::u32string error;
             bool opened = false;
+            bool file = false;
         };
 
         static constexpr std::chrono::milliseconds DOUBLE_CLICK_INTERVAL{500};
         std::shared_ptr<icon_view> icon_view_entry;
         std::shared_ptr<easyvrui::file_address_bar> address_bar;
+        std::optional<std::u32string> pending_go_address;
+        uint64_t address_focus_subscription = 0u;
         std::filesystem::path executable_directory;
         bool administrator = false;
         file_manager_language language;
@@ -123,11 +127,9 @@ class file_manager_window : public file_manager_window_ui
         std::condition_variable_any shell_condition;
         std::deque<shell_request_t> shell_request_list;
         std::vector<shell_result_t> shell_result_list;
-        std::jthread shell_thread;
         std::condition_variable_any volume_condition;
         std::deque<shell_request_t> volume_request_list;
         std::unordered_set<std::filesystem::path> volume_query_set;
-        std::array<std::jthread, volume_query::WORKER_COUNT> volume_thread_list;
         uint64_t volume_revision = 0u;
         std::shared_ptr<uint8_t> update_lifetime = std::make_shared<uint8_t>(uint8_t{0u});
         std::weak_ptr<uint8_t> update_token = update_lifetime;
@@ -145,9 +147,12 @@ class file_manager_window : public file_manager_window_ui
         std::condition_variable_any scan_condition;
         std::optional<scan_request_t> pending_scan;
         std::optional<scan_result_t> completed_scan;
+        std::jthread shell_thread;
+        std::array<std::jthread, volume_query::WORKER_COUNT> volume_thread_list;
         std::jthread scan_thread;
 
         std::wstring get_lowercase_text(const std::wstring &value) const;
+        std::u32string get_display_text(std::wstring text) const;
         std::u32string get_path_text(const std::filesystem::path &path) const;
         std::u32string get_drive_text(const drive_entry_t &drive) const;
         std::u32string get_drive_type_text(const drive_entry_t &drive) const;
@@ -163,7 +168,7 @@ class file_manager_window : public file_manager_window_ui
         void select_view_mode(file_view_mode_t mode);
         void show_navigation_error(const std::u32string &text);
         void load_configuration();
-        void save_view_mode();
+        void save_view_mode(bool update_view);
         void populate_navigation();
         void populate_content();
         void apply_view_mode();
@@ -175,6 +180,7 @@ class file_manager_window : public file_manager_window_ui
         bool is_administrator_launchable(const entry_t &entry) const;
         void update_action_button_state();
         bool open_path(const std::filesystem::path &path, bool run_as_administrator = false);
+        bool open_entry(const entry_t &entry, bool run_as_administrator = false);
         void open_selected_entry(bool run_as_administrator = false);
         void request_visible_icon();
         void queue_shell_request(size_t index, bool navigation);

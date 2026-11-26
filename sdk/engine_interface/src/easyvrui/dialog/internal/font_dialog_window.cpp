@@ -1,4 +1,5 @@
 #include "font_dialog_window.h"
+#include "common/keyboard_key.h"
 #include "../messagebox.h"
 #include "easyvrui/common/require.h"
 #include "internal/control_access.h"
@@ -136,7 +137,7 @@ namespace easyvrui
     {
         auto key = event.key;
 
-        if(key == U"Enter")
+        if(parse_keyboard_key(key) == keyboard_key_t::enter)
         {
             button_ok_click();
         }

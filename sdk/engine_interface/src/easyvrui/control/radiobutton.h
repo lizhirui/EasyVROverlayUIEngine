@@ -3,6 +3,7 @@
 #include "engine_interface_api.h"
 #include "text_control.h"
 #include "event/event_container.h"
+#include <cstdint>
 #include <string>
 
 namespace easyvrui
@@ -16,6 +17,7 @@ namespace easyvrui
             static constexpr double INNER_RADIUS_RATIO = 0.25;
             std::u32string text;
             bool checked = false;
+            uint64_t checked_generation = 0u;
 
         protected:
             ENGINE_INTERFACE_API void process_input(control_input_event_args_t &event) override;

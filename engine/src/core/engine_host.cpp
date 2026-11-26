@@ -20,11 +20,15 @@
 #include "driver/steamvr/vr_screenshot.h"
 #include "driver/steamvr/screenshot_toast.h"
 #include "driver/graphics/graphics_renderer.h"
+#include "driver/graphics/screen_helper_client.h"
 #include "driver/graphics/desktop_pointer_input.h"
 #include "driver/keyboard/desktop_keyboard_input.h"
 #include "driver/keyboard/keyboard_broker.h"
 #include "driver/process/stop_signal.h"
 #include "localization/error_language.h"
+#include "serialization/error_encode.h"
+#include <asio/post.hpp>
+#include <asio/thread_pool.hpp>
 #include <json.hpp>
 #include <algorithm>
 #include <chrono>
@@ -33,6 +37,7 @@
 #include <vector>
 #include <exception>
 #include <filesystem>
+#include <future>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -56,12 +61,27 @@ chrono::steady_clock::time_point engine_host::get_provider_shutdown_deadline(chr
     return (now >= latest) ? chrono::steady_clock::time_point::max() : (now + timeout);
 }
 
-process_identity_t engine_host::launch_input_provider(const input_provider_configuration_t &definition)
+function<optional<process_identity_t>()> engine_host::launch_input_provider(const input_provider_configuration_t &definition)
 {
-    auto process = make_unique<process_watch>(definition.executable, definition.argument_list, process_launch_option_t{{}, {}, definition.run_as_administrator});
-    process_identity_t identity{process->get_pid(), process->get_creation_time()};
-    provider_process_map.insert_or_assign(identity.id, move(process));
-    return identity;
+    packaged_task<unique_ptr<process_watch>()> launch([definition]()
+    {
+        return make_unique<process_watch>(definition.executable, definition.argument_list, process_launch_option_t{{}, {}, definition.run_as_administrator});
+    });
+
+    auto result = make_shared<future<unique_ptr<process_watch>>>(launch.get_future());
+    thread(move(launch)).detach();
+    return [this, result]() -> optional<process_identity_t>
+    {
+        if(result->wait_for(0ms) != future_status::ready)
+        {
+            return {};
+        }
+
+        auto process = result->get();
+        process_identity_t identity{process->get_pid(), process->get_creation_time()};
+        provider_process_map.insert_or_assign(identity.id, move(process));
+        return identity;
+    };
 }
 
 void engine_host::stop_input_provider(const process_identity_t &process) noexcept
@@ -73,6 +93,15 @@ void engine_host::stop_input_provider(const process_identity_t &process) noexcep
         if(provider_shutdown_active)
         {
             provider_shutdown_list.push_back(move(found->second));
+        }
+        else
+        {
+            found->second->request_termination();
+
+            if(found->second->is_alive())
+            {
+                return;
+            }
         }
 
         provider_process_map.erase(found);
@@ -136,33 +165,78 @@ bool engine_host::is_input_provider_matching(const process_identity_t &process, 
 
 void engine_host::initialize_runtime()
 {
-    runtime->get_clipboard = read_clipboard;
+    clipboard_worker = make_unique<asio::thread_pool>(1u);
+
+    runtime->read_clipboard_async = [this](const function<void(const json &)> &respond)
+    {
+        if(clipboard_request_count.load() >= CLIPBOARD_REQUEST_LIMIT)
+        {
+            respond(json{{get_response_key(response_key_t::ok), true}, {get_response_key(response_key_t::value), nullptr}});
+            return;
+        }
+
+        clipboard_request_count.fetch_add(1u);
+
+        try
+        {
+            asio::post(*clipboard_worker, [this, respond]()
+            {
+                try
+                {
+                    json response;
+
+                    try
+                    {
+                        auto value = read_clipboard();
+                        response = json{{get_response_key(response_key_t::ok), true}, {get_response_key(response_key_t::value), value ? json(convert_u32str_to_str(*value)) : json(nullptr)}};
+                    }
+                    catch(const exception &error)
+                    {
+                        response = json{{get_response_key(response_key_t::ok), false}, {get_response_key(response_key_t::error), encode_error_payload(error)}};
+                    }
+
+                    respond(response);
+                }
+                catch(...)
+                {
+                    report_server_diagnostic(current_exception());
+                }
+
+                clipboard_request_count.fetch_sub(1u);
+            });
+        }
+        catch(...)
+        {
+            clipboard_request_count.fetch_sub(1u);
+            throw;
+        }
+    };
+
     runtime->set_clipboard = write_clipboard;
     desktop_pointer = make_unique<desktop_pointer_input>();
     desktop_keyboard = make_unique<desktop_keyboard_input>();
 
     runtime->inject_screen_pointer = [this](uint64_t screen_id, double horizontal, double vertical, string_view action, int64_t steps, bool horizontal_scroll)
     {
-        if(!graphics)
+        if(screen_helper_client::get_configured())
         {
-            return false;
+            return screen_input_helper && screen_input_helper->inject_pointer(screen_id, horizontal, vertical, action, steps, horizontal_scroll);
         }
 
-        if(graphics->get_screen_helper_active())
+        if(action == "release")
         {
-            return graphics->send_screen_pointer(screen_id, horizontal, vertical, action, steps, horizontal_scroll);
+            return desktop_pointer->release_pointer();
         }
 
-        auto screen_list = graphics->get_screen_list();
-        auto selected = ranges::find(screen_list, screen_id, &screen_info_t::screen_id);
-        return (selected != screen_list.end()) && desktop_pointer->send_pointer(*selected, horizontal, vertical, action, steps, horizontal_scroll);
+        auto selected = ranges::find(screen_input_list, screen_id, &screen_info_t::screen_id);
+        return (selected != screen_input_list.end()) && desktop_pointer->send_pointer(*selected, horizontal, vertical, action, steps, horizontal_scroll);
     };
 
     runtime->inject_screen_keyboard = [this](uint64_t screen_id, const desktop_keyboard_command_t &command, string_view value)
     {
-        if(graphics && graphics->get_screen_helper_active())
+        if(screen_helper_client::get_configured())
         {
-            return graphics->send_screen_keyboard(screen_id, command, value);
+            return screen_input_helper && screen_input_helper->inject_keyboard(screen_id, command, value);
         }
 
         if(command.action == desktop_keyboard_action_t::release)
@@ -170,26 +244,42 @@ void engine_host::initialize_runtime()
             return desktop_keyboard->send_keyboard(command, value);
         }
 
-        if(!graphics)
+        return (ranges::find(screen_input_list, screen_id, &screen_info_t::screen_id) != screen_input_list.end()) && desktop_keyboard->send_keyboard(command, value);
+    };
+
+    if(screen_helper_client::get_configured())
+    {
+        runtime->confirm_screen_pointer_release = [this](uint64_t screen_id) -> optional<bool>
+        {
+            return screen_input_helper ? screen_input_helper->confirm_pointer_release(screen_id) : optional<bool>{false};
+        };
+
+        runtime->confirm_screen_keyboard_release = [this](uint64_t screen_id) -> optional<bool>
+        {
+            return screen_input_helper ? screen_input_helper->confirm_keyboard_release(screen_id) : optional<bool>{false};
+        };
+    }
+
+    runtime->try_send = [this](uint64_t session, const json &message)
+    {
+        if(!server->send(session, message))
         {
             return false;
         }
 
-        auto screen_list = graphics->get_screen_list();
-        return (ranges::find(screen_list, screen_id, &screen_info_t::screen_id) != screen_list.end()) && desktop_keyboard->send_keyboard(command, value);
+        auto type = parse_event_type_key(message.value(get_common_key(common_key_t::event_type), string{}));
+
+        if((type == event_type_key_t::pointer) || ((type == event_type_key_t::key_down) || (type == event_type_key_t::key_up)))
+        {
+            input_revision++;
+        }
+
+        return true;
     };
 
     runtime->send = [this](uint64_t session, const json &message)
     {
-        if(server->send(session, message))
-        {
-            auto type = parse_event_type_key(message.value(get_common_key(common_key_t::event_type), string{}));
-
-            if((type == event_type_key_t::pointer) || ((type == event_type_key_t::key_down) || (type == event_type_key_t::key_up)))
-            {
-                input_revision++;
-            }
-        }
+        runtime->try_send(session, message);
     };
 
     runtime->broadcast_event = [this](const json &message)
@@ -264,7 +354,7 @@ void engine_host::throw_server_failure()
 
 void engine_host::initialize_input_provider(const vector<input_provider_configuration_t> &configuration_list)
 {
-    runtime->provider.launch_process = [this](const input_provider_configuration_t &definition)
+    runtime->provider.begin_process_launch = [this](const input_provider_configuration_t &definition)
     {
         return launch_input_provider(definition);
     };
@@ -321,8 +411,13 @@ void engine_host::handle_input_provider()
 
     next_provider_update = get_provider_update_deadline(now);
     lock_guard lock(runtime_mutex);
-    runtime->update_input();
     runtime->provider.update(now);
+    runtime->update_input();
+
+    erase_if(provider_process_map, [](const auto &entry)
+    {
+        return !entry.second->is_alive();
+    });
 }
 
 bool engine_host::can_connect_steamvr(const process_identity_t &candidate) const
@@ -474,7 +569,7 @@ bool engine_host::handle_steamvr_frame()
                 return true;
             }
 
-            input->update(false, false);
+            overlay_manager_instance->update_input_priority();
             {
                 lock_guard lock(runtime_mutex);
 
@@ -557,14 +652,12 @@ void engine_host::handle_rendering(const service_frame_t &frame)
 
 void engine_host::publish_screen_state()
 {
+    auto helper = graphics->get_screen_helper();
+    auto screen_list = helper ? vector<screen_info_t>{} : graphics->get_screen_list();
     auto change_list = graphics->take_screen_state_list();
-
-    if(change_list.empty())
-    {
-        return;
-    }
-
     lock_guard lock(runtime_mutex);
+    screen_input_helper.swap(helper);
+    screen_input_list.swap(screen_list);
 
     for(const auto &change : change_list)
     {
@@ -633,7 +726,16 @@ void engine_host::handle_screenshot(bool frame_ready)
             screenshot_clipboard->submit_image(*image, now);
             clipboard_screenshot_target = image->target;
         }
+    }
+    catch(...)
+    {
+        screenshot_requested = screenshot_target_t::none;
+        screenshot->cancel_capture();
+        report_server_diagnostic(current_exception());
+    }
 
+    try
+    {
         if(screenshot_clipboard->update(now))
         {
             copied_screenshot_target = exchange(clipboard_screenshot_target, screenshot_target_t::none);
@@ -643,9 +745,7 @@ void engine_host::handle_screenshot(bool frame_ready)
     }
     catch(...)
     {
-        screenshot_requested = screenshot_target_t::none;
         clipboard_screenshot_target = screenshot_target_t::none;
-        screenshot->cancel_capture();
         screenshot_clipboard->cancel_image();
         report_server_diagnostic(current_exception());
     }
@@ -724,28 +824,10 @@ void engine_host::shutdown()
     }
 
     stop_signal::get_instance().request();
-
-    if(bootstrap)
-    {
-        bootstrap->close();
-    }
-
-    if(server)
-    {
-        server->close();
-    }
-
-    screenshot_requested = screenshot_target_t::none;
-    screenshot_toast_instance.reset();
-    screenshot_clipboard.reset();
-    screenshot.reset();
-    physical_keyboard.reset();
-    desktop.reset();
     exception_ptr runtime_shutdown_error;
     {
         lock_guard lock(runtime_mutex);
         provider_shutdown_list.reserve(provider_process_map.size());
-        provider_shutdown_deadline = get_provider_shutdown_deadline(chrono::steady_clock::now());
         provider_shutdown_active = true;
 
         try
@@ -760,8 +842,6 @@ void engine_host::shutdown()
             runtime_shutdown_error = current_exception();
         }
 
-        provider_shutdown_active = false;
-
         for(auto &[id, process] : provider_process_map)
         {
             provider_shutdown_list.push_back(move(process));
@@ -770,7 +850,32 @@ void engine_host::shutdown()
         provider_process_map.clear();
     }
 
+    if(bootstrap)
+    {
+        bootstrap->close();
+    }
+
+    if(server)
+    {
+        server->close();
+    }
+
+    provider_shutdown_deadline = get_provider_shutdown_deadline(chrono::steady_clock::now());
     wait_for_input_provider_shutdown();
+
+    if(clipboard_worker)
+    {
+        clipboard_worker->stop();
+        clipboard_worker->join();
+        clipboard_worker.reset();
+    }
+
+    screenshot_requested = screenshot_target_t::none;
+    screenshot_toast_instance.reset();
+    screenshot_clipboard.reset();
+    screenshot.reset();
+    physical_keyboard.reset();
+    desktop.reset();
     application.reset();
     shutdown_complete = true;
 
@@ -839,6 +944,13 @@ bool engine_host::initialize(bool persist_configuration)
     auto request_handler = [this](uint64_t session, process_identity_t process, const json &request, ipc_server::reply respond)
     {
         lock_guard lock(runtime_mutex);
+
+        if(provider_shutdown_active)
+        {
+            respond(json{{get_response_key(response_key_t::ok), false}, {get_response_key(response_key_t::error), encode_error_payload(engine_error(error_key_t::service_stopped))}});
+            return;
+        }
+
         runtime->subscribe_tracking(session);
         application->observe_session(session, process, server->get_session_name(session));
         desktop->observe_session(session, process);

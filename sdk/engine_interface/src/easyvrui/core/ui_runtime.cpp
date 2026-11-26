@@ -328,8 +328,12 @@ namespace easyvrui
                     }
                 }
 
-                payload["x"] = payload.value("left", origin_left) - origin_left;
-                payload["y"] = payload.value("top", origin_top) - origin_top;
+                if(payload.contains("left") && payload.contains("top"))
+                {
+                    payload["x"] = payload.at("left").get<double>() - origin_left;
+                    payload["y"] = payload.at("top").get<double>() - origin_top;
+                }
+
                 payload[get_common_key(common_key_t::hand)] = *hand;
 
                 if(!payload.contains("captured"))
@@ -422,7 +426,15 @@ namespace easyvrui
             state->console_signal.emplace();
         }
 
+        auto &metadata = get_record(item);
+        uint64_t visibility_generation = metadata.visibility_generation + uint64_t{1u};
+        metadata.visibility_generation = visibility_generation;
         item.control::set_visible(visible);
+
+        if(((item.closed || item.closing) || item.get_disposed()) || (metadata.visibility_generation != visibility_generation))
+        {
+            return;
+        }
 
         if(!item.loaded)
         {
@@ -452,14 +464,14 @@ namespace easyvrui
             notify_changed(item);
         }
 
-        if((item.closed || item.closing) || (item.get_disposed() || !item.get_visible()))
+        if(((item.closed || item.closing) || (item.get_disposed() || !item.get_visible())) || (metadata.visibility_generation != visibility_generation))
         {
             return;
         }
 
         apply_startup_position(item);
 
-        if((item.closed || item.closing) || (item.get_disposed() || !item.get_visible()))
+        if(((item.closed || item.closing) || (item.get_disposed() || !item.get_visible())) || (metadata.visibility_generation != visibility_generation))
         {
             return;
         }
@@ -568,7 +580,7 @@ namespace easyvrui
 
             center = *owner_center;
         }
-        else if(item.dialog)
+        else if(item.dialog && (item.owner != 0u))
         {
             return nullopt;
         }
@@ -674,32 +686,43 @@ namespace easyvrui
 
     void ui_runtime::dispose(shared_ptr<control_base> item)
     {
-        if(item->disposed)
+        if(item->disposed || item->disposing)
         {
             return;
         }
 
-        if(auto surface = dynamic_pointer_cast<window>(item))
-        {
-            close(surface, dialog_result_t::cancel, U"dispose", true);
-        }
+        item->disposing = true;
 
-        if(auto container = dynamic_pointer_cast<container_control>(item))
+        try
         {
-            container->get_control_list().clear();
-        }
-
-        if(auto child = dynamic_pointer_cast<control>(item))
-        {
-            cancel_control(get_id(*child));
-
-            if(auto parent = dynamic_cast<container_control *>(child->parent))
+            if(auto surface = dynamic_pointer_cast<window>(item))
             {
-                parent->get_control_list().remove(*child);
+                close(surface, dialog_result_t::cancel, U"dispose", true);
             }
+
+            if(auto container = dynamic_pointer_cast<container_control>(item))
+            {
+                container->get_control_list().clear();
+            }
+
+            if(auto child = dynamic_pointer_cast<control>(item))
+            {
+                cancel_control(get_id(*child));
+
+                if(auto parent = dynamic_cast<container_control *>(child->parent))
+                {
+                    parent->get_control_list().remove(*child);
+                }
+            }
+        }
+        catch(...)
+        {
+            item->disposing = false;
+            throw;
         }
 
         item->disposed = true;
+        item->disposing = false;
         emit_event(*item, control_input_type_t::none, item->on_disposed);
     }
 
@@ -713,7 +736,15 @@ namespace easyvrui
         }
 
         bool visible = item.get_visible();
+        uint64_t visibility_generation = metadata.visibility_generation + uint64_t{1u};
+        metadata.visibility_generation = visibility_generation;
         item.control::set_visible(false);
+
+        if((item.closed || item.get_visible()) || (metadata.visibility_generation != visibility_generation))
+        {
+            return;
+        }
+
         auto copy = window_list;
 
         for(auto id : copy)
@@ -725,6 +756,12 @@ namespace easyvrui
         }
 
         cancel_window(metadata.id);
+
+        if((item.closed || item.get_visible()) || (metadata.visibility_generation != visibility_generation))
+        {
+            return;
+        }
+
         finish_dialog(item, dialog_result_t::cancel);
         notify_changed(item);
 
@@ -758,7 +795,7 @@ namespace easyvrui
             return;
         }
 
-        if(item->closing && !force)
+        if(item->closing && (!force || metadata.close_committing))
         {
             if(respond)
             {
@@ -772,18 +809,21 @@ namespace easyvrui
 
         try
         {
-            if(!force && emit_event(*item, control_input_type_t::none, item->on_closing, {{"reason", convert_u32str_to_str(reason)}}))
+            bool cancelled = !force && emit_event(*item, control_input_type_t::none, item->on_closing, {{"reason", convert_u32str_to_str(reason)}});
+
+            if(item->closed || cancelled)
             {
                 item->closing = false;
 
                 if(respond)
                 {
-                    respond(false);
+                    respond(item->closed);
                 }
 
                 return;
             }
 
+            metadata.close_committing = true;
             auto copy = window_list;
 
             for(auto id : copy)
@@ -805,6 +845,7 @@ namespace easyvrui
 
             state->surface_map.erase(metadata.id);
             item->closed = true;
+            metadata.close_committing = false;
             object_map.at(metadata.id) = shared_ptr<control_base>(shared_ptr<control_base>{}, item.get());
             item->closing = false;
             item->control::set_visible(false);
@@ -826,6 +867,7 @@ namespace easyvrui
         }
         catch(...)
         {
+            metadata.close_committing = false;
             item->closing = false;
             throw;
         }
@@ -962,7 +1004,8 @@ namespace easyvrui
             return surface->get_surface_rectangle();
         }
 
-        auto ancestor = dynamic_cast<const control *>(item.get_parent());
+        vector<const control *> path{&item};
+        auto ancestor = dynamic_cast<const control *>(item.parent);
 
         while(ancestor != nullptr)
         {
@@ -971,53 +1014,32 @@ namespace easyvrui
                 return scrollpanel::get_clipped_rectangle(item);
             }
 
-            ancestor = dynamic_cast<const control *>(ancestor->get_parent());
+            path.push_back(ancestor);
+            ancestor = dynamic_cast<const control *>(ancestor->parent);
         }
 
-        if(item.parent != nullptr)
-        {
-            auto parent = dynamic_cast<const container_control *>(item.parent);
+        auto root = path.back();
+        auto surface = dynamic_cast<const window *>(root);
+        rectangle_t result = surface ? surface->get_surface_rectangle() : root->get_rect();
 
-            if(parent != nullptr)
+        for(size_t index = path.size() - size_t{1u};index > 0u;index--)
+        {
+            const auto &child = *path[index - size_t{1u}];
+            auto parent = dynamic_cast<const container_control *>(path[index]);
+
+            if(parent)
             {
-                auto managed = control_access::get_managed_control_rectangle(*parent, item, get_absolute_rect(*parent));
+                auto managed = control_access::get_managed_control_rectangle(*parent, child, result);
 
                 if(managed)
                 {
-                    return *managed;
-                }
-            }
-        }
-
-        rectangle_t result = item.get_rect();
-        const control *current = &item;
-
-        while(get_parent(*current) != 0u)
-        {
-            auto parent = get_widget(get_parent(*current));
-
-            if(!parent || dynamic_pointer_cast<window>(parent))
-            {
-                break;
-            }
-
-            auto owner = (parent->parent == nullptr) ? nullptr : dynamic_cast<const container_control *>(parent->parent);
-
-            if(owner != nullptr)
-            {
-                auto managed = control_access::get_managed_control_rectangle(*owner, *parent, get_absolute_rect(*owner));
-
-                if(managed)
-                {
-                    result.left = get_coordinate_sum(result.left, managed->left);
-                    result.top = get_coordinate_sum(result.top, managed->top);
-                    break;
+                    result = *managed;
+                    continue;
                 }
             }
 
-            result.left = get_coordinate_sum(result.left, parent->get_rect().left);
-            result.top = get_coordinate_sum(result.top, parent->get_rect().top);
-            current = parent.get();
+            auto local = child.get_rect();
+            result = {get_coordinate_sum(result.left, local.left), get_coordinate_sum(result.top, local.top), local.width, local.height};
         }
 
         return result;

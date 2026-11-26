@@ -409,18 +409,37 @@ class keyboard_broker::implementation
                 runtime.set_physical_mode(response.requested_physical != 0u);
             }
 
-            if(runtime.get_current_window_id() != response.window_id)
+            bool current_window = runtime.get_current_window_id() == response.window_id;
+
+            if(!current_window)
             {
-                return;
+                decoder.reset_state();
             }
 
             keyboard_lease_t focus{response.window_id, response.epoch, response.deadline};
-            bool physical_mode = response.physical_mode != 0u;
+            bool physical_mode = (response.physical_mode != 0u) && runtime.is_physical_mode();
             uint64_t now = GetTickCount64();
 
             for(const auto &encoded : result.packet_list)
             {
                 auto packet = decode_remote_packet(encoded);
+
+                if((encoded.flag_mask & screen_helper_keyboard_packet_t::FLAG_RELEASE_KEY_STATE) != 0u)
+                {
+                    runtime.release_key_state(keyboard_decoder::get_key_name(packet.key));
+                    decoder.reset_state();
+                    continue;
+                }
+
+                if(!current_window)
+                {
+                    if(!packet.down && ((encoded.flag_mask & screen_helper_keyboard_packet_t::FLAG_SHOULD_DELIVER) != 0u))
+                    {
+                        runtime.release_key_state(keyboard_decoder::get_key_name(packet.key));
+                    }
+
+                    continue;
+                }
 
                 if(packet.ime_switch)
                 {
@@ -442,13 +461,6 @@ class keyboard_broker::implementation
                     continue;
                 }
 
-                if((encoded.flag_mask & screen_helper_keyboard_packet_t::FLAG_RELEASE_KEY_STATE) != 0u)
-                {
-                    runtime.release_key_state(keyboard_decoder::get_key_name(packet.key));
-                    decoder.reset_state();
-                    continue;
-                }
-
                 if((encoded.flag_mask & screen_helper_keyboard_packet_t::FLAG_SHOULD_DELIVER) == 0u)
                 {
                     if(!packet.is_deliverable(focus, physical_mode, now))
@@ -456,6 +468,11 @@ class keyboard_broker::implementation
                         decoder.reset_state();
                     }
 
+                    continue;
+                }
+
+                if(!packet.is_deliverable(focus, physical_mode, now) || (packet.down && (now >= focus.deadline)))
+                {
                     continue;
                 }
 
@@ -471,7 +488,7 @@ class keyboard_broker::implementation
                 }
             }
 
-            if(((response.screenshot_target != screenshot_target_t::none) && screenshot_callback) && (runtime.get_current_window_id() == response.window_id))
+            if(((response.screenshot_target != screenshot_target_t::none) && screenshot_callback) && ((current_window && physical_mode) && (now < focus.deadline)))
             {
                 screenshot_callback(response.screenshot_target);
             }

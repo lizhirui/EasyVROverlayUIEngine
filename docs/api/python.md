@@ -206,6 +206,7 @@ Form Designer是独立app，设计文件扩展名为`.easyvruifrm`，可导出Py
 |`euler: vec3`|只读，以度表示的XYZ欧拉角|
 |`rotate(value: vec3, /) -> vec3`|旋转向量|
 |`slerp(target: quat, amount: float) -> quat`|沿四元数最短弧插值，进度`0.0`对应当前旋转，`1.0`对应目标旋转|
+|`blend(target: quat, amount: float) -> quat`|先归一化两个四元数并选取同一半球，再线性插值并归一化结果|
 |`quat.create_from_axis_angle(axis: vec3, angle: float) -> quat`|绕指定单位轴旋转，角度单位为度|
 |`quat.create_from_axis_basis(a: vec3, b: vec3, c: vec3, /) -> quat`|从旋转后的三个正交基轴构造旋转|
 |`quat.create_from_euler(angles: vec3) -> quat`|从以度表示的XYZ欧拉角构造旋转|
@@ -599,6 +600,8 @@ label_status.rich_text_list = [rich_text("状态 "), rich_text("就绪", foregro
 
 `tab_position`枚举可从`easyvrui`导入，成员为`top/bottom/left/right`。
 
+`get_header_index_at(left, top)`使用控件本地坐标查询页签索引。命中页签正文时返回下标，命中关闭按钮、导航箭头或空白区域时返回`None`。
+
 页面通过`page_list.add(page)`添加，页签外观和活动页面由`tabcontrol`管理。主内容区域沿用容器背景，悬停效果作用于具体页签。`tabcontrol`统一使用`page_list`；访问其`control_list`，包括经基类入口调用，会抛出包含`page_list_required`诊断的`RuntimeError`。
 
 |事件|用途|
@@ -745,7 +748,7 @@ center的模态窗口使用直接父窗口；其它center窗口优先沿用SDK�
 |`on_scalable_changed`|物理缩放开关变化。参数为`event_args`。|
 |`on_startup_position_changed`|启动定位方式变化。参数为`event_args`。|
 |`on_curvature_adjustable_changed`|曲率交互调整开关变化。参数为`event_args`。|
-|`on_load`|第一次显示时加载，每个窗口一次。参数为`event_args`。|
+|`on_load`|首次调用`show()`或`show_hidden()`时触发，每个窗口一次。参数为`event_args`。|
 |`on_shown`|从隐藏状态显示。参数为`event_args`。|
 |`on_global_pointer_down`|任一手柄的按键按下。参数为`global_pointer_event_args_t`，隐藏及失焦窗口也接收。|
 |`on_global_pointer_up`|任一手柄的按键释放。参数为`global_pointer_event_args_t`，隐藏及失焦窗口也接收。|
@@ -984,6 +987,10 @@ writer和validator可返回`None`表示成功、bool表示结果、字符串表�
 
 读取`column_list`得到快照，修改后需重新赋回。Grid单元格只读时用于选择和查看；可编辑单元格单击进入编辑，切换单元格协调焦点及输入界面。多选通过`multi_select`启用，Ctrl逐项切换、Shift扩展选择；实体键盘修饰键仅在实体捕获模式参与交互。
 
+### 文件地址栏
+
+`file_address_bar(name, editor)`创建关联`textbox`的地址栏。`set_directory(path)`显示目录层级，`start_editing()`切换为完整路径编辑，`submit_address()`提交并返回导航是否成功。`configure_navigation(handler, root_text = "", root_reader = None)`设置导航回调。回调接收路径字符串并返回布尔值，可选的`root_reader`返回根目录路径列表。
+
 ## 5.集合接口
 
 ### 5.1.control_collection
@@ -1161,7 +1168,7 @@ button_ok.on_click -= button_ok_click
 |`draw_rich_text(value, font, rectangle, color, multiline=False, horizontal_alignment=horizontal_alignment.left, vertical_alignment=vertical_alignment.center)`|用给定的默认字体、默认前景色和对齐方式绘制一组`rich_text`片段|
 |`measure(text: str, font: font) -> float`|测量文字宽度|
 |`draw_image(image: drawing_image, rectangle, opacity: float = 1.0) -> None`|将图像绘制到目标矩形|
-|`draw_screen(screen_id: int, rectangle) -> None`|绘制指定显示器的实时画面|
+|`draw_screen(screen_id: int, rectangle, accept_pointer: bool = False) -> None`|绘制指定显示器的实时画面。`accept_pointer`启用画面上的激光光标|
 |`fill_path(path: drawing_path, color: int) -> None`|填充路径|
 |`outline_path(path: drawing_path, color: int, thickness: float = 1.0) -> None`|绘制路径轮廓|
 |`push_clip(rectangle) -> None`|压入裁剪矩形；与已有裁剪共同限制后续绘图|
@@ -1222,6 +1229,7 @@ button_ok.on_click -= button_ok_click
 |`load_file(path: str) -> drawing_image`|静态方法，加载系统支持的图像文件，ICO选取最大图像帧|
 |`load_memory(data: bytes) -> drawing_image`|静态方法，从完整编码图像字节加载|
 |`load_ico(data: bytes) -> drawing_image`|静态方法，检查ICO文件头并从内存加载图标|
+|`get_administrator_shield() -> drawing_image`|静态方法，取得系统管理员盾牌图像|
 |`encode_ico() -> bytes`|保留RGBA像素，无损生成PNG单图ICO；宽高各为1～256像素|
 
 ### 7.4.派生控件的扩展点
@@ -1236,6 +1244,8 @@ button_ok.on_click -= button_ok_click
 |`get_content_top(self) -> float`|定义内容顶部偏移|
 |`get_input_rectangle(self) -> rect`|返回控件本地输入区域|
 |`process_input(self, event)`|处理输入，按对应事件规则设置`event.handled`；调用`super().process_input(event)`保留基类处理|
+
+普通派生控件可以订阅`self.on_controller_input`。回调接收`controller_event_args`，包含手别、扳机、握把、摇杆和按钮状态。
 
 容器派生类还有三个布局钩子，由原生框架调用：
 
@@ -1322,6 +1332,12 @@ python my_vr_app.py --easyvrui-host=192.0.2.10 --easyvrui-port=49537 --easyvrui-
 |`open_system_path(path: str \| os.PathLike, run_as_administrator: bool = False) -> None`|用Windows Shell打开路径，显式管理员参数和文件声明的权限均参与预检。|
 |`get_system_path_requires_administrator(path: str \| os.PathLike) -> bool`|读取清单权限、PE内嵌`requireAdministrator`或快捷方式中的管理员标志及目标属性。|
 |`get_file_icon(path: str \| os.PathLike, size: int = 48, include_administrator_badge: bool = True) -> drawing_image \| None`|按1至256像素返回正方形图标。清单图标等比居中，普通文件使用Shell图标。读取不到清单图标时返回`None`。|
+|`get_default_file_icon(directory: bool, drive: bool, size: int, administrator_badge: bool = False)`|取得文件、目录或驱动器的默认图标|
+|`get_file_icon_badge(path: str \| os.PathLike) -> bool`|查询路径的图标是否需要管理员徽标|
+|`get_has_individual_file_icon(path: str \| os.PathLike) -> bool`|查询路径是否具有独立图标|
+|`get_system_file_icon(index: int, size: int, administrator_badge: bool = False)`|按Shell图标索引取得系统图标|
+|`get_system_file_info(path: str \| os.PathLike, directory: bool, size: int) -> system_file_info`|返回文件类型信息，结果包含只读的`type_name`和`icon`|
+|`refresh_system_icon_cache() -> None`|刷新SDK的系统图标缓存|
 |`get_application_snapshot_list() -> list[application_snapshot]`|查询引擎返回的会话快照列表|
 |`terminate_application(session_id: int) -> bool`|结束目标会话对应的进程，返回引擎给出的操作结果|
 |`close_application_window(session_id: int, window_id: int) -> bool`|请求目标会话正常关闭指定窗口，返回事件是否送达|

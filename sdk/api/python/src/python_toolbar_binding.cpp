@@ -146,10 +146,11 @@ void python_toolbar_binding::bind_type_list(py::module_ &module)
 
     .def("add_separator", [](collection_type &collection, const u32string &name)
     {
-        auto item = make_shared<button_type>(name);
+        auto object = py::type::of<button_type>()(name);
+        auto item = object.cast<shared_ptr<button_type>>();
         item->set_separator(true);
         collection.add(item);
-        return item;
+        return object;
     },
     py::arg("name"))
 

@@ -42,17 +42,24 @@ void python_listview_binding::bind_type_list(pybind11::module_ &module)
     python_live_collection_binding::bind<listview_column_collection, shared_ptr<listview_column>, listview_column>(module, "listview_column_collection");
     item.def(pybind11::init<vector<u32string>, shared_ptr<const drawing_image>, u32string>(), pybind11::arg("cell_list") = vector<u32string>{}, pybind11::arg("icon") = nullptr, pybind11::arg("tag") = U"").def_property("icon", &listview_item::get_icon, &listview_item::set_icon).def_property("tag", &listview_item::get_tag, &listview_item::set_tag)
 
-    .def_property("cell_list", pybind11::overload_cast<>(&listview_item::get_cell_list), [](listview_item &self, vector<u32string> value)
+    .def_property("cell_list", [](pybind11::object owner)
+    {
+        auto &self = owner.cast<listview_item &>();
+        return python_collection_binding::get_reference(owner, pybind11::cast(&self.get_cell_list(), pybind11::return_value_policy::reference));
+    },
+
+    [](listview_item &self, vector<u32string> value)
     {
         self.get_cell_list().assign(move(value));
-    },
-    pybind11::return_value_policy::reference_internal);
+    });
+
     using native_type = easyvrui::listview;
     using alias_type = python_listview_trampoline<native_type>;
     pybind11::class_<native_type, easyvrui::selection_control, alias_type, pybind11::smart_holder> type(module, "listview", pybind11::dynamic_attr());
     type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
     python_control_binding::bind_render<native_type>(type);
     python_control_binding::bind_selection_control_protected<native_type, alias_type>(type);
+    python_control_binding::bind_base_method<native_type, alias_type>(type, "get_item_index_at", &alias_type::call_base_get_item_index_at, pybind11::arg("left"), pybind11::arg("top"));
     python_control_binding::bind_selection<native_type>(type);
     python_control_binding::bind_attribute<native_type>(type, "selected_index", &native_type::get_selected_index, &native_type::set_selected_index);
     python_control_binding::bind_attribute<native_type>(type, "multi_select", &native_type::get_multi_select, &native_type::set_multi_select);
@@ -75,17 +82,28 @@ void python_listview_binding::bind_type_list(pybind11::module_ &module)
     &native_type::set_selected_item)
     .def_property_readonly("selected_item_list", &native_type::get_selected_item_list)
 
-    .def_property("column_list", pybind11::overload_cast<>(&native_type::get_column_list), [](native_type &self, vector<shared_ptr<listview_column>> value)
+    .def_property("column_list", [](pybind11::object owner)
+    {
+        auto &item = owner.cast<native_type &>();
+        return python_collection_binding::get_reference(owner, pybind11::cast(&item.get_column_list(), pybind11::return_value_policy::reference));
+    },
+
+    [](native_type &self, vector<shared_ptr<listview_column>> value)
     {
         self.get_column_list().assign(move(value));
-    },
-    pybind11::return_value_policy::reference_internal)
+    })
 
-    .def_property("item_list", pybind11::overload_cast<>(&native_type::get_item_list), [](native_type &self, vector<shared_ptr<listview_item>> value)
+    .def_property("item_list", [](pybind11::object owner)
+    {
+        auto &item = owner.cast<native_type &>();
+        return python_collection_binding::get_reference(owner, pybind11::cast(&item.get_item_list(), pybind11::return_value_policy::reference));
+    },
+
+    [](native_type &self, vector<shared_ptr<listview_item>> value)
     {
         self.get_item_list().assign(move(value));
-    },
-    pybind11::return_value_policy::reference_internal)
+    })
+
     .def_property_readonly("visible_row_count", &native_type::get_visible_row_count)
     .def_property_readonly("vertical_scrollbar_visible", &native_type::get_vertical_scrollbar_visible)
     .def_property_readonly("horizontal_scrollbar_visible", &native_type::get_horizontal_scrollbar_visible)

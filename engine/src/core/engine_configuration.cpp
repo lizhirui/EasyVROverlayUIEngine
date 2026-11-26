@@ -2,6 +2,7 @@
 #include "common/error.h"
 #include "common/text_encoding.h"
 #include "driver/ipc/ipc_security.h"
+#include "driver/process/application_environment.h"
 #include "serialization/json_encode.h"
 #include <json.hpp>
 #include <exception>
@@ -34,9 +35,9 @@ engine_configuration::engine_configuration(const filesystem::path &path, bool pe
         {
             configuration = nlohmann::json::parse(input);
         }
-        catch(const nlohmann::json::exception &)
+        catch(const nlohmann::json::exception &error)
         {
-            fail(error_key_t::configuration_invalid, path_text);
+            fail(error_key_t::configuration_invalid, path_text, source_location::current(), error.what());
         }
 
         REQUIRE(configuration.is_object(), error_key_t::configuration_invalid, path_text);
@@ -155,11 +156,7 @@ engine_configuration::engine_configuration(const filesystem::path &path, bool pe
 
     if(changed && persist_default)
     {
-        ofstream output(path, ios::binary | ios::trunc);
-        REQUIRE(output.is_open(), error_key_t::configuration_write_failed, path_text);
-        output << encode_json(configuration);
-        output.flush();
-        REQUIRE(output.good(), error_key_t::configuration_write_failed, path_text);
+        write_configuration_file(path, encode_json(configuration));
     }
 }
 

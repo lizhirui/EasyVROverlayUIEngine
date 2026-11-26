@@ -1,4 +1,5 @@
 #include "splitter.h"
+#include "scrollpanel.h"
 #include "easyvrui/common/require.h"
 #include "core/ui_runtime.h"
 #include "render/render_context.h"
@@ -59,7 +60,7 @@ namespace easyvrui
     render_rectangle_t splitter::get_divider_rectangle(const render_rectangle_t &rectangle) const
     {
         bool vertical = orientation == orientation_t::vertical;
-        uint64_t total = vertical ? get_rect().width : get_rect().height;
+        uint64_t total = static_cast<uint64_t>(vertical ? rectangle.width : rectangle.height);
         double first = static_cast<double>(get_first_extent(total));
         double divider = min(static_cast<double>(total), static_cast<double>(DIVIDER_WIDTH));
         return vertical ? render_rectangle_t{rectangle.left + first, rectangle.top, divider, rectangle.height} : render_rectangle_t{rectangle.left, rectangle.top + first, rectangle.width, divider};
@@ -67,9 +68,9 @@ namespace easyvrui
 
     void splitter::update_split_from_pointer(double left, double top)
     {
-        auto rectangle = get_runtime().get_absolute_rect(*this);
+        auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
         bool vertical = orientation == orientation_t::vertical;
-        uint64_t total = vertical ? rectangle.width : rectangle.height;
+        uint64_t total = static_cast<uint64_t>(vertical ? rectangle.width : rectangle.height);
         uint64_t available = total - min(total, DIVIDER_WIDTH);
 
         if(available == 0u)
@@ -82,7 +83,7 @@ namespace easyvrui
         set_split_position(clamp(centered / static_cast<double>(available), 0.0, 1.0));
     }
 
-    void splitter::end_drag()
+    void splitter::end_drag(bool cancelled)
     {
         if(!dragging)
         {
@@ -91,7 +92,7 @@ namespace easyvrui
 
         dragging = false;
         active_hand.clear();
-        interaction_end_event_args_t event;
+        interaction_end_event_args_t event{{}, cancelled};
         on_split_end.call(*this, event);
         invalidate();
     }
@@ -128,7 +129,7 @@ namespace easyvrui
 
         if(!get_enabled() || !get_visible())
         {
-            end_drag();
+            end_drag(true);
             return;
         }
 
@@ -138,7 +139,7 @@ namespace easyvrui
         {
             if(dragging && (hand == active_hand))
             {
-                end_drag();
+                end_drag(event.cancelled);
             }
 
             return;
@@ -159,8 +160,7 @@ namespace easyvrui
 
         if(event.type == control_input_type_t::pointer_down)
         {
-            auto rectangle = get_runtime().get_absolute_rect(*this);
-            auto divider = get_divider_rectangle(render_rectangle_t{static_cast<double>(rectangle.left), static_cast<double>(rectangle.top), static_cast<double>(rectangle.width), static_cast<double>(rectangle.height)});
+            auto divider = get_divider_rectangle(scrollpanel::get_unclipped_rectangle(*this));
 
             if(((left >= divider.left) && (left < (divider.left + divider.width))) && ((top >= divider.top) && (top < (divider.top + divider.height))))
             {
@@ -179,7 +179,7 @@ namespace easyvrui
 
     void splitter::render(render_context &context) const
     {
-        auto rectangle = context.get_rectangle(*this);
+        auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
         context.fill(rectangle, get_background_color());
         auto divider = get_divider_rectangle(rectangle);
         bool hover = get_enabled() && context.is_hovered(*this, divider);

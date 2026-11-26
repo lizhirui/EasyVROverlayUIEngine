@@ -539,6 +539,24 @@ bool icon_view::is_focusable() const
 
 void icon_view::set_item_list(vector<icon_view_item_t> value)
 {
+    auto validate_index = [&](int64_t &index)
+    {
+        if(index < 0)
+        {
+            return;
+        }
+
+        auto offset = static_cast<size_t>(index);
+
+        if((((offset >= item_list.size()) || (offset >= value.size())) || (item_list[offset].path != value[offset].path)) || (item_list[offset].id != value[offset].id))
+        {
+            index = -1;
+        }
+    };
+
+    validate_index(pressed_index);
+    validate_index(last_click_index);
+
     if((value.size() != item_list.size()) || !equal(value.begin(), value.end(), item_list.begin(), [](const icon_view_item_t &first, const icon_view_item_t &second)
     {
         return ((first.name == second.name) && (first.type == second.type)) && (first.detail == second.detail);
@@ -693,19 +711,22 @@ void icon_view::process_input(control_input_event_args_t &event)
     {
         int64_t index = pressed_index;
         pressed_index = -1;
+        auto rectangle = get_absolute_rectangle();
+        double left = event.left - static_cast<double>(rectangle.left);
+        double top = event.top - static_cast<double>(rectangle.top);
 
         if(index < 0)
         {
-            if(get_clear_selection_on_blank_click())
+            if(get_clear_selection_on_blank_click() && is_blank_at(left, top))
             {
-                auto rectangle = get_absolute_rectangle();
-
-                if(is_blank_at(event.left - static_cast<double>(rectangle.left), event.top - static_cast<double>(rectangle.top)))
-                {
-                    clear_selection();
-                }
+                clear_selection();
             }
 
+            return;
+        }
+
+        if((static_cast<size_t>(index) >= item_list.size()) || (index != get_item_at(left, top)))
+        {
             return;
         }
 

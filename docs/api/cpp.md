@@ -2127,8 +2127,8 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`virtual void set_tracking_mode_set(const std::set<reference_object_t> &value)`|设置标题栏跟踪菜单的模式集合；空集合隐藏切换按钮。|
 |`virtual bool get_show_close_button() const`|读取是否显示标题栏关闭按钮。|
 |`virtual void set_show_close_button(bool value)`|设置是否显示标题栏关闭按钮。|
-|`virtual bool get_movable() const`|读取是否允许交互移动和控制环旋转。|
-|`virtual void set_movable(bool value)`|设置是否允许交互移动和控制环旋转。|
+|`virtual bool get_movable() const`|读取窗口交互平移开关。|
+|`virtual void set_movable(bool value)`|设置窗口交互平移开关。关闭时取消正在进行的平移。|
 |`virtual bool get_rotatable() const`|读取旋转开关，默认`true`。|
 |`virtual void set_rotatable(bool value)`|设置控制块的侧握旋转能力。关闭时取消正在进行的旋转。|
 |`virtual bool get_resizable() const`|读取是否允许交互改变逻辑尺寸。|
@@ -2972,7 +2972,7 @@ std::vector<std::filesystem::path> file_open_dialog(const std::u32string &title 
 std::optional<std::filesystem::path> file_save_dialog(const std::u32string &title = U"", const std::filesystem::path &initial_directory = {}, const std::u32string &initial_filename = U"", const std::vector<file_filter_t> &filter_list = {}, std::size_t filter_index = 0u, const std::u32string &default_extension = U"", bool confirm_overwrite = true, const std::u32string &confirm_text = U"", window *owner = nullptr, std::function<void(const std::filesystem::path &)> directory_changed = {}, std::function<void(std::size_t)> filter_changed = {});
 ```
 
-`initial_directory`为空时使用记忆目录。`initial_filename`用于预填文件名。打开后焦点位于文件名输入框，预填文件名的主名处于选中状态。筛选列表为空时采用默认筛选，`filter_index`从0开始。`file_filter_t`的`pattern_list`支持`*`和`?`。`confirm_text`为空时使用本地化确认按钮。目录和筛选回调在UI线程收到初始值及后续变化。
+`initial_directory`为空时使用进程内记忆目录。成功打开或保存文件后记住所选文件的父目录；无有效记忆目录时使用进程当前工作目录。`initial_filename`用于预填文件名。打开后焦点位于文件名输入框，预填文件名的主名处于选中状态。筛选列表为空时采用默认筛选，`filter_index`从0开始。`file_filter_t`的`pattern_list`支持`*`和`?`。`confirm_text`为空时使用本地化确认按钮。目录和筛选回调在UI线程收到初始值及后续变化。
 
 地址栏默认显示可点击的目录层级。点击`>`打开子目录菜单，点击`<<`查看折叠的上级目录。点击地址栏空白处、按`Alt+D`或`Ctrl+L`可编辑完整路径，编辑开始时全选路径。按`Enter`导航，按`Esc`或移开焦点可返回当前目录的层级显示。
 

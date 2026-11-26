@@ -43,7 +43,7 @@ class design_file_monitor::implementation
 
                 for(auto &watch : current_list)
                 {
-                    auto result = read_change(move(watch));
+                    auto result = read_change(move(watch), true);
                     bool deliver = false;
                     {
                         lock_guard guard(gate);
@@ -131,7 +131,7 @@ void design_file_monitor::stop_monitor()
     state->stop_monitor();
 }
 
-design_file_change_t design_file_monitor::read_change(design_file_watch_t watch)
+design_file_change_t design_file_monitor::read_change(design_file_watch_t watch, bool debounce)
 {
     static constexpr size_t READ_ATTEMPT_COUNT = 3u;
     design_file_change_t result;
@@ -141,7 +141,7 @@ design_file_change_t design_file_monitor::read_change(design_file_watch_t watch)
     {
         for(size_t index = 0u;index < READ_ATTEMPT_COUNT;index++)
         {
-            result.snapshot = design_file::inspect_file(result.watch.path, result.watch.fingerprint, true);
+            result.snapshot = design_file::inspect_file(result.watch.path, result.watch.fingerprint, debounce);
 
             if(((!result.snapshot || !result.snapshot->fingerprint.metadata.exists) || (result.watch.fingerprint && (result.watch.fingerprint->hash == result.snapshot->fingerprint.hash))) || nlohmann::json::accept(result.snapshot->text))
             {
@@ -162,7 +162,7 @@ void design_file_monitor::request_check(design_file_watch_t watch, receiver_t re
 {
     thread([watch = move(watch), receiver = move(receiver)]() mutable
     {
-        auto result = read_change(move(watch));
+        auto result = read_change(move(watch), false);
 
         try
         {

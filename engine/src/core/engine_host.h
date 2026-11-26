@@ -1,10 +1,12 @@
 #pragma once
 
 #include "common/screenshot_target.h"
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <unordered_map>
 #include <vector>
 #include <exception>
@@ -16,6 +18,8 @@ using std::exception_ptr;
 using std::mutex;
 using std::unique_ptr;
 class graphics_renderer;
+class screen_helper_client;
+struct screen_info_t;
 class vr_screenshot;
 class screenshot_toast;
 class clipboard_image_writer;
@@ -36,6 +40,11 @@ struct process_identity_t;
 struct input_provider_configuration_t;
 struct service_frame_t;
 
+namespace asio
+{
+    class thread_pool;
+}
+
 class engine_host
 {
     private:
@@ -53,6 +62,7 @@ class engine_host
         static constexpr uint32_t SCREENSHOT_HIDE_FRAME_COUNT = 2u;
         static constexpr std::chrono::milliseconds SCREENSHOT_TOAST_RETRY_INTERVAL{100};
         static constexpr std::chrono::seconds SCREENSHOT_TOAST_RETRY_DURATION{1};
+        static constexpr size_t CLIPBOARD_REQUEST_LIMIT = 32u;
         mutex runtime_mutex;
         std::condition_variable present_ready;
         uint64_t input_revision = 0u;
@@ -74,12 +84,16 @@ class engine_host
         unique_ptr<openvr_runtime> vr;
         unique_ptr<steamvr_input> input;
         unique_ptr<graphics_renderer> graphics;
+        std::shared_ptr<screen_helper_client> screen_input_helper;
+        std::vector<screen_info_t> screen_input_list;
         std::optional<int32_t> graphics_adapter;
         std::filesystem::path action_manifest;
         std::chrono::steady_clock::time_point next_steamvr_attempt;
         unique_ptr<vr_screenshot> screenshot;
         unique_ptr<screenshot_toast> screenshot_toast_instance;
         unique_ptr<clipboard_image_writer> screenshot_clipboard;
+        std::atomic<size_t> clipboard_request_count{0u};
+        unique_ptr<asio::thread_pool> clipboard_worker;
         screenshot_target_t screenshot_requested = screenshot_target_t::none;
         screenshot_target_t clipboard_screenshot_target = screenshot_target_t::none;
         screenshot_target_t copied_screenshot_target = screenshot_target_t::none;
@@ -97,7 +111,7 @@ class engine_host
 
         static std::chrono::steady_clock::time_point get_provider_update_deadline(std::chrono::steady_clock::time_point now);
         static std::chrono::steady_clock::time_point get_provider_shutdown_deadline(std::chrono::steady_clock::time_point now);
-        process_identity_t launch_input_provider(const input_provider_configuration_t &definition);
+        std::function<std::optional<process_identity_t>()> launch_input_provider(const input_provider_configuration_t &definition);
         void stop_input_provider(const process_identity_t &process) noexcept;
         void wait_for_input_provider_shutdown() noexcept;
         bool is_input_provider_alive(const process_identity_t &process) const;

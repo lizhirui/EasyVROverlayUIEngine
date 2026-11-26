@@ -143,6 +143,13 @@ bool application_registry::request_window_close(uint64_t requester, const proces
         return false;
     }
 
-    runtime.send(target_session, json{{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::event)}, {get_common_key(common_key_t::event_type), get_event_type_key(event_type_key_t::window_close)}, {get_common_key(common_key_t::window), surface->local_id}});
+    json message{{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::event)}, {get_common_key(common_key_t::event_type), get_event_type_key(event_type_key_t::window_close)}, {get_common_key(common_key_t::window), surface->local_id}};
+
+    if(runtime.try_send)
+    {
+        return runtime.try_send(target_session, message);
+    }
+
+    runtime.send(target_session, message);
     return true;
 }

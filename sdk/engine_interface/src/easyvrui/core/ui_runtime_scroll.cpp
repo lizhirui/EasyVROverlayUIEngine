@@ -1,4 +1,6 @@
 #include "ui_runtime.h"
+#include "control/menu_container.h"
+#include "control/menubar.h"
 #include "ui_runtime_state.h"
 #include "control/grid.h"
 #include "control/item_collection.h"
@@ -204,7 +206,9 @@ namespace easyvrui
             double width = item->get_physical_width();
             double maximum_curvature = get_maximum_handle_curvature(width);
             double previous = item->get_curvature();
-            item->set_curvature(clamp(previous + ((amount * JOYSTICK_CURVATURE_ARC_MAXIMUM_SPEED) / width), 0.0, maximum_curvature));
+            double next = clamp(previous + ((amount * JOYSTICK_CURVATURE_ARC_MAXIMUM_SPEED) / width), 0.0, maximum_curvature);
+            found->second.capture->curvature_changed = found->second.capture->curvature_changed || (next != previous);
+            item->set_curvature(next);
             found = pointer_map.find(hand);
 
             if((found != pointer_map.end()) && ((found->second.capture && (found->second.capture->window == capture.window)) && (found->second.capture->target == capture.target)))
@@ -268,6 +272,12 @@ namespace easyvrui
 
         auto target = get_widget(pointer.hover->control);
 
+        if(auto menu = dynamic_pointer_cast<menu_container>(target))
+        {
+            auto bar = menu->get_menubar();
+            return ((bar && is_interactable(*bar)) && bar->can_scroll_item_list(pointer.hover->left, pointer.hover->top, speed)) ? get_widget(bar->get_id()) : nullptr;
+        }
+
         if(!target || !is_interactable(*target))
         {
             return nullptr;
@@ -307,11 +317,18 @@ namespace easyvrui
             }
         }
 
-        if(auto table = dynamic_pointer_cast<grid>(target); table && table->get_vertical_scrollbar_visible())
+        if(auto table = dynamic_pointer_cast<grid>(target))
         {
+            size_t choice_count = table->get_visible_choice_count();
+
+            if(choice_count != 0u)
+            {
+                return target;
+            }
+
             bool can_scroll = (speed < 0.0) ? (table->get_scroll_offset() > 0u) : (table->get_scroll_offset() < table->get_maximum_scroll_offset());
 
-            if(can_scroll)
+            if(table->get_vertical_scrollbar_visible() && can_scroll)
             {
                 return target;
             }
@@ -320,9 +337,8 @@ namespace easyvrui
         if(auto field = dynamic_pointer_cast<textbox>(target); (field && field->get_multiline()) && field->get_vertical_scrollbar_visible())
         {
             auto editor = field->get_editor();
-            bool can_scroll = (speed < 0.0) ? (editor->get_scroll_y() > 0.0) : (editor->get_scroll_y() < editor->get_maximum_scroll_y());
 
-            if(can_scroll)
+            if(editor && ((speed < 0.0) ? (editor->get_scroll_y() > 0.0) : (editor->get_scroll_y() < editor->get_maximum_scroll_y())))
             {
                 return target;
             }
@@ -446,6 +462,10 @@ namespace easyvrui
             else if(auto table = dynamic_pointer_cast<grid>(target))
             {
                 row_height = static_cast<double>(table->get_row_height());
+            }
+            else if(auto bar = dynamic_pointer_cast<menubar>(target))
+            {
+                row_height = static_cast<double>(bar->get_row_height());
             }
 
             if(row_height <= 0.0)

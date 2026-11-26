@@ -40,6 +40,7 @@ class process_watch
         process_watch &operator=(const process_watch &) = delete;
         bool is_alive() const;
         bool wait_for_exit(std::chrono::milliseconds timeout) const noexcept;
+        bool request_termination() noexcept;
         bool terminate() noexcept;
         std::filesystem::path get_executable_path() const;
         uint32_t get_pid() const;

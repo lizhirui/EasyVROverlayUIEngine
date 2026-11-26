@@ -30,6 +30,6 @@ vec3_t decode_vec3(const nlohmann::json &value, string_view field)
     static constexpr size_t X_COMPONENT = 0u;
     static constexpr size_t Y_COMPONENT = 1u;
     static constexpr size_t Z_COMPONENT = 2u;
-    REQUIRE(value.is_array() && (value.size() == VECTOR_COMPONENT_COUNT), error_key_t::three_component_required);
+    REQUIRE(value.is_array() && (value.size() == VECTOR_COMPONENT_COUNT), error_key_t::three_component_required, string(field));
     return vec3_t{read_number(value.at(X_COMPONENT), field), read_number(value.at(Y_COMPONENT), field), read_number(value.at(Z_COMPONENT), field)};
 }

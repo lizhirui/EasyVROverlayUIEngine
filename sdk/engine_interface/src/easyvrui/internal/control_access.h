@@ -20,6 +20,7 @@ namespace easyvrui
     {
         public:
             ENGINE_INTERFACE_API static std::shared_ptr<control_base> get_retained_owner(control_base &source);
+            ENGINE_INTERFACE_API static std::weak_ptr<uint8_t> get_dispatch_token(const control_base &source);
             ENGINE_INTERFACE_API static void render(const control &source, render_context &context);
             ENGINE_INTERFACE_API static void render_overlay(const control &source, render_context &context);
             ENGINE_INTERFACE_API static void process_input(control_base &destination, control_input_event_args_t &event);

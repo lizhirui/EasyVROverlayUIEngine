@@ -3,6 +3,7 @@
 #include "screen_capture.h"
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,4 +30,6 @@ class screen_helper_client
         screen_surface_t capture_screen(uint64_t screen_id);
         bool inject_pointer(uint64_t screen_id, double horizontal, double vertical, std::string_view action, int64_t steps, bool horizontal_scroll);
         bool inject_keyboard(uint64_t screen_id, const desktop_keyboard_command_t &command, std::string_view value);
+        std::optional<bool> confirm_keyboard_release(uint64_t screen_id);
+        std::optional<bool> confirm_pointer_release(uint64_t screen_id);
 };

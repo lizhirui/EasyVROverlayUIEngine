@@ -29,7 +29,7 @@ class python_live_collection_binding
         template <typename collection_type, typename value_type, typename item_type>
         static pybind11::class_<collection_type> bind(pybind11::module_ &module, const char *name)
         {
-            pybind11::class_<collection_type> type(module, name);
+            pybind11::class_<collection_type> type(module, name, pybind11::dynamic_attr());
             type.def("__len__", &collection_type::get_size)
 
             .def("__contains__", [](const collection_type &value, pybind11::handle item)

@@ -43,7 +43,7 @@ class volume_query
 
         explicit volume_query(const std::filesystem::path &worker_path);
         ~volume_query();
-        void prepare_worker();
+        void prepare_worker(std::stop_token stop = {});
         void refresh_volume(drive_entry_t &drive, std::stop_token stop = {});
         void invalidate_cache();
         static int32_t run_worker();

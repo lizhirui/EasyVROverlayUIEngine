@@ -23,7 +23,7 @@ def replace_file(path, data):
 def encode_json(value):
     line_list = []
 
-    for line in json.dumps(value, ensure_ascii = False, indent = 4).splitlines():
+    for line in json.dumps(value, ensure_ascii = False, indent = 4).split("\n"):
         if line.endswith((": {", ": [")):
             indent = line[: len(line) - len(line.lstrip(" "))]
             line_list.extend((line[: -2], indent + line[-1]))

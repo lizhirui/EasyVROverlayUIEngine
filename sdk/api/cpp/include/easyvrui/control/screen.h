@@ -31,11 +31,12 @@ namespace easyvrui
             bool screen_available = false;
             bool capture_state_known = false;
             bool pointer_active = false;
+            std::u32string pointer_hand;
 
             render_rectangle_t get_display_rectangle(const render_rectangle_t &rectangle) const;
             bool get_pointer_position(const control_input_event_args_t &event, double &horizontal, double &vertical, bool clamp_value) const;
-            void send_pointer_input(std::string_view action, double horizontal, double vertical, int64_t steps = 0, bool horizontal_scroll = false);
-            void release_pointer();
+            void send_pointer_input(std::string_view action, double horizontal, double vertical, int64_t steps = 0, bool horizontal_scroll = false, uint64_t window_id = 0u);
+            void release_pointer(uint64_t window_id = 0u);
             bool forward_keyboard_input(std::string_view event_type, const std::u32string &value, bool shift = false, bool ctrl = false, bool alt = false, bool meta = false);
             void release_keyboard();
             void update_capture_state(bool available, uint64_t width, uint64_t height, double capture_rate, double render_rate, bool from_engine = true);

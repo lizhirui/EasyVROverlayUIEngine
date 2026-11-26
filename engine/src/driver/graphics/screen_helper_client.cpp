@@ -42,6 +42,7 @@ class screen_helper_client::implementation
             handle_ptr shared;
             uint64_t connection = 0u;
             screen_cursor_t cursor;
+            vector<uint8_t> pixel_buffer;
         };
 
         struct capture_t
@@ -67,11 +68,19 @@ class screen_helper_client::implementation
             uint64_t generation = 0u;
             uint64_t revision = 0u;
             uint64_t connection = 0u;
+            bool reset_shared_texture = false;
+            bool use_cpu_copy = false;
             ComPtr<ID3D11Texture2D> shared_texture;
             ComPtr<IDXGIKeyedMutex> keyed_mutex;
             screen_surface_t surface;
             optional<frame_t> pending_frame;
             shared_ptr<capture_t> capture = make_shared<capture_t>();
+        };
+
+        struct release_state_t
+        {
+            bool pending = false;
+            bool completed = false;
         };
 
         static constexpr DWORD CONNECT_TIMEOUT = 10000u;
@@ -81,6 +90,7 @@ class screen_helper_client::implementation
         static constexpr uint32_t TEXTURE_MIP_LEVEL_COUNT = 1u;
         static constexpr uint32_t TEXTURE_ARRAY_SIZE = 1u;
         static constexpr uint32_t TEXTURE_SAMPLE_COUNT = 1u;
+        static constexpr chrono::seconds SCREEN_LIST_REFRESH_INTERVAL{1};
         inline static atomic<uint64_t> NEXT_GENERATION{1u};
         wstring pipe_name;
         handle_ptr stop_event{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
@@ -95,6 +105,9 @@ class screen_helper_client::implementation
         vector<screen_info_t> screen_list;
         bool screen_list_ready = false;
         bool screen_list_pending = false;
+        release_state_t keyboard_release;
+        release_state_t pointer_release;
+        chrono::steady_clock::time_point next_screen_list_request{};
         bool failed = false;
         ComPtr<ID3D11Device> device;
         ComPtr<ID3D11DeviceContext> context;
@@ -226,6 +239,7 @@ class screen_helper_client::implementation
 
             if(FAILED(device1->OpenSharedResource1(ready.shared.get(), IID_PPV_ARGS(&source))))
             {
+                output.use_cpu_copy = true;
                 return false;
             }
 
@@ -383,6 +397,38 @@ class screen_helper_client::implementation
             return true;
         }
 
+        static pair<uint64_t, uint64_t> get_frame_pixel_extent(const screen_helper_frame_t &frame)
+        {
+            bool swap_axis = (frame.rotation == DXGI_MODE_ROTATION_ROTATE90) || (frame.rotation == DXGI_MODE_ROTATION_ROTATE270);
+            return swap_axis ? make_pair(frame.height, frame.width) : make_pair(frame.width, frame.height);
+        }
+
+        bool read_pixel_buffer(frame_t &frame, const request_t &request)
+        {
+            if(frame.value.pixel_byte_count == 0u)
+            {
+                return true;
+            }
+
+            auto [width, height] = get_frame_pixel_extent(frame.value);
+            constexpr uint64_t DIMENSION_LIMIT = screen_helper_request_t::MAXIMUM_CPU_TEXTURE_DIMENSION;
+
+            if((((request.value.reserved & screen_helper_request_t::COPY_TO_CPU) == 0u) || ((width == 0u) || (width > DIMENSION_LIMIT))) || ((height == 0u) || (height > DIMENSION_LIMIT)))
+            {
+                return false;
+            }
+
+            uint64_t byte_count = (width * height) * static_cast<uint64_t>(screen_helper_request_t::PIXEL_BYTE_COUNT);
+
+            if(frame.value.pixel_byte_count != byte_count)
+            {
+                return false;
+            }
+
+            frame.pixel_buffer.resize(static_cast<size_t>(byte_count));
+            return read_exact(frame.pixel_buffer.data(), frame.pixel_buffer.size());
+        }
+
         frame_t read_frame(const screen_helper_response_t &response, const request_t &request)
         {
             frame_t frame;
@@ -398,16 +444,30 @@ class screen_helper_client::implementation
                 frame.value = {};
                 frame.value.error_code = static_cast<int32_t>(E_FAIL);
             }
-            else if(frame.value.shared_handle != 0u)
-            {
-                frame.shared.reset(reinterpret_cast<HANDLE>(static_cast<uintptr_t>(frame.value.shared_handle)));
-            }
 
-            if(((response.result >= 0) && pipe) && !read_cursor(frame, request))
+            if(((response.result >= 0) && pipe) && (!read_cursor(frame, request) || !read_pixel_buffer(frame, request)))
             {
                 disconnect();
                 frame = {};
                 frame.value.error_code = static_cast<int32_t>(E_INVALIDARG);
+            }
+
+            if(pipe && (frame.value.shared_handle != 0u))
+            {
+                HANDLE borrowed = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(frame.value.shared_handle));
+                HANDLE local = nullptr;
+
+                if(DuplicateHandle(GetCurrentProcess(), borrowed, GetCurrentProcess(), &local, 0u, FALSE, DUPLICATE_SAME_ACCESS))
+                {
+                    frame.shared.reset(local);
+                }
+
+                if(!write_exact(&frame.value.shared_handle, sizeof(frame.value.shared_handle)))
+                {
+                    disconnect();
+                    frame = {};
+                    frame.value.error_code = static_cast<int32_t>(E_FAIL);
+                }
             }
 
             return frame;
@@ -449,21 +509,25 @@ class screen_helper_client::implementation
 
                 if(auto capture = item.capture.lock())
                 {
-                    uint64_t id = item.value.screen_id;
-
-                    if((frame.value.width != 0u) && (id < screen_list.size()))
-                    {
-                        auto &screen = screen_list[static_cast<size_t>(id)];
-                        screen.width = static_cast<size_t>(frame.value.width);
-                        screen.height = static_cast<size_t>(frame.value.height);
-                        screen.left = static_cast<int32_t>(frame.value.left);
-                        screen.top = static_cast<int32_t>(frame.value.top);
-                    }
-
                     capture->pending = false;
                     capture->shape_revision = frame.value.shape_revision;
                     capture->shape = frame.cursor.shape;
                     capture->frame = move(frame);
+                }
+            }
+            else
+            {
+                auto keyboard = get_if<screen_helper_keyboard_t>(&item.payload);
+                auto pointer = get_if<screen_helper_pointer_t>(&item.payload);
+                bool releases_keyboard = keyboard && (keyboard->command.action == desktop_keyboard_action_t::release);
+                bool releases_pointer = pointer && ((pointer->action == screen_helper_pointer_action_t::release) || (pointer->action == screen_helper_pointer_action_t::up));
+
+                if(releases_keyboard || releases_pointer)
+                {
+                    lock_guard lock(queue_mutex);
+                    auto &release = releases_keyboard ? keyboard_release : pointer_release;
+                    release.pending = false;
+                    release.completed = response.result >= 0;
                 }
             }
 
@@ -519,11 +583,73 @@ class screen_helper_client::implementation
 
         void request_screen_list()
         {
-            if(!screen_list_pending && !failed)
+            auto now = chrono::steady_clock::now();
+
+            if((!screen_list_pending && !failed) && (now >= next_screen_list_request))
             {
                 enqueue({});
                 screen_list_pending = true;
+                next_screen_list_request = now + SCREEN_LIST_REFRESH_INTERVAL;
             }
+        }
+
+        void invalidate_shared_texture(output_t &output, HRESULT result)
+        {
+            output.surface.available = false;
+            output.surface.error_code = static_cast<int32_t>(result);
+            output.generation = 0u;
+            output.revision = 0u;
+            output.shared_texture.Reset();
+            output.keyed_mutex.Reset();
+            output.reset_shared_texture = true;
+        }
+
+        bool upload_cpu_frame(output_t &output, const frame_t &ready)
+        {
+            const auto &frame = ready.value;
+            bool same_generation = (output.generation == frame.generation) && (output.connection == ready.connection);
+
+            if(ready.pixel_buffer.empty())
+            {
+                return same_generation && (output.revision == frame.revision);
+            }
+
+            auto [width, height] = get_frame_pixel_extent(frame);
+            uint32_t row_pitch = static_cast<uint32_t>(width) * screen_helper_request_t::PIXEL_BYTE_COUNT;
+
+            if(!same_generation)
+            {
+                D3D11_TEXTURE2D_DESC description{};
+                description.Width = static_cast<uint32_t>(width);
+                description.Height = static_cast<uint32_t>(height);
+                description.MipLevels = TEXTURE_MIP_LEVEL_COUNT;
+                description.ArraySize = TEXTURE_ARRAY_SIZE;
+                description.SampleDesc.Count = TEXTURE_SAMPLE_COUNT;
+                description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+                description.Usage = D3D11_USAGE_DEFAULT;
+                description.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+                ComPtr<ID3D11Texture2D> target;
+
+                if(FAILED(device->CreateTexture2D(&description, nullptr, (&target))))
+                {
+                    return false;
+                }
+
+                output.shared_texture.Reset();
+                output.keyed_mutex.Reset();
+                output.surface.texture = share_texture(move(target));
+                output.surface.generation = NEXT_GENERATION.fetch_add(1u);
+                output.surface.width = static_cast<size_t>(frame.width);
+                output.surface.height = static_cast<size_t>(frame.height);
+                output.generation = frame.generation;
+                output.connection = ready.connection;
+            }
+
+            context->UpdateSubresource(static_cast<ID3D11Texture2D *>(output.surface.texture.get()), 0u, nullptr, ready.pixel_buffer.data(), row_pitch, 0u);
+            output.revision = frame.revision;
+            output.surface.revision++;
+            output.surface.capture_time = chrono::steady_clock::time_point(chrono::duration_cast<chrono::steady_clock::duration>(chrono::nanoseconds(frame.capture_time_nanosecond)));
+            return true;
         }
 
         bool apply_frame(output_t &output, const frame_t &ready)
@@ -532,6 +658,12 @@ class screen_helper_client::implementation
             output.surface.error_code = frame.error_code;
             output.surface.cursor = ready.cursor;
             output.surface.rotation = frame.rotation;
+
+            if(output.use_cpu_copy)
+            {
+                output.surface.available = (frame.available != 0u) && upload_cpu_frame(output, ready);
+                return true;
+            }
 
             if((frame.available == 0u) || !open_frame(output, ready))
             {
@@ -551,16 +683,23 @@ class screen_helper_client::implementation
 
                 if(result != S_OK)
                 {
-                    output.surface.available = false;
-                    output.surface.error_code = static_cast<int32_t>(result);
+                    invalidate_shared_texture(output, result);
                     return true;
                 }
 
                 context->CopyResource(static_cast<ID3D11Texture2D *>(output.surface.texture.get()), output.shared_texture.Get());
                 context->Flush();
-                output.keyed_mutex->ReleaseSync(PRODUCER_KEY);
+                result = output.keyed_mutex->ReleaseSync(PRODUCER_KEY);
+
+                if(FAILED(result))
+                {
+                    invalidate_shared_texture(output, result);
+                    return true;
+                }
+
                 output.revision = frame.revision;
                 output.surface.revision++;
+                output.surface.capture_time = chrono::steady_clock::time_point(chrono::duration_cast<chrono::steady_clock::duration>(chrono::nanoseconds(frame.capture_time_nanosecond)));
             }
 
             output.surface.available = true;
@@ -625,6 +764,7 @@ class screen_helper_client::implementation
                 }
 
                 screen_list_ready = false;
+                next_screen_list_request = {};
                 request_screen_list();
             }
 
@@ -650,7 +790,7 @@ class screen_helper_client::implementation
             {
                 lock_guard lock(queue_mutex);
 
-                if(!screen_list_ready)
+                if(!screen_list_ready || (screen_id >= screen_list.size()))
                 {
                     request_screen_list();
                 }
@@ -684,10 +824,19 @@ class screen_helper_client::implementation
                     item.value.type = screen_helper_request_type_t::capture_screen;
                     item.value.screen_id = screen_id;
                     item.value.generation = output->generation;
+                    item.value.revision = output->revision;
+                    item.value.reserved = output->reset_shared_texture ? screen_helper_request_t::RESET_SHARED_TEXTURE : 0u;
+
+                    if(output->use_cpu_copy)
+                    {
+                        item.value.reserved |= screen_helper_request_t::COPY_TO_CPU;
+                    }
+
                     item.value.shape_revision = output->capture->shape_revision;
                     item.known_shape = output->capture->shape;
                     item.capture = output->capture;
                     item.connection = output->connection;
+                    output->reset_shared_texture = false;
                     enqueue(move(item));
                     output->capture->pending = true;
                 }
@@ -715,6 +864,10 @@ class screen_helper_client::implementation
             {
                 payload.action = screen_helper_pointer_action_t::up;
             }
+            else if(action == "release")
+            {
+                payload.action = screen_helper_pointer_action_t::release;
+            }
             else if(action == "scroll")
             {
                 payload.action = horizontal_scroll ? screen_helper_pointer_action_t::scroll_horizontal : screen_helper_pointer_action_t::scroll_vertical;
@@ -726,7 +879,7 @@ class screen_helper_client::implementation
 
             lock_guard lock(queue_mutex);
 
-            if(failed || (screen_id >= screen_list.size()))
+            if(failed || ((payload.action != screen_helper_pointer_action_t::release) && (screen_id >= screen_list.size())))
             {
                 return false;
             }
@@ -748,6 +901,12 @@ class screen_helper_client::implementation
             item.value.screen_id = screen_id;
             item.payload = payload;
             enqueue(move(item));
+
+            if(payload.action == screen_helper_pointer_action_t::up)
+            {
+                pointer_release = {true, false};
+            }
+
             return true;
         }
 
@@ -772,6 +931,44 @@ class screen_helper_client::implementation
             item.text = value;
             enqueue(move(item));
             return true;
+        }
+
+        optional<bool> confirm_release(uint64_t screen_id, bool keyboard)
+        {
+            lock_guard lock(queue_mutex);
+            auto &release = keyboard ? keyboard_release : pointer_release;
+
+            if(exchange(release.completed, false))
+            {
+                return true;
+            }
+
+            if(failed)
+            {
+                return false;
+            }
+
+            if(!release.pending)
+            {
+                request_t item;
+                item.value.screen_id = screen_id;
+
+                if(keyboard)
+                {
+                    item.value.type = screen_helper_request_type_t::inject_keyboard;
+                    item.payload = screen_helper_keyboard_t{};
+                }
+                else
+                {
+                    item.value.type = screen_helper_request_type_t::inject_pointer;
+                    item.payload = screen_helper_pointer_t{screen_helper_pointer_action_t::release};
+                }
+
+                enqueue(move(item));
+                release.pending = true;
+            }
+
+            return nullopt;
         }
 };
 
@@ -842,4 +1039,14 @@ bool screen_helper_client::inject_pointer(uint64_t screen_id, double horizontal,
 bool screen_helper_client::inject_keyboard(uint64_t screen_id, const desktop_keyboard_command_t &command, string_view value)
 {
     return state->inject_keyboard(screen_id, command, value);
+}
+
+optional<bool> screen_helper_client::confirm_keyboard_release(uint64_t screen_id)
+{
+    return state->confirm_release(screen_id, true);
+}
+
+optional<bool> screen_helper_client::confirm_pointer_release(uint64_t screen_id)
+{
+    return state->confirm_release(screen_id, false);
 }

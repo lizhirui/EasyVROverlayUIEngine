@@ -213,7 +213,7 @@ void python_diagnostic_binding::bind_diagnostic_type(py::module_ &module)
             python_error::raise_error(py::handle(PyExc_TypeError), "property_type_mismatch", {"error"});
         }
 
-        if(py::hasattr(error, KEY_DIAGNOSTIC) || py::hasattr(error, "file"))
+        if(py::isinstance<easyvrui::error_diagnostic>(py::getattr(error, KEY_DIAGNOSTIC, py::none())))
         {
             return py::str(error).cast<string>();
         }
@@ -224,9 +224,14 @@ void python_diagnostic_binding::bind_diagnostic_type(py::module_ &module)
 
     module.def("get_user_error_message", [](py::object error)
     {
-        if(PyExceptionInstance_Check(error.ptr()) && py::hasattr(error, KEY_LANGUAGE))
+        if(PyExceptionInstance_Check(error.ptr()))
         {
-            auto key = error.attr(KEY_LANGUAGE);
+            auto key = py::getattr(error, KEY_LANGUAGE, py::none());
+
+            if(key.is_none() && py::isinstance<easyvrui::error_diagnostic>(py::getattr(error, KEY_DIAGNOSTIC, py::none())))
+            {
+                key = py::getattr(error, "language_key", py::none());
+            }
 
             if(py::isinstance<py::str>(key))
             {

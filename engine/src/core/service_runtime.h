@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -115,7 +116,7 @@ class service_runtime
         std::unique_ptr<input_router> input;
         uint64_t next_id = 1u;
         std::unordered_map<uint64_t, std::unordered_map<uint64_t, uint64_t>> session_map;
-        std::unordered_map<uint64_t, std::unordered_set<uint64_t>> closed_id_map;
+        std::unordered_map<uint64_t, std::map<uint64_t, uint64_t>> closed_range_map;
         std::unordered_map<uint64_t, std::shared_ptr<window_surface_t>> surface_map;
         std::unordered_map<uint64_t, json> tracking_message_cache;
         std::unordered_map<std::u32string, controller_input_t> global_controller_map;
@@ -128,16 +129,24 @@ class service_runtime
         uint64_t keyboard_window = 0u;
         uint64_t keyboard_screen = 0u;
         std::chrono::steady_clock::time_point next_keyboard_release{};
+        uint64_t pointer_window = 0u;
+        uint64_t pointer_screen = 0u;
+        size_t pointer_press_count = 0u;
+        bool pointer_release_pending = false;
 
         uint64_t find_surface(uint64_t session, uint64_t local_id) const;
+        void record_closed_window(uint64_t session, uint64_t id);
+        bool is_closed_window(uint64_t session, uint64_t id) const;
         double get_physical_width(const window_surface_t &surface) const;
         vec3_t get_surface_local_point(const window_surface_t &surface, double physical_width, double left, double top) const;
         std::optional<pose_t> resolve_pose(const window_surface_t &surface, std::unordered_map<uint64_t, std::optional<pose_t>> &pose_cache) const;
         std::optional<pose_t> get_center_pose(const window_surface_t &surface, std::unordered_map<uint64_t, std::optional<pose_t>> &pose_cache) const;
         bool is_eligible(const window_surface_t &surface, const std::u32string &hand, std::unordered_map<uint64_t, bool> &eligibility_cache) const;
         std::optional<surface_hit_t> intersect(const window_surface_t &surface, vec3_t origin, vec3_t direction, bool outside, std::unordered_map<uint64_t, std::optional<pose_t>> &pose_cache) const;
+        std::optional<surface_hit_t> find_pointer_hit(const std::u32string &hand, vec3_t origin, vec3_t direction, std::unordered_map<uint64_t, std::optional<pose_t>> &pose_cache, std::unordered_map<uint64_t, bool> &eligibility_cache, std::optional<surface_hit_t> *beam_target) const;
         void release_surface_pointer(uint64_t id);
-        bool release_screen_keyboard(uint64_t id);
+        bool release_screen_keyboard(uint64_t id, bool return_on_submit = false);
+        bool release_screen_pointer(uint64_t id);
         void close_surface(uint64_t id);
         void arrange_startup_surface(window_surface_t &surface, const std::unordered_map<uint64_t, std::shared_ptr<window_surface_t>> &pending_map);
         json present(uint64_t session, const json &request);
@@ -150,11 +159,15 @@ class service_runtime
         static constexpr double LOGICAL_PIXELS_PER_METER = 1000.0;
         input_provider_manager provider;
         std::function<void(uint64_t, const json &)> send;
+        std::function<bool(uint64_t, const json &)> try_send;
         std::function<void(const json &)> broadcast_event;
         std::function<std::optional<std::u32string>()> get_clipboard;
+        std::function<void(const std::function<void(const json &)> &)> read_clipboard_async;
         std::function<bool(const std::u32string &)> set_clipboard;
         std::function<bool(uint64_t, double, double, std::string_view, int64_t, bool)> inject_screen_pointer;
+        std::function<std::optional<bool>(uint64_t)> confirm_screen_pointer_release;
         std::function<bool(uint64_t, const desktop_keyboard_command_t &, std::string_view)> inject_screen_keyboard;
+        std::function<std::optional<bool>(uint64_t)> confirm_screen_keyboard_release;
         std::function<nlohmann::json(uint64_t, process_identity_t)> list_application;
         std::function<bool(uint64_t, process_identity_t, uint64_t)> terminate_application;
         std::function<bool(uint64_t, process_identity_t, uint64_t, uint64_t)> close_application_window;

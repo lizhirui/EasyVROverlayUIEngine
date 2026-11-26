@@ -2,7 +2,7 @@
 #include "easyvrui/common/value.h"
 #include "python_drawing_resource_binding.h"
 #include "python_property_binding.h"
-#include "_internal/drawing_buffer.h"
+#include "../../../engine_interface/src/drawing_buffer.h"
 #include "_internal/binding_support.h"
 #include "drawing_path.h"
 #include "easyvrui/common/error.h"
@@ -100,6 +100,10 @@ class primitive_binding::implementation
             {
                 return callback();
             }
+            catch(pybind11::error_already_set &error)
+            {
+                error.restore();
+            }
             catch(const exception &error)
             {
                 if(!PyErr_Occurred())
@@ -116,6 +120,15 @@ class primitive_binding::implementation
             }
 
             return nullptr;
+        }
+
+        static void require_argument_count(PyObject *argument_list, size_t count, const char *name)
+        {
+            if(static_cast<size_t>(PyTuple_GET_SIZE(argument_list)) != count)
+            {
+                PyErr_Format(PyExc_TypeError, "%s() takes exactly %zu positional arguments", name, count);
+                throw pybind11::error_already_set();
+            }
         }
 
         static size_t get_size(PyObject *value)
@@ -469,6 +482,7 @@ class primitive_binding::implementation
         {
             return invoke_callback([&]() -> PyObject *
             {
+                require_argument_count(argument_list, PRESENT_ID_INDEX + size_t{1u}, "encode_present_json");
                 auto window_list = convert_value(get_item(argument_list, PRESENT_WINDOW_LIST_INDEX));
                 uint64_t session = get_integer(get_item(argument_list, PRESENT_SESSION_INDEX));
                 string token(get_text(get_item(argument_list, PRESENT_TOKEN_INDEX)));
@@ -482,6 +496,7 @@ class primitive_binding::implementation
         {
             return invoke_callback([&]() -> PyObject *
             {
+                require_argument_count(argument_list, MEASURE_ITALIC_INDEX + size_t{1u}, "measure_text");
                 return PyFloat_FromDouble(easyvrui::binding_support::measure_text(get_u32text(get_item(argument_list, MEASURE_TEXT_INDEX)), easyvrui::font_t{get_u32text(get_item(argument_list, MEASURE_FAMILY_INDEX)), get_integer(get_item(argument_list, MEASURE_FONT_SIZE_INDEX)), get_boolean(get_item(argument_list, MEASURE_BOLD_INDEX)), get_boolean(get_item(argument_list, MEASURE_ITALIC_INDEX))}));
             });
         }
@@ -490,6 +505,7 @@ class primitive_binding::implementation
         {
             return invoke_callback([&]() -> PyObject *
             {
+                require_argument_count(argument_list, MEASURE_POSITION_INDEX + size_t{1u}, "get_text_index");
                 return PyLong_FromUnsignedLongLong(easyvrui::binding_support::get_text_index(get_u32text(get_item(argument_list, MEASURE_TEXT_INDEX)), easyvrui::font_t{get_u32text(get_item(argument_list, MEASURE_FAMILY_INDEX)), get_integer(get_item(argument_list, MEASURE_FONT_SIZE_INDEX)), get_boolean(get_item(argument_list, MEASURE_BOLD_INDEX)), get_boolean(get_item(argument_list, MEASURE_ITALIC_INDEX))}, get_number(get_item(argument_list, MEASURE_POSITION_INDEX))));
             });
         }

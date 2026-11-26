@@ -317,11 +317,17 @@ void vr_screenshot::discard_outdated_device(uint64_t generation)
 
 optional<screenshot_image_t> vr_screenshot::update(chrono::steady_clock::time_point now)
 {
-    discard_outdated_device(renderer.get_device_generation());
+    uint64_t generation = renderer.get_device_generation();
+    discard_outdated_device(generation);
 
     if(!state && (requested != screenshot_target_t::none))
     {
-        state = make_unique<implementation>(renderer.get_capture_device(), renderer.get_device_generation(), release);
+        auto device = renderer.get_capture_device();
+
+        if(device)
+        {
+            state = make_unique<implementation>(device, generation, release);
+        }
     }
 
     if(!state)

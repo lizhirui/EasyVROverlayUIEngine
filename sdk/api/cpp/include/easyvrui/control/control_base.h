@@ -39,6 +39,7 @@ namespace easyvrui
             std::function<void(std::function<void()>)> owner_dispatcher;
             control_base *parent = nullptr;
             bool disposed = false;
+            bool disposing = false;
             friend class ui_runtime;
 
             ENGINE_INTERFACE_API void attach_parent(control_base &owner);

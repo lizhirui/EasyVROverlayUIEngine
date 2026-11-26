@@ -18,6 +18,11 @@ bool ipc_event_queue::is_empty() const
     return message_list.empty();
 }
 
+size_t ipc_event_queue::get_message_count() const
+{
+    return message_list.size();
+}
+
 void ipc_event_queue::enqueue_message(nlohmann::json message)
 {
     auto type = parse_message_type_key(message.value(get_common_key(common_key_t::message_type), string{}));
@@ -39,7 +44,7 @@ void ipc_event_queue::enqueue_message(nlohmann::json message)
             auto previous = pointer_button_state_map.find(hand);
             bool edge = (previous == pointer_button_state_map.end()) ? (button != controller_button_state_t{}) : (previous->second != button);
             pointer_button_state_map[hand] = button;
-            replaceable = !edge;
+            replaceable = !edge && (message.value("scroll", 0) == 0);
             stream = "pointer:" + hand;
         }
     }

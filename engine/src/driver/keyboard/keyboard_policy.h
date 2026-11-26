@@ -106,6 +106,7 @@ class keyboard_policy
         void set_physical_mode(bool enabled);
         uint64_t get_physical_epoch() const;
         std::optional<bool> synchronize_mode(bool runtime_physical);
+        void reset_synchronized_mode();
         bool is_active(uint64_t now) const;
         bool consume_body_reset_request();
         bool consume_desktop_request();

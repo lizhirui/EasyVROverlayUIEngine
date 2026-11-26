@@ -104,7 +104,7 @@ class engine_service::implementation
             if(required)
             {
                 auto bin = normalized / L"bin";
-                REQUIRE(filesystem::is_regular_file(bin / SERVICE_NAME_FILE) && filesystem::is_regular_file(bin / ENGINE_NAME), error_key_t::unknown, "Installation requires bin\\easyvrui_service.exe and bin\\easyvrui_engine.exe");
+                REQUIRE((filesystem::is_regular_file(bin / SERVICE_NAME_FILE) && filesystem::is_regular_file(bin / ENGINE_NAME)) && filesystem::is_regular_file(bin / SCREEN_HELPER_NAME), error_key_t::unknown, "Installation requires bin\\easyvrui_service.exe, bin\\easyvrui_engine.exe and bin\\easyvrui_screen_helper.exe");
             }
 
             return normalized;
@@ -181,7 +181,8 @@ class engine_service::implementation
                     return;
                 }
 
-                check_windows((current.dwCurrentState == pending) && (chrono::steady_clock::now() < deadline), "Wait for service state", current.dwWin32ExitCode);
+                bool stopping = (pending == SERVICE_STOP_PENDING) && (current.dwCurrentState == SERVICE_RUNNING);
+                check_windows(((current.dwCurrentState == pending) || stopping) && (chrono::steady_clock::now() < deadline), "Wait for service state", current.dwWin32ExitCode);
                 Sleep(100u);
             }
         }
@@ -337,7 +338,7 @@ class engine_service::implementation
             }
 
             raw = nullptr;
-            check_windows(DuplicateTokenEx(linked.get(), (TOKEN_QUERY | TOKEN_DUPLICATE) | TOKEN_ASSIGN_PRIMARY, nullptr, SecurityImpersonation, TokenPrimary, &raw) != FALSE, "DuplicateTokenEx");
+            check_windows(DuplicateTokenEx(linked.get(), TOKEN_ALL_ACCESS, nullptr, SecurityImpersonation, TokenPrimary, &raw) != FALSE, "DuplicateTokenEx");
             return handle_ptr(raw);
         }
 

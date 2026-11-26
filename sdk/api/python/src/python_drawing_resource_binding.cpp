@@ -120,6 +120,7 @@ void python_drawing_resource_binding::bind_type_list(pybind11::module_ &module)
     })
 
     .def_property_readonly("width", &drawing_image::get_width)
+    .def_static("get_administrator_shield", &drawing_image::get_administrator_shield)
     .def_property_readonly("height", &drawing_image::get_height)
     .def_property_readonly("rgba_data", &get_image_pixel_data);
 }

@@ -208,7 +208,15 @@ bool desktop_keyboard_input::send_key(const desktop_keyboard_command_t &command,
 
         auto is_modifier = [left, right](const desktop_keyboard_stroke_t &item)
         {
-            return (item.virtual_key == left) || (item.virtual_key == right);
+            uint32_t key = item.virtual_key;
+
+            if((key == 0u) && !item.unicode)
+            {
+                uint32_t scan = static_cast<uint32_t>(item.scan_code) | (item.extended ? EXTENDED_SCAN_PREFIX : 0u);
+                key = static_cast<uint32_t>(MapVirtualKeyW(scan, MAPVK_VSC_TO_VK_EX));
+            }
+
+            return (key == static_cast<uint32_t>(left)) || (key == static_cast<uint32_t>(right));
         };
 
         if(!is_modifier(stroke) && (ranges::find_if(held_key_list, is_modifier) == held_key_list.end()))

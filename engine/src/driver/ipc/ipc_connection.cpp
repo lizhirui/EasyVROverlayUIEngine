@@ -48,6 +48,7 @@ class ipc_connection::implementation : public enable_shared_from_this<implementa
 {
     private:
         static constexpr size_t FRAME_READ_CHUNK_BYTE_COUNT = 16384u;
+        static constexpr size_t OUTGOING_MESSAGE_LIMIT = 512u;
         asio::strand<asio::any_io_executor> executor;
         shared_ptr<asio::ip::tcp::socket> socket;
         shared_ptr<tls_server> transport;
@@ -330,6 +331,7 @@ class ipc_connection::implementation : public enable_shared_from_this<implementa
             }
 
             outgoing.enqueue_message(move(message));
+            REQUIRE(outgoing.get_message_count() <= OUTGOING_MESSAGE_LIMIT, error_key_t::heartbeat_timeout);
 
             if(!writing)
             {
@@ -424,7 +426,10 @@ class ipc_connection::implementation : public enable_shared_from_this<implementa
                     co_return;
                 }
 
-                enqueue(nlohmann::json{{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::heartbeat)}});
+                if(!writing)
+                {
+                    enqueue(nlohmann::json{{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::heartbeat)}});
+                }
             }
         }
 

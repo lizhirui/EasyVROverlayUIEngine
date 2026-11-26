@@ -317,7 +317,8 @@ namespace easyvrui
             creation_flag |= CREATE_UNICODE_ENVIRONMENT;
         }
 
-        BOOL started = limited ? CreateProcessWithTokenW(limited.get(), 0u, nullptr, command.data(), creation_flag, environment.empty() ? nullptr : environment.data(), directory.empty() ? nullptr : directory.c_str(), &startup, &child) : CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, creation_flag, environment.empty() ? nullptr : environment.data(), directory.empty() ? nullptr : directory.c_str(), &startup, &child);
+        const wchar_t *application = executable.has_parent_path() ? program.c_str() : nullptr;
+        BOOL started = limited ? CreateProcessWithTokenW(limited.get(), 0u, application, command.data(), creation_flag, environment.empty() ? nullptr : environment.data(), directory.empty() ? nullptr : directory.c_str(), &startup, &child) : CreateProcessW(application, command.data(), nullptr, nullptr, FALSE, creation_flag, environment.empty() ? nullptr : environment.data(), directory.empty() ? nullptr : directory.c_str(), &startup, &child);
 
         if(!started)
         {

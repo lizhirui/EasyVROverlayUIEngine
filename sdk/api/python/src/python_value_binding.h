@@ -14,6 +14,7 @@ class python_value_binding
         static constexpr std::size_t ALPHA_INDEX = 3u;
 
         static std::uint64_t get_unsigned_integer(pybind11::handle value, const char *name);
+        static std::uint32_t get_color_integer(pybind11::handle value, const char *name);
         static bool get_boolean(pybind11::handle value);
         static easyvrui::color_t parse_color(pybind11::handle value);
 

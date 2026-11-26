@@ -15,6 +15,7 @@ class ipc_event_queue
     public:
         void clear_queue();
         bool is_empty() const;
+        std::size_t get_message_count() const;
         void enqueue_message(nlohmann::json message);
         nlohmann::json take_front_message();
 };

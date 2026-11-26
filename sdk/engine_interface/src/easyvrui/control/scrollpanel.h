@@ -25,8 +25,12 @@ namespace easyvrui
             friend class listbox;
             friend class listview;
             friend class numericupdown;
+            friend class screen;
+            friend class slider;
+            friend class splitter;
             friend class tabcontrol;
             friend class text_editor;
+            friend class toolbar;
             friend class treeview;
             static constexpr uint64_t SCROLL_STEP = 32u;
             struct geometry_t;
@@ -43,6 +47,7 @@ namespace easyvrui
             uint64_t horizontal_scroll_offset = 0u;
             uint64_t vertical_scroll_offset = 0u;
             drag_axis_t drag_axis = drag_axis_t::none;
+            std::u32string drag_hand;
             double drag_pointer_start = 0.0;
             uint64_t drag_offset_start = 0u;
             mutable std::optional<uint64_t> extent_revision;

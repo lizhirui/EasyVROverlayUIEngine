@@ -55,6 +55,8 @@ void write_configuration_file(const filesystem::path &path, const string &text)
             offset += count;
         }
 
+        output.flush();
+        REQUIRE(output.good(), error_key_t::configuration_write_failed, PATH_TEXT);
         output.close();
         REQUIRE(!output.fail(), error_key_t::configuration_write_failed, PATH_TEXT);
         REQUIRE(MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE, error_key_t::configuration_write_failed, PATH_TEXT);

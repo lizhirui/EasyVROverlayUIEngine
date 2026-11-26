@@ -44,6 +44,8 @@ class input_provider_manager
             state_t state = state_t::stopped;
             uint64_t session = 0u;
             process_identity_t process;
+            process_identity_t retiring_process;
+            std::function<std::optional<process_identity_t>()> finish_launch;
             std::chrono::steady_clock::time_point deadline;
             std::string error;
         };
@@ -106,6 +108,7 @@ class input_provider_manager
 
     public:
         std::function<process_identity_t(const input_provider_configuration_t &)> launch_process;
+        std::function<std::function<std::optional<process_identity_t>()>(const input_provider_configuration_t &)> begin_process_launch;
         std::function<bool(const process_identity_t &)> is_process_alive;
         std::function<void(const process_identity_t &)> stop_process;
         std::function<bool(const process_identity_t &, const std::filesystem::path &)> is_process_matching;
@@ -127,13 +130,15 @@ class input_provider_manager
         void observe_session(uint64_t owner);
         void set_selection_owner(uint64_t owner);
         void set_default_ime(const std::u32string &name, const std::string &language);
+        void verify_default_provider(uint64_t id) const;
         void set_default_provider(uint64_t id);
         bool select_next_provider(provider_role_key_t role, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         bool select_next_language(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         void cancel_selection(uint64_t owner, std::optional<provider_role_key_t> role_filter = std::nullopt);
         bool activate_session(provider_role_key_t role, uint64_t session);
         void cancel_activation(provider_role_key_t role, uint64_t session);
-        void register_provider(uint64_t session, process_identity_t process, provider_role_key_t role, const std::u32string &name, bool default_provider, const std::string &language = "en");
+        void register_provider(uint64_t session, process_identity_t process, provider_role_key_t role, const std::u32string &name, bool default_provider, const std::string &language = "en", std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+        bool is_registration_waiting_for_launch(process_identity_t process) const;
         void disconnect(uint64_t session, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         void update(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         void shutdown();

@@ -17,6 +17,7 @@ class python_control_base_trampoline : public base_type, public pybind11::trampo
 {
     private:
         mutable std::u32string get_name_override_value{};
+        mutable std::u32string tag_cache;
         mutable std::u32string get_type_override_value{};
 
     protected:
@@ -133,6 +134,20 @@ class python_control_base_trampoline : public base_type, public pybind11::trampo
             }
 
             base_type::begin_invoke(callback);
+        }
+
+        const std::u32string &get_tag() const override
+        {
+            auto scope = this->get_override_scope(static_cast<const base_type *>(this), "get_tag");
+            const auto &callback = scope.get_callback();
+
+            if(callback)
+            {
+                tag_cache = this->template convert_override_value<std::u32string>(callback());
+                return tag_cache;
+            }
+
+            return base_type::get_tag();
         }
 
         const std::u32string &get_name() const override

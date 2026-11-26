@@ -21,6 +21,8 @@ install.bat "%ProgramFiles%\EasyVRUI"
 "%ProgramFiles%\EasyVRUI\bin\easyvrui_service.exe" --status
 ```
 
+服务安装成功时，安装脚本将系统环境变量`EASYVROVERLAYUIENGINE_HOME`设为规范化后的安装根目录，例如`D:\Tools\EasyVROverlayUIEngine`。工具可在新开的CMD窗口中使用`%EASYVROVERLAYUIENGINE_HOME%\bin`定位引擎。环境变量写入失败时，安装脚本报告错误并回滚安装。
+
 在管理员CMD中执行启停和卸载。手动注册服务可在安装目录内执行`easyvrui_service.exe --install`后再启动。
 
 ```bat
@@ -29,7 +31,9 @@ install.bat "%ProgramFiles%\EasyVRUI"
 "%ProgramFiles%\EasyVRUI\bin\easyvrui_service.exe" --uninstall
 ```
 
-`install.bat "D:\Tools\EasyVRUI" --no-service`在自定义目录生成可独立运行的便携安装，该模式使用Engine本进程Desktop Duplication。`easyvrui_service.exe --check-install-root "D:\Tools\EasyVRUI"`校验目录路径是否合法。服务安装模式下，Helper随当前输入桌面切换，处理画面捕获和已鉴权的键鼠请求。
+`easyvrui_service.exe --uninstall`移除服务注册，并保留安装文件及`EASYVROVERLAYUIENGINE_HOME`。永久移除该安装目录时，可在Windows的系统环境变量设置中删除该变量。
+
+`install.bat "D:\Tools\EasyVRUI" --no-service`在自定义目录生成可独立运行的便携安装，保留系统环境变量的现有配置，并使用Engine本进程Desktop Duplication。`easyvrui_service.exe --check-install-root "D:\Tools\EasyVRUI"`校验目录路径是否合法。服务安装模式下，Helper随当前输入桌面切换，处理画面捕获和已鉴权的键鼠请求。
 
 SDK在调用进程所在机器读取[应用清单](application_manifest.md)并启动程序，入口为`launch_application()`。应用清单可声明`run_as_administrator`。普通权限的SDK启动器会对管理员请求返回权限不足错误，管理员启动器按请求继承管理员权限或使用普通令牌。Engine提供`application_list`查询会话和窗口，并通过`application_terminate`结束应用或请求关闭指定窗口。应用在握手中提供非空`name`。单实例由应用自身实现。
 

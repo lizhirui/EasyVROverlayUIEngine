@@ -2,6 +2,7 @@
 
 #include "engine_interface_api.h"
 #include "easyvrui/common/value.h"
+#include "easyvrui/event/event_container.h"
 #include <json.hpp>
 #include <cstdint>
 #include <functional>
@@ -30,10 +31,14 @@ namespace easyvrui
 
         public:
             ENGINE_INTERFACE_API static void process_input(control_base &source, control_input_event_args_t &event);
+            ENGINE_INTERFACE_API static event_container<controller_event_args_t> &get_controller_input_event(control_base &source);
+            ENGINE_INTERFACE_API static std::weak_ptr<uint8_t> get_control_dispatch_token(const control_base &source);
             ENGINE_INTERFACE_API static int32_t visit_owned_control(const control_base &source, int32_t (*visit)(const std::shared_ptr<control> &, void *), void *context);
             ENGINE_INTERFACE_API static int32_t visit_owned_control(const control_collection &source, int32_t (*visit)(const std::shared_ptr<control> &, void *), void *context);
             ENGINE_INTERFACE_API static rectangle_t get_input_rectangle(const control &source);
             ENGINE_INTERFACE_API static double get_content_top(const control &source);
+            ENGINE_INTERFACE_API static void run_application(const std::u32string &name, const std::function<void()> &process_signal = {});
+            ENGINE_INTERFACE_API static void run_input_provider(input_provider &provider, const std::function<void()> &process_signal);
             ENGINE_INTERFACE_API static void shutdown_application();
             ENGINE_INTERFACE_API static bool dispatch_input_message(const json &message);
             ENGINE_INTERFACE_API static void pump_message_list();

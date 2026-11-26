@@ -104,8 +104,9 @@ namespace easyvrui
         auto offset = get_header_offset(left, top, rectangle);
         bool vertical = (tab_position == tab_position_t::left) || (tab_position == tab_position_t::right);
         double extent = static_cast<double>(vertical ? rectangle.height : rectangle.width);
+        double view_extent = get_tab_view_extent(extent);
 
-        if(!offset || ((*offset) >= get_tab_view_extent(extent)))
+        if(!offset || ((*offset) >= view_extent))
         {
             return {};
         }
@@ -114,11 +115,12 @@ namespace easyvrui
 
         for(size_t index = first_visible_index;index < page_list.get_size();index++)
         {
+            double start = position;
             position += get_tab_extent(index);
 
             if((*offset) < position)
             {
-                if((*offset) >= (position - TAB_CLOSE_BUTTON_EXTENT))
+                if((*offset) >= max(start, min(position, view_extent) - TAB_CLOSE_BUTTON_EXTENT))
                 {
                     return index;
                 }
@@ -246,6 +248,12 @@ namespace easyvrui
         auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
         double extent = ((tab_position == tab_position_t::left) || (tab_position == tab_position_t::right)) ? rectangle.height : rectangle.width;
         return (get_tab_view_extent(extent) < extent) ? FOCUS_TARGET_COUNT : size_t{1u};
+    }
+
+    size_t tabcontrol::get_focus_target_index() const
+    {
+        size_t index = container_control::get_focus_target_index();
+        return (index < get_focus_target_count()) ? index : FOCUS_TARGET_HEADER;
     }
 
     size_t tabcontrol::get_focus_target_at(double left, double top) const
@@ -532,8 +540,8 @@ namespace easyvrui
 
     optional<int64_t> tabcontrol::get_header_index_at(double left, double top) const
     {
-        auto rectangle = get_rect();
-        return get_selection_index_at(left, top, rectangle_t{0u, 0u, rectangle.width, rectangle.height});
+        auto rectangle = scrollpanel::get_unclipped_rectangle(*this);
+        return get_selection_index_at(left, top, rectangle_t{0u, 0u, static_cast<uint64_t>(rectangle.width), static_cast<uint64_t>(rectangle.height)});
     }
 
     optional<int64_t> tabcontrol::get_selection_index_at(double left, double top, const rectangle_t &rectangle) const
@@ -698,7 +706,8 @@ namespace easyvrui
 
                 if(page_close_button_visible)
                 {
-                    render_rectangle_t close_rectangle = vertical ? render_rectangle_t{header.left, (header.top + header.height) - TAB_CLOSE_BUTTON_EXTENT, header.width, TAB_CLOSE_BUTTON_EXTENT} : render_rectangle_t{(header.left + header.width) - TAB_CLOSE_BUTTON_EXTENT, header.top, TAB_CLOSE_BUTTON_EXTENT, header.height};
+                    double close_extent = min(TAB_CLOSE_BUTTON_EXTENT, vertical ? visible_header.height : visible_header.width);
+                    render_rectangle_t close_rectangle = vertical ? render_rectangle_t{header.left, (visible_header.top + visible_header.height) - close_extent, header.width, close_extent} : render_rectangle_t{(visible_header.left + visible_header.width) - close_extent, header.top, close_extent, header.height};
 
                     if(get_enabled() && context.is_hovered(*this, close_rectangle))
                     {
@@ -714,11 +723,11 @@ namespace easyvrui
 
                     if(vertical)
                     {
-                        text_rectangle.height = max(0.0, text_rectangle.height - TAB_CLOSE_BUTTON_EXTENT);
+                        text_rectangle.height = max(0.0, close_rectangle.top - text_rectangle.top);
                     }
                     else
                     {
-                        text_rectangle.width = max(0.0, text_rectangle.width - TAB_CLOSE_BUTTON_EXTENT);
+                        text_rectangle.width = max(0.0, close_rectangle.left - text_rectangle.left);
                     }
                 }
 

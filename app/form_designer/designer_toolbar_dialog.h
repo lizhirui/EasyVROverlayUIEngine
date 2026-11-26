@@ -44,6 +44,7 @@ class designer_toolbar_dialog : public designer_toolbar_dialog_ui
 
         static void validate_button_list(const std::vector<design_toolbar_button_t> &value);
         virtual void refresh_list(int64_t selection);
+        void refresh_action_state();
         virtual void refresh_editor();
         virtual void request_editor_refresh();
         virtual void update_entry();

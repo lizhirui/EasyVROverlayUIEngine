@@ -28,6 +28,16 @@ class python_textbox_trampoline : public python_text_control_trampoline<base_typ
         {
         }
 
+        bool get_can_undo() const override
+        {
+            PYBIND11_OVERRIDE(bool, base_type, get_can_undo);
+        }
+
+        bool get_can_redo() const override
+        {
+            PYBIND11_OVERRIDE(bool, base_type, get_can_redo);
+        }
+
         const std::u32string &get_text() const override
         {
             auto python_override_guard = this->get_override_scope(static_cast<const base_type *>(this), "get_text");

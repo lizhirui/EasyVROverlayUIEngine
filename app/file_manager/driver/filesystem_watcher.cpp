@@ -75,7 +75,14 @@ class filesystem_watcher::implementation
                 {
                     close_directory();
                     directory = CreateFileW(path.c_str(), FILE_LIST_DIRECTORY, (FILE_SHARE_READ | FILE_SHARE_WRITE) | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr);
-                    return (directory == INVALID_HANDLE_VALUE) ? GetLastError() : arm_read();
+                    DWORD status = (directory == INVALID_HANDLE_VALUE) ? GetLastError() : arm_read();
+
+                    if(status != ERROR_SUCCESS)
+                    {
+                        close_directory();
+                    }
+
+                    return status;
                 }
 
                 DWORD arm_read()
@@ -303,8 +310,10 @@ class filesystem_watcher::implementation
 
                 while(!stop.stop_requested())
                 {
+                    static constexpr DWORD RETRY_DELAY = 1000u;
                     array<HANDLE, 3u> signal{wake, current.get_signal(), parent.get_signal()};
-                    DWORD result = MsgWaitForMultipleObjectsEx(static_cast<DWORD>(signal.size()), signal.data(), INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                    bool retry = directory && (!current.get_is_open() || (!parent.get_is_open() && (directory->parent_path() != (*directory))));
+                    DWORD result = MsgWaitForMultipleObjectsEx(static_cast<DWORD>(signal.size()), signal.data(), retry ? RETRY_DELAY : INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 
                     if(stop.stop_requested())
                     {
@@ -379,6 +388,20 @@ class filesystem_watcher::implementation
                             }
 
                             notify(filesystem_change_t{directory, revision, false, overflow, error});
+                        }
+                    }
+                    else if((result == WAIT_TIMEOUT) && directory)
+                    {
+                        auto ancestor = directory->parent_path();
+
+                        if((!parent.get_is_open() && !ancestor.empty()) && (ancestor != (*directory)))
+                        {
+                            parent.open_directory(ancestor);
+                        }
+
+                        if(!current.get_is_open() && (current.open_directory(*directory) == ERROR_SUCCESS))
+                        {
+                            notify(filesystem_change_t{directory, revision, false, true, ERROR_SUCCESS});
                         }
                     }
                     else if(result == (WAIT_OBJECT_0 + static_cast<DWORD>(signal.size())))

@@ -38,6 +38,7 @@ class screenshot_toast
         static constexpr std::chrono::seconds VISIBLE_DURATION{2};
         static constexpr char OVERLAY_PREFIX[] = "com.easyvrui.screenshot_toast.";
         static constexpr char OVERLAY_NAME[] = "EasyVRUI screenshot notification";
+        vr::IVRSystem &system;
         vr::IVROverlay &overlay;
         graphics_renderer &graphics;
         language_pack language;

@@ -785,6 +785,7 @@ class overlay_manager::implementation
         void update_window(window_surface_t &window, const string &key, const string &name, uint64_t revision, double width, const vr::HmdMatrix34_t &transform, const function<gpu_surface_t &()> &render, double curvature = 0.0)
         {
             window.submitted = false;
+            curvature = get_effective_curvature(width, curvature);
 
             if((curvature == 0.0) && window.front.curvature_may_be_applied)
             {
@@ -812,7 +813,7 @@ class overlay_manager::implementation
                     window.back = {};
                 }
 
-                size_t count = get_curve_segment_count(width, curvature, MAXIMUM_BACK_SAG_ERROR_METERS, static_cast<size_t>(vr::k_unMaxOverlayCount - RESERVED_OVERLAY_COUNT));
+                size_t count = get_curve_segment_count(width, curvature, MAXIMUM_BACK_SAG_ERROR_METERS, static_cast<size_t>(vr::k_unMaxOverlayCount - RESERVED_OVERLAY_COUNT), true);
 
                 for(size_t index = count;index < window.back_segment_list.size();index++)
                 {
@@ -1349,6 +1350,11 @@ bool overlay_manager::process_quit_event()
     {
         system->AcknowledgeQuit_Exiting();
     });
+}
+
+void overlay_manager::update_input_priority()
+{
+    input.update(state->interaction_state.front(), state->interaction_state.back());
 }
 
 bool overlay_manager::update_tracking(service_runtime &runtime)

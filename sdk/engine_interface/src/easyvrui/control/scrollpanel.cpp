@@ -391,8 +391,12 @@ namespace easyvrui
 
         if(event.type == control_input_type_t::pointer_up)
         {
-            drag_axis = drag_axis_t::none;
-            invalidate();
+            if((drag_axis != drag_axis_t::none) && (event.hand == drag_hand))
+            {
+                drag_axis = drag_axis_t::none;
+                invalidate();
+            }
+
             return;
         }
 
@@ -411,7 +415,16 @@ namespace easyvrui
 
         if(event.type == control_input_type_t::pointer_move)
         {
-            update_scrollbar_drag((drag_axis == drag_axis_t::vertical) ? top : left);
+            if(event.hand == drag_hand)
+            {
+                update_scrollbar_drag((drag_axis == drag_axis_t::vertical) ? top : left);
+            }
+
+            return;
+        }
+
+        if(drag_axis != drag_axis_t::none)
+        {
             return;
         }
 
@@ -457,6 +470,7 @@ namespace easyvrui
             }
 
             drag_axis = vertical ? drag_axis_t::vertical : drag_axis_t::horizontal;
+            drag_hand = event.hand;
             drag_pointer_start = coordinate;
             drag_offset_start = vertical ? vertical_scroll_offset : horizontal_scroll_offset;
             invalidate();

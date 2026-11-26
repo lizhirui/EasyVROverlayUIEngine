@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <thread>
 #include <utility>
 
 using namespace std;
@@ -63,23 +64,22 @@ void desktop_window::bind_design_control()
     };
 }
 
-void desktop_window::create_app_tile(const filesystem::path &manifest_path, const application_entry_t &entry, uint64_t index)
+void desktop_window::create_app_tile(tile_source_t source, uint64_t index)
 {
     static constexpr array<uint32_t, 4u> ICON_COLOR_LIST{0x346eaaffu, 0x5a60aaffu, 0x237f76ffu, 0x9b693affu};
     u32string suffix = desktop_support::convert_str_to_u32str(to_string(index));
-    bool removable = configuration.is_user_manifest(manifest_path);
+    bool removable = configuration.is_user_manifest(source.path);
     auto tile = make_shared<desktop_app_tile>(U"app_" + suffix, removable);
     tile->set_rect(rectangle_t{0u, 0u, TILE_WIDTH, TILE_HEIGHT});
-    tile->set_text(entry.name);
+    tile->set_text(source.entry.name);
     tile->set_background_color(scrollpanel_app->get_background_color());
     tile->set_icon_color(ICON_COLOR_LIST[static_cast<size_t>(index % ICON_COLOR_LIST.size())]);
-    auto artwork = easyvrui::get_file_icon(manifest_path, 64u);
-    tile->set_administrator_badge(!artwork && entry.run_as_administrator);
-    tile->set_icon_source(move(artwork));
+    tile->set_administrator_badge(!source.icon && source.entry.run_as_administrator);
+    tile->set_icon_source(move(source.icon));
     tile->set_removal_mode(removal_mode);
     scrollpanel_app->get_control_list().add(tile);
 
-    tile->on_click += [this, manifest_path, name = entry.name, removable](control_base &, event_args_t &)
+    tile->on_click += [this, manifest_path = move(source.path), name = move(source.entry.name), removable](control_base &, event_args_t &)
     {
         if(get_closed())
         {
@@ -132,12 +132,40 @@ void desktop_window::layout_app_tile_list()
     }
 }
 
-void desktop_window::reload_application_list(bool refresh_configuration)
+desktop_window::application_load_t desktop_window::read_application_list(desktop_configuration configuration, bool reload)
 {
-    if(refresh_configuration)
+    if(reload)
     {
         configuration.reload();
     }
+
+    application_load_t result{move(configuration), {}, {}};
+    result.error = result.configuration.take_user_load_error();
+
+    for(const filesystem::path &manifest_path : result.configuration.get_manifest_path_list())
+    {
+        try
+        {
+            auto entry = read_application_entry(manifest_path);
+            result.source_list.push_back({manifest_path, move(entry), easyvrui::get_file_icon(manifest_path, 64u)});
+        }
+        catch(const exception &error)
+        {
+            if(!result.error.empty())
+            {
+                result.error += U"\n";
+            }
+
+            result.error += get_user_error_message(error);
+        }
+    }
+
+    return result;
+}
+
+void desktop_window::apply_application_list(application_load_t result)
+{
+    configuration = move(result.configuration);
 
     for(control *item : scrollpanel_app->get_control_list().get_item_list())
     {
@@ -146,25 +174,11 @@ void desktop_window::reload_application_list(bool refresh_configuration)
 
     scrollpanel_app->get_control_list().clear();
     uint64_t index = 0u;
-    u32string failure_text;
 
-    for(const filesystem::path &manifest_path : configuration.get_manifest_path_list())
+    for(auto &source : result.source_list)
     {
-        try
-        {
-            auto entry = read_application_entry(manifest_path);
-            create_app_tile(manifest_path, entry, index);
-            index++;
-        }
-        catch(const exception &error)
-        {
-            if(!failure_text.empty())
-            {
-                failure_text += U"\n";
-            }
-
-            failure_text += get_user_error_message(error);
-        }
+        create_app_tile(move(source), index);
+        index++;
     }
 
     if(index == 0u)
@@ -176,7 +190,75 @@ void desktop_window::reload_application_list(bool refresh_configuration)
     }
 
     layout_app_tile_list();
-    show_application_error(failure_text);
+
+    if(!result.error.empty())
+    {
+        if(get_visible())
+        {
+            show_application_error(result.error);
+        }
+        else
+        {
+            pending_error = move(result.error);
+        }
+    }
+}
+
+void desktop_window::start_application_load()
+{
+    if(application_load.valid())
+    {
+        return;
+    }
+
+    packaged_task<application_load_t()> task([config = configuration]() mutable
+    {
+        return read_application_list(move(config), true);
+    });
+
+    auto result = task.get_future();
+    thread(move(task)).detach();
+    application_load = move(result);
+    set_removal_mode(false);
+
+    for(const auto &item : {button_add_app, button_remove_app, button_refresh})
+    {
+        item->set_enabled(false);
+    }
+}
+
+void desktop_window::poll_application_load()
+{
+    if(!application_load.valid() || (application_load.wait_for(chrono::seconds{0}) != future_status::ready))
+    {
+        return;
+    }
+
+    for(const auto &item : {button_add_app, button_remove_app, button_refresh})
+    {
+        item->set_enabled(true);
+    }
+
+    try
+    {
+        apply_application_list(application_load.get());
+    }
+    catch(const exception &error)
+    {
+        if(get_visible())
+        {
+            show_application_error(get_user_error_message(error));
+        }
+        else
+        {
+            pending_error = get_user_error_message(error);
+        }
+    }
+}
+
+void desktop_window::reload_application_list(bool refresh_configuration)
+{
+    apply_application_list(read_application_list(configuration, refresh_configuration));
 }
 
 void desktop_window::launch_manifest(const filesystem::path &manifest_path, const u32string &name)
@@ -210,7 +292,7 @@ void desktop_window::button_refresh_click(event_args_t &)
 {
     try
     {
-        reload_application_list();
+        start_application_load();
     }
     catch(const exception &error)
     {
@@ -320,12 +402,35 @@ void desktop_window::show_application_error(const u32string &text)
 void desktop_window::desktop_window_shown(control_base &, event_args_t &)
 {
     center_at_view(WINDOW_DISTANCE);
+
+    if(!pending_error.empty())
+    {
+        show_application_error(exchange(pending_error, {}));
+    }
 }
 
-desktop_window::desktop_window(const u32string &name, desktop_configuration config) : desktop_window_ui(name), configuration(move(config))
+desktop_window::desktop_window(const u32string &name) : desktop_window(name, desktop_configuration({}, {}, false), true)
 {
+}
+
+desktop_window::desktop_window(const u32string &name, desktop_configuration config) : desktop_window(name, move(config), false)
+{
+}
+
+desktop_window::desktop_window(const u32string &name, desktop_configuration config, bool load_async) : desktop_window_ui(name), configuration(move(config))
+{
+    set_startup_position(startup_position_t::none);
     bind_design_control();
-    reload_application_list(false);
+
+    if(load_async)
+    {
+        start_application_load();
+    }
+    else
+    {
+        reload_application_list(false);
+    }
+
     update_status();
 
     on_shown += [this](control_base &source, event_args_t &event)
@@ -411,6 +516,7 @@ void desktop_window::update_status()
         return;
     }
 
+    poll_application_load();
     u32string clock_text = desktop_status::get_clock_text();
 
     if(label_clock->get_text() != clock_text)

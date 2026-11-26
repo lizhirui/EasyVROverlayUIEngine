@@ -57,6 +57,7 @@ class designer_menu_dialog : public designer_menu_dialog_ui
         static void set_entry_value(menu_entry_t &entry, const std::u32string &name, design_property_value_t value);
         virtual void append_source(const design_node_t &node, size_t depth);
         virtual size_t get_subtree_end(size_t index) const;
+        size_t get_previous_sibling(size_t index) const;
         virtual void normalize_depth();
         virtual void refresh_action_state();
         virtual void refresh_shortcut(const std::u32string &value);

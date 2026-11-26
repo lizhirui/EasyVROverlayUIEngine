@@ -97,7 +97,7 @@ namespace easyvrui
         }
 
         wchar_t target[MAX_PATH]{};
-        return (link->GetPath(target, MAX_PATH, nullptr, SLGP_RAWPATH) == S_OK) && get_executable_requires_administrator(target);
+        return (link->GetPath(target, MAX_PATH, nullptr, 0u) == S_OK) && get_executable_requires_administrator(target);
     }
 
     bool get_path_requires_administrator(const filesystem::path &path)

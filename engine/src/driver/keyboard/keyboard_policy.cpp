@@ -117,6 +117,13 @@ optional<bool> keyboard_policy::synchronize_mode(bool runtime_physical)
     return {};
 }
 
+void keyboard_policy::reset_synchronized_mode()
+{
+    pending_physical.reset();
+    acknowledged_physical = false;
+    set_physical_mode(false);
+}
+
 bool keyboard_policy::consume_body_reset_request()
 {
     return exchange(body_reset_requested, false);
@@ -342,7 +349,7 @@ bool keyboard_policy::process_global_shortcut(const keyboard_packet_t &packet, b
     }
     else if(packet.ctrl && !packet.alt)
     {
-        desktop_requested = true;
+        desktop_requested = !desktop_requested;
     }
     else if(listening && !packet.alt)
     {

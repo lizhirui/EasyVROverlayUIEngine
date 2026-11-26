@@ -13,6 +13,7 @@
 #include <list>
 #include <memory>
 #include <optional>
+#include <source_location>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -83,9 +84,11 @@ class input_router
         json rectangle;
         std::chrono::steady_clock::time_point deadline;
         std::function<void()> completion;
+        std::function<void()> state_response;
         std::list<task_t> task_queue;
         std::deque<std::list<task_t>::iterator> recovery_queue;
         std::deque<task_t> system_queue;
+        std::unordered_map<uint64_t, std::pair<process_identity_t, std::function<void()>>> registration_map;
         std::deque<uint64_t> disabled_window_list;
         std::unordered_map<uint64_t, std::shared_ptr<bool>> session_lifetime_map;
         std::unordered_map<std::u32string, std::weak_ptr<json>> motion_cache;
@@ -115,7 +118,7 @@ class input_router
         static bool is_ime_shortcut_modifier(keyboard_key_t key);
         std::optional<shortcut_type_t> process_ime_shortcut(json &event, event_type_key_t type);
         void route_key(json event);
-        void send_failure(const std::function<void(const json &)> &respond, const std::exception &error) const;
+        void send_failure(const std::function<void(const json &)> &respond, const std::exception &error, const std::source_location &location = std::source_location::current()) const;
         bool handle_operation(uint64_t session, const json &request, const std::function<void(const json &)> &respond, process_identity_t process, std::optional<operation_key_t> operation);
 
     public:

@@ -12,6 +12,7 @@ class python_control_registration
         static void bind_item_control(pybind11::module_ &module);
         static void bind_container_control(pybind11::module_ &module);
         static void bind_panel(pybind11::module_ &module);
+        static void bind_file_address_bar(pybind11::module_ &module);
         static void bind_tabpage(pybind11::module_ &module);
         static void bind_label(pybind11::module_ &module);
         static void bind_rich_label(pybind11::module_ &module);

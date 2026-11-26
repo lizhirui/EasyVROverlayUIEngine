@@ -1,14 +1,17 @@
 #include "file_address_bar.h"
+#include "common/keyboard_key.h"
 #include "button.h"
 #include "combobox.h"
 #include "control_collection.h"
 #include "textbox.h"
 #include "window.h"
+#include "client/connection.h"
 #include "core/ui_runtime.h"
 #include "dialog/messagebox.h"
 #include "easyvrui/application.h"
 #include "easyvrui/common/require.h"
 #include "driver/shell/shell_management.h"
+#include "internal/control_access.h"
 #include "localization/language_pack.h"
 #include "render/render_context.h"
 #include <algorithm>
@@ -30,11 +33,18 @@ namespace easyvrui
         private:
             static constexpr uint64_t MENU_WIDTH = 280u;
             file_address_bar &owner;
+            weak_ptr<uint8_t> owner_lifetime;
+            weak_ptr<uint8_t> breadcrumb_lifetime;
             filesystem::path ancestor;
             filesystem::path selected;
             vector<filesystem::path> path_list;
             bool overflow;
             uint64_t query_revision = 0u;
+
+            bool has_navigation_owner() const
+            {
+                return (!owner_lifetime.expired() && !breadcrumb_lifetime.expired()) && (get_parent() == &owner);
+            }
 
             void update_menu_item_list()
             {
@@ -58,14 +68,16 @@ namespace easyvrui
 
             void request_server_share_list()
             {
-                auto revision = ++query_revision;
+                query_revision++;
+                uint64_t revision = query_revision;
                 weak_ptr<control_base> weak = get_retained_owner();
+                auto dispatch = get_runtime().get_connection().get_dispatcher();
                 path_list.clear();
                 get_item_list().assign({U"…"});
                 set_selected_index(-1);
                 combobox::set_dropped_down(true);
 
-                thread([weak, path = ancestor, revision]()
+                thread([weak, dispatch = move(dispatch), path = ancestor, revision]()
                 {
                     vector<filesystem::path> result;
                     bool failed = false;
@@ -80,37 +92,34 @@ namespace easyvrui
                         failed = true;
                     }
 
-                    if(auto item = weak.lock())
+                    dispatch([weak, revision, failed, result = move(result)]() mutable
                     {
-                        item->begin_invoke([weak, revision, failed, result = move(result)]() mutable
+                        auto menu = dynamic_pointer_cast<arrow_menu>(weak.lock());
+
+                        if(((!menu || !menu->has_navigation_owner()) || (revision != menu->query_revision)) || !menu->get_dropped_down())
                         {
-                            auto menu = dynamic_pointer_cast<arrow_menu>(weak.lock());
+                            return;
+                        }
 
-                            if((!menu || (revision != menu->query_revision)) || !menu->get_dropped_down())
-                            {
-                                return;
-                            }
+                        if(failed)
+                        {
+                            menu->set_dropped_down(false);
 
-                            if(failed)
+                            if(auto surface = menu->get_runtime().get_owning_window(*menu))
                             {
-                                menu->set_dropped_down(false);
-
-                                if(auto surface = menu->get_runtime().get_owning_window(*menu))
-                                {
-                                    show_messagebox(language_pack::get_current().get_text(U"dialog_read_directory_failed"), surface->get_title(), messagebox_icon_t::error, *surface);
-                                }
+                                show_messagebox(language_pack::get_current().get_text(U"dialog_read_directory_failed"), surface->get_title(), messagebox_icon_t::error, *surface);
                             }
-                            else if(result.empty())
-                            {
-                                menu->set_dropped_down(false);
-                            }
-                            else
-                            {
-                                menu->path_list = move(result);
-                                menu->update_menu_item_list();
-                            }
-                        });
-                    }
+                        }
+                        else if(result.empty())
+                        {
+                            menu->set_dropped_down(false);
+                        }
+                        else
+                        {
+                            menu->path_list = move(result);
+                            menu->update_menu_item_list();
+                        }
+                    });
                 })
 
                 .detach();
@@ -135,16 +144,22 @@ namespace easyvrui
                 {
                     auto path = path_list[static_cast<size_t>(index)];
                     combobox::set_dropped_down(false);
-                    owner.navigate_to(path);
+
+                    if(has_navigation_owner())
+                    {
+                        owner.navigate_to(path);
+                    }
                 }
             }
 
         public:
-            arrow_menu(const u32string &name, file_address_bar &owner, filesystem::path ancestor, filesystem::path selected, vector<filesystem::path> path_list, bool overflow) : combobox(name), owner(owner), ancestor(move(ancestor)), selected(move(selected)), path_list(move(path_list)), overflow(overflow)
+            arrow_menu(const u32string &name, file_address_bar &owner, filesystem::path ancestor, filesystem::path selected, vector<filesystem::path> path_list, bool overflow) : combobox(name), owner(owner), owner_lifetime(control_access::get_dispatch_token(owner)), breadcrumb_lifetime(owner.breadcrumb_lifetime), ancestor(move(ancestor)), selected(move(selected)), path_list(move(path_list)), overflow(overflow)
             {
                 on_key_down += [this](control_base &, key_event_args_t &event)
                 {
-                    if((event.key == U"Enter") || (event.key == U"Space"))
+                    auto key = parse_keyboard_key(event.key);
+
+                    if((key == keyboard_key_t::enter) || (key == keyboard_key_t::space))
                     {
                         event.handled = true;
 
@@ -164,6 +179,11 @@ namespace easyvrui
             {
                 if(value && !get_dropped_down())
                 {
+                    if(!has_navigation_owner())
+                    {
+                        return;
+                    }
+
                     if(!overflow)
                     {
                         if(shell_management::is_server_root(ancestor))
@@ -173,6 +193,11 @@ namespace easyvrui
                         }
 
                         path_list = owner.get_subdirectory_path_list(ancestor);
+                    }
+
+                    if(!has_navigation_owner())
+                    {
+                        return;
                     }
 
                     update_menu_item_list();
@@ -200,6 +225,7 @@ namespace easyvrui
 
     file_address_bar::~file_address_bar()
     {
+        breadcrumb_lifetime.reset();
         editor->on_key_down.remove(key_subscription);
         editor->on_focus_out.remove(focus_subscription);
     }
@@ -254,6 +280,9 @@ namespace easyvrui
         static constexpr uint64_t MAXIMUM_CRUMB_WIDTH = 240u;
         static constexpr double TEXT_PADDING = 20.0;
         auto &child_list = get_control_list();
+        breadcrumb_lifetime = make_shared<uint8_t>(uint8_t{});
+        weak_ptr<uint8_t> lifetime = breadcrumb_lifetime;
+        auto owner_lifetime = control_access::get_dispatch_token(*this);
         child_list.clear();
         auto rectangle = get_rect();
         auto font = editor->get_font();
@@ -284,7 +313,8 @@ namespace easyvrui
         }
 
         vector<uint64_t> width_list;
-        uint64_t limit = rectangle.width - min(rectangle.width, EDIT_WIDTH);
+        uint64_t available = rectangle.width - min(rectangle.width, EDIT_WIDTH);
+        uint64_t limit = available;
         uint64_t used = 0u;
 
         for(const auto &path : path_list)
@@ -312,6 +342,12 @@ namespace easyvrui
         auto add_arrow = [&](const filesystem::path &path, const filesystem::path &selected, vector<filesystem::path> menu_list, uint64_t space, bool overflow)
         {
             uint64_t width = min(ARROW_WIDTH, space);
+
+            if(width == 0u)
+            {
+                return;
+            }
+
             auto arrow = make_shared<arrow_menu>(U"arrow_" + filesystem::path(to_string(left)).u32string(), *this, path, selected, move(menu_list), overflow);
             arrow->set_rect({left, 0u, width, rectangle.height});
             arrow->set_font(font);
@@ -322,23 +358,31 @@ namespace easyvrui
         if(first != 0u)
         {
             auto end = path_list.begin() + static_cast<ptrdiff_t>(first);
-            add_arrow({}, {}, vector<filesystem::path>(path_list.begin(), end), rectangle.width, true);
+            add_arrow({}, {}, vector<filesystem::path>(path_list.begin(), end), available, true);
         }
 
         for(size_t index = first;index < path_list.size();index++)
         {
-            uint64_t space = limit + ((first != 0u) ? min(rectangle.width, ARROW_WIDTH) : 0u);
-            space -= min(left, space);
+            uint64_t space = available - min(left, available);
             uint64_t width = min(width_list[index] - ARROW_WIDTH, space - min(space, ARROW_WIDTH));
+
+            if(width == 0u)
+            {
+                break;
+            }
+
             auto path = path_list[index];
             auto crumb = make_shared<button>(U"crumb_" + filesystem::path(to_string(index)).u32string());
             crumb->set_text(get_entry_name(path));
             crumb->set_font(font);
             crumb->set_rect({left, 0u, width, rectangle.height});
 
-            crumb->on_click += [this, path](control_base &, event_args_t &)
+            crumb->on_click += [this, lifetime, owner_lifetime, path](control_base &source, event_args_t &)
             {
-                navigate_to(path);
+                if((!lifetime.expired() && !owner_lifetime.expired()) && (source.get_parent() == this))
+                {
+                    navigate_to(path);
+                }
             };
 
             child_list.add(crumb);
@@ -349,9 +393,12 @@ namespace easyvrui
         auto blank = make_shared<button>(U"button_edit_address");
         blank->set_rect({left, 0u, rectangle.width - left, rectangle.height});
 
-        blank->on_click += [this](control_base &, event_args_t &)
+        blank->on_click += [this, lifetime, owner_lifetime](control_base &source, event_args_t &)
         {
-            start_editing();
+            if((!lifetime.expired() && !owner_lifetime.expired()) && (source.get_parent() == this))
+            {
+                start_editing();
+            }
         };
 
         child_list.add(blank);

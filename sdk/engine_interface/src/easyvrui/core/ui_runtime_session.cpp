@@ -236,6 +236,20 @@ namespace easyvrui
     void ui_runtime::reset_input_session(const json &error)
     {
         state->service.close();
+
+        if(auto provider = exchange(input_provider::get_current_provider(), nullptr))
+        {
+            provider->registering = false;
+            provider->registered = false;
+            provider->registered_session_id = 0u;
+            provider->draining = false;
+            provider->drain_ack_pending = false;
+            provider->drain_ack_sent = false;
+            provider->pending_send_count = 0u;
+            provider->state = {};
+            provider->provider_list.clear();
+        }
+
         release_input_bar(true);
         state->route_window = 0u;
         set_menu_alt_window(0u);
@@ -253,6 +267,7 @@ namespace easyvrui
         pending_focus.reset();
         focus_barrier = false;
         state->input_rectangle = nullptr;
+        state->explicit_input_window = 0u;
         state->surface_map.clear();
         state->present_retry_list.clear();
         state->present_inflight = false;
@@ -281,7 +296,32 @@ namespace easyvrui
         component_registration_pending = false;
         auto callback_list = move(state->hide_callback_list);
         state->hide_callback_list.clear();
+        auto show_callback_map = move(state->input_show_callback_map);
+        state->input_show_callback_map.clear();
         exception_ptr failure;
+
+        for(const auto &hand : {LEFT_HAND_NAME, RIGHT_HAND_NAME})
+        {
+            auto &pointer = pointer_map.at(hand);
+
+            try
+            {
+                handle_pointer_lost(hand);
+            }
+            catch(...)
+            {
+                if(!failure)
+                {
+                    failure = current_exception();
+                }
+            }
+
+            uint64_t capture_generation = pointer.capture_generation;
+            pointer = {};
+            pointer.capture_generation = capture_generation;
+            pointer.release_required = true;
+            pointer.grip_release_required = true;
+        }
 
         try
         {
@@ -292,10 +332,32 @@ namespace easyvrui
         {
             focus = 0u;
             active = 0u;
-            failure = current_exception();
+
+            if(!failure)
+            {
+                failure = current_exception();
+            }
         }
 
         state->window_focus_map.clear();
+
+        for(auto &[id, callback] : show_callback_map)
+        {
+            if(callback)
+            {
+                try
+                {
+                    callback({{get_common_key(common_key_t::message_type), get_message_type_key(message_type_key_t::response)}, {get_response_key(response_key_t::ok), false}, {get_response_key(response_key_t::error), error}});
+                }
+                catch(...)
+                {
+                    if(!failure)
+                    {
+                        failure = current_exception();
+                    }
+                }
+            }
+        }
 
         for(auto &callback : callback_list)
         {
@@ -445,6 +507,12 @@ namespace easyvrui
 
     void ui_runtime::hide_input_ui(reply completion)
     {
+        state->explicit_input_window = 0u;
+        request_input_hide(move(completion));
+    }
+
+    void ui_runtime::request_input_hide(reply completion)
+    {
         input_ui_requested = false;
         sync_input_bar();
 
@@ -534,10 +602,10 @@ namespace easyvrui
 
     void ui_runtime::show_input_ui(window &item, const rectangle_t &rectangle, reply completion)
     {
-        send_input_ui(item, rectangle, {true, true}, move(completion));
+        send_input_ui(item, rectangle, {true, true}, move(completion), true);
     }
 
-    void ui_runtime::send_input_ui(window &item, const rectangle_t &rectangle, input_capability_t capability, reply completion)
+    void ui_runtime::send_input_ui(window &item, const rectangle_t &rectangle, input_capability_t capability, reply completion, bool explicit_request)
     {
         REQUIRE((!component_session && !item.get_auxiliary()) && (state->input_selector.surface.get() != &item), error_key_t::invalid_input_provider_role);
         uint64_t id = get_id(item);
@@ -545,17 +613,26 @@ namespace easyvrui
 
         if(input_hide_pending)
         {
-            hide_input_ui([this, id, rectangle, capability, completion = move(completion)](const json &response) mutable
+            hide_input_ui([this, id, rectangle, capability, explicit_request, completion = move(completion)](const json &response) mutable
             {
                 auto current = get_window_by_id(id);
+                bool acknowledged = response.value(get_response_key(response_key_t::ok), false);
 
-                if((response.value(get_response_key(response_key_t::ok), false) && current) && (state->route_window == id))
+                if((acknowledged && (current && is_interactable(*current))) && (state->route_window == id))
                 {
-                    send_input_ui(*current, rectangle, capability, move(completion));
+                    send_input_ui(*current, rectangle, capability, move(completion), explicit_request);
                 }
                 else if(completion)
                 {
-                    completion(response);
+                    if(acknowledged)
+                    {
+                        engine_error error(error_key_t::window_activation_failed);
+                        completion({{get_response_key(response_key_t::ok), false}, {get_response_key(response_key_t::error), encode_error_payload(error)}});
+                    }
+                    else
+                    {
+                        completion(response);
+                    }
                 }
             });
 
@@ -564,30 +641,56 @@ namespace easyvrui
 
         input_ui_requested = true;
         json area{{get_common_key(common_key_t::left), rectangle.left}, {get_common_key(common_key_t::top), rectangle.top}, {get_common_key(common_key_t::width), rectangle.width}, {get_common_key(common_key_t::height), rectangle.height}};
+        uint64_t request = state->next_input_show++;
+        state->input_show_callback_map.emplace(request, move(completion));
         input_show_pending = true;
 
-        state->service.send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::show_input_ui)}, {get_common_key(common_key_t::window), id}, {get_common_key(common_key_t::rectangle), area}, {get_common_key(common_key_t::enable_virtual_keyboard), capability.virtual_keyboard}, {get_common_key(common_key_t::enable_ime), capability.ime}}, [this, id, area, capability, completion = move(completion)](const json &response)
+        try
         {
-            input_show_pending = false;
+            state->service.send({{get_request_key(request_key_t::op), get_operation_key(operation_key_t::show_input_ui)}, {get_common_key(common_key_t::window), id}, {get_common_key(common_key_t::rectangle), area}, {get_common_key(common_key_t::enable_virtual_keyboard), capability.virtual_keyboard}, {get_common_key(common_key_t::enable_ime), capability.ime}}, [this, request, id, rectangle, area, capability, explicit_request](const json &response)
+            {
+                auto callback = state->input_show_callback_map.extract(request);
 
-            if(response.value(get_response_key(response_key_t::ok), false) && (state->route_window == id))
-            {
-                input_ui_open = true;
-                input_window = id;
-                input_control = state->window_focus_map[id];
-                state->input_rectangle = area;
-                state->applied_input_capability = capability;
-            }
-            else if(state->route_window == id)
-            {
-                input_ui_requested = false;
-            }
+                if(callback.empty())
+                {
+                    return;
+                }
 
-            if(completion)
-            {
-                completion(response);
-            }
-        });
+                input_show_pending = !state->input_show_callback_map.empty();
+                auto current = get_window_by_id(id);
+
+                if(((response.value(get_response_key(response_key_t::ok), false) && (state->route_window == id)) && (current && is_interactable(*current))) && !input_hide_pending)
+                {
+                    input_ui_open = true;
+                    input_window = id;
+                    input_control = state->window_focus_map[id];
+                    state->input_rectangle = area;
+                    state->applied_input_capability = capability;
+                    state->explicit_input_window = explicit_request ? id : uint64_t{};
+                    state->explicit_input_area = explicit_request ? rectangle : rectangle_t{};
+                }
+                else if(state->route_window == id)
+                {
+                    input_ui_requested = false;
+
+                    if((!input_hide_pending && explicit_request) && !input_ui_open)
+                    {
+                        state->explicit_input_window = 0u;
+                    }
+                }
+
+                if(callback.mapped())
+                {
+                    callback.mapped()(response);
+                }
+            });
+        }
+        catch(...)
+        {
+            state->input_show_callback_map.erase(request);
+            input_show_pending = !state->input_show_callback_map.empty();
+            throw;
+        }
     }
 
     rectangle_t ui_runtime::get_input_area_rectangle(const control &item) const
@@ -669,6 +772,31 @@ namespace easyvrui
         }
 
         auto found_focus = state->window_focus_map.find(state->route_window);
+
+        if(state->explicit_input_window != 0u)
+        {
+            auto window = get_window_by_id(state->explicit_input_window);
+
+            if((window && (state->route_window == state->explicit_input_window)) && is_interactable(*window))
+            {
+                if(!input_ui_open)
+                {
+                    send_input_ui(*window, state->explicit_input_area, {true, true}, {}, true);
+                }
+
+                return;
+            }
+
+            state->explicit_input_window = 0u;
+
+            if(input_ui_open)
+            {
+                hide_input_ui();
+            }
+
+            return;
+        }
+
         auto input = get_widget((found_focus == state->window_focus_map.end()) ? uint64_t{} : found_focus->second);
         auto owner = input ? get_owning_window(*input) : nullptr;
         auto capability = get_input_capability(input.get());
@@ -1039,6 +1167,11 @@ namespace easyvrui
                 state->physical_keyboard = physical;
                 input_ui_open = open;
 
+                if(!open && !input_hide_pending)
+                {
+                    state->explicit_input_window = 0u;
+                }
+
                 if(!input_hide_pending && !input_show_pending)
                 {
                     input_ui_requested = open;
@@ -1086,6 +1219,7 @@ namespace easyvrui
             {
                 set_menu_alt_window(0u);
                 state->route_window = 0u;
+                state->explicit_input_window = 0u;
                 state->key_modifier = {};
                 input_ui_open = false;
                 input_show_pending = false;
@@ -1251,6 +1385,8 @@ namespace easyvrui
     {
         REQUIRE(!item.dialog, error_key_t::invalid_dialog_owner);
         REQUIRE(!state->flushing, error_key_t::operation_failed, "dialog_wait_during_render");
+        constexpr chrono::seconds OWNERLESS_TRACKING_TIMEOUT{15};
+        auto deadline = chrono::steady_clock::now() + OWNERLESS_TRACKING_TIMEOUT;
 
         try
         {
@@ -1273,6 +1409,7 @@ namespace easyvrui
 
                     if(item.dialog && !stopped)
                     {
+                        REQUIRE((owner || item.startup_position_applied) || (chrono::steady_clock::now() < deadline), error_key_t::reference_not_tracked);
                         wait_for_activity(nullopt);
                     }
                 }

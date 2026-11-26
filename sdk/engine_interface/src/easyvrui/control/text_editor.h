@@ -169,6 +169,7 @@ namespace easyvrui
             ENGINE_INTERFACE_API virtual void move_selection_line_boundary(bool end, bool extend);
             ENGINE_INTERFACE_API virtual u32string normalize_text(const u32string &value) const;
             ENGINE_INTERFACE_API virtual void clamp_selection();
+            void invalidate_text_layout();
             ENGINE_INTERFACE_API virtual void render_text(render_context &context, const render_rectangle_t &inside, uint32_t foreground) const;
     };
 }

@@ -9,6 +9,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/../../sdk/engine_interface/cmake/EngineInterf
 
 add_library(easyvrscreen_core STATIC
     application_support.cpp
+    driver/configuration_lock.cpp
     driver/display/display_monitor.cpp
     driver/messagebox.cpp
     screen_application.cpp

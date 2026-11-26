@@ -22,6 +22,7 @@ class volume_query::implementation
             handle_ptr process;
             handle_ptr input;
             handle_ptr output;
+            handle_ptr retiring;
             bool busy = false;
         };
 
@@ -63,7 +64,13 @@ class volume_query::implementation
         {
             if(worker.process && (WaitForSingleObject(worker.process.get(), 0u) == WAIT_TIMEOUT))
             {
-                TerminateProcess(worker.process.get(), ERROR_CANCELLED);
+                if(!TerminateProcess(worker.process.get(), ERROR_CANCELLED))
+                {
+                    // Closing the pipe gives a responsive helper another way to exit.
+                    worker.input.reset();
+                }
+
+                worker.retiring = move(worker.process);
             }
 
             worker.input.reset();
@@ -76,6 +83,16 @@ class volume_query::implementation
             if(stop.stop_requested())
             {
                 return false;
+            }
+
+            if(worker.retiring)
+            {
+                if(WaitForSingleObject(worker.retiring.get(), 0u) != WAIT_OBJECT_0)
+                {
+                    return false;
+                }
+
+                worker.retiring.reset();
             }
 
             handle_ptr input;
@@ -94,19 +111,20 @@ class volume_query::implementation
             }
 
             SIZE_T size = 0u;
-            InitializeProcThreadAttributeList(nullptr, 1u, 0u, &size);
+            InitializeProcThreadAttributeList(nullptr, 2u, 0u, &size);
             vector<uint8_t> attribute_buffer(size);
             auto attribute_list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attribute_buffer.data());
 
-            if(!InitializeProcThreadAttributeList(attribute_list, 1u, 0u, &size))
+            if(!InitializeProcThreadAttributeList(attribute_list, 2u, 0u, &size))
             {
                 return false;
             }
 
             unique_ptr<remove_pointer_t<LPPROC_THREAD_ATTRIBUTE_LIST>, decltype(&DeleteProcThreadAttributeList)> attributes(attribute_list, DeleteProcThreadAttributeList);
             HANDLE child_handle_list[]{child_input.get(), child_output.get()};
+            HANDLE child_job_list[]{job.get()};
 
-            if(!UpdateProcThreadAttribute(attributes.get(), 0u, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, child_handle_list, sizeof(child_handle_list), nullptr, nullptr))
+            if(!UpdateProcThreadAttribute(attributes.get(), 0u, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, child_handle_list, sizeof(child_handle_list), nullptr, nullptr) || !UpdateProcThreadAttribute(attributes.get(), 0u, PROC_THREAD_ATTRIBUTE_JOB_LIST, child_job_list, sizeof(child_job_list), nullptr, nullptr))
             {
                 return false;
             }
@@ -120,7 +138,7 @@ class volume_query::implementation
             startup.lpAttributeList = attributes.get();
             wstring command = (L"\"" + worker_path.wstring()) + L"\" --worker";
             PROCESS_INFORMATION process{};
-            DWORD flags = (EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED) | CREATE_NO_WINDOW;
+            DWORD flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW;
 
             if(!CreateProcessW(worker_path.c_str(), command.data(), nullptr, nullptr, TRUE, flags, nullptr, nullptr, &startup.StartupInfo, &process))
             {
@@ -129,13 +147,6 @@ class volume_query::implementation
 
             handle_ptr thread(process.hThread);
             worker.process.reset(process.hProcess);
-
-            if(!AssignProcessToJobObject(job.get(), worker.process.get()) || (ResumeThread(thread.get()) == static_cast<DWORD>(-1)))
-            {
-                close_worker(worker);
-                return false;
-            }
-
             worker.input = move(input);
             worker.output = move(output);
             child_input.reset();
@@ -240,7 +251,7 @@ class volume_query::implementation
             }
         }
 
-        void prepare_worker()
+        void prepare_worker(stop_token stop)
         {
             worker_t *worker = nullptr;
             {
@@ -262,7 +273,7 @@ class volume_query::implementation
 
             try
             {
-                start_worker(*worker);
+                start_worker(*worker, stop);
             }
             catch(...)
             {
@@ -324,7 +335,15 @@ class volume_query::implementation
 
                 if(found == worker_list.end())
                 {
-                    found = ranges::find(worker_list, false, &worker_t::busy);
+                    found = ranges::find_if(worker_list, [](const worker_t &value)
+                    {
+                        return !value.busy && (!value.retiring || (WaitForSingleObject(value.retiring.get(), 0u) == WAIT_OBJECT_0));
+                    });
+
+                    if(found == worker_list.end())
+                    {
+                        return;
+                    }
                 }
 
                 found->busy = true;
@@ -434,9 +453,9 @@ volume_query::volume_query(const filesystem::path &worker_path) : state(make_uni
 
 volume_query::~volume_query() = default;
 
-void volume_query::prepare_worker()
+void volume_query::prepare_worker(stop_token stop)
 {
-    state->prepare_worker();
+    state->prepare_worker(stop);
 }
 
 void volume_query::invalidate_cache()

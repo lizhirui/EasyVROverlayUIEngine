@@ -120,7 +120,6 @@ namespace easyvrui
     void window::set_menu(shared_ptr<menubar> value)
     {
         auto retained_window = get_retained_owner();
-        menu_revision++;
 
         if(menu == value)
         {
@@ -142,6 +141,11 @@ namespace easyvrui
 
             auto &list = get_control_list();
             REQUIRE(!list.contains(value->get_name()) || (&list.get_control(value->get_name()) == menu.get()), error_key_t::duplicate_control_name);
+
+            if(value->get_visible())
+            {
+                validate_menu_height(value->get_row_height());
+            }
         }
 
         exception_ptr error;

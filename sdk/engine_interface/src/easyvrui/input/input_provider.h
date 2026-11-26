@@ -83,6 +83,7 @@ namespace easyvrui
             bool draining = false;
             bool drain_ack_pending = false;
             bool drain_ack_sent = false;
+            uint64_t registered_session_id = 0u;
             size_t input_task_count = 0u;
             size_t pending_send_count = 0u;
             input_role_t role = input_role_t::ime;
@@ -92,6 +93,7 @@ namespace easyvrui
 
             static input_provider *&get_current_provider();
             void finish_drain();
+            void run_with_signal(const std::function<void()> &process_signal);
 
         protected:
             ENGINE_INTERFACE_API virtual void process_state(input_ui_state_t &state);

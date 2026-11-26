@@ -95,6 +95,8 @@ namespace easyvrui
             bool commit_choice(int64_t index);
             void close_choice_popup();
             render_rectangle_t get_choice_popup_rectangle() const;
+            size_t get_visible_choice_count() const;
+            size_t get_choice_offset() const;
             int64_t get_choice_index_at(double left, double top) const;
             void refresh_editor_focus(bool acquire);
             void refresh_editor_viewport() const;

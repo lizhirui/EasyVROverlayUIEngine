@@ -4,7 +4,9 @@
 #include <filesystem>
 #include <iosfwd>
 #include <map>
+#include <set>
 #include <string>
+#include <vector>
 
 struct screen_monitor_setting_t
 {
@@ -28,17 +30,23 @@ class screen_configuration
     private:
         std::filesystem::path config_path;
         std::map<std::u32string, screen_monitor_setting_t> monitor_map;
+        std::set<std::u32string> changed_monitor_set;
         screen_input_setting_t input_setting;
+        screen_input_setting_t saved_input_setting;
+        std::vector<std::u32string> invalid_monitor_key_list;
         bool toolbar_pinned = false;
+        bool saved_toolbar_pinned = false;
 
         static std::filesystem::path get_default_path();
         static bool is_finite_pose(const screen_monitor_setting_t &setting);
         static void write_configuration_json(std::ostream &output, const std::string &formatted);
+        bool write_configuration() const;
 
     public:
         explicit screen_configuration(const std::filesystem::path &path = {});
         bool load();
-        bool save() const;
+        const std::vector<std::u32string> &get_invalid_monitor_key_list() const;
+        bool save();
         bool get_toolbar_pinned() const;
         void set_toolbar_pinned(bool value);
         const screen_input_setting_t &get_input_setting() const;

@@ -25,9 +25,11 @@ namespace easyvrui
 class task_manager_window : public task_manager_window_ui
 {
     private:
+        class listview_access;
         static constexpr std::chrono::milliseconds SNAPSHOT_INTERVAL{100};
         static constexpr double MEBIBYTE_BYTE_COUNT = 1048576.0;
         static constexpr double PERCENT_SCALE = 100.0;
+        static constexpr int64_t WINDOW_PAGE_INDEX = 0;
         static constexpr int64_t DETAIL_PAGE_INDEX = 1;
         static constexpr int64_t GPU_PAGE_INDEX = 2;
         static constexpr size_t GPU_HIGH_LOAD_PID_COUNT = 60u;
@@ -85,11 +87,11 @@ class task_manager_window : public task_manager_window_ui
         bool gpu_grouped = false;
         bool updating_gpu = false;
         bool gpu_snapshot_ready = false;
-        bool gpu_manual_refresh = false;
         bool gpu_failed = false;
 
         void localize_column_text(easyvrui::listview &item, const std::vector<std::u32string> &text_key_list);
         static std::u32string format_memory(uint64_t byte_count);
+        static std::u32string get_gpu_process_name(const gpu_process_t &process);
         static int32_t compare_application(const easyvrui::application_snapshot_t &left, const easyvrui::application_snapshot_t &right, size_t column_index);
         static void update_item_list(easyvrui::listview &view, std::vector<std::pair<std::u32string, std::vector<std::u32string>>> value);
         std::u32string format_percent(double value) const;

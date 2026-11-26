@@ -1,5 +1,8 @@
 #include "display_monitor.h"
+#include "../../application_support.h"
 #include <filesystem>
+#include <memory>
+#include <type_traits>
 #include <utility>
 #include <string_view>
 #include <windows.h>
@@ -12,44 +15,43 @@ using Microsoft::WRL::ComPtr;
 vector<display_monitor_t> display_monitor::get_monitor_list()
 {
     static constexpr wstring_view DEVICE_PREFIX = LR"(\\.\)";
+    auto previous_context = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    EASYVRSCREEN_REQUIRE(previous_context != nullptr, easyvrui::error_key_t::operation_failed);
+    unique_ptr<remove_pointer_t<DPI_AWARENESS_CONTEXT>, decltype(&SetThreadDpiAwarenessContext)> dpi_context(previous_context, SetThreadDpiAwarenessContext);
     ComPtr<IDXGIFactory1> factory;
-
-    if(FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))))
-    {
-        return {};
-    }
-
+    EASYVRSCREEN_REQUIRE(SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))), easyvrui::error_key_t::operation_failed);
     // Keep the output order and eligibility checks in sync with the engine's screen capture.
     vector<display_monitor_t> monitor_list;
 
     for(uint32_t adapter_index = 0u;;adapter_index++)
     {
         ComPtr<IDXGIAdapter1> adapter;
+        auto adapter_result = factory->EnumAdapters1(adapter_index, (&adapter));
 
-        if(FAILED(factory->EnumAdapters1(adapter_index, (&adapter))))
+        if(adapter_result == DXGI_ERROR_NOT_FOUND)
         {
             break;
         }
 
+        EASYVRSCREEN_REQUIRE(SUCCEEDED(adapter_result), easyvrui::error_key_t::operation_failed);
         DXGI_ADAPTER_DESC1 adapter_description{};
-
-        if(FAILED(adapter->GetDesc1(&adapter_description)))
-        {
-            continue;
-        }
+        EASYVRSCREEN_REQUIRE(SUCCEEDED(adapter->GetDesc1(&adapter_description)), easyvrui::error_key_t::operation_failed);
 
         for(uint32_t output_index = 0u;;output_index++)
         {
             ComPtr<IDXGIOutput> output;
+            auto output_result = adapter->EnumOutputs(output_index, (&output));
 
-            if(FAILED(adapter->EnumOutputs(output_index, (&output))))
+            if(output_result == DXGI_ERROR_NOT_FOUND)
             {
                 break;
             }
 
+            EASYVRSCREEN_REQUIRE(SUCCEEDED(output_result), easyvrui::error_key_t::operation_failed);
             DXGI_OUTPUT_DESC description{};
+            EASYVRSCREEN_REQUIRE(SUCCEEDED(output->GetDesc(&description)), easyvrui::error_key_t::operation_failed);
 
-            if(FAILED(output->GetDesc(&description)) || !description.AttachedToDesktop)
+            if(!description.AttachedToDesktop)
             {
                 continue;
             }

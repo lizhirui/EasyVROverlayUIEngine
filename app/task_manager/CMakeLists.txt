@@ -8,15 +8,18 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../sdk/engine_interface/cmake/EngineInterfaceApplication.cmake")
 
 add_executable(easyvrui_task_manager main.cpp driver/system_memory.cpp driver/gpu_usage.cpp task_manager_language.cpp task_manager_window.cpp task_manager_window_ui.cpp)
-target_link_libraries(easyvrui_task_manager PRIVATE dxgi pdh gdi32)
+target_link_libraries(easyvrui_task_manager PRIVATE dxgi pdh shell32)
 easyvrui_embed_language(easyvrui_task_manager task_manager)
 target_sources(easyvrui_task_manager PRIVATE application_support.cpp)
 target_compile_features(easyvrui_task_manager PRIVATE cxx_std_20)
 easyvrui_link_selected_api(easyvrui_task_manager)
 target_include_directories(easyvrui_task_manager PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 easyvrui_deploy_runtime(easyvrui_task_manager "${EASYVRUI_API_LINK_SHARED}")
-add_custom_command(TARGET easyvrui_task_manager POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_LIST_DIR}/task_manager.easyvrui" "$<TARGET_FILE_DIR:easyvrui_task_manager>/task_manager.easyvrui" VERBATIM)
-add_custom_command(TARGET easyvrui_task_manager POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_LIST_DIR}/task_manager.png" "$<TARGET_FILE_DIR:easyvrui_task_manager>/task_manager.png" VERBATIM)
+add_custom_target(easyvrui_task_manager_asset
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:easyvrui_task_manager>"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_LIST_DIR}/task_manager.easyvrui" "${CMAKE_CURRENT_LIST_DIR}/task_manager.png" "$<TARGET_FILE_DIR:easyvrui_task_manager>"
+    VERBATIM)
+add_dependencies(easyvrui_task_manager easyvrui_task_manager_asset)
 
 if(MSVC)
     target_compile_options(easyvrui_task_manager PRIVATE /W4 /permissive- /utf-8 /EHsc)

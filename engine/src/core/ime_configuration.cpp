@@ -42,9 +42,9 @@ ime_configuration::ime_configuration(const filesystem::path &path, const string 
     {
         value = nlohmann::json::parse(input);
     }
-    catch(const nlohmann::json::exception &)
+    catch(const nlohmann::json::exception &error)
     {
-        fail(error_key_t::configuration_invalid, PATH_TEXT);
+        fail(error_key_t::configuration_invalid, PATH_TEXT, source_location::current(), error.what());
     }
 
     const string CONFIG_KEY_NAME(get_common_key(common_key_t::name));

@@ -27,9 +27,9 @@ volume_query &drive_management::get_volume_query()
     return pool;
 }
 
-void drive_management::prepare_volume_worker()
+void drive_management::prepare_volume_worker(stop_token stop)
 {
-    get_volume_query().prepare_worker();
+    get_volume_query().prepare_worker(stop);
 }
 
 void drive_management::invalidate_volume_cache()

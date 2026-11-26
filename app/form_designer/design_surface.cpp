@@ -757,20 +757,15 @@ void design_surface::emit_selection()
     invalidate();
 }
 
-u32string design_surface::get_unique_name(uint64_t parent_key, const u32string &type) const
+u32string design_surface::get_unique_name(const u32string &type) const
 {
     uint64_t number = 1u;
 
     while(true)
     {
         auto name = (type + U"_") + form_designer_support::convert_str_to_u32str(to_string(number));
-        const auto &child_list = document->get_node(parent_key).child_list;
 
-        if(ranges::none_of(child_list, [&](const auto &node)
-        {
-            return node.name == name;
-
-        }))
+        if(!document->contains_name(name))
         {
             return name;
         }
@@ -908,7 +903,7 @@ void design_surface::reset_drag_state()
 
 void design_surface::report_error(const exception &error)
 {
-    render_error_event_args_t event{{}, error.what()};
+    render_error_event_args_t event{{}, easyvrui::get_error_message(error)};
     on_error.call(*this, event);
 }
 
@@ -973,7 +968,7 @@ void design_surface::begin_drag(control_input_event_args_t &event)
     extend_selection = event.ctrl || event.shift;
     uint64_t hit = get_hit_node(document->get_root(), drag_start.x, drag_start.y, false);
 
-    if(auto tab = dynamic_pointer_cast<tabcontrol>(get_preview_control(hit)))
+    if(auto tab = dynamic_pointer_cast<tabcontrol>(get_preview_control(hit)); tab && tool_type.empty())
     {
         auto rectangle = get_node_rectangle(hit);
 
@@ -1011,12 +1006,14 @@ void design_surface::begin_drag(control_input_event_args_t &event)
 
         document->begin_transaction();
         owns_transaction = true;
-        uint64_t key = document->add_control(parent_key, tool_type, get_unique_name(parent_key, tool_type));
+        uint64_t key = document->add_control(parent_key, tool_type, get_unique_name(tool_type));
 
         if(registry->get_registration(tool_type).node_type == designer_node_type_t::page_container)
         {
             auto container = dynamic_pointer_cast<container_control>(create_control_preview(tool_type));
-            document->add_control(key, registry->get_registration(tool_type).default_child_type, U"tabpage_1", registry->get_registration(container->get_type()).collection_name, U"tabpage_1");
+            const auto &page_type = registry->get_registration(tool_type).default_child_type;
+            auto page_name = get_unique_name(page_type);
+            document->add_control(key, page_type, page_name, registry->get_registration(container->get_type()).collection_name, page_name);
         }
 
         auto parent_rectangle = get_node_content_rectangle(parent_key);
@@ -1174,6 +1171,36 @@ void design_surface::update_drag(const control_input_event_args_t &event)
         return;
     }
 
+    auto get_is_move_target = [this](uint64_t key)
+    {
+        if(key == document->get_root().key)
+        {
+            return false;
+        }
+
+        for(uint64_t parent = document->get_parent_key(key);parent != 0u;parent = document->get_parent_key(parent))
+        {
+            if(drag_rectangle_map.contains(parent))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    };
+
+    if(drag_mode == drag_mode_t::move)
+    {
+        for(const auto &[key, rectangle] : drag_rectangle_map)
+        {
+            if(get_is_move_target(key))
+            {
+                dx = max(dx, -static_cast<double>(rectangle.left));
+                dy = max(dy, -static_cast<double>(rectangle.top));
+            }
+        }
+    }
+
     for(const auto &[key, original] : drag_rectangle_map)
     {
         auto rectangle = original;
@@ -1190,26 +1217,7 @@ void design_surface::update_drag(const control_input_event_args_t &event)
         }
         else if(drag_mode == drag_mode_t::move)
         {
-            if(key == document->get_root().key)
-            {
-                continue;
-            }
-
-            uint64_t parent_key = document->get_parent_key(key);
-            bool inherited = false;
-
-            while(parent_key != 0u)
-            {
-                if(ranges::find(selection_list, parent_key) != selection_list.end())
-                {
-                    inherited = true;
-                    break;
-                }
-
-                parent_key = document->get_parent_key(parent_key);
-            }
-
-            if(inherited)
+            if(!get_is_move_target(key))
             {
                 continue;
             }
@@ -1309,8 +1317,13 @@ void design_surface::finish_drag()
             }
 
             auto rectangle = get_node_rectangle(key);
+            auto clip = get_selection_clip_rectangle(key);
+            double visible_right = min(rectangle.left + rectangle.width, clip.left + clip.width);
+            double visible_bottom = min(rectangle.top + rectangle.height, clip.top + clip.height);
+            rectangle.left = max(rectangle.left, clip.left);
+            rectangle.top = max(rectangle.top, clip.top);
 
-            if(((rectangle.left >= left) && (rectangle.top >= top)) && (((rectangle.left + rectangle.width) <= right) && ((rectangle.top + rectangle.height) <= bottom)))
+            if(((rectangle.left >= left) && (rectangle.top >= top)) && (((visible_right > rectangle.left) && (visible_bottom > rectangle.top)) && ((visible_right <= right) && (visible_bottom <= bottom))))
             {
                 if(ranges::find(selected, key) == selected.end())
                 {
@@ -1576,12 +1589,14 @@ bool design_surface::create_control_at(const u32string &type, double local_left,
 
     try
     {
-        uint64_t key = document->add_control(parent_key, type, get_unique_name(parent_key, type));
+        uint64_t key = document->add_control(parent_key, type, get_unique_name(type));
 
         if(registry->get_registration(type).node_type == designer_node_type_t::page_container)
         {
             auto container = dynamic_pointer_cast<container_control>(create_control_preview(type));
-            document->add_control(key, registry->get_registration(type).default_child_type, U"tabpage_1", registry->get_registration(container->get_type()).collection_name, U"tabpage_1");
+            const auto &page_type = registry->get_registration(type).default_child_type;
+            auto page_name = get_unique_name(page_type);
+            document->add_control(key, page_type, page_name, registry->get_registration(container->get_type()).collection_name, page_name);
         }
 
         document->set_property(key, registry->get_property_name(document->get_node(key).type, designer_property_role_t::geometry), rectangle);

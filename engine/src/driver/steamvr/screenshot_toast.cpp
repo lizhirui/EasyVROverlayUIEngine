@@ -14,7 +14,7 @@
 
 using namespace std;
 
-screenshot_toast::screenshot_toast(vr::IVRSystem &system, vr::IVROverlay &overlay, graphics_renderer &graphics, const u32string &code) : overlay(overlay), graphics(graphics), language({}, code), layout(get_stereo_layout({system.GetEyeToHeadTransform(vr::Eye_Left), system.GetEyeToHeadTransform(vr::Eye_Right)}))
+screenshot_toast::screenshot_toast(vr::IVRSystem &system, vr::IVROverlay &overlay, graphics_renderer &graphics, const u32string &code) : system(system), overlay(overlay), graphics(graphics), language({}, code), layout(get_stereo_layout({system.GetEyeToHeadTransform(vr::Eye_Left), system.GetEyeToHeadTransform(vr::Eye_Right)}))
 {
 }
 
@@ -141,7 +141,24 @@ void screenshot_toast::set_message(screenshot_target_t target)
 
 void screenshot_toast::show_toast(screenshot_target_t target, chrono::steady_clock::time_point now)
 {
-    if(displayed_target != target)
+    auto next = get_stereo_layout({system.GetEyeToHeadTransform(vr::Eye_Left), system.GetEyeToHeadTransform(vr::Eye_Right)});
+
+    bool layout_changed = !ranges::equal(layout.panel_list, next.panel_list, [](const drawing_rectangle_t &left, const drawing_rectangle_t &right)
+    {
+        return ((left.left == right.left) && (left.top == right.top)) && ((left.width == right.width) && (left.height == right.height));
+    });
+
+    if(layout_changed)
+    {
+        if(handle != vr::k_ulOverlayHandleInvalid)
+        {
+            check_overlay(overlay.SetOverlayWidthInMeters(handle, static_cast<float>(static_cast<double>(next.eye_width) * next.meter_per_pixel)), "IVROverlay::SetOverlayWidthInMeters(screenshot)");
+        }
+
+        layout = next;
+    }
+
+    if(layout_changed || (displayed_target != target))
     {
         set_message(target);
     }

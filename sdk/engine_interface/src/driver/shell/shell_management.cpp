@@ -608,7 +608,24 @@ namespace easyvrui
 
     bool shell_management::is_remote_icon_path(const filesystem::path &path)
     {
-        return path.native().starts_with(L"\\\\") || (GetDriveTypeW(path.root_path().c_str()) == DRIVE_REMOTE);
+        auto native = path.wstring();
+        constexpr wstring_view EXTENDED_PREFIX = L"\\\\?\\";
+        constexpr wstring_view UNC_PREFIX = L"\\\\?\\UNC\\";
+
+        if(native.starts_with(EXTENDED_PREFIX))
+        {
+            int32_t length = static_cast<int32_t>(UNC_PREFIX.size());
+
+            if((native.size() >= UNC_PREFIX.size()) && (CompareStringOrdinal(native.c_str(), length, UNC_PREFIX.data(), length, TRUE) == CSTR_EQUAL))
+            {
+                return true;
+            }
+
+            auto local = filesystem::path(native.substr(EXTENDED_PREFIX.size()));
+            return local.has_root_name() && (GetDriveTypeW(local.root_path().c_str()) == DRIVE_REMOTE);
+        }
+
+        return native.starts_with(L"\\\\") || (GetDriveTypeW(path.root_path().c_str()) == DRIVE_REMOTE);
     }
 
     shared_ptr<drawing_image> shell_management::load_file_icon(const filesystem::path &path, uint32_t size, bool directory_hint)

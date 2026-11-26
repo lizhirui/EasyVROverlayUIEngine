@@ -21,6 +21,8 @@ namespace easyvrui
 
         public:
             ENGINE_INTERFACE_API explicit item_collection(item_control &owner);
+            item_collection(const item_collection &) = delete;
+            item_collection &operator=(const item_collection &) = delete;
             ENGINE_INTERFACE_API void add(const u32string &item);
             ENGINE_INTERFACE_API void insert(size_t index, const u32string &item);
             ENGINE_INTERFACE_API u32string remove(size_t index);

@@ -58,6 +58,7 @@ class design_document
         const design_node_t &get_root() const;
         const design_node_t &get_node(uint64_t key) const;
         bool contains_node(uint64_t key) const;
+        bool contains_name(const std::u32string &name, uint64_t except_key = 0u) const;
         uint64_t get_parent_key(uint64_t key) const;
         std::u32string get_rename_error(uint64_t key, const std::u32string &name) const;
         uint64_t add_control(uint64_t parent_key, const std::u32string &type, const std::u32string &name, const std::u32string &collection_name = U"control_list", const std::u32string &page_text = {});
@@ -85,8 +86,8 @@ class design_document
         const std::optional<design_file_fingerprint_t> &get_disk_fingerprint() const;
         std::string get_json_text() const;
         void load_json_text(const std::string &text);
-        void save(const std::filesystem::path &path, const design_file_metadata_t *expected = nullptr);
-        void move_file(const std::filesystem::path &path, const design_file_metadata_t *expected = nullptr);
+        void save(const std::filesystem::path &path, const design_file_fingerprint_t *expected = nullptr);
+        void move_file(const std::filesystem::path &path, const design_file_fingerprint_t *expected = nullptr);
         void load(const std::filesystem::path &path);
         void load_snapshot(const std::filesystem::path &path, const design_file_snapshot_t &snapshot);
         void swap_document(design_document &other);

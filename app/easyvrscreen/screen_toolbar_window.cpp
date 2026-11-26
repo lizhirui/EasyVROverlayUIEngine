@@ -27,6 +27,19 @@ u32string screen_toolbar_window::format_rate(double value)
     return {text.begin(), text.end()};
 }
 
+class screen_toolbar_window::hover_target : public control
+{
+    protected:
+        void render(render_context &) const override
+        {
+        }
+
+    public:
+        explicit hover_target(const u32string &name) : control(name)
+        {
+        }
+};
+
 screen_toolbar_window::screen_toolbar_window(const u32string &name, const screen_input_setting_t &input_setting) : screen_toolbar_ui(name)
 {
     replace_panel();
@@ -55,6 +68,14 @@ screen_toolbar_window::screen_toolbar_window(const u32string &name, const screen
     checkbox_keyboard->set_checked(input_setting.accept_keyboard);
     checkbox_virtual_keyboard->set_checked(input_setting.enable_virtual_keyboard);
     checkbox_ime->set_checked(input_setting.enable_ime);
+    virtual_keyboard_hover = make_shared<hover_target>(U"hover_virtual_keyboard");
+    ime_hover = make_shared<hover_target>(U"hover_ime");
+
+    for(const auto &item : {virtual_keyboard_hover, ime_hover})
+    {
+        bind_hover(*item);
+    }
+
     refresh_keyboard_input();
 
     for(const auto &entry : {checkbox_pointer, checkbox_keyboard, checkbox_virtual_keyboard, checkbox_ime})
@@ -186,6 +207,19 @@ void screen_toolbar_window::refresh_keyboard_input()
     bool keyboard_enabled = checkbox_keyboard->get_checked();
     checkbox_virtual_keyboard->set_enabled(keyboard_enabled);
     checkbox_ime->set_enabled(keyboard_enabled);
+    auto &panel_control_list = panel_toolbar->get_control_list();
+
+    for(const auto &item : {virtual_keyboard_hover, ime_hover})
+    {
+        if(keyboard_enabled && item->get_parent())
+        {
+            panel_control_list.remove(*item);
+        }
+        else if(!keyboard_enabled && !item->get_parent())
+        {
+            panel_control_list.add(item);
+        }
+    }
 }
 
 void screen_toolbar_window::set_rate_caption(const u32string &capture, const u32string &render)
@@ -346,6 +380,8 @@ void screen_toolbar_window::apply_layout()
 
     pin_button->set_density_scale(density_scale);
     power_button->set_density_scale(density_scale);
+    virtual_keyboard_hover->set_rect(checkbox_virtual_keyboard->get_rect());
+    ime_hover->set_rect(checkbox_ime->get_rect());
     uint64_t width = (left - gap) + edge_padding;
     uint64_t height = scale_pixel(base_window_rectangle.height);
 

@@ -154,10 +154,12 @@ namespace easyvrui
     bool command_renderer::is_hovered(const control &item) const
     {
         uint64_t id = runtime.get_id(item);
+        bool is_window = dynamic_cast<const window *>(&item) != nullptr;
 
-        return ranges::any_of(runtime.pointer_map, [id](const auto &entry)
+        return ranges::any_of(runtime.pointer_map, [id, is_window](const auto &entry)
         {
-            return (entry.second.hover && !entry.second.hover->blocked) && (entry.second.hover->control == id);
+            const auto &hover = entry.second.hover;
+            return (hover && !hover->blocked) && ((hover->control == id) || ((is_window && (hover->window == id)) && (hover->target == interaction_target_t::surface)));
         });
     }
 
@@ -291,15 +293,17 @@ namespace easyvrui
         REQUIRE((rendering && !rendering_child) && (&item == &surface), error_key_t::window_render_failed);
         finish_node();
         size_t inherited_clip_count = clip_list.size();
-        vector<shared_ptr<control>> child_list;
+        vector<uint64_t> child_id_list;
 
         for(auto child : runtime.get_descendant_list(item))
         {
-            child_list.push_back(runtime.get_widget(runtime.get_id(*child)));
+            child_id_list.push_back(runtime.get_id(*child));
         }
 
-        for(const auto &child : child_list)
+        for(uint64_t child_id : child_id_list)
         {
+            auto child = runtime.get_widget(child_id);
+
             if((!child || dynamic_pointer_cast<menu_container>(child)) || (runtime.get_owning_window(*child).get() != &item))
             {
                 continue;
@@ -354,15 +358,17 @@ namespace easyvrui
         REQUIRE((rendering && !rendering_child) && (&item == &surface), error_key_t::window_render_failed);
         finish_node();
         size_t inherited_clip_count = clip_list.size();
-        vector<shared_ptr<control>> child_list;
+        vector<uint64_t> child_id_list;
 
         for(auto child : runtime.get_descendant_list(item))
         {
-            child_list.push_back(runtime.get_widget(runtime.get_id(*child)));
+            child_id_list.push_back(runtime.get_id(*child));
         }
 
-        for(const auto &child : child_list)
+        for(uint64_t child_id : child_id_list)
         {
+            auto child = runtime.get_widget(child_id);
+
             if((!child || dynamic_pointer_cast<menu_container>(child)) || (runtime.get_owning_window(*child).get() != &item))
             {
                 continue;
@@ -396,8 +402,10 @@ namespace easyvrui
 
         begin_node(get_node_id(runtime.get_id(item), TRAILING_SEGMENT));
 
-        for(const auto &child : child_list)
+        for(uint64_t child_id : child_id_list)
         {
+            auto child = runtime.get_widget(child_id);
+
             if(child && (runtime.get_owning_window(*child).get() == &item))
             {
                 hover_tip::render_tip(*this, *child, child->get_tooltip_text());

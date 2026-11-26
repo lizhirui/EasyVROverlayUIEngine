@@ -65,6 +65,13 @@ void designer_toolbar_dialog::refresh_list(int64_t selection)
 
     listbox_button->get_item_list().assign(text_list);
     listbox_button->set_selected_index(selection);
+    refresh_action_state();
+    refreshing = false;
+}
+
+void designer_toolbar_dialog::refresh_action_state()
+{
+    int64_t selection = listbox_button->get_selected_index();
 
     for(const auto &action : {button_toolbar_add_button, button_toolbar_add_separator, button_remove, button_up, button_down, button_confirm, button_cancel})
     {
@@ -86,8 +93,6 @@ void designer_toolbar_dialog::refresh_list(int64_t selection)
 
         action->set_enabled(action_enabled);
     }
-
-    refreshing = false;
 }
 
 void designer_toolbar_dialog::refresh_editor()
@@ -360,6 +365,7 @@ designer_toolbar_dialog::designer_toolbar_dialog(const u32string &name) : design
     {
         if(!refreshing)
         {
+            refresh_action_state();
             request_editor_refresh();
         }
     };

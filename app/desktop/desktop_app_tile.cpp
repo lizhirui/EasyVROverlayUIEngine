@@ -83,29 +83,30 @@ void desktop_app_tile::render(render_context &context) const
     render_rectangle_t caption_rectangle{rectangle.left + CAPTION_HORIZONTAL_PADDING, rectangle.top + CAPTION_TOP, rectangle.width - (CAPTION_HORIZONTAL_PADDING * 2.0), CAPTION_HEIGHT};
     uint32_t foreground = interactive ? get_foreground_color() : render_style::get_disabled_color(get_foreground_color());
     const auto &tile_font = get_font();
-    u32string caption = get_text();
+    const auto &caption = get_text();
 
     auto fit_text = [&context, &tile_font, &caption_rectangle](const u32string &value)
     {
-        if(context.measure(value, tile_font) <= caption_rectangle.width)
-        {
-            return value;
-        }
-
         static constexpr char32_t ELLIPSIS[] = U"\u2026";
-        u32string result = value;
+        size_t lower = 0u;
+        size_t upper = value.size();
 
-        while(!result.empty())
+        while((upper - lower) > 1u)
         {
-            result.pop_back();
+            size_t middle = lower + ((upper - lower) / 2u);
+            auto result = value.substr(0u, middle) + ELLIPSIS;
 
-            if(context.measure(result + ELLIPSIS, tile_font) <= caption_rectangle.width)
+            if(context.measure(result, tile_font) <= caption_rectangle.width)
             {
-                return result + ELLIPSIS;
+                lower = middle;
+            }
+            else
+            {
+                upper = middle;
             }
         }
 
-        return u32string(ELLIPSIS);
+        return value.substr(0u, lower) + ELLIPSIS;
     };
 
     if(context.measure(caption, tile_font) <= caption_rectangle.width)

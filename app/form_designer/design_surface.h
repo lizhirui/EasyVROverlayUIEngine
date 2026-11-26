@@ -117,7 +117,7 @@ class design_surface : public easyvrui::control
         void report_error(const std::exception &error);
         void refresh_extent();
         void update_rectangle(uint64_t key, const easyvrui::rectangle_t &rectangle);
-        std::u32string get_unique_name(uint64_t parent_key, const std::u32string &type) const;
+        std::u32string get_unique_name(const std::u32string &type) const;
         void begin_drag(easyvrui::control_input_event_args_t &event);
         void update_drag(const easyvrui::control_input_event_args_t &event);
         void finish_drag();

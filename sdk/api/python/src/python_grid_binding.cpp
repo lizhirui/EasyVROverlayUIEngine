@@ -132,7 +132,7 @@ bool python_grid_binding::get_write_result(py::handle value, u32string &error)
     {
         auto pair = value.cast<py::tuple>();
 
-        if(pair.size() != 2u)
+        if((pair.size() != 2u) || (!py::isinstance<py::bool_>(pair[0u]) || !py::isinstance<py::str>(pair[1u])))
         {
             python_error::raise_error(py::handle(PyExc_TypeError), "grid_write_result_invalid");
         }
@@ -244,7 +244,29 @@ void python_grid_binding::bind_type_list(py::module_ &module)
         return py::make_tuple(rectangle.left, rectangle.top, rectangle.width, rectangle.height).attr("__iter__")();
     });
 
-    py::class_<easyvrui::grid_cell_render_t>(module, "grid_cell_render").def(py::init<easyvrui::grid_cell_t, easyvrui::render_rectangle_t, easyvrui::grid_value_t, bool, bool, bool>(), py::arg("cell") = easyvrui::grid_cell_t{}, py::arg("rectangle") = easyvrui::render_rectangle_t{}, py::arg("value") = easyvrui::grid_value_t{u32string{}}, py::arg("selected") = false, py::arg("hovered") = false, py::arg("editing") = false).def_readwrite("cell", &easyvrui::grid_cell_render_t::cell).def_readwrite("rectangle", &easyvrui::grid_cell_render_t::rectangle).def_readwrite("value", &easyvrui::grid_cell_render_t::value).def_readwrite("selected", &easyvrui::grid_cell_render_t::selected).def_readwrite("hovered", &easyvrui::grid_cell_render_t::hovered).def_readwrite("editing", &easyvrui::grid_cell_render_t::editing);
+    py::class_<easyvrui::grid_cell_render_t>(module, "grid_cell_render")
+
+    .def(py::init([](easyvrui::grid_cell_t cell, easyvrui::render_rectangle_t rectangle, py::handle value, bool selected, bool hovered, bool editing)
+    {
+        return easyvrui::grid_cell_render_t{cell, rectangle, get_value(value), selected, hovered, editing};
+    }),
+    py::arg("cell") = easyvrui::grid_cell_t{}, py::arg("rectangle") = easyvrui::render_rectangle_t{}, py::arg("value") = U"", py::arg("selected") = false, py::arg("hovered") = false, py::arg("editing") = false)
+    .def_readwrite("cell", &easyvrui::grid_cell_render_t::cell)
+    .def_readwrite("rectangle", &easyvrui::grid_cell_render_t::rectangle)
+
+    .def_property("value", [](const easyvrui::grid_cell_render_t &item)
+    {
+        return py::cast(item.value);
+    },
+
+    [](easyvrui::grid_cell_render_t &item, py::handle value)
+    {
+        item.value = get_value(value);
+    })
+
+    .def_readwrite("selected", &easyvrui::grid_cell_render_t::selected)
+    .def_readwrite("hovered", &easyvrui::grid_cell_render_t::hovered)
+    .def_readwrite("editing", &easyvrui::grid_cell_render_t::editing);
     using native_type = easyvrui::grid;
     py::class_<native_type, easyvrui::selection_control, python_grid_trampoline<native_type>, py::smart_holder> type(module, "grid", py::dynamic_attr());
     type.def(py::init_alias<const u32string &>(), py::arg("name"));

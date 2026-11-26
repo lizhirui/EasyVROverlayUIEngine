@@ -354,7 +354,8 @@ void propertygrid::add_property(const designer_property_t &property)
 
         if(property.design_value)
         {
-            differs = field.empty() ? (property.value != (*property.design_value)) : (design_serialization::encode_property(property.value).at("value").at(field) != design_serialization::encode_property(*property.design_value).at("value").at(field));
+            const auto &runtime = property.runtime_value ? (*property.runtime_value) : property.value;
+            differs = field.empty() ? (runtime != (*property.design_value)) : (design_serialization::encode_property(runtime).at("value").at(field) != design_serialization::encode_property(*property.design_value).at("value").at(field));
         }
 
         row_list.push_back(row_t{property.name, property.value, field, read_only, property.mixed, move(choice_list), property.action, editor == designer_editor_type_t::multi_choice, property.default_value, type, editor, property.design_value.has_value(), differs});
@@ -893,6 +894,7 @@ void propertygrid::configure_row_editor(size_t row, control &input)
 
     if(auto text = dynamic_cast<textbox *>(&input))
     {
+        text_edited = false;
         text->set_text(item.mixed ? u32string{} : grid::get_value_text(read_cell_value(static_cast<uint64_t>(row), VALUE_COLUMN)));
         text->select(0u, 0u);
         text->set_font(table->get_font());
@@ -939,6 +941,12 @@ void propertygrid::configure_row_editor(size_t row, control &input)
 void propertygrid::disconnect_editor(control &input)
 {
     input.on_focus_in.clear();
+
+    if(auto text = dynamic_cast<textbox *>(&input))
+    {
+        text->on_text_changed.clear();
+    }
+
     input.on_focus_out.clear();
     input.on_click.clear();
     input.on_key_down.clear();
@@ -1000,6 +1008,17 @@ void propertygrid::rebuild_editor_list()
                     input = make_shared<property_textbox>(name, [this, token = weak_ptr<uint8_t>(callback_lifetime)](textbox &source, const u32string &value)
                     {
                         return !token.expired() && validate_editor_text(source, value);
+                    });
+                }
+
+                if(auto text = dynamic_cast<textbox *>(input.get()))
+                {
+                    text->on_text_changed.add([this](control_base &source, event_args_t &)
+                    {
+                        if(!configuring && (get_edit_control() == &source))
+                        {
+                            text_edited = true;
+                        }
                     });
                 }
 
@@ -1830,6 +1849,11 @@ bool propertygrid::commit_editor()
     }
     else
     {
+        if(!text_edited)
+        {
+            return true;
+        }
+
         value = text_input->get_text();
     }
 

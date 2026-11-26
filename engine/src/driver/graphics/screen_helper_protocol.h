@@ -20,7 +20,8 @@ enum class screen_helper_pointer_action_t : uint32_t
     down = 2u,
     up = 3u,
     scroll_vertical = 4u,
-    scroll_horizontal = 5u
+    scroll_horizontal = 5u,
+    release = 6u
 };
 
 struct screen_helper_pointer_t
@@ -36,12 +37,17 @@ struct screen_helper_request_t
 {
     static constexpr uint32_t MAGIC = 0x45565348u;
     static constexpr uint32_t VERSION = 1u;
+    static constexpr uint32_t RESET_SHARED_TEXTURE = 1u;
+    static constexpr uint32_t COPY_TO_CPU = 2u;
+    static constexpr uint32_t MAXIMUM_CPU_TEXTURE_DIMENSION = 16384u;
+    static constexpr uint32_t PIXEL_BYTE_COUNT = 4u;
     uint32_t magic = MAGIC;
     uint32_t version = VERSION;
     screen_helper_request_type_t type = screen_helper_request_type_t::get_screen_list;
     uint32_t reserved = 0u;
     uint64_t screen_id = 0u;
     uint64_t generation = 0u;
+    uint64_t revision = 0u;
     uint64_t shape_revision = 0u;
 };
 
@@ -93,6 +99,8 @@ struct screen_helper_frame_t
     uint32_t shape_height = 0u;
     uint32_t shape_type = 0u;
     uint32_t shape_byte_count = 0u;
+    int64_t capture_time_nanosecond = 0;
+    uint64_t pixel_byte_count = 0u;
 };
 
 struct screen_helper_keyboard_sync_request_t

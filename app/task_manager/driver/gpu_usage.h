@@ -42,6 +42,10 @@ struct gpu_process_t
     double utilization_3d = 0.0;
     double utilization_copy = 0.0;
     std::set<uint64_t> copy_channel_set;
+    bool dedicated_available = false;
+    bool shared_available = false;
+    bool utilization_3d_available = false;
+    bool utilization_copy_available = false;
 };
 
 struct gpu_adapter_t
@@ -51,6 +55,7 @@ struct gpu_adapter_t
     bool nvidia = false;
     bool graphics_available = false;
     bool compute_available = false;
+    bool process_data_available = false;
     uint64_t dedicated_capacity = 0u;
     uint64_t shared_capacity = 0u;
     uint64_t dedicated_budget = 0u;
@@ -66,6 +71,7 @@ struct gpu_snapshot_t
 {
     std::vector<gpu_adapter_t> adapter_list;
     bool failed = false;
+    bool manual = false;
 };
 
 class gpu_usage

@@ -115,6 +115,7 @@ struct designer_property_t
     designer_property_role_t role = designer_property_role_t::none;
     std::optional<design_property_value_t> design_value;
     std::shared_ptr<const drawing_image> runtime_asset;
+    std::optional<design_property_value_t> runtime_value;
 };
 
 struct designer_property_definition_t

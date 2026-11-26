@@ -43,6 +43,7 @@ class rime_engine
         void set_input(const std::u32string &input);
         bool commit_composition();
         bool process_key(const easyvrui::input_event_t &event);
+        void cancel_modifier_gesture();
         bool select_candidate(size_t index);
         bool change_page(bool backward);
         input_context_t get_context() const;

@@ -4,6 +4,7 @@
 #include "common/value.h"
 #include "core/ui_runtime.h"
 #include "text_editor.h"
+#include "window.h"
 #include "client/connection.h"
 #include <cassert>
 #include <cstddef>
@@ -149,7 +150,7 @@ namespace easyvrui
     {
         require_owner_thread();
         REQUIRE(owner_runtime == owner.owner_runtime, error_key_t::client_mismatch);
-        REQUIRE(!disposed && !owner.disposed, error_key_t::object_disposed);
+        REQUIRE((!disposed && !disposing) && (!owner.disposed && !owner.disposing), error_key_t::object_disposed);
         REQUIRE(parent == nullptr, error_key_t::control_has_parent);
         auto ancestor = &owner;
 
@@ -173,6 +174,7 @@ namespace easyvrui
         }
 
         auto previous = parent;
+        auto former_owner = has_runtime ? owner_runtime->get_owning_window(*this) : nullptr;
         parent = nullptr;
 
         if(has_runtime && (previous != nullptr))
@@ -182,7 +184,7 @@ namespace easyvrui
 
         if(has_runtime)
         {
-            owner_runtime->cancel_control(get_id());
+            owner_runtime->cancel_control(get_id(), former_owner ? owner_runtime->get_id(*former_owner) : uint64_t{});
         }
     }
 

@@ -107,6 +107,7 @@ class overlay_manager
         ~overlay_manager();
         void abandon_handles() noexcept;
         bool process_quit_event();
+        void update_input_priority();
         bool update_tracking(service_runtime &runtime);
         void discard_missing_window_list(const service_frame_t &frame);
         void render(service_runtime &runtime, const service_frame_t &frame);

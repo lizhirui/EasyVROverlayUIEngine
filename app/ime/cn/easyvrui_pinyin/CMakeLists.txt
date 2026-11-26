@@ -23,7 +23,7 @@ target_link_libraries(easyvrui_pinyin_input PRIVATE easyvrui_pinyin_rime_core)
 target_compile_features(easyvrui_pinyin_input PUBLIC cxx_std_20)
 target_compile_options(easyvrui_pinyin_input PRIVATE /W4 /permissive- /utf-8 /EHsc /bigobj)
 
-add_executable(easyvrui_pinyin_rime_deployer src/rime_deployer.cpp)
+add_executable(easyvrui_pinyin_rime_deployer src/rime_deployer.cpp utf8.manifest)
 easyvrui_link_selected_api(easyvrui_pinyin_rime_deployer)
 target_link_libraries(easyvrui_pinyin_rime_deployer PRIVATE easyvrui_pinyin_input)
 target_compile_options(easyvrui_pinyin_rime_deployer PRIVATE /W4 /permissive- /utf-8 /EHsc)

@@ -20,6 +20,21 @@ namespace easyvrui
 {
     using namespace std;
 
+    mutex dialog_context::remembered_directory_mutex;
+    filesystem::path dialog_context::remembered_directory;
+
+    filesystem::path dialog_context::get_remembered_directory()
+    {
+        lock_guard lock(remembered_directory_mutex);
+        return remembered_directory;
+    }
+
+    void dialog_context::remember_directory(const filesystem::path &directory)
+    {
+        lock_guard lock(remembered_directory_mutex);
+        remembered_directory = directory;
+    }
+
     shared_ptr<window> dialog_context::get_owner(window *owner)
     {
         auto &runtime = ui_runtime::get_current();
@@ -75,20 +90,27 @@ namespace easyvrui
     {
         auto &runtime = ui_runtime::get_current();
         static constexpr char32_t NAME[] = U"notification_messagebox";
+        auto target = runtime.get_window_by_id(owner.get_id());
 
-        if(auto blocking = runtime.get_blocking_dialog(owner))
+        if(!target || target->get_auxiliary())
         {
-            if(auto current = dynamic_pointer_cast<messagebox_window>(blocking); current && (current->get_name() == NAME))
-            {
-                current->set_message(message);
-                current->set_title(title);
-                current->set_icon(icon);
-            }
-
             return;
         }
 
-        if(!runtime.is_interactable(owner) || owner.get_auxiliary())
+        while(auto blocking = runtime.get_blocking_dialog(*target))
+        {
+            target = move(blocking);
+        }
+
+        if(auto current = dynamic_pointer_cast<messagebox_window>(target); current && (current->get_name() == NAME))
+        {
+            current->set_message(message);
+            current->set_title(title);
+            current->set_icon(icon);
+            return;
+        }
+
+        if(!runtime.is_interactable(*target) || target->get_auxiliary())
         {
             return;
         }
@@ -97,7 +119,7 @@ namespace easyvrui
         dialog->set_message(message);
         dialog->set_title(title);
         dialog->set_icon(icon);
-        runtime.begin_dialog(*dialog, &owner);
+        runtime.begin_dialog(*dialog, target.get());
     }
 
     void dialog_context::configure_file(file_dialog_window &dialog, const std::u32string &title, const std::filesystem::path &initial_directory, const std::u32string &initial_filename, const std::vector<file_filter_t> &filter_list, std::size_t filter_index, const std::u32string &confirm_text, const std::function<void(const std::filesystem::path &)> &directory_changed, const std::function<void(std::size_t)> &filter_changed)
@@ -122,6 +144,15 @@ namespace easyvrui
         if(!initial_directory.empty())
         {
             dialog.set_directory(initial_directory.u32string());
+        }
+        else if(auto directory = get_remembered_directory(); !directory.empty())
+        {
+            error_code error;
+
+            if(filesystem::is_directory(directory, error))
+            {
+                dialog.set_directory(directory.u32string());
+            }
         }
 
         dialog.set_filename(initial_filename);

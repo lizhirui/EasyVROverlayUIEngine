@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -32,11 +33,38 @@ void desktop_application::clear_request()
     command_window = 0u;
 }
 
+void desktop_application::finish_launch()
+{
+    if(!process_launch.valid() || (process_launch.wait_for(0ms) != future_status::ready))
+    {
+        return;
+    }
+
+    auto session_map = exchange(launch_session_map, {});
+
+    try
+    {
+        process = process_launch.get();
+    }
+    catch(...)
+    {
+        clear_request();
+        throw;
+    }
+
+    deadline = get_start_deadline(chrono::steady_clock::now());
+
+    for(const auto &[id, identity] : session_map)
+    {
+        observe_session(id, identity);
+    }
+}
+
 shared_ptr<window_surface_t> desktop_application::find_surface(const service_runtime &runtime) const
 {
     auto commanded = runtime.get_surface_by_id(command_window);
 
-    if(((commanded && (commanded->session == session)) && commanded->enabled) && !commanded->auxiliary)
+    if(((commanded && session_set.contains(commanded->session)) && commanded->enabled) && !commanded->auxiliary)
     {
         return commanded;
     }
@@ -45,7 +73,7 @@ shared_ptr<window_surface_t> desktop_application::find_surface(const service_run
     {
         auto surface = runtime.get_surface_by_id(*iterator);
 
-        if(((surface && (surface->session == session)) && surface->enabled) && !surface->auxiliary)
+        if(((surface && session_set.contains(surface->session)) && surface->enabled) && !surface->auxiliary)
         {
             return surface;
         }
@@ -88,12 +116,31 @@ void desktop_application::start_hidden()
 
 void desktop_application::request_toggle()
 {
-    if(!process || !process->is_alive())
+    finish_launch();
+
+    if(!process_launch.valid() && (!process || !process->is_alive()))
     {
         process.reset();
         session = 0u;
+        session_set.clear();
         clear_request();
-        process = make_unique<process_watch>(executable, argument_list, process_launch_option_t{{}, {}, run_as_administrator});
+
+        if(run_as_administrator)
+        {
+            packaged_task<unique_ptr<process_watch>()> launch([executable = executable, argument_list = argument_list]()
+            {
+                return make_unique<process_watch>(executable, argument_list, process_launch_option_t{{}, {}, true});
+            });
+
+            auto result = launch.get_future();
+            thread(move(launch)).detach();
+            process_launch = move(result);
+        }
+        else
+        {
+            process = make_unique<process_watch>(executable, argument_list);
+        }
+
         target_visible = false;
     }
 
@@ -113,19 +160,28 @@ void desktop_application::request_toggle()
 
 void desktop_application::observe_session(uint64_t id, const process_identity_t &identity)
 {
+    if(process_launch.valid())
+    {
+        launch_session_map.insert_or_assign(id, identity);
+        return;
+    }
+
     if((process && (process->get_pid() == identity.id)) && (process->get_creation_time() == identity.created))
     {
-        if(session != id)
-        {
-            command_window = 0u;
-        }
+        session_set.insert(id);
 
-        session = id;
+        if(session == 0u)
+        {
+            session = id;
+        }
     }
 }
 
 void desktop_application::disconnect_session(uint64_t id)
 {
+    launch_session_map.erase(id);
+    session_set.erase(id);
+
     if(session == id)
     {
         session = 0u;
@@ -145,7 +201,19 @@ uint64_t desktop_application::get_session_id() const
 
 void desktop_application::update(service_runtime &runtime)
 {
+    finish_launch();
+
     if(!pending)
+    {
+        if(auto surface = find_surface(runtime))
+        {
+            session = surface->session;
+        }
+
+        return;
+    }
+
+    if(process_launch.valid())
     {
         return;
     }
@@ -155,10 +223,11 @@ void desktop_application::update(service_runtime &runtime)
         clear_request();
         process.reset();
         session = 0u;
+        session_set.clear();
         fail(error_key_t::desktop_open_failed, convert_u32str_to_str(executable.u32string()));
     }
 
-    auto surface = (session == 0u) ? nullptr : find_surface(runtime);
+    auto surface = find_surface(runtime);
 
     if(!surface)
     {
@@ -170,6 +239,8 @@ void desktop_application::update(service_runtime &runtime)
 
         return;
     }
+
+    session = surface->session;
 
     if(command_window == 0u)
     {

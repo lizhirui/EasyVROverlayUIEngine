@@ -1,4 +1,5 @@
 #include "inputbox_window.h"
+#include "common/keyboard_key.h"
 #include "common/text_encoding.h"
 #include "control/button.h"
 #include "control/control_collection.h"
@@ -32,7 +33,7 @@ namespace easyvrui
     {
         const auto &key = event.key;
 
-        if(key == U"Enter")
+        if(parse_keyboard_key(key) == keyboard_key_t::enter)
         {
             button_ok_click();
         }

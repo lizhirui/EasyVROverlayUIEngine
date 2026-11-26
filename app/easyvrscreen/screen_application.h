@@ -37,7 +37,9 @@ class screen_application
         std::future<std::vector<display_monitor_t>> display_query;
         std::chrono::steady_clock::time_point poll_after{};
         std::optional<std::chrono::steady_clock::time_point> save_after;
+        std::u32string pending_configuration_error;
         bool display_error_reported = false;
+        bool save_error_reported = false;
         bool layout_anchored = false;
         bool exit_requested = false;
 
@@ -49,7 +51,7 @@ class screen_application
         void show_error(const std::u32string &message, screen_window *owner = nullptr);
         void configure_toolbar();
         void sync_display(std::vector<display_monitor_t> candidate_list);
-        void bind_window(const std::shared_ptr<screen_window> &item, const std::u32string &key);
+        void bind_window(const std::shared_ptr<screen_window> &item);
         bool update_layout_origin();
         void anchor_layout();
         screen_window_pose_t get_anchored_pose(const screen_window_pose_t &pose) const;

@@ -2,6 +2,7 @@
 
 #include "engine_interface_api.h"
 #include "panel.h"
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -17,6 +18,7 @@ namespace easyvrui
         private:
             class arrow_menu;
             std::shared_ptr<textbox> editor;
+            std::shared_ptr<uint8_t> breadcrumb_lifetime;
             std::filesystem::path directory;
             std::u32string computer_text;
             std::function<bool(const std::u32string &)> navigate;

@@ -93,6 +93,32 @@ class design_document::implementation
             return *node;
         }
 
+        static uint64_t get_selected_page_key(const design_node_t &node)
+        {
+            if((node.type == U"tabcontrol") && node.property_map.contains(U"selected_index"))
+            {
+                auto index = node.property_map.get_property<int64_t>(U"selected_index");
+
+                if((index >= 0) && (static_cast<size_t>(index) < node.child_list.size()))
+                {
+                    return node.child_list[static_cast<size_t>(index)].key;
+                }
+            }
+
+            return 0u;
+        }
+
+        static void restore_selected_page(design_node_t &node, uint64_t page_key)
+        {
+            if(page_key != 0u)
+            {
+                auto page = ranges::find(node.child_list, page_key, &design_node_t::key);
+                int64_t index = (page == node.child_list.end()) ? int64_t{-1} : static_cast<int64_t>(page - node.child_list.begin());
+                node.property_map.remove(U"selected_index");
+                node.property_map.insert(U"selected_index", index);
+            }
+        }
+
         static void validate_tree(const design_node_t &root)
         {
             set<uint64_t> key_set;
@@ -129,7 +155,25 @@ class design_document::implementation
 
                 for(const auto &child : node.child_list)
                 {
-                    if(child.collection_name != design_schema::get_control_registration(node.type).collection_name)
+                    const auto &registration = design_schema::get_control_registration(node.type);
+                    auto child_role = design_schema::get_control_registration(child.type).node_type;
+                    bool compatible_type = false;
+
+                    if(registration.node_type == designer_node_type_t::page_container)
+                    {
+                        compatible_type = child.type == registration.default_child_type;
+                    }
+                    else if(registration.node_type == designer_node_type_t::menu)
+                    {
+                        compatible_type = child.type == U"menuitem";
+                    }
+                    else
+                    {
+                        bool container = (registration.node_type != designer_node_type_t::control) || (((node.type == U"panel") || (node.type == U"scrollpanel")) || (node.type == U"splitter"));
+                        compatible_type = container && (((child_role == designer_node_type_t::control) || (child_role == designer_node_type_t::page_container)) || ((registration.node_type == designer_node_type_t::surface) && (child.type == U"menubar")));
+                    }
+
+                    if((child.collection_name != registration.collection_name) || !compatible_type)
                     {
                         throw designer_error(U"designer_collection", "collection_name_matches_container");
                     }
@@ -214,6 +258,16 @@ class design_document::implementation
                 }
 
                 design_serialization::validate_property_map(node);
+
+                if((node.type == U"tabcontrol") && node.property_map.contains(U"selected_index"))
+                {
+                    auto index = node.property_map.get_property<int64_t>(U"selected_index");
+
+                    if((index < int64_t{-1}) || ((index >= 0) && (static_cast<size_t>(index) >= node.child_list.size())))
+                    {
+                        throw designer_error(U"designer_property_value", "selected_index is -1 or identifies an existing tab page");
+                    }
+                }
             };
 
             if(design_schema::get_control_registration(root.type).node_type != designer_node_type_t::surface)
@@ -262,7 +316,7 @@ class design_document::implementation
             }
         }
 
-        void save_document(const filesystem::path &requested_path, bool move_source, const design_file_metadata_t *expected)
+        void save_document(const filesystem::path &requested_path, bool move_source, const design_file_fingerprint_t *expected)
         {
             require_no_transaction();
             filesystem::path target = move_source ? filesystem::absolute(requested_path).lexically_normal() : design_file::get_actual_path(requested_path);
@@ -399,6 +453,29 @@ bool design_document::contains_node(uint64_t key) const
     return implementation::find_node(state->root, key) != nullptr;
 }
 
+bool design_document::contains_name(const u32string &name, uint64_t except_key) const
+{
+    vector<const design_node_t *> pending{&state->root};
+
+    while(!pending.empty())
+    {
+        const auto *node = pending.back();
+        pending.pop_back();
+
+        if((node->key != except_key) && (node->name == name))
+        {
+            return true;
+        }
+
+        for(const auto &child : node->child_list)
+        {
+            pending.push_back(&child);
+        }
+    }
+
+    return false;
+}
+
 uint64_t design_document::get_parent_key(uint64_t key) const
 {
     state->get_node(key);
@@ -446,10 +523,14 @@ void design_document::remove_node(uint64_t key)
             throw designer_error(U"designer_root", "root.type == window");
         }
 
+        uint64_t selected_page = implementation::get_selected_page_key(*parent);
+
         erase_if(parent->child_list, [key](const design_node_t &node)
         {
             return node.key == key;
         });
+
+        implementation::restore_selected_page(*parent, selected_page);
     });
 }
 
@@ -472,12 +553,9 @@ u32string design_document::get_rename_error(uint64_t key, const u32string &name)
         return U"designer_missing_selection";
     }
 
-    for(const auto &sibling : parent->child_list)
+    if(contains_name(name, key))
     {
-        if((sibling.key != key) && (sibling.name == name))
-        {
-            return U"designer_duplicate_control";
-        }
+        return U"designer_duplicate_control";
     }
 
     return {};
@@ -646,6 +724,9 @@ void design_document::move_node(uint64_t key, uint64_t parent_key, const u32stri
             throw designer_error(U"designer_move", "parent_is_not_a_descendant");
         }
 
+        uint64_t source_key = parent->key;
+        uint64_t source_selection = implementation::get_selected_page_key(*parent);
+        uint64_t target_selection = implementation::get_selected_page_key(state->get_node(parent_key));
         design_node_t moved = node;
 
         erase_if(parent->child_list, [key](const design_node_t &child)
@@ -657,6 +738,12 @@ void design_document::move_node(uint64_t key, uint64_t parent_key, const u32stri
         moved.collection_name = target_collection;
         size_t position = min(index, target.child_list.size());
         target.child_list.insert(target.child_list.begin() + static_cast<ptrdiff_t>(position), move(moved));
+        implementation::restore_selected_page(target, target_selection);
+
+        if(source_key != parent_key)
+        {
+            implementation::restore_selected_page(state->get_node(source_key), source_selection);
+        }
     });
 }
 
@@ -673,6 +760,7 @@ bool design_document::commit_transaction()
         throw designer_error(U"designer_transaction", "transaction_state_is_valid");
     }
 
+    implementation::validate_tree(state->root);
     bool changed = design_serialization::encode_node(*state->transaction) != design_serialization::encode_node(state->root);
 
     if(changed)
@@ -779,18 +867,18 @@ void design_document::load_json_text(const string &text)
     {
         throw;
     }
-    catch(const exception &)
+    catch(const nlohmann::json::exception &)
     {
         throw designer_error(U"designer_format", "nlohmann::json::parse(text)");
     }
 }
 
-void design_document::save(const filesystem::path &path, const design_file_metadata_t *expected)
+void design_document::save(const filesystem::path &path, const design_file_fingerprint_t *expected)
 {
     state->save_document(path, false, expected);
 }
 
-void design_document::move_file(const filesystem::path &path, const design_file_metadata_t *expected)
+void design_document::move_file(const filesystem::path &path, const design_file_fingerprint_t *expected)
 {
     state->save_document(path, true, expected);
 }
@@ -826,7 +914,7 @@ void design_document::load_snapshot(const filesystem::path &path, const design_f
     {
         throw;
     }
-    catch(const exception &)
+    catch(const nlohmann::json::exception &)
     {
         throw designer_error(U"designer_format", "load_description(nlohmann::json::parse(snapshot.text))");
     }

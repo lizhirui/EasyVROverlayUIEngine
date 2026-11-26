@@ -22,6 +22,8 @@ namespace easyvrui
             return nullopt;
         }
 
-        return filesystem::path(dialog->get_selected_path());
+        filesystem::path path(dialog->get_selected_path());
+        dialog_context::remember_directory(path.parent_path());
+        return path;
     }
 }

@@ -1,5 +1,6 @@
 #include "python_event_binding.h"
 #include "python_error.h"
+#include "_internal/binding_support.h"
 #include "easyvrui/control/listview_column.h"
 #include "easyvrui/control/listview_item.h"
 #include "easyvrui/control/menuitem.h"
@@ -14,11 +15,22 @@
 #include <utility>
 #include <memory>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <variant>
 
 namespace py = pybind11;
 using namespace std;
+
+static py::object get_event_item(const py::object &event)
+{
+    if(py::hasattr(event, "_item_owner"))
+    {
+        return event.attr("_item_owner");
+    }
+
+    return py::hasattr(event, "_resolve_item") ? event.attr("_resolve_item")() : py::none();
+}
 
 shared_ptr<PyObject> python_event_binding::retain_object(py::handle value)
 {
@@ -46,23 +58,20 @@ py::list python_event_binding::get_callback_list(py::object signal)
 
 bool python_event_binding::remove_callback(py::object signal, py::handle callback, uint64_t &token)
 {
-    auto callback_list = get_callback_list(signal);
-    py::list remaining;
-    bool found = false;
     bool numeric = py::isinstance<py::int_>(callback);
 
     if(numeric)
     {
         token = py::cast<uint64_t>(callback);
     }
-
-    for(auto item : callback_list)
+    else
     {
-        auto entry = py::reinterpret_borrow<py::tuple>(item);
-        bool is_match = numeric ? (entry[0u].cast<uint64_t>() == token) : (entry[1u].ptr() == callback.ptr());
+        py::tuple snapshot(get_callback_list(signal));
+        bool found = false;
 
-        if((!numeric) && (!is_match))
+        for(auto item : snapshot)
         {
+            auto entry = py::reinterpret_borrow<py::tuple>(item);
             int32_t comparison = PyObject_RichCompareBool(entry[1u].ptr(), callback.ptr(), Py_EQ);
 
             if(comparison < 0)
@@ -70,22 +79,38 @@ bool python_event_binding::remove_callback(py::object signal, py::handle callbac
                 throw py::error_already_set();
             }
 
-            is_match = comparison == 1;
+            if(comparison == 1)
+            {
+                found = true;
+                token = entry[0u].cast<uint64_t>();
+                break;
+            }
         }
 
-        if((!found) && is_match)
+        if(!found)
         {
-            found = true;
-            token = entry[0u].cast<uint64_t>();
-        }
-        else
-        {
-            remaining.append(entry);
+            return false;
         }
     }
 
-    signal.attr("_callback_list") = remaining;
-    return found || numeric;
+    auto callback_list = get_callback_list(signal);
+
+    for(py::ssize_t index = 0;index < static_cast<py::ssize_t>(callback_list.size());index++)
+    {
+        auto entry = py::reinterpret_borrow<py::tuple>(callback_list[index]);
+
+        if(entry[0u].cast<uint64_t>() == token)
+        {
+            if(PySequence_DelItem(callback_list.ptr(), index) != 0)
+            {
+                throw py::error_already_set();
+            }
+
+            return true;
+        }
+    }
+
+    return numeric;
 }
 
 py::object python_event_binding::copy_event(easyvrui::control_input_event_args_t &event)
@@ -254,7 +279,18 @@ class python_event_binding::signal_binding
                     auto copy = make_shared<payload_type>(payload);
                     auto sender = get_source_object(source);
                     py::object owned = py::cast(copy);
-                    owned.attr("_source_owner") = sender;
+
+                    if constexpr(is_same_v<source_type, easyvrui::control_base>)
+                    {
+                        if(!source.weak_from_this().expired())
+                        {
+                            owned.attr("_source_owner") = sender;
+                        }
+                    }
+                    else
+                    {
+                        owned.attr("_source_owner") = sender;
+                    }
 
                     if constexpr(is_same_v<payload_type, easyvrui::control_collection_event_args_t> || is_same_v<payload_type, easyvrui::menu_item_event_args_t>)
                     {
@@ -263,6 +299,14 @@ class python_event_binding::signal_binding
                             if(auto owner = payload.item->weak_from_this().lock())
                             {
                                 owned.attr("_item_owner") = py::cast(owner);
+                            }
+                            else
+                            {
+                                auto lifetime = easyvrui::binding_support::get_control_dispatch_token(*payload.item);
+                                owned.attr("_resolve_item") = py::cpp_function([item = payload.item, lifetime, thread_id = this_thread::get_id()]() -> py::object
+                                {
+                                    return ((this_thread::get_id() == thread_id) && !lifetime.expired()) ? py::cast(item, py::return_value_policy::reference) : py::none();
+                                });
                             }
                         }
                     }
@@ -310,7 +354,7 @@ class python_event_binding::signal_binding
             auto token = make_shared<uint64_t>(0u);
             auto &signal = event_object.cast<signal_type &>();
             auto callback = handler_callback<source_type, payload_type>(std::move(weak_signal), token);
-            *token = signal.add(std::move(callback));
+            *token = signal.add(std::move(callback), true);
 
             try
             {
@@ -431,8 +475,8 @@ void python_event_binding::bind_type_list(py::module_ &module)
     py::class_<easyvrui::scroll_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::scroll_event_args_t>>(module, "scroll_event_args", py::dynamic_attr()).def(py::init<>()).def_readwrite("hand", &easyvrui::scroll_event_args_t::hand).def_readwrite("delta_x", &easyvrui::scroll_event_args_t::delta_x).def_readwrite("delta_y", &easyvrui::scroll_event_args_t::delta_y).def_readwrite("handled", &easyvrui::scroll_event_args_t::handled);
     py::class_<easyvrui::interaction_end_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::interaction_end_event_args_t>>(module, "interaction_end_event_args", py::dynamic_attr()).def(py::init<>()).def_readwrite("cancelled", &easyvrui::interaction_end_event_args_t::cancelled);
     py::class_<easyvrui::property_changed_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::property_changed_event_args_t>>(module, "property_changed_event_args", py::dynamic_attr()).def(py::init<>()).def_readwrite("property_name", &easyvrui::property_changed_event_args_t::property_name);
-    py::class_<easyvrui::control_collection_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::control_collection_event_args_t>>(module, "control_collection_event_args", py::dynamic_attr()).def(py::init<>()).def_readonly("item", &easyvrui::control_collection_event_args_t::item).def_readwrite("index", &easyvrui::control_collection_event_args_t::index);
-    py::class_<easyvrui::menu_item_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::menu_item_event_args_t>>(module, "menu_item_event_args", py::dynamic_attr()).def(py::init<>()).def_readonly("item", &easyvrui::menu_item_event_args_t::item).def_readwrite("index", &easyvrui::menu_item_event_args_t::index);
+    py::class_<easyvrui::control_collection_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::control_collection_event_args_t>>(module, "control_collection_event_args", py::dynamic_attr()).def(py::init<>()).def_property_readonly("item", &get_event_item).def_readwrite("index", &easyvrui::control_collection_event_args_t::index);
+    py::class_<easyvrui::menu_item_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::menu_item_event_args_t>>(module, "menu_item_event_args", py::dynamic_attr()).def(py::init<>()).def_property_readonly("item", &get_event_item).def_readwrite("index", &easyvrui::menu_item_event_args_t::index);
     py::class_<easyvrui::tabpage_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::tabpage_event_args_t>>(module, "tabpage_event_args", py::dynamic_attr()).def(py::init<>()).def_readonly("page", &easyvrui::tabpage_event_args_t::page).def_readwrite("index", &easyvrui::tabpage_event_args_t::index);
     py::class_<easyvrui::listview_column_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::listview_column_event_args_t>>(module, "listview_column_event_args", py::dynamic_attr()).def(py::init<>()).def_readwrite("column", &easyvrui::listview_column_event_args_t::column).def_readwrite("index", &easyvrui::listview_column_event_args_t::index);
     py::class_<easyvrui::listview_item_event_args_t, easyvrui::event_args_t, shared_ptr<easyvrui::listview_item_event_args_t>>(module, "listview_item_event_args", py::dynamic_attr()).def(py::init<>()).def_readwrite("item", &easyvrui::listview_item_event_args_t::item).def_readwrite("index", &easyvrui::listview_item_event_args_t::index);

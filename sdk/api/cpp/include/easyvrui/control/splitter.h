@@ -27,7 +27,7 @@ namespace easyvrui
             uint64_t get_first_extent(uint64_t total) const;
             render_rectangle_t get_divider_rectangle(const render_rectangle_t &rectangle) const;
             void update_split_from_pointer(double left, double top);
-            void end_drag();
+            void end_drag(bool cancelled);
 
         protected:
             ENGINE_INTERFACE_API void validate_control(const control &child) const override;

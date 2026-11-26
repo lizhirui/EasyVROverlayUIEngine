@@ -67,6 +67,7 @@ class propertygrid : public easyvrui::container_control
         std::shared_ptr<designer_propertygrid_ui> design_layout;
         std::shared_ptr<property_table> table;
         std::shared_ptr<easyvrui::textbox> text_input;
+        bool text_edited = false;
         std::shared_ptr<easyvrui::combobox> choice_input;
         std::shared_ptr<easyvrui::label> runtime_status;
         std::shared_ptr<runtime_button> runtime_lock;

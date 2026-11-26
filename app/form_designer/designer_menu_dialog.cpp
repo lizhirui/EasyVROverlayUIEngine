@@ -83,6 +83,21 @@ size_t designer_menu_dialog::get_subtree_end(size_t index) const
     return end;
 }
 
+size_t designer_menu_dialog::get_previous_sibling(size_t index) const
+{
+    for(size_t previous = index;previous > 0u;)
+    {
+        previous--;
+
+        if(entry_list[previous].depth <= entry_list[index].depth)
+        {
+            return (entry_list[previous].depth == entry_list[index].depth) ? previous : index;
+        }
+    }
+
+    return index;
+}
+
 void designer_menu_dialog::normalize_depth()
 {
     size_t maximum_depth = 0u;
@@ -110,11 +125,13 @@ void designer_menu_dialog::refresh_action_state()
         }
         else if(name == U"button_up")
         {
-            action_enabled = selected && (selection > 0);
+            action_enabled = selected && (get_previous_sibling(static_cast<size_t>(selection)) < static_cast<size_t>(selection));
         }
         else if(name == U"button_down")
         {
-            action_enabled = selected && ((static_cast<size_t>(selection) + size_t{1u}) < entry_list.size());
+            auto index = static_cast<size_t>(selection);
+            auto next = selected ? get_subtree_end(index) : entry_list.size();
+            action_enabled = (next < entry_list.size()) && (entry_list[next].depth == entry_list[index].depth);
         }
         else if(name == U"button_right")
         {
@@ -123,7 +140,8 @@ void designer_menu_dialog::refresh_action_state()
             if(action_enabled)
             {
                 size_t index = static_cast<size_t>(selection);
-                action_enabled = (entry_list[index].depth <= entry_list[index - size_t{1u}].depth) && !get_entry_flag(entry_list[index - size_t{1u}], get_field_name(designer_property_role_t::separator), false);
+                size_t previous = get_previous_sibling(index);
+                action_enabled = (previous < index) && !get_entry_flag(entry_list[previous], get_field_name(designer_property_role_t::separator), false);
             }
         }
 
@@ -405,7 +423,7 @@ void designer_menu_dialog::refresh_editor()
         const u32string name = option->get_name().substr(u32string(U"combobox_").size());
         const auto &default_value = design_schema::get_default_property_map(get_entry_type());
         bool fallback = default_value.contains(name) && default_value.get_property<bool>(name);
-        option->set_enabled(valid);
+        option->set_enabled(valid && ((name != U"checked") || get_entry_flag(entry_list[static_cast<size_t>(selected)], U"checkable", false)));
         option->set_selected_index(valid ? (get_entry_flag(entry_list[static_cast<size_t>(selected)], name, fallback) ? 1 : 0) : -1);
     }
 
@@ -530,6 +548,11 @@ u32string designer_menu_dialog::get_entry_validation_error() const
         if(!parent_stack.empty() && get_entry_flag(entry_list[parent_index], get_field_name(designer_property_role_t::separator), false))
         {
             return U"designer_tree";
+        }
+
+        if(get_entry_flag(entry, U"checked", false) && !get_entry_flag(entry, U"checkable", false))
+        {
+            return U"designer_property_value";
         }
 
         parent_stack.push_back(index);
@@ -667,11 +690,26 @@ void designer_menu_dialog::execute_action(const u32string &action)
 
     if((action == U"add") || (action == U"insert"))
     {
-        size_t index = ((action == U"insert") && (selected >= 0)) ? static_cast<size_t>(selected) : entry_list.size();
+        size_t index = entry_list.size();
         menu_entry_t entry;
         entry.edit_id = next_edit_id++;
         size_t suffix = entry_list.size();
         set<u32string> name_set;
+
+        if(selected >= 0)
+        {
+            index = static_cast<size_t>(selected);
+            entry.depth = entry_list[index].depth;
+
+            if(action == U"add")
+            {
+                do
+                {
+                    index = get_subtree_end(index);
+                }
+                while((index < entry_list.size()) && (entry_list[index].depth == entry.depth));
+            }
+        }
 
         for(const auto &item : entry_list)
         {
@@ -686,7 +724,6 @@ void designer_menu_dialog::execute_action(const u32string &action)
         while(name_set.contains(entry.node.name));
         entry.node.type = get_entry_type();
         entry.node.collection_name = U"control_list";
-        entry.depth = (selected >= 0) ? entry_list[static_cast<size_t>(selected)].depth : 0u;
         set_entry_value(entry, get_field_name(designer_property_role_t::text), entry.node.name);
         entry_list.insert(entry_list.begin() + static_cast<ptrdiff_t>(index), move(entry));
         selected = static_cast<int64_t>(index);
@@ -706,28 +743,47 @@ void designer_menu_dialog::execute_action(const u32string &action)
             entry_list.erase(entry_list.begin() + static_cast<ptrdiff_t>(index));
             selected = min(selected, static_cast<int64_t>(entry_list.size()) - int64_t{1});
         }
-        else if((action == U"up") && (index > 0u))
+        else if(action == U"up")
         {
-            swap(entry_list[index], entry_list[index - size_t{1u}]);
-            selected--;
+            size_t previous = get_previous_sibling(index);
+            rotate(entry_list.begin() + static_cast<ptrdiff_t>(previous), entry_list.begin() + static_cast<ptrdiff_t>(index), entry_list.begin() + static_cast<ptrdiff_t>(end));
+            selected = static_cast<int64_t>(previous);
         }
-        else if((action == U"down") && ((index + size_t{1u}) < entry_list.size()))
+        else if((action == U"down") && ((end < entry_list.size()) && (entry_list[end].depth == entry_list[index].depth)))
         {
-            swap(entry_list[index], entry_list[index + size_t{1u}]);
-            selected++;
+            size_t next_end = get_subtree_end(end);
+            rotate(entry_list.begin() + static_cast<ptrdiff_t>(index), entry_list.begin() + static_cast<ptrdiff_t>(end), entry_list.begin() + static_cast<ptrdiff_t>(next_end));
+            selected += static_cast<int64_t>(next_end - end);
         }
         else if((action == U"left") && (entry_list[index].depth > 0u))
         {
+            size_t parent_index = index;
+
+            while(entry_list[parent_index].depth >= entry_list[index].depth)
+            {
+                parent_index--;
+            }
+
+            size_t parent_end = get_subtree_end(parent_index);
+
             for(size_t child = index;child < end;child++)
             {
                 entry_list[child].depth--;
             }
+
+            rotate(entry_list.begin() + static_cast<ptrdiff_t>(index), entry_list.begin() + static_cast<ptrdiff_t>(end), entry_list.begin() + static_cast<ptrdiff_t>(parent_end));
+            selected += static_cast<int64_t>(parent_end - end);
         }
-        else if(((action == U"right") && (index > 0u)) && ((entry_list[index].depth <= entry_list[index - size_t{1u}].depth) && !get_entry_flag(entry_list[index - size_t{1u}], get_field_name(designer_property_role_t::separator), false)))
+        else if(action == U"right")
         {
-            for(size_t child = index;child < end;child++)
+            size_t previous = get_previous_sibling(index);
+
+            if((previous < index) && !get_entry_flag(entry_list[previous], get_field_name(designer_property_role_t::separator), false))
             {
-                entry_list[child].depth++;
+                for(size_t child = index;child < end;child++)
+                {
+                    entry_list[child].depth++;
+                }
             }
         }
     }
@@ -993,5 +1049,11 @@ void designer_menu_dialog::combobox_value_changed(combobox &option)
     u32string name = option.get_name().substr(u32string(U"combobox_").size());
     bool value = option.get_selected_index() == 1;
     set_entry_value(entry, name, value);
+
+    if((name == U"checkable") && !value)
+    {
+        set_entry_value(entry, U"checked", false);
+    }
+
     refresh_list(selected);
 }

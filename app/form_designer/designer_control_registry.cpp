@@ -1626,8 +1626,33 @@ void designer_control_registry::apply_property_map(control &item, const design_p
         definition_builder::apply_range(item, value, definition_list);
     }
 
+    auto surface = dynamic_cast<window *>(&item);
+    optional<double> curvature;
+
+    if(surface && (phase != designer_apply_phase_t::after_children))
+    {
+        curvature = value.contains(U"curvature") ? value.get_property<double>(U"curvature") : surface->get_curvature();
+
+        for(const auto &definition : definition_list)
+        {
+            const auto &name = definition.name;
+            bool geometry = ((name == U"rect") || (name == U"physical_scale")) || ((name == U"rotatable") || (name == U"resizable"));
+
+            if((geometry && value.contains(name)) && (value.get_value(name) != definition.getter(item)))
+            {
+                surface->set_curvature(0.0);
+                break;
+            }
+        }
+    }
+
     for(const auto &definition : definition_list)
     {
+        if(curvature && (definition.name == U"curvature"))
+        {
+            continue;
+        }
+
         if((!value.contains(definition.name) || (definition.range_role != designer_range_role_t::none)) || ((phase != designer_apply_phase_t::all) && (definition.phase != phase)))
         {
             continue;
@@ -1639,7 +1664,7 @@ void designer_control_registry::apply_property_map(control &item, const design_p
             {
                 dynamic_cast<image &>(item).set_source(asset->second);
             }
-            else if(auto surface = dynamic_cast<window *>(&item))
+            else if(surface)
             {
                 surface->set_icon(asset->second);
             }
@@ -1657,6 +1682,11 @@ void designer_control_registry::apply_property_map(control &item, const design_p
     if(phase != designer_apply_phase_t::after_children)
     {
         definition_builder::apply_range_value(item, value, definition_list);
+    }
+
+    if(curvature)
+    {
+        surface->set_curvature(*curvature);
     }
 }
 
@@ -1693,6 +1723,7 @@ vector<designer_property_t> designer_control_registry::get_property_list(const c
         else if((runtime && (definition.editor == designer_editor_type_t::collection)) && (definition.action != U"edit_rich_text_list"))
         {
             property.value = definition_builder::get_runtime_collection_summary(item, definition.name);
+            property.runtime_value = definition.getter(item);
         }
         else
         {

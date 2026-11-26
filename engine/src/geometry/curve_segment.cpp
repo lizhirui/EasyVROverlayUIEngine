@@ -4,10 +4,29 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <limits>
 
 using namespace std;
 
-size_t get_curve_segment_count(double width, double curvature, double maximum_sag_error, size_t maximum_segment_count)
+double get_effective_curvature(double width, double curvature)
+{
+    static constexpr double REVOLUTION = 2.0 * numbers::pi_v<double>;
+    double angle = width * curvature;
+
+    if(angle <= numeric_limits<double>::epsilon())
+    {
+        return 0.0;
+    }
+
+    if(angle >= REVOLUTION)
+    {
+        return (REVOLUTION * (1.0 - (2.0 * numeric_limits<double>::epsilon()))) / width;
+    }
+
+    return curvature;
+}
+
+size_t get_curve_segment_count(double width, double curvature, double maximum_sag_error, size_t maximum_segment_count, bool limit_to_budget)
 {
     REQUIRE(((isfinite(width) && (width > 0.0)) && (isfinite(curvature) && (curvature > 0.0))) && ((isfinite(maximum_sag_error) && (maximum_sag_error > 0.0)) && (maximum_segment_count > 0u)), error_key_t::curvature_invalid);
     double total_angle = width * curvature;
@@ -21,6 +40,12 @@ size_t get_curve_segment_count(double width, double curvature, double maximum_sa
     }
 
     double count = ceil(total_angle / maximum_angle);
+
+    if(limit_to_budget && (count > static_cast<double>(maximum_segment_count)))
+    {
+        return maximum_segment_count;
+    }
+
     REQUIRE(isfinite(count) && (count <= static_cast<double>(maximum_segment_count)), error_key_t::curvature_invalid);
     return max(size_t{1u}, static_cast<size_t>(count));
 }

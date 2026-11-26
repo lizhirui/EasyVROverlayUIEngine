@@ -19,6 +19,7 @@ namespace easyvrui
             int64_t value = 0;
             orientation_t orientation = orientation_t::horizontal;
             bool dragging = false;
+            std::u32string drag_hand;
 
             void update_from_pointer(control_input_event_args_t &event);
 

@@ -1,4 +1,5 @@
 #include "binding_support.h"
+#include "easyvrui/application.h"
 #include "easyvrui/serialization/wire_value.h"
 #include "input/input_provider_wire.h"
 #include "easyvrui/internal/value_support.h"
@@ -15,6 +16,7 @@
 #include "driver/process/application_environment.h"
 #include "driver/text/text_engine.h"
 #include <cstdint>
+#include <exception>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,6 +32,11 @@ namespace easyvrui
     void binding_support::process_input(control_base &source, control_input_event_args_t &event)
     {
         control_access::process_input(source, event);
+    }
+
+    std::weak_ptr<uint8_t> binding_support::get_control_dispatch_token(const control_base &source)
+    {
+        return control_access::get_dispatch_token(source);
     }
 
     int32_t binding_support::visit_owned_control(const control_base &source, int32_t (*visit)(const std::shared_ptr<control> &, void *), void *context)
@@ -52,9 +59,73 @@ namespace easyvrui
         return control_access::get_content_top(source);
     }
 
+    void binding_support::run_application(const std::u32string &name, const std::function<void()> &process_signal)
+    {
+        auto &runtime = ui_runtime::get_current();
+        runtime.set_session_name(name);
+
+        if(!runtime.get_has_window())
+        {
+            return;
+        }
+
+        try
+        {
+            for(;;)
+            {
+                while(runtime.get_has_window() && !runtime.stopped)
+                {
+                    if(process_signal)
+                    {
+                        process_signal();
+                    }
+
+                    pump();
+
+                    if(runtime.get_has_window() && !runtime.stopped)
+                    {
+                        runtime.wait_for_activity();
+                    }
+                }
+
+                runtime.finish_run();
+
+                if(!runtime.get_has_window() || runtime.stopped)
+                {
+                    return;
+                }
+            }
+        }
+        catch(...)
+        {
+            auto failure = std::current_exception();
+
+            try
+            {
+                runtime.finish_run();
+            }
+            catch(...)
+            {
+            }
+
+            runtime.get_connection().close();
+            std::rethrow_exception(failure);
+        }
+    }
+
     void binding_support::pump_message_list()
     {
         ui_runtime::get_current().pump_message_list();
+    }
+
+    void binding_support::run_input_provider(input_provider &provider, const std::function<void()> &process_signal)
+    {
+        provider.run_with_signal(process_signal);
+    }
+
+    event_container<controller_event_args_t> &binding_support::get_controller_input_event(control_base &source)
+    {
+        return control_access::get_controller_input_event(source);
     }
 
     bool binding_support::dispatch_input_message(const json &message)

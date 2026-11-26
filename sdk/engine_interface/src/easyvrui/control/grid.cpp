@@ -49,6 +49,8 @@ namespace easyvrui
             vector<uint64_t> column_offset{0u};
             vector<vector<grid_value_t>> row_list;
             uint64_t row_count = 0u;
+            uint64_t model_generation = 0u;
+            uint64_t edit_generation = 0u;
             uint64_t row_height = 30u;
             uint64_t header_height = 32u;
             uint64_t scroll_offset = 0u;
@@ -78,6 +80,7 @@ namespace easyvrui
             bool pending_toggle = false;
             optional<grid_cell_t> choice_cell;
             vector<grid_value_t> choice_list;
+            size_t choice_offset = 0u;
             int64_t choice_hover = -1;
             grid_value_t old_value = u32string{};
             u32string edit_text;
@@ -119,8 +122,15 @@ namespace easyvrui
                 };
             }
 
+            bool can_edit_cell(const grid &owner, uint64_t row, uint64_t column) const
+            {
+                return (((!read_only && !owner.get_disposed()) && (owner.get_enabled() && owner.get_visible())) && ((row < row_count) && (column < static_cast<uint64_t>(column_list.size())))) && column_list[static_cast<size_t>(column)].editable;
+            }
+
             void cancel_current_edit(grid &owner)
             {
+                edit_generation++;
+
                 if(edit_cell)
                 {
                     auto cell = *edit_cell;
@@ -249,6 +259,7 @@ namespace easyvrui
         end_scrollbar_drag();
         state->column_list = move(value);
         rebuild_column_offset();
+        state->model_generation++;
         state->hover.reset();
         state->pressed.reset();
         state->header_hover = -1;
@@ -262,6 +273,11 @@ namespace easyvrui
         if(state->active && ((state->selection_mode == grid_selection_mode_t::cell) && (state->active->column >= static_cast<uint64_t>(state->column_list.size()))))
         {
             state->active.reset();
+        }
+
+        if(state->anchor && ((state->selection_mode == grid_selection_mode_t::cell) && (state->anchor->column >= static_cast<uint64_t>(state->column_list.size()))))
+        {
+            state->anchor.reset();
         }
 
         auto notify_selection = state->create_selection_notification(*this, previous_selection, previous_selected);
@@ -285,12 +301,14 @@ namespace easyvrui
         auto previous_selection = state->selection;
         int64_t previous_selected = get_selected_index();
         cancel_edit();
-        state->row_count = value;
 
         if(!state->reader)
         {
             state->row_list.resize(static_cast<size_t>(value));
         }
+
+        state->row_count = value;
+        state->model_generation++;
 
         erase_if(state->selection, [value](const grid_cell_t &cell)
         {
@@ -300,6 +318,11 @@ namespace easyvrui
         if(state->active && (state->active->row >= value))
         {
             state->active.reset();
+        }
+
+        if(state->anchor && (state->anchor->row >= value))
+        {
+            state->anchor.reset();
         }
 
         state->hover.reset();
@@ -360,13 +383,14 @@ namespace easyvrui
         auto previous_selection = state->selection;
         int64_t previous_selected = get_selected_index();
         cancel_edit();
-        state->row_count = row_count;
 
         if(!state->reader)
         {
             state->row_list.resize(static_cast<size_t>(row_count));
         }
 
+        state->row_count = row_count;
+        state->model_generation++;
         state->hover.reset();
         state->pressed.reset();
         state->last_click.reset();
@@ -382,6 +406,8 @@ namespace easyvrui
 
     grid_value_t grid::read_cell_value(uint64_t row, uint64_t column) const
     {
+        REQUIRE((row < state->row_count) && (column < static_cast<uint64_t>(state->column_list.size())), error_key_t::selected_item_index_out_of_range);
+
         if(state->reader)
         {
             return state->reader(row, column);
@@ -393,6 +419,8 @@ namespace easyvrui
 
     bool grid::write_cell_value(uint64_t row, uint64_t column, const grid_value_t &value, u32string &error)
     {
+        REQUIRE((row < state->row_count) && (column < static_cast<uint64_t>(state->column_list.size())), error_key_t::selected_item_index_out_of_range);
+
         if(state->writer)
         {
             return state->writer(row, column, value, error);
@@ -400,7 +428,7 @@ namespace easyvrui
 
         if(state->reader)
         {
-            error = get_user_error_message(get_language_key(error_key_t::grid_provider_read_only));
+            error = convert_str_to_u32str(engine_error(error_key_t::grid_provider_read_only).what());
             return false;
         }
 
@@ -439,6 +467,7 @@ namespace easyvrui
         state->writer = move(writer);
         state->row_list.clear();
         state->row_count = row_count;
+        state->model_generation++;
         state->selection.clear();
         state->active.reset();
         state->anchor.reset();
@@ -650,9 +679,15 @@ namespace easyvrui
         int64_t previous_selected = get_selected_index();
         state->multi_select = value;
 
-        if(!value && state->active)
+        if(!value && !state->selection.empty())
         {
+            if(!state->active || !get_cell_selected(state->active->row, state->active->column))
+            {
+                state->active = state->selection.back();
+            }
+
             state->selection = {*state->active};
+            state->anchor = state->active;
         }
 
         notify_selection_changed(previous_selection, previous_selected);
@@ -1179,12 +1214,7 @@ namespace easyvrui
         auto retained_owner = get_retained_owner();
         close_choice_popup();
 
-        if(((state->read_only || !get_enabled()) || !get_visible()) || ((row >= state->row_count) || (column >= static_cast<uint64_t>(state->column_list.size()))))
-        {
-            return false;
-        }
-
-        if(!state->column_list[static_cast<size_t>(column)].editable)
+        if(!state->can_edit_cell(*this, row, column))
         {
             return false;
         }
@@ -1204,16 +1234,49 @@ namespace easyvrui
             }
         }
 
+        if(state->edit_cell || !state->can_edit_cell(*this, row, column))
+        {
+            return false;
+        }
+
+        uint64_t model_generation = state->model_generation;
+        uint64_t edit_generation = state->edit_generation;
         auto value = get_cell_value(row, column);
+
+        if((state->model_generation != model_generation) || (state->edit_generation != edit_generation))
+        {
+            return false;
+        }
+
         select_cell(row, column);
+
+        if(((state->model_generation != model_generation) || (state->edit_generation != edit_generation)) || !state->can_edit_cell(*this, row, column))
+        {
+            return false;
+        }
+
+        state->edit_generation++;
+        edit_generation = state->edit_generation;
         state->edit_cell = cell;
         state->old_value = value;
         state->edit_error.clear();
         refresh_editor_viewport();
         set_edit_text(get_value_text(value));
+
+        if(state->edit_generation != edit_generation)
+        {
+            return false;
+        }
+
         state->editor.select(0u, static_cast<uint64_t>(state->edit_text.size()));
         invalidate();
         refresh_editor_focus(true);
+
+        if(state->edit_generation != edit_generation)
+        {
+            return false;
+        }
+
         emit_cell_event(on_edit_started, cell);
         return true;
     }
@@ -1238,16 +1301,13 @@ namespace easyvrui
     {
         auto retained_owner = get_retained_owner();
 
-        if(((state->read_only || !get_enabled()) || !get_visible()) || ((row >= state->row_count) || (column >= static_cast<uint64_t>(state->column_list.size()))))
+        if(!state->can_edit_cell(*this, row, column))
         {
             return false;
         }
 
-        if(!state->column_list[static_cast<size_t>(column)].editable)
-        {
-            return false;
-        }
-
+        uint64_t model_generation = state->model_generation;
+        uint64_t edit_generation = state->edit_generation;
         vector<grid_value_t> choice_list;
 
         if(!get_cell_value_choice_list(row, column, choice_list) || choice_list.empty())
@@ -1255,9 +1315,22 @@ namespace easyvrui
             return false;
         }
 
+        if((state->model_generation != model_generation) || (state->edit_generation != edit_generation))
+        {
+            return false;
+        }
+
         select_cell(row, column);
+
+        if(((state->model_generation != model_generation) || (state->edit_generation != edit_generation)) || !state->can_edit_cell(*this, row, column))
+        {
+            return false;
+        }
+
+        state->edit_generation++;
         state->choice_cell = grid_cell_t{row, column};
         state->choice_list = move(choice_list);
+        state->choice_offset = 0u;
         state->choice_hover = -1;
         invalidate();
         return true;
@@ -1267,6 +1340,7 @@ namespace easyvrui
     {
         if(state->choice_cell)
         {
+            state->edit_generation++;
             state->choice_cell.reset();
             state->choice_list.clear();
             state->choice_hover = -1;
@@ -1276,7 +1350,7 @@ namespace easyvrui
 
     render_rectangle_t grid::get_choice_popup_rectangle() const
     {
-        if(!state->choice_cell || state->choice_list.empty())
+        if((!state->choice_cell || state->choice_list.empty()) || !state->can_edit_cell(*this, state->choice_cell->row, state->choice_cell->column))
         {
             return {};
         }
@@ -1297,6 +1371,17 @@ namespace easyvrui
         return {left, top, width, min(height, max(0.0, (layout.header + layout.body_height) - top))};
     }
 
+    size_t grid::get_visible_choice_count() const
+    {
+        double rows = floor(get_choice_popup_rectangle().height / static_cast<double>(state->row_height));
+        return min(state->choice_list.size(), max(size_t{1u}, static_cast<size_t>(rows)));
+    }
+
+    size_t grid::get_choice_offset() const
+    {
+        return min(state->choice_offset, state->choice_list.size() - get_visible_choice_count());
+    }
+
     int64_t grid::get_choice_index_at(double left, double top) const
     {
         auto popup = get_choice_popup_rectangle();
@@ -1311,8 +1396,8 @@ namespace easyvrui
             return -1;
         }
 
-        auto index = static_cast<int64_t>((top - popup.top) / static_cast<double>(state->row_height));
-        return (index < static_cast<int64_t>(state->choice_list.size())) ? index : -1;
+        size_t row = static_cast<size_t>((top - popup.top) / static_cast<double>(state->row_height));
+        return (row < get_visible_choice_count()) ? static_cast<int64_t>(get_choice_offset() + row) : -1;
     }
 
     bool grid::commit_choice(int64_t index)
@@ -1323,13 +1408,31 @@ namespace easyvrui
         }
 
         auto cell = *state->choice_cell;
+
+        if(!state->can_edit_cell(*this, cell.row, cell.column))
+        {
+            close_choice_popup();
+            return false;
+        }
+
         auto value = state->choice_list[static_cast<size_t>(index)];
-        state->edit_cell = cell;
-        state->old_value = get_cell_value(cell.row, cell.column);
-        state->edit_error.clear();
-        auto accepted = commit_edit(value);
+        uint64_t model_generation = state->model_generation;
+        uint64_t edit_generation = state->edit_generation;
+        auto old_value = get_cell_value(cell.row, cell.column);
+
+        if(((state->model_generation != model_generation) || (state->edit_generation != edit_generation)) || !state->can_edit_cell(*this, cell.row, cell.column))
+        {
+            return false;
+        }
+
         close_choice_popup();
-        return accepted;
+        state->edit_generation++;
+        state->edit_cell = cell;
+        state->old_value = move(old_value);
+        state->edit_text = get_value_text(state->old_value);
+        state->editor.invalidate_text_layout();
+        state->edit_error.clear();
+        return commit_edit(value);
     }
 
     bool grid::fail_edit(const u32string &message)
@@ -1347,7 +1450,7 @@ namespace easyvrui
 
     bool grid::fail_edit(error_key_t key)
     {
-        return fail_edit(get_user_error_message(get_language_key(key)));
+        return fail_edit(convert_str_to_u32str(engine_error(key).what()));
     }
 
     bool grid::commit_edit()
@@ -1450,12 +1553,27 @@ namespace easyvrui
         }
 
         auto cell = *state->edit_cell;
+        uint64_t edit_generation = state->edit_generation;
+        uint64_t model_generation = state->model_generation;
+
+        auto is_current_edit = [&]()
+        {
+            return ((state->edit_generation == edit_generation) && (state->model_generation == model_generation)) && state->can_edit_cell(*this, cell.row, cell.column);
+        };
+
         u32string error;
         bool accepted = false;
 
         try
         {
-            if(state->validator && !state->validator(cell, value, error))
+            bool valid = !state->validator || state->validator(cell, value, error);
+
+            if(!is_current_edit())
+            {
+                return false;
+            }
+
+            if(!valid)
             {
                 return error.empty() ? fail_edit(error_key_t::grid_value_rejected) : fail_edit(error);
             }
@@ -1464,7 +1582,12 @@ namespace easyvrui
         }
         catch(const exception &failure)
         {
-            return fail_edit(get_user_error_message(failure));
+            return is_current_edit() && fail_edit(convert_str_to_u32str(get_error_message(failure)));
+        }
+
+        if(!is_current_edit())
+        {
+            return false;
         }
 
         if(!accepted)
@@ -1472,6 +1595,7 @@ namespace easyvrui
             return error.empty() ? fail_edit(error_key_t::grid_value_rejected) : fail_edit(error);
         }
 
+        state->edit_generation++;
         state->edit_cell.reset();
         state->editor.set_viewport_override(nullopt);
         state->edit_error.clear();
@@ -1486,6 +1610,7 @@ namespace easyvrui
     {
         auto retained_owner = get_retained_owner();
         state->pending_cell.reset();
+        close_choice_popup();
         state->cancel_current_edit(*this);
     }
 
@@ -1707,7 +1832,19 @@ namespace easyvrui
         }
         else if((event.type == control_input_type_t::scroll) && get_enabled())
         {
-            close_choice_popup();
+            if(state->choice_cell)
+            {
+                size_t offset = get_choice_offset();
+                size_t maximum = state->choice_list.size() - get_visible_choice_count();
+                int64_t step = event.steps;
+                uint64_t magnitude = (step < 0) ? (static_cast<uint64_t>(-(step + int64_t{1})) + uint64_t{1u}) : static_cast<uint64_t>(step);
+                size_t distance = static_cast<size_t>(min(magnitude, static_cast<uint64_t>(maximum)));
+                state->choice_offset = (step < 0) ? (offset - min(offset, distance)) : (offset + min(maximum - offset, distance));
+                state->choice_hover = -1;
+                invalidate();
+                return;
+            }
+
             int64_t step = event.steps;
             bool horizontal = event.horizontal;
             uint64_t offset = horizontal ? state->horizontal_offset : state->scroll_offset;
@@ -1786,6 +1923,19 @@ namespace easyvrui
                             state->choice_hover = clamp(state->choice_hover + ((key_type == keyboard_key_t::down) ? int64_t{1} : int64_t{-1}), int64_t{0}, count - int64_t{1});
                         }
 
+                        size_t selected = static_cast<size_t>(state->choice_hover);
+                        size_t first = get_choice_offset();
+                        size_t visible_count = get_visible_choice_count();
+
+                        if(selected < first)
+                        {
+                            state->choice_offset = selected;
+                        }
+                        else if((selected - first) >= visible_count)
+                        {
+                            state->choice_offset = (selected - visible_count) + size_t{1u};
+                        }
+
                         invalidate();
                     }
                 }
@@ -1809,7 +1959,7 @@ namespace easyvrui
                     event.handled = true;
                 }
             }
-            else if((((((key == U"ArrowDown") || (key == U"Down")) || (key == U"ArrowUp")) || (key == U"Up")) || (key == U"ArrowLeft")) || (key == U"ArrowRight"))
+            else if(((key_type == keyboard_key_t::down) || (key_type == keyboard_key_t::up)) || ((key_type == keyboard_key_t::left) || (key_type == keyboard_key_t::right)))
             {
                 if((state->row_count == 0u) || state->column_list.empty())
                 {
@@ -1818,15 +1968,15 @@ namespace easyvrui
 
                 grid_cell_t cell = state->active.value_or(grid_cell_t{});
 
-                if((key == U"ArrowDown") || (key == U"Down"))
+                if(key_type == keyboard_key_t::down)
                 {
                     cell.row = state->active ? min(state->row_count - 1u, cell.row + 1u) : 0u;
                 }
-                else if((key == U"ArrowUp") || (key == U"Up"))
+                else if(key_type == keyboard_key_t::up)
                 {
                     cell.row -= min(cell.row, uint64_t{1u});
                 }
-                else if(key == U"ArrowLeft")
+                else if(key_type == keyboard_key_t::left)
                 {
                     cell.column -= min(cell.column, uint64_t{1u});
                 }
@@ -1836,14 +1986,24 @@ namespace easyvrui
                 }
 
                 select_cell(cell.row, cell.column, state->shift, false);
+                reveal_row(cell.row);
 
-                if(cell.row < state->scroll_offset)
+                if((state->selection_mode == grid_selection_mode_t::cell) && (cell.column < static_cast<uint64_t>(state->column_list.size())))
                 {
-                    set_scroll_offset(cell.row);
-                }
-                else if((cell.row - state->scroll_offset) >= get_visible_row_count())
-                {
-                    set_scroll_offset((cell.row - get_visible_row_count()) + 1u);
+                    size_t column = static_cast<size_t>(cell.column);
+                    uint64_t left = state->column_offset[column];
+                    uint64_t right = state->column_offset[column + size_t{1u}];
+                    auto layout = get_layout();
+                    uint64_t width = static_cast<uint64_t>(min(layout.body_width, static_cast<double>(right)));
+
+                    if((left < state->horizontal_offset) || ((right - left) >= width))
+                    {
+                        set_horizontal_scroll_offset(left);
+                    }
+                    else if(right > (state->horizontal_offset + width))
+                    {
+                        set_horizontal_scroll_offset(right - width);
+                    }
                 }
             }
         }
@@ -1953,6 +2113,7 @@ namespace easyvrui
 
     void grid::render(render_context &context) const
     {
+        uint64_t model_generation = state->model_generation;
         auto rectangle = context.get_rectangle(*this);
         auto layout = get_layout();
         context.fill(rectangle, get_background_color());
@@ -1972,7 +2133,7 @@ namespace easyvrui
             first_column = (found == state->column_offset.begin()) ? 0u : static_cast<size_t>((found - state->column_offset.begin()) - 1);
         }
 
-        for(size_t column = first_column;(column < state->column_list.size()) && (layout.header > 0.0);column++)
+        for(size_t column = first_column;((state->model_generation == model_generation) && (column < state->column_list.size())) && (layout.header > 0.0);column++)
         {
             double left = rectangle.left + get_relative_coordinate(state->column_offset[column], state->horizontal_offset);
 
@@ -1992,7 +2153,7 @@ namespace easyvrui
         context.push_clip({rectangle.left, rectangle.top + layout.header, layout.body_width, layout.body_height});
         double top = rectangle.top + layout.header;
 
-        for(uint64_t row = state->scroll_offset;(row < state->row_count) && (top < ((rectangle.top + layout.header) + layout.body_height));row++)
+        for(uint64_t row = state->scroll_offset;((state->model_generation == model_generation) && (row < state->row_count)) && (top < ((rectangle.top + layout.header) + layout.body_height));row++)
         {
             if(state->selection_mode == grid_selection_mode_t::row)
             {
@@ -2006,7 +2167,7 @@ namespace easyvrui
                 }
             }
 
-            for(size_t column = first_column;column < state->column_list.size();column++)
+            for(size_t column = first_column;(state->model_generation == model_generation) && (column < state->column_list.size());column++)
             {
                 double left = rectangle.left + get_relative_coordinate(state->column_offset[column], state->horizontal_offset);
 
@@ -2017,6 +2178,12 @@ namespace easyvrui
 
                 grid_cell_t address{row, static_cast<uint64_t>(column)};
                 grid_cell_render_t cell{address, {left, top, static_cast<double>(state->column_list[column].width), static_cast<double>(state->row_height)}, read_cell_value(row, static_cast<uint64_t>(column)), get_cell_selected(row, static_cast<uint64_t>(column)), state->hover && ((*state->hover) == address), state->edit_cell && ((*state->edit_cell) == address)};
+
+                if(state->model_generation != model_generation)
+                {
+                    break;
+                }
+
                 context.push_clip(cell.rectangle);
 
                 if((state->selection_mode == grid_selection_mode_t::cell) && (cell.selected || cell.hovered))
@@ -2044,6 +2211,11 @@ namespace easyvrui
         context.pop_clip();
         context.pop_clip();
 
+        if(state->model_generation != model_generation)
+        {
+            return;
+        }
+
         if(layout.vertical)
         {
             render_scrollbar(context, rectangle, true);
@@ -2069,10 +2241,13 @@ namespace easyvrui
             context.push_clip(popup);
             double row_height = static_cast<double>(state->row_height);
             uint32_t foreground = context.get_foreground(*this);
+            size_t offset = get_choice_offset();
+            size_t visible_count = get_visible_choice_count();
 
-            for(size_t index = 0u;index < state->choice_list.size();index++)
+            for(size_t row = 0u;row < visible_count;row++)
             {
-                render_rectangle_t cell{popup.left, popup.top + (static_cast<double>(index) * row_height), popup.width, row_height};
+                size_t index = offset + row;
+                render_rectangle_t cell{popup.left, popup.top + (static_cast<double>(row) * row_height), popup.width, row_height};
 
                 if(cell.top >= (popup.top + popup.height))
                 {

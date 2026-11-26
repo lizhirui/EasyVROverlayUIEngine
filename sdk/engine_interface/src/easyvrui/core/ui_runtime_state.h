@@ -140,6 +140,8 @@ namespace easyvrui
             bool initial_tracking_requested = false;
             std::deque<uint64_t> present_retry_list;
             json input_rectangle;
+            uint64_t explicit_input_window = 0u;
+            rectangle_t explicit_input_area;
             input_capability_t applied_input_capability;
             std::optional<keyboard_modifier_t> key_modifier;
             uint64_t menu_alt_window = 0u;
@@ -155,6 +157,8 @@ namespace easyvrui
             std::unordered_map<uint64_t, uint64_t> pending_window_focus_map;
             std::unordered_set<uint64_t> window_focus_barrier_set;
             std::vector<std::function<void(const json &)>> hide_callback_list;
+            uint64_t next_input_show = 0u;
+            std::unordered_map<uint64_t, std::function<void(const json &)>> input_show_callback_map;
             std::function<void(const json &)> provider_registration_callback;
     };
 }

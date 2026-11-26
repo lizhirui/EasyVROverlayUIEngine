@@ -22,6 +22,22 @@
 using namespace std;
 using namespace easyvrui;
 
+class task_manager_window::listview_access : public listview
+{
+    public:
+        static uint64_t get_offset(const listview &view)
+        {
+            auto read = &listview_access::get_scroll_offset;
+            return (view.*read)();
+        }
+
+        static void restore_offset(listview &view, uint64_t offset)
+        {
+            auto write = &listview_access::set_scroll_offset;
+            (view.*write)(offset);
+        }
+};
+
 void task_manager_window::localize_column_text(listview &item, const vector<u32string> &text_key_list)
 {
     auto &column = item.get_column_list();
@@ -496,7 +512,7 @@ void task_manager_window::button_end_click(event_args_t &)
     bool same_detail = (detail_page_selected && target_session) && (target_session == selected_detail_session_id);
     bool same_window = (((!detail_page_selected && target_window) && selected_window) && (target_window->session_id == selected_window->session_id)) && (target_window->window_id == selected_window->window_id);
 
-    if(((tabcontrol_page->get_selected_index() == DETAIL_PAGE_INDEX) != detail_page_selected) || (!same_detail && !same_window))
+    if((tabcontrol_page->get_selected_index() != (detail_page_selected ? DETAIL_PAGE_INDEX : WINDOW_PAGE_INDEX)) || (!same_detail && !same_window))
     {
         show_task_error(language.get_text(U"status_selection_changed"));
         update_end_button();
@@ -514,7 +530,6 @@ void task_manager_window::button_refresh_click(event_args_t &)
 {
     if(is_gpu_page_selected())
     {
-        gpu_manual_refresh = true;
         gpu_sampler.request_refresh();
         return;
     }
@@ -645,6 +660,10 @@ task_manager_window::task_manager_window(const u32string &name) : task_manager_w
         initial_control_list.emplace_back(item, item->get_rect());
     }
 
+    initial_control_list.emplace_back(listview_window.get(), listview_window->get_rect());
+    initial_control_list.emplace_back(listview_detail.get(), listview_detail->get_rect());
+    initial_control_list.emplace_back(label_window_hint.get(), label_window_hint->get_rect());
+
     on_size_changed += [this, INITIAL, initial_control_list = move(initial_control_list)](control_base &, event_args_t &)
     {
         const auto CURRENT = get_rect();
@@ -670,17 +689,22 @@ task_manager_window::task_manager_window(const u32string &name) : task_manager_w
 
         uint64_t list_width = tabcontrol_page->get_rect().width;
         list_width -= min(list_width, uint64_t{32u});
+        uint64_t page_height = tabcontrol_page->get_rect().height;
+        page_height -= min(page_height, tabcontrol_page->get_tab_size());
+        auto hint = label_window_hint->get_rect();
+        hint.height = min(hint.height, page_height);
+        hint.top = min(hint.top, page_height - hint.height);
+        hint.width = list_width;
+        label_window_hint->set_rect(hint);
 
         for(const auto &view : {listview_window, listview_detail, listview_gpu})
         {
             auto rectangle = view->get_rect();
             rectangle.width = list_width;
+            uint64_t bottom = (view == listview_window) ? hint.top : page_height;
+            rectangle.height = min(rectangle.height, bottom - min(bottom, rectangle.top));
             view->set_rect(rectangle);
         }
-
-        auto hint = label_window_hint->get_rect();
-        hint.width = list_width;
-        label_window_hint->set_rect(hint);
     };
 }
 
@@ -818,7 +842,7 @@ void task_manager_window::complete_confirmation()
 {
     bool detail_page_selected = tabcontrol_page->get_selected_index() == DETAIL_PAGE_INDEX;
     bool same_detail = (detail_page_selected && confirmation_session_id) && (confirmation_session_id == selected_detail_session_id);
-    bool same_window = (((!detail_page_selected && confirmation_window) && selected_window) && (confirmation_window->session_id == selected_window->session_id)) && (confirmation_window->window_id == selected_window->window_id);
+    bool same_window = ((((tabcontrol_page->get_selected_index() == WINDOW_PAGE_INDEX) && confirmation_window) && selected_window) && (confirmation_window->session_id == selected_window->session_id)) && (confirmation_window->window_id == selected_window->window_id);
 
     if(!same_detail && !same_window)
     {
@@ -997,16 +1021,44 @@ void task_manager_window::update_gpu_adapter_list(gpu_snapshot_t value)
     update_gpu_row_list();
 }
 
+u32string task_manager_window::get_gpu_process_name(const gpu_process_t &process)
+{
+    if(!process.name.empty())
+    {
+        try
+        {
+            return filesystem::path(process.name).u32string();
+        }
+        catch(const system_error &)
+        {
+        }
+    }
+
+    return U"PID " + task_manager_support::convert_str_to_u32str(to_string(process.pid));
+}
+
 void task_manager_window::update_gpu_row_list()
 {
     const auto *adapter = get_gpu_adapter();
     auto previous_index = listview_gpu->get_selected_index();
+    auto previous_offset = listview_access::get_offset(*listview_gpu);
     optional<gpu_process_t> previous;
+    optional<gpu_process_t> anchor;
 
     if((previous_index >= 0) && (static_cast<size_t>(previous_index) < gpu_row_list.size()))
     {
         previous = gpu_row_list[static_cast<size_t>(previous_index)];
     }
+
+    if(previous_offset < gpu_row_list.size())
+    {
+        anchor = gpu_row_list[static_cast<size_t>(previous_offset)];
+    }
+
+    auto is_same_row = [this](const gpu_process_t &first, const gpu_process_t &second)
+    {
+        return gpu_grouped ? (first.name == second.name) : ((first.pid == second.pid) && (first.creation_time == second.creation_time));
+    };
 
     gpu_row_list.clear();
     vector<pair<u32string, vector<u32string>>> row_list;
@@ -1034,36 +1086,10 @@ void task_manager_window::update_gpu_row_list()
 
         auto graphics = static_cast<size_t>(ranges::count(adapter->process_list, true, &gpu_process_t::graphics));
         auto compute = static_cast<size_t>(ranges::count(adapter->process_list, true, &gpu_process_t::compute));
-
-        auto client_count = static_cast<size_t>(ranges::count_if(adapter->process_list, [](const auto &process)
-        {
-            return process.graphics || process.compute;
-        }));
-
         bool nvml = adapter->graphics_available || adapter->compute_available;
-        auto dedicated = adapter->dedicated;
-        auto shared = adapter->shared;
-        uint64_t dedicated_sum = 0u;
-        uint64_t shared_sum = 0u;
-
-        for(const auto &process : adapter->process_list)
-        {
-            dedicated_sum += process.dedicated;
-            shared_sum += process.shared;
-        }
-
-        if(!dedicated && (dedicated_sum != 0u))
-        {
-            dedicated = dedicated_sum;
-        }
-
-        if(!shared && (shared_sum != 0u))
-        {
-            shared = shared_sum;
-        }
-
-        auto summary = ((language.get_text(U"gpu_dedicated") + U" ") + get_memory(dedicated, adapter->dedicated_capacity)) + ((U"  " + language.get_text(U"gpu_shared")) + (U" " + get_memory(shared, adapter->shared_capacity)));
-        summary += (U" GiB\n" + language.get_text(U"gpu_pids")) + (U": " + get_number(nvml ? client_count : adapter->process_list.size()));
+        auto summary = ((language.get_text(U"gpu_dedicated") + U" ") + get_memory(adapter->dedicated, adapter->dedicated_capacity)) + ((U"  " + language.get_text(U"gpu_shared")) + (U" " + get_memory(adapter->shared, adapter->shared_capacity)));
+        auto pid_count = ((nvml || adapter->process_data_available) || !adapter->process_list.empty()) ? get_number(adapter->process_list.size()) : U"\u2014";
+        summary += (U" GiB\n" + language.get_text(U"gpu_pids")) + (U": " + pid_count);
 
         if(nvml)
         {
@@ -1079,7 +1105,7 @@ void task_manager_window::update_gpu_row_list()
 
         for(const auto &process : gpu_row_list)
         {
-            auto name = process.name.empty() ? (U"PID " + get_number(process.pid)) : filesystem::path(process.name).u32string();
+            auto name = get_gpu_process_name(process);
             auto key = gpu_grouped ? name : get_number(process.pid);
             vector<u32string> text_list{name, gpu_grouped ? get_number(process.pid_count) : key};
 
@@ -1089,14 +1115,21 @@ void task_manager_window::update_gpu_row_list()
                 text_list.push_back(move(type));
             }
 
-            text_list.push_back(get_number(process.copy_channel_set.size()));
-            text_list.push_back(format_memory(process.dedicated));
-            text_list.push_back(format_memory(process.shared));
-            text_list.push_back((format_percent(process.utilization_3d) + U" / ") + format_percent(process.utilization_copy));
+            text_list.push_back(process.utilization_copy_available ? get_number(process.copy_channel_set.size()) : U"\u2014");
+            text_list.push_back(process.dedicated_available ? format_memory(process.dedicated) : U"\u2014");
+            text_list.push_back(process.shared_available ? format_memory(process.shared) : U"\u2014");
+            auto utilization_3d = process.utilization_3d_available ? format_percent(process.utilization_3d) : U"\u2014";
+            auto utilization_copy = process.utilization_copy_available ? format_percent(process.utilization_copy) : U"\u2014";
+            text_list.push_back((utilization_3d + U" / ") + utilization_copy);
 
-            if(previous && (gpu_grouped ? (process.name == previous->name) : ((process.pid == previous->pid) && (process.creation_time == previous->creation_time))))
+            if(previous && is_same_row(process, *previous))
             {
                 selected = static_cast<int64_t>(row_list.size());
+            }
+
+            if(anchor && is_same_row(process, *anchor))
+            {
+                previous_offset = row_list.size();
             }
 
             row_list.emplace_back(move(key), move(text_list));
@@ -1110,7 +1143,13 @@ void task_manager_window::update_gpu_row_list()
     label_gpu_summary->set_foreground_color(high_load ? GPU_HIGH_LOAD_COLOR : render_style::TEXT_FOREGROUND_COLOR);
     updating_gpu = true;
     update_item_list(*listview_gpu, move(row_list));
-    listview_gpu->set_selected_index(selected);
+
+    if(listview_gpu->get_selected_index() != selected)
+    {
+        listview_gpu->set_selected_index(selected);
+    }
+
+    listview_access::restore_offset(*listview_gpu, previous_offset);
     updating_gpu = false;
     update_end_button();
 }
@@ -1124,11 +1163,9 @@ void task_manager_window::poll_gpu_snapshot()
         return;
     }
 
-    bool manual = exchange(gpu_manual_refresh, false);
-
     if(value->failed)
     {
-        if(!gpu_failed || manual)
+        if(!gpu_failed || value->manual)
         {
             show_task_error(language.get_text(U"gpu_refresh_failed"));
         }
@@ -1153,7 +1190,7 @@ void task_manager_window::end_gpu_process()
     auto retained = get_retained_owner();
     auto pid = selection->pid;
     auto creation_time = selection->creation_time;
-    auto name = filesystem::path(selection->name).u32string();
+    auto name = get_gpu_process_name(*selection);
     auto pid_text = task_manager_support::convert_str_to_u32str(to_string(pid));
     auto prompt = (language.get_text(U"gpu_end_prompt") + U"\n") + ((name + U" (PID ") + (pid_text + U")"));
     confirmation_open = true;

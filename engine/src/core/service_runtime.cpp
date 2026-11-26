@@ -1,6 +1,7 @@
 #include "service_runtime.h"
 #include "driver/keyboard/desktop_keyboard_input.h"
 #include "core/input_router.h"
+#include "geometry/curve_segment.h"
 #include "common/error.h"
 #include "common/text_encoding.h"
 #include "localization/error_language.h"
@@ -38,6 +39,51 @@ uint64_t service_runtime::find_surface(uint64_t session, uint64_t local_id) cons
     return found->second;
 }
 
+void service_runtime::record_closed_window(uint64_t session, uint64_t id)
+{
+    auto &range_map = closed_range_map[session];
+    auto next = range_map.upper_bound(id);
+    uint64_t start = id;
+    uint64_t end = id;
+
+    if(next != range_map.begin())
+    {
+        auto previous = prev(next);
+
+        if(previous->second >= id)
+        {
+            return;
+        }
+
+        if((id - previous->second) == uint64_t{1u})
+        {
+            start = previous->first;
+            range_map.erase(previous);
+        }
+    }
+
+    if((next != range_map.end()) && ((next->first - id) == uint64_t{1u}))
+    {
+        end = next->second;
+        range_map.erase(next);
+    }
+
+    range_map.emplace(start, end);
+}
+
+bool service_runtime::is_closed_window(uint64_t session, uint64_t id) const
+{
+    auto found = closed_range_map.find(session);
+
+    if(found == closed_range_map.end())
+    {
+        return false;
+    }
+
+    auto next = found->second.upper_bound(id);
+    return (next != found->second.begin()) && (prev(next)->second >= id);
+}
+
 double service_runtime::get_physical_width(const window_surface_t &surface) const
 {
     if(surface.auxiliary)
@@ -57,15 +103,16 @@ vec3_t service_runtime::get_surface_local_point(const window_surface_t &surface,
 {
     double horizontal = ((left / static_cast<double>(surface.width)) - 0.5) * physical_width;
     double vertical = ((static_cast<double>(surface.height) * 0.5) - top) * (physical_width / static_cast<double>(surface.width));
+    double curvature = get_effective_curvature(physical_width, surface.curvature);
 
-    if(surface.curvature == 0.0)
+    if(curvature == 0.0)
     {
         return vec3_t{horizontal, vertical, 0.0};
     }
 
-    double angle = surface.curvature * horizontal;
+    double angle = curvature * horizontal;
     double half_sine = sin(angle * 0.5);
-    return vec3_t{sin(angle) / surface.curvature, vertical, ((2.0 * half_sine) * half_sine) / surface.curvature};
+    return vec3_t{sin(angle) / curvature, vertical, ((2.0 * half_sine) * half_sine) / curvature};
 }
 
 optional<pose_t> service_runtime::resolve_pose(const window_surface_t &surface, unordered_map<uint64_t, optional<pose_t>> &pose_cache) const
@@ -218,9 +265,10 @@ optional<surface_hit_t> service_runtime::intersect(const window_surface_t &surfa
     vec3_t local_origin = inverse.transform_point(origin);
     vec3_t local_direction = inverse.rotation.rotate(direction);
     double physical_width = get_physical_width(surface);
+    double curvature = get_effective_curvature(physical_width, surface.curvature);
     array<double, 2u> distance_list{};
 
-    if((surface.curvature * physical_width) <= numeric_limits<double>::epsilon())
+    if(curvature == 0.0)
     {
         if(local_direction.z == 0.0)
         {
@@ -232,7 +280,6 @@ optional<surface_hit_t> service_runtime::intersect(const window_surface_t &surfa
     }
     else
     {
-        double curvature = surface.curvature;
         double a = curvature * ((local_direction.x * local_direction.x) + (local_direction.z * local_direction.z));
         double b = 2.0 * ((curvature * ((local_origin.x * local_direction.x) + (local_origin.z * local_direction.z))) - local_direction.z);
         double c = (curvature * ((local_origin.x * local_origin.x) + (local_origin.z * local_origin.z))) - (2.0 * local_origin.z);
@@ -259,7 +306,7 @@ optional<surface_hit_t> service_runtime::intersect(const window_surface_t &surfa
         }
 
         vec3_t point = local_origin + (local_direction * distance);
-        double horizontal = (surface.curvature == 0.0) ? point.x : (atan2(surface.curvature * point.x, 1.0 - (surface.curvature * point.z)) / surface.curvature);
+        double horizontal = (curvature == 0.0) ? point.x : (atan2(curvature * point.x, 1.0 - (curvature * point.z)) / curvature);
         double left = ((horizontal / physical_width) + 0.5) * static_cast<double>(surface.width);
         double top = ((-point.y / physical_width) * static_cast<double>(surface.width)) + (static_cast<double>(surface.height) * 0.5);
 
@@ -282,8 +329,61 @@ optional<surface_hit_t> service_runtime::intersect(const window_surface_t &surfa
     return nearest;
 }
 
+optional<surface_hit_t> service_runtime::find_pointer_hit(const u32string &hand, vec3_t origin, vec3_t direction, unordered_map<uint64_t, optional<pose_t>> &pose_cache, unordered_map<uint64_t, bool> &eligibility_cache, optional<surface_hit_t> *beam_target) const
+{
+    optional<surface_hit_t> hit;
+
+    for(auto iterator = window_list.rbegin();iterator != window_list.rend();iterator++)
+    {
+        const auto &surface = *surface_map.at(*iterator);
+
+        if(!surface.visible)
+        {
+            continue;
+        }
+
+        auto candidate = intersect(surface, origin, direction, false, pose_cache);
+
+        if(candidate && (!hit || (candidate->distance < hit->distance)))
+        {
+            hit = candidate;
+        }
+
+        if(((beam_target && !candidate) && surface.enabled) && is_eligible(surface, hand, eligibility_cache))
+        {
+            auto margin = intersect(surface, origin, direction, true, pose_cache);
+
+            if((margin && ((margin->left >= -BEAM_MARGIN_LOGICAL_PIXEL) && (margin->left <= (static_cast<double>(surface.width) + BEAM_MARGIN_LOGICAL_PIXEL)))) && ((margin->top >= -BEAM_MARGIN_LOGICAL_PIXEL) && (margin->top <= (static_cast<double>(surface.height) + BEAM_MARGIN_LOGICAL_PIXEL))))
+            {
+                if(!(*beam_target) || (margin->distance < (*beam_target)->distance))
+                {
+                    *beam_target = margin;
+                }
+            }
+        }
+    }
+
+    if(hit)
+    {
+        const auto &surface = *surface_map.at(hit->window);
+
+        if(!surface.enabled || !is_eligible(surface, hand, eligibility_cache))
+        {
+            if(beam_target)
+            {
+                *beam_target = hit;
+            }
+
+            hit.reset();
+        }
+    }
+
+    return hit;
+}
+
 void service_runtime::release_surface_pointer(uint64_t id)
 {
+    release_screen_pointer(id);
     input->cancel_pointer(id);
 
     for(auto &[hand, pointer] : pointer_map)
@@ -298,6 +398,8 @@ void service_runtime::release_surface_pointer(uint64_t id)
 
         if(captured || hovered)
         {
+            pointer.filter = {};
+            pointer.pinned = false;
             auto surface = get_surface_by_id(id);
 
             if(surface && input->is_session_live(surface->session))
@@ -323,21 +425,44 @@ void service_runtime::release_surface_pointer(uint64_t id)
     }
 }
 
-bool service_runtime::release_screen_keyboard(uint64_t id)
+bool service_runtime::release_screen_keyboard(uint64_t id, bool return_on_submit)
 {
     if((id == 0u) || (keyboard_window != id))
     {
         return true;
     }
 
-    if(!inject_screen_keyboard || !inject_screen_keyboard(keyboard_screen, {}, {}))
+    optional<bool> complete = confirm_screen_keyboard_release ? confirm_screen_keyboard_release(keyboard_screen) : optional<bool>{inject_screen_keyboard && inject_screen_keyboard(keyboard_screen, {}, {})};
+
+    if(!complete.value_or(false))
     {
         next_keyboard_release = chrono::steady_clock::now() + KEYBOARD_RELEASE_INTERVAL;
-        return false;
+        return return_on_submit && !complete.has_value();
     }
 
     keyboard_window = 0u;
     next_keyboard_release = {};
+    return true;
+}
+
+bool service_runtime::release_screen_pointer(uint64_t id)
+{
+    if((id == 0u) || (pointer_window != id))
+    {
+        return true;
+    }
+
+    bool complete = confirm_screen_pointer_release ? confirm_screen_pointer_release(pointer_screen).value_or(false) : (inject_screen_pointer && inject_screen_pointer(pointer_screen, 0.0, 0.0, "release", 0, false));
+
+    if(!complete)
+    {
+        pointer_release_pending = true;
+        return false;
+    }
+
+    pointer_window = 0u;
+    pointer_press_count = 0u;
+    pointer_release_pending = false;
     return true;
 }
 
@@ -381,7 +506,13 @@ void service_runtime::arrange_startup_surface(window_surface_t &surface, const u
         return;
     }
 
-    const auto &head = frame_map.at(HEAD_REFERENCE);
+    auto head = frame_map.at(HEAD_REFERENCE);
+
+    if((!head && tracking_suspended) && ((surface.reference == reference_type_key_t::world) && world_head_reference))
+    {
+        head = world_origin * (*world_head_reference);
+    }
+
     REQUIRE(head.has_value() && head->is_finite(), error_key_t::startup_placement_invalid);
     window_surface_t reference_surface;
     reference_surface.reference = surface.reference;
@@ -522,7 +653,7 @@ json service_runtime::present(uint64_t session, const json &request)
 
     for(const auto &description : description_list)
     {
-        REQUIRE(description.is_object(), error_key_t::object_required);
+        REQUIRE(description.is_object(), error_key_t::object_required, string(get_request_key(request_key_t::window_list)));
         uint64_t local_id = read_unsigned(description.at(get_common_key(common_key_t::window)), get_common_key(common_key_t::window));
         REQUIRE(surface_id_set.insert(local_id).second, error_key_t::duplicate_property);
         auto next = make_shared<window_surface_t>();
@@ -540,12 +671,12 @@ json service_runtime::present(uint64_t session, const json &request)
         bool created = next->id == 0u;
         bool visual_changed = created;
         optional<reference_type_key_t> reference = next->reference;
-        REQUIRE(!created || description.contains(get_request_key(request_key_t::metadata)), error_key_t::object_required);
+        REQUIRE(!created || description.contains(get_request_key(request_key_t::metadata)), error_key_t::object_required, string(get_request_key(request_key_t::metadata)));
 
         if(description.contains(get_request_key(request_key_t::metadata)))
         {
             const auto &metadata = description.at(get_request_key(request_key_t::metadata));
-            REQUIRE(metadata.is_object(), error_key_t::object_required);
+            REQUIRE(metadata.is_object(), error_key_t::object_required, string(get_request_key(request_key_t::metadata)));
 
             for(common_key_t key : {common_key_t::width, common_key_t::height, common_key_t::physical_scale})
             {
@@ -885,12 +1016,12 @@ json service_runtime::dispatch(uint64_t session, const json &request, process_id
             if(found != client->second.end())
             {
                 close_surface(found->second);
-                closed_id_map[session].insert(local_id);
+                record_closed_window(session, local_id);
                 return nullptr;
             }
         }
 
-        REQUIRE((client != session_map.end()) && closed_id_map[session].contains(local_id), error_key_t::unknown_object);
+        REQUIRE(is_closed_window(session, local_id), error_key_t::unknown_object);
         return nullptr;
     }
 
@@ -956,7 +1087,7 @@ json service_runtime::dispatch(uint64_t session, const json &request, process_id
 
         if(request.value(get_common_key(common_key_t::action), string{}) == "release")
         {
-            return (keyboard_screen != screen_id) || release_screen_keyboard(id);
+            return (keyboard_screen != screen_id) || release_screen_keyboard(id, true);
         }
 
         REQUIRE((id != 0u) && (id == get_current_window_id()), error_key_t::control_focus_failed);
@@ -1039,9 +1170,67 @@ json service_runtime::dispatch(uint64_t session, const json &request, process_id
         auto name = action.get_ref<const string &>();
         REQUIRE(((name == "move") || (name == "down")) || ((name == "up") || (name == "scroll")), error_key_t::unknown_protocol_operation);
         const auto &step_value = request.value(get_common_key(common_key_t::steps), json(int64_t{}));
-        REQUIRE(step_value.is_number_integer(), error_key_t::number_required);
+        REQUIRE(step_value.is_number_integer() && (!step_value.is_number_unsigned() || (step_value.get<uint64_t>() <= static_cast<uint64_t>(numeric_limits<int64_t>::max()))), error_key_t::number_required, string(get_common_key(common_key_t::steps)));
         int64_t steps = step_value.get<int64_t>();
         bool horizontal_scroll = request.value(get_common_key(common_key_t::horizontal), false);
+
+        if(pointer_release_pending && !release_screen_pointer(pointer_window))
+        {
+            return false;
+        }
+
+        bool owns_pointer = (pointer_window == id) && (pointer_screen == screen_id);
+
+        if(name == "up")
+        {
+            if(!owns_pointer)
+            {
+                return true;
+            }
+
+            pointer_press_count--;
+
+            if(pointer_press_count != 0u)
+            {
+                return true;
+            }
+
+            if(inject_screen_pointer(screen_id, horizontal, vertical, name, steps, horizontal_scroll))
+            {
+                if(confirm_screen_pointer_release)
+                {
+                    pointer_release_pending = true;
+                }
+                else
+                {
+                    pointer_window = 0u;
+                }
+
+                return true;
+            }
+
+            return release_screen_pointer(id);
+        }
+
+        if(name == "down")
+        {
+            if(owns_pointer)
+            {
+                pointer_press_count++;
+                return true;
+            }
+
+            if(!release_screen_pointer(pointer_window) || !inject_screen_pointer(screen_id, horizontal, vertical, name, steps, horizontal_scroll))
+            {
+                return false;
+            }
+
+            pointer_window = id;
+            pointer_screen = screen_id;
+            pointer_press_count = 1u;
+            return true;
+        }
+
         return inject_screen_pointer(screen_id, horizontal, vertical, name, steps, horizontal_scroll);
     }
 
@@ -1055,10 +1244,17 @@ json service_runtime::dispatch(uint64_t session, const json &request, process_id
         uint64_t id = read_unsigned(request.at(get_common_key(common_key_t::provider_id)), get_common_key(common_key_t::provider_id));
         auto make_default = request.find(get_request_key(request_key_t::default_provider));
         REQUIRE((make_default == request.end()) || make_default->is_boolean(), error_key_t::input_provider_configuration_invalid, string{});
+        bool select_default = (operation == operation_key_t::input_provider_select) && request.value(get_request_key(request_key_t::default_provider), false);
+
+        if(select_default)
+        {
+            provider.verify_default_provider(id);
+        }
+
         bool started = (operation == operation_key_t::input_provider_start) ? provider.start_provider(id) : provider.select_session_provider(session, id);
         REQUIRE(started, error_key_t::input_provider_start_failed, to_string(id));
 
-        if((operation == operation_key_t::input_provider_select) && request.value(get_request_key(request_key_t::default_provider), false))
+        if(select_default)
         {
             provider.set_default_provider(id);
         }
@@ -1261,10 +1457,13 @@ void service_runtime::update_head_pose(const optional<pose_t> &value)
 void service_runtime::suspend_tracking()
 {
     tracking_suspended = true;
+    frame_map.at(HEAD_REFERENCE).reset();
+    release_screen_pointer(pointer_window);
     hidden_tracking_next_map.clear();
 
     for(const auto &hand : {LEFT_REFERENCE, RIGHT_REFERENCE})
     {
+        frame_map.at(hand).reset();
         handle_pointer_lost(hand);
         update_global_pointer(hand, {});
     }
@@ -1319,6 +1518,12 @@ void service_runtime::execute(uint64_t session, const json &request, function<vo
             return;
         }
 
+        if((operation == operation_key_t::clipboard_get) && read_clipboard_async)
+        {
+            read_clipboard_async(respond);
+            return;
+        }
+
         auto value = dispatch(session, request, process, operation);
         response = json{{get_response_key(response_key_t::ok), true}, {get_response_key(response_key_t::value), move(value)}};
     }
@@ -1354,19 +1559,19 @@ void service_runtime::disconnect(uint64_t session)
 
     tracking_message_cache.erase(session);
     hidden_tracking_next_map.erase(session);
-    closed_id_map.erase(session);
-    provider.disconnect(session);
+    closed_range_map.erase(session);
 }
 
 void service_runtime::shutdown()
 {
+    release_screen_pointer(pointer_window);
     release_screen_keyboard(keyboard_window);
     input->shutdown();
     provider.shutdown();
     surface_map.clear();
     window_list.clear();
     session_map.clear();
-    closed_id_map.clear();
+    closed_range_map.clear();
     tracking_message_cache.clear();
     hidden_tracking_next_map.clear();
 
@@ -1695,46 +1900,7 @@ void service_runtime::update_pointer(const u32string &hand, vec3_t origin, vec3_
 
     if(!pointer.capture)
     {
-        for(auto it = window_list.rbegin();it != window_list.rend();it++)
-        {
-            auto surface = surface_map.at(*it);
-
-            if(!surface->visible)
-            {
-                continue;
-            }
-
-            auto candidate = intersect(*surface, origin, direction, false, pose_cache);
-
-            if(candidate && (!hit || (candidate->distance < hit->distance)))
-            {
-                hit = candidate;
-            }
-
-            if((!candidate && surface->enabled) && is_eligible(*surface, hand, eligibility_cache))
-            {
-                auto margin = intersect(*surface, origin, direction, true, pose_cache);
-
-                if((margin && ((margin->left >= -BEAM_MARGIN_LOGICAL_PIXEL) && (margin->left <= (static_cast<double>(surface->width) + BEAM_MARGIN_LOGICAL_PIXEL)))) && ((margin->top >= -BEAM_MARGIN_LOGICAL_PIXEL) && (margin->top <= (static_cast<double>(surface->height) + BEAM_MARGIN_LOGICAL_PIXEL))))
-                {
-                    if(!beam_target || (margin->distance < beam_target->distance))
-                    {
-                        beam_target = margin;
-                    }
-                }
-            }
-        }
-
-        if(hit)
-        {
-            const auto &surface = *surface_map.at(hit->window);
-
-            if(!surface.enabled || !is_eligible(surface, hand, eligibility_cache))
-            {
-                beam_target = hit;
-                hit.reset();
-            }
-        }
+        hit = find_pointer_hit(hand, origin, direction, pose_cache, eligibility_cache, &beam_target);
     }
 
     bool changed_target = previous && (!hit || (hit->window != previous->window));
@@ -1882,31 +2048,20 @@ void service_runtime::update_pointer(const u32string &hand, vec3_t origin, vec3_
 bool service_runtime::is_pointer_interacting(const u32string &hand, vec3_t origin, vec3_t direction) const
 {
     const auto &pointer = pointer_map.at(hand);
+    unordered_map<uint64_t, bool> eligibility_cache;
 
     if(pointer.capture)
     {
         auto surface = get_surface_by_id(pointer.capture->window);
 
-        if((surface && surface->visible) && (surface->enabled && get_world_pose(*surface)))
+        if(((surface && surface->visible) && surface->enabled) && (is_eligible(*surface, hand, eligibility_cache) && get_world_pose(*surface)))
         {
             return true;
         }
     }
 
     unordered_map<uint64_t, optional<pose_t>> pose_cache;
-    unordered_map<uint64_t, bool> eligibility_cache;
-
-    for(auto id : window_list)
-    {
-        const auto &surface = *surface_map.at(id);
-
-        if((surface.visible && is_eligible(surface, hand, eligibility_cache)) && intersect(surface, origin, direction, false, pose_cache))
-        {
-            return true;
-        }
-    }
-
-    return false;
+    return find_pointer_hit(hand, origin, direction, pose_cache, eligibility_cache, nullptr).has_value();
 }
 
 uint64_t service_runtime::get_current_window_id() const
@@ -1922,6 +2077,11 @@ bool service_runtime::is_physical_mode() const
 void service_runtime::update_input()
 {
     input->update();
+
+    if(pointer_release_pending)
+    {
+        release_screen_pointer(pointer_window);
+    }
 
     if((next_keyboard_release != chrono::steady_clock::time_point{}) && (chrono::steady_clock::now() >= next_keyboard_release))
     {

@@ -12,7 +12,8 @@ int32_t main()
 {
     try
     {
-        process_instance instance(U"easyvrui_japanese");
+        auto user_directory = get_user_data_directory(U"japanese");
+        process_instance instance(user_directory);
 
         if(!instance.get_acquired())
         {
@@ -20,7 +21,7 @@ int32_t main()
         }
 
         easyvrui::set_application_name(U"easyvrui_japanese");
-        japanese_ime ime(get_resource_directory(U"rime/japanese"), get_user_data_directory(U"japanese"), candidate_window_configuration_t{});
+        japanese_ime ime(get_resource_directory(U"rime/japanese"), user_directory, candidate_window_configuration_t{});
         ime.register_provider(easyvrui::input_role_t::ime, false, U"EasyVRUI日本語", U"ja");
         ime.run();
         return 0;

@@ -13,6 +13,7 @@ struct design_export_option_t
     bool create_user_file = true;
     bool create_project = false;
     std::filesystem::path sdk_directory;
+    std::u32string application_id;
 };
 
 struct design_export_result_t

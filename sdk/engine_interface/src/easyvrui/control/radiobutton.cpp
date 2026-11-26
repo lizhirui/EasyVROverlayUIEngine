@@ -1,12 +1,15 @@
 #include "radiobutton.h"
 #include "container_control.h"
 #include "common/keyboard_key.h"
+#include "core/ui_runtime.h"
 #include "render/render_context.h"
 #include "render/render_style.h"
 #include <algorithm>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace easyvrui
 {
@@ -44,27 +47,48 @@ namespace easyvrui
     {
         auto retained_owner = get_retained_owner();
         auto previous = checked;
+        auto &runtime = get_runtime();
+        vector<pair<uint64_t, uint64_t>> changed_peer_list;
+        auto owner_container = dynamic_cast<container_control *>(get_parent());
 
-        if(next)
+        if(next && owner_container)
         {
-            if(auto owner_container = dynamic_cast<container_control *>(get_parent()))
+            const auto &control_list = owner_container->get_control_list().get_item_list();
+            changed_peer_list.reserve(control_list.size());
+
+            for(auto child : control_list)
             {
-                auto control_list = owner_container->get_control_list().get_item_list();
-
-                for(auto child : control_list)
+                if(auto peer = dynamic_cast<radiobutton *>(child); ((peer != nullptr) && (peer != this)) && peer->checked)
                 {
-                    auto peer = dynamic_cast<radiobutton *>(child);
-
-                    if(((peer != nullptr) && (peer != this)) && peer->get_checked())
-                    {
-                        peer->set_checked(false);
-                    }
+                    peer->checked = false;
+                    peer->checked_generation++;
+                    changed_peer_list.emplace_back(runtime.get_id(*peer), peer->checked_generation);
                 }
             }
         }
 
-        checked = next;
-        notify_property_changed(U"checked", previous, checked, &on_checked_changed);
+        if(checked != next)
+        {
+            checked = next;
+            checked_generation++;
+        }
+
+        uint64_t generation = checked_generation;
+
+        for(const auto &[id, peer_generation] : changed_peer_list)
+        {
+            auto peer = dynamic_pointer_cast<radiobutton>(runtime.get_widget(id));
+
+            if((peer && !runtime.is_disposed(*peer)) && (peer->checked_generation == peer_generation))
+            {
+                peer->notify_property_changed(U"checked", true, false, &peer->on_checked_changed);
+            }
+        }
+
+        if(!runtime.is_disposed(*this) && (checked_generation == generation))
+        {
+            notify_property_changed(U"checked", previous, checked, &on_checked_changed);
+        }
     }
 
     void radiobutton::process_input(control_input_event_args_t &event)

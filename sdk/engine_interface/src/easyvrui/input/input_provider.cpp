@@ -69,7 +69,8 @@ namespace easyvrui
 
     bool input_provider::get_connected() const
     {
-        return (get_current_provider() == this) && ui_runtime::get_current().get_connection().get_connected();
+        const auto &connection = ui_runtime::get_current().get_connection();
+        return ((registered && (get_current_provider() == this)) && connection.get_connected()) && (connection.get_session_id() == registered_session_id);
     }
 
     uint64_t input_provider::get_session_id() const
@@ -90,7 +91,7 @@ namespace easyvrui
     void input_provider::register_provider(input_role_t selected_role, bool default_provider, const u32string &name, const u32string &language)
     {
         REQUIRE((selected_role == input_role_t::layout) || (selected_role == input_role_t::ime), error_key_t::invalid_input_provider_role);
-        REQUIRE((!registered && !registering) && (get_current_provider() == nullptr), error_key_t::invalid_input_provider_role);
+        REQUIRE(((!registered && !registering) && (get_current_provider() == nullptr)) && (input_task_count == 0u), error_key_t::invalid_input_provider_role);
 
         if((!name.empty()) && ui_runtime::get_current().get_session_name().empty())
         {
@@ -116,8 +117,13 @@ namespace easyvrui
                 {
                     registering = false;
                     registered = false;
-                    get_current_provider() = nullptr;
-                    ui_runtime::get_current().complete_provider_registration(false);
+
+                    if(get_current_provider() == this)
+                    {
+                        get_current_provider() = nullptr;
+                        ui_runtime::get_current().complete_provider_registration(false);
+                    }
+
                     return;
                 }
 
@@ -139,6 +145,7 @@ namespace easyvrui
                         {
                             registering = false;
                             registered = success;
+                            registered_session_id = success ? ui_runtime::get_current().get_connection().get_session_id() : uint64_t{};
 
                             if(!registered)
                             {
@@ -416,15 +423,25 @@ namespace easyvrui
 
     void input_provider::run()
     {
+        run_with_signal({});
+    }
+
+    void input_provider::run_with_signal(const std::function<void()> &process_signal)
+    {
         weak_ptr<uint8_t> owner = lifetime;
 
         if(!registered && !registering)
         {
-            register_provider(input_role_t::ime);
+            register_provider(role);
         }
 
         while(!owner.expired() && (registered || registering))
         {
+            if(process_signal)
+            {
+                process_signal();
+            }
+
             auto &runtime = ui_runtime::get_current();
             runtime.pump_message_list();
             runtime.tick(0.0);

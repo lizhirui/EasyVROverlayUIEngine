@@ -30,22 +30,24 @@ using namespace std;
 
 const json &drawing_reader::get_field(const json &value, string_view field)
 {
-    REQUIRE(value.is_object(), error_key_t::object_required);
+    REQUIRE(value.is_object(), error_key_t::object_required, string(field));
     auto entry = value.find(field);
-    REQUIRE(entry != value.end(), error_key_t::invalid_frame_length);
+    REQUIRE(entry != value.end(), error_key_t::drawing_field_required, string(field));
     return *entry;
 }
 
-const string &drawing_reader::read_text(const json &value)
+const string &drawing_reader::read_text(const json &value, string_view field)
 {
-    REQUIRE(value.is_string(), error_key_t::invalid_frame_length);
-    return value.get_ref<const string &>();
+    const auto &entry = get_field(value, field);
+    REQUIRE(entry.is_string(), error_key_t::string_required, string(field));
+    return entry.get_ref<const string &>();
 }
 
-bool drawing_reader::read_boolean(const json &value)
+bool drawing_reader::read_boolean(const json &value, string_view field)
 {
-    REQUIRE(value.is_boolean(), error_key_t::invalid_frame_length);
-    return value.get<bool>();
+    const auto &entry = get_field(value, field);
+    REQUIRE(entry.is_boolean(), error_key_t::drawing_boolean_required, string(field));
+    return entry.get<bool>();
 }
 
 double drawing_reader::read_coordinate(const json &value, string_view field)
@@ -63,7 +65,7 @@ double drawing_reader::read_radius(const json &value, string_view field)
 double drawing_reader::read_thickness(const json &value)
 {
     double thickness = read_coordinate(value, "thickness");
-    REQUIRE(thickness > 0.0, error_key_t::finite_number_required);
+    REQUIRE(thickness > 0.0, error_key_t::drawing_thickness_invalid);
     return thickness;
 }
 
@@ -92,12 +94,12 @@ drawing_ellipse_t drawing_reader::read_ellipse(const json &value)
 font_t drawing_reader::read_font(const json &value)
 {
     font_t font;
-    font.family = convert_str_to_u32str(read_text(get_field(value, "family")));
+    font.family = convert_str_to_u32str(read_text(value, "family"));
     font.size = read_unsigned(get_field(value, "size"), "font.size");
-    font.bold = read_boolean(get_field(value, "bold"));
-    font.italic = read_boolean(get_field(value, "italic"));
-    font.underline = value.contains("underline") && read_boolean(get_field(value, "underline"));
-    font.strikethrough = value.contains("strikethrough") && read_boolean(get_field(value, "strikethrough"));
+    font.bold = read_boolean(value, "bold");
+    font.italic = read_boolean(value, "italic");
+    font.underline = value.contains("underline") && read_boolean(value, "underline");
+    font.strikethrough = value.contains("strikethrough") && read_boolean(value, "strikethrough");
     REQUIRE(!font.family.empty() && (font.family.find(U'\0') == u32string::npos), error_key_t::font_family_invalid);
     REQUIRE(font.size > 0u, error_key_t::font_size_invalid);
     return font;
@@ -112,7 +114,7 @@ vector<rich_text_t> drawing_reader::read_rich_text_list(const json &value)
     for(const auto &entry : value)
     {
         rich_text_t run;
-        run.text = convert_str_to_u32str(read_text(get_field(entry, "text")));
+        run.text = convert_str_to_u32str(read_text(entry, "text"));
 
         if(entry.contains("foreground_color"))
         {
@@ -131,7 +133,7 @@ vector<rich_text_t> drawing_reader::read_rich_text_list(const json &value)
             auto read_flag = [&face](string_view name) -> optional<bool>
             {
                 auto found = face.find(name);
-                return (found == face.end()) ? optional<bool>{} : optional<bool>{read_boolean(*found)};
+                return (found == face.end()) ? optional<bool>{} : optional<bool>{read_boolean(face, name)};
             };
 
             run.font.bold = read_flag("bold");
@@ -141,7 +143,7 @@ vector<rich_text_t> drawing_reader::read_rich_text_list(const json &value)
 
             if(face.contains("family"))
             {
-                auto family = convert_str_to_u32str(read_text(get_field(face, "family")));
+                auto family = convert_str_to_u32str(read_text(face, "family"));
                 REQUIRE(!family.empty() && (family.find(U'\0') == u32string::npos), error_key_t::font_family_invalid);
                 run.font.family = move(family);
             }
@@ -163,7 +165,7 @@ vector<rich_text_t> drawing_reader::read_rich_text_list(const json &value)
 drawing_path_t drawing_reader::read_path(const json &value)
 {
     drawing_path_t path;
-    auto fill_rule = magic_enum::enum_cast<drawing_path_t::fill_rule_t>(read_text(get_field(value, "fill_rule")));
+    auto fill_rule = magic_enum::enum_cast<drawing_path_t::fill_rule_t>(read_text(value, "fill_rule"));
     REQUIRE(fill_rule.has_value(), error_key_t::invalid_drawing_path);
     path.fill_rule = *fill_rule;
     const auto &segment_list = get_field(value, "segment_list");
@@ -173,7 +175,7 @@ drawing_path_t drawing_reader::read_path(const json &value)
 
     for(const auto &segment_value : segment_list)
     {
-        auto type = magic_enum::enum_cast<drawing_path_t::operation_t>(read_text(get_field(segment_value, "type")));
+        auto type = magic_enum::enum_cast<drawing_path_t::operation_t>(read_text(segment_value, "type"));
         drawing_path_t::segment_t segment;
         REQUIRE((type == drawing_path_t::operation_t::move) || figure_open, error_key_t::invalid_drawing_path);
 
@@ -197,8 +199,8 @@ drawing_path_t drawing_reader::read_path(const json &value)
         {
             segment.operation = drawing_path_t::operation_t::arc;
             segment.value_list = {read_coordinate(segment_value, "x"), read_coordinate(segment_value, "y"), read_radius(segment_value, "radius_x"), read_radius(segment_value, "radius_y"), read_coordinate(segment_value, "rotation")};
-            segment.clockwise = read_boolean(get_field(segment_value, "clockwise"));
-            segment.large_arc = read_boolean(get_field(segment_value, "large_arc"));
+            segment.clockwise = read_boolean(segment_value, "clockwise");
+            segment.large_arc = read_boolean(segment_value, "large_arc");
         }
         else if(type == drawing_path_t::operation_t::close)
         {
@@ -225,7 +227,8 @@ drawing_command_list drawing_reader::decode(const json &command_list)
 
     for(const auto &value : command_list)
     {
-        auto type = magic_enum::enum_cast<command_type_t>(read_text(get_field(value, "type")));
+        const auto &command = read_text(value, "type");
+        auto type = magic_enum::enum_cast<command_type_t>(command);
 
         if(type == command_type_t::fill_rectangle)
         {
@@ -241,14 +244,15 @@ drawing_command_list drawing_reader::decode(const json &command_list)
         }
         else if(type == command_type_t::draw_text)
         {
-            result.push_back(make_unique<draw_text_command>(read_rectangle(get_field(value, "rectangle")), convert_str_to_u32str(read_text(get_field(value, "text"))), read_font(get_field(value, "font")), read_color(value), read_boolean(get_field(value, "center"))));
+            result.push_back(make_unique<draw_text_command>(read_rectangle(get_field(value, "rectangle")), convert_str_to_u32str(read_text(value, "text")), read_font(get_field(value, "font")), read_color(value), read_boolean(value, "center")));
         }
         else if(type == command_type_t::draw_rich_text)
         {
-            auto horizontal = magic_enum::enum_cast<horizontal_alignment_t>(read_text(get_field(value, "horizontal_alignment")));
-            auto vertical = magic_enum::enum_cast<vertical_alignment_t>(read_text(get_field(value, "vertical_alignment")));
-            REQUIRE(horizontal && vertical, error_key_t::invalid_frame_length);
-            result.push_back(make_unique<draw_rich_text_command>(read_rectangle(get_field(value, "rectangle")), read_font(get_field(value, "font")), read_color(value, "foreground_color"), read_boolean(get_field(value, "multiline")), *horizontal, *vertical, read_rich_text_list(get_field(value, "rich_text_list"))));
+            auto horizontal = magic_enum::enum_cast<horizontal_alignment_t>(read_text(value, "horizontal_alignment"));
+            auto vertical = magic_enum::enum_cast<vertical_alignment_t>(read_text(value, "vertical_alignment"));
+            REQUIRE(horizontal.has_value(), error_key_t::drawing_alignment_invalid, "horizontal_alignment");
+            REQUIRE(vertical.has_value(), error_key_t::drawing_alignment_invalid, "vertical_alignment");
+            result.push_back(make_unique<draw_rich_text_command>(read_rectangle(get_field(value, "rectangle")), read_font(get_field(value, "font")), read_color(value, "foreground_color"), read_boolean(value, "multiline"), *horizontal, *vertical, read_rich_text_list(get_field(value, "rich_text_list"))));
         }
         else if(type == command_type_t::push_clip)
         {
@@ -257,7 +261,7 @@ drawing_command_list drawing_reader::decode(const json &command_list)
         }
         else if(type == command_type_t::pop_clip)
         {
-            REQUIRE(clip_count > 0u, error_key_t::invalid_frame_length);
+            REQUIRE(clip_count > 0u, error_key_t::drawing_clip_stack_invalid);
             result.push_back(make_unique<pop_clip_command>());
             clip_count--;
         }
@@ -288,7 +292,7 @@ drawing_command_list drawing_reader::decode(const json &command_list)
             size_t row_byte_count = static_cast<size_t>(width) * PIXEL_BYTE_COUNT;
             REQUIRE(height <= static_cast<uint64_t>(numeric_limits<size_t>::max() / row_byte_count), error_key_t::texture_address_range);
             size_t expected_byte_count = row_byte_count * static_cast<size_t>(height);
-            const auto &pixel_text = read_text(get_field(value, "pixel_data"));
+            const auto &pixel_text = read_text(value, "pixel_data");
             REQUIRE(pixel_text.size() == get_base64_encoded_size(expected_byte_count), error_key_t::invalid_texture_pixel_count);
             auto pixel_data = decode_base64(pixel_text);
             REQUIRE(pixel_data.size() == expected_byte_count, error_key_t::invalid_texture_pixel_count);
@@ -300,7 +304,7 @@ drawing_command_list drawing_reader::decode(const json &command_list)
         {
             auto rectangle = read_rectangle(get_field(value, "rectangle"));
             uint64_t screen_id = read_unsigned(get_field(value, "screen_id"), "screen_id");
-            bool accept_pointer = value.contains("accept_pointer") && read_boolean(get_field(value, "accept_pointer"));
+            bool accept_pointer = value.contains("accept_pointer") && read_boolean(value, "accept_pointer");
             result.push_back(make_unique<draw_screen_command>(rectangle, screen_id, accept_pointer));
         }
         else if(type == command_type_t::fill_path)
@@ -313,10 +317,10 @@ drawing_command_list drawing_reader::decode(const json &command_list)
         }
         else
         {
-            fail(error_key_t::invalid_frame_length);
+            fail(error_key_t::drawing_command_invalid, command);
         }
     }
 
-    REQUIRE(clip_count == 0u, error_key_t::invalid_frame_length);
+    REQUIRE(clip_count == 0u, error_key_t::drawing_clip_stack_invalid);
     return result;
 }

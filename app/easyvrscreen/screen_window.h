@@ -10,6 +10,8 @@
 class screen_window : public screen_window_ui
 {
     private:
+        bool curvature_adjusting = false;
+        bool applying_layout_curvature = false;
         static constexpr std::chrono::seconds CAPTURE_RETRY_DELAY{2};
         uint64_t display_width = 0u;
         uint64_t display_height = 0u;
@@ -23,6 +25,7 @@ class screen_window : public screen_window_ui
         std::function<void(screen_window &)> refresh_rate;
 
         explicit screen_window(const std::u32string &name);
+        void set_layout_curvature(double value);
         easyvrui::screen &get_screen_control() const;
         uint64_t get_display_width() const;
         uint64_t get_display_height() const;

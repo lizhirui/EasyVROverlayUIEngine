@@ -11,6 +11,7 @@ using std::shared_ptr;
 using std::unique_ptr;
 using std::vector;
 struct screen_info_t;
+class screen_helper_client;
 
 struct gpu_surface_t
 {
@@ -70,6 +71,7 @@ class graphics_renderer
         vector<uint8_t> read_back(const gpu_surface_t &surface);
         vector<screen_state_t> take_screen_state_list();
         vector<screen_info_t> get_screen_list() const;
+        shared_ptr<screen_helper_client> get_screen_helper() const;
         bool get_screen_helper_active() const;
         bool send_screen_pointer(uint64_t screen_id, double horizontal, double vertical, std::string_view action, int64_t steps, bool horizontal_scroll);
         bool send_screen_keyboard(uint64_t screen_id, const desktop_keyboard_command_t &command, std::string_view value);

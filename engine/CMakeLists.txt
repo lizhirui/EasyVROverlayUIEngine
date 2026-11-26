@@ -56,7 +56,7 @@ target_include_directories(easyvrui_openvr PUBLIC third_party/openvr PRIVATE thi
 target_compile_definitions(easyvrui_openvr PUBLIC OPENVR_BUILD_STATIC PRIVATE VR_API_PUBLIC VRCORE_NO_PLATFORM WIN32 WIN64 _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING _SILENCE_CXX20_CODECVT_FACETS_DEPRECATION_WARNING)
 target_compile_options(easyvrui_openvr PRIVATE /W3 /utf-8 /EHsc)
 
-add_library(easyvrui_steamvr STATIC src/driver/steamvr/openvr_runtime.cpp src/driver/steamvr/steamvr_input.cpp src/driver/steamvr/overlay_manager.cpp src/driver/steamvr/check_vr.cpp src/driver/steamvr/vr_screenshot.cpp)
+add_library(easyvrui_steamvr STATIC src/driver/steamvr/openvr_runtime.cpp src/driver/steamvr/steamvr_input.cpp src/driver/steamvr/overlay_manager.cpp src/driver/steamvr/check_vr.cpp src/driver/steamvr/vr_screenshot.cpp src/driver/steamvr/screenshot_toast.cpp)
 target_link_libraries(easyvrui_steamvr PUBLIC easyvrui_graphics easyvrui_process easyvrui_openvr)
 target_compile_options(easyvrui_steamvr PRIVATE /W4 /permissive- /utf-8 /EHsc)
 

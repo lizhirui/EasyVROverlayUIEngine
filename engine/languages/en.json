@@ -1,5 +1,7 @@
 {
     "screenshot_capture_failed": "Unable to capture the VR compositor image",
+    "screenshot_global_copied": "Global screenshot copied to clipboard",
+    "screenshot_window_copied": "Window screenshot copied to clipboard",
     "screenshot_capture_timeout": "VR screenshot readback timed out",
     "clipboard_image_failed": "Unable to write the screenshot to the clipboard",
     "unknown": "Unknown error",

@@ -18,6 +18,7 @@
 #include "driver/clipboard/clipboard.h"
 #include "driver/clipboard/clipboard_image_writer.h"
 #include "driver/steamvr/vr_screenshot.h"
+#include "driver/steamvr/screenshot_toast.h"
 #include "driver/graphics/graphics_renderer.h"
 #include "driver/graphics/desktop_pointer_input.h"
 #include "driver/keyboard/desktop_keyboard_input.h"
@@ -363,6 +364,7 @@ void engine_host::connect_steamvr()
         auto &renderer = next_graphics ? (*next_graphics) : (*graphics);
         auto next_overlay = make_unique<overlay_manager>(*next_vr, *next_input, renderer);
         auto next_screenshot = make_unique<vr_screenshot>(renderer);
+        auto next_toast = make_unique<screenshot_toast>(*next_vr->get_system(), *next_vr->get_overlay(), renderer, get_preferred_language());
 
         if(!process->is_alive())
         {
@@ -381,6 +383,7 @@ void engine_host::connect_steamvr()
         input = move(next_input);
         overlay_manager_instance = move(next_overlay);
         screenshot = move(next_screenshot);
+        screenshot_toast_instance = move(next_toast);
         quitting_steamvr_server.reset();
     }
     catch(const exception &)
@@ -391,8 +394,17 @@ void engine_host::connect_steamvr()
 
 void engine_host::disconnect_steamvr()
 {
-    screenshot_requested = false;
+    screenshot_requested = screenshot_target_t::none;
+    clipboard_screenshot_target = screenshot_target_t::none;
+    copied_screenshot_target = screenshot_target_t::none;
+    screenshot_wait_frame_count = 0u;
     screenshot.reset();
+
+    if(screenshot_toast_instance)
+    {
+        screenshot_toast_instance->abandon_handle();
+        screenshot_toast_instance.reset();
+    }
 
     if(screenshot_clipboard)
     {
@@ -475,7 +487,7 @@ bool engine_host::handle_steamvr_frame()
             discard_missing_window_list();
         }
 
-        handle_screenshot();
+        handle_screenshot(frame_ready);
     }
     catch(const engine_error &error)
     {
@@ -565,31 +577,109 @@ void engine_host::publish_screen_state()
     }
 }
 
-void engine_host::handle_screenshot()
+void engine_host::request_screenshot_capture(bool frame_ready)
 {
-    if(!screenshot || !screenshot_clipboard)
+    if(frame_ready && (screenshot_wait_frame_count > 0u))
+    {
+        screenshot_wait_frame_count--;
+    }
+
+    if(screenshot_requested == screenshot_target_t::global)
+    {
+        if(screenshot_toast_instance->hide_toast() || screenshot_toast_instance->get_visible())
+        {
+            // Frame sync occurs at the start of a frame. Wait through one complete hidden frame.
+            screenshot_wait_frame_count = SCREENSHOT_HIDE_FRAME_COUNT;
+        }
+
+        if(screenshot_wait_frame_count == 0u)
+        {
+            screenshot_requested = screenshot_target_t::none;
+            screenshot->request_capture();
+        }
+    }
+    else if(screenshot_requested == screenshot_target_t::window)
+    {
+        screenshot_requested = screenshot_target_t::none;
+        {
+            lock_guard lock(runtime_mutex);
+            auto window = runtime->get_surface_by_id(screenshot_window_id);
+
+            if(!window || ((!window->visible || !window->enabled) || window->auxiliary))
+            {
+                return;
+            }
+        }
+
+        screenshot->request_window_capture(graphics->get_rendered_texture(screenshot_window_id));
+    }
+}
+
+void engine_host::handle_screenshot(bool frame_ready)
+{
+    if((!screenshot || !screenshot_clipboard) || !screenshot_toast_instance)
     {
         return;
     }
 
+    auto now = chrono::steady_clock::now();
+
     try
     {
-        if(exchange(screenshot_requested, false))
+        request_screenshot_capture(frame_ready);
+
+        if(auto image = screenshot->update(now))
         {
-            screenshot->request_capture();
+            screenshot_clipboard->submit_image(*image, now);
+            clipboard_screenshot_target = image->target;
         }
 
-        if(auto image = screenshot->update())
+        if(screenshot_clipboard->update(now))
         {
-            screenshot_clipboard->submit_image(*image);
+            copied_screenshot_target = exchange(clipboard_screenshot_target, screenshot_target_t::none);
+            screenshot_toast_next_attempt = {};
+            screenshot_toast_retry_deadline = {};
         }
-
-        screenshot_clipboard->update();
     }
     catch(...)
     {
+        screenshot_requested = screenshot_target_t::none;
+        clipboard_screenshot_target = screenshot_target_t::none;
         screenshot->cancel_capture();
         screenshot_clipboard->cancel_image();
+        report_server_diagnostic(current_exception());
+    }
+
+    try
+    {
+        if(((copied_screenshot_target != screenshot_target_t::none) && (screenshot_requested != screenshot_target_t::global)) && !screenshot->get_global_capture_pending())
+        {
+            auto toast_now = chrono::steady_clock::now();
+
+            if(screenshot_toast_retry_deadline == chrono::steady_clock::time_point{})
+            {
+                screenshot_toast_retry_deadline = toast_now + SCREENSHOT_TOAST_RETRY_DURATION;
+            }
+
+            if(toast_now >= screenshot_toast_retry_deadline)
+            {
+                copied_screenshot_target = screenshot_target_t::none;
+            }
+            else if(toast_now >= screenshot_toast_next_attempt)
+            {
+                screenshot_toast_next_attempt = toast_now + SCREENSHOT_TOAST_RETRY_INTERVAL;
+                screenshot_toast_instance->show_toast(copied_screenshot_target, toast_now);
+                copied_screenshot_target = screenshot_target_t::none;
+            }
+        }
+
+        if(screenshot_toast_instance->update())
+        {
+            screenshot_wait_frame_count = SCREENSHOT_HIDE_FRAME_COUNT;
+        }
+    }
+    catch(...)
+    {
         report_server_diagnostic(current_exception());
     }
 }
@@ -645,7 +735,8 @@ void engine_host::shutdown()
         server->close();
     }
 
-    screenshot_requested = false;
+    screenshot_requested = screenshot_target_t::none;
+    screenshot_toast_instance.reset();
     screenshot_clipboard.reset();
     screenshot.reset();
     physical_keyboard.reset();
@@ -727,9 +818,10 @@ bool engine_host::initialize(bool persist_configuration)
             runtime->switch_language();
         };
 
-        physical_keyboard->on_screenshot_requested = [this]()
+        physical_keyboard->on_screenshot_requested = [this](screenshot_target_t target)
         {
-            screenshot_requested = true;
+            screenshot_requested = target;
+            screenshot_window_id = runtime->get_current_window_id();
         };
     }
     catch(...)
@@ -839,7 +931,7 @@ int32_t engine_host::run(bool persist_configuration)
 
             if(!vr)
             {
-                screenshot_requested = false;
+                screenshot_requested = screenshot_target_t::none;
                 this_thread::sleep_for(IDLE_UPDATE_INTERVAL);
                 continue;
             }

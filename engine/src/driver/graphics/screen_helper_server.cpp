@@ -477,7 +477,7 @@ class screen_helper_server::implementation
 
                         keyboard_lease_t focus{window_id, epoch, now + FOCUS_LEASE_MILLISECOND};
                         policy.focus = focus;
-                        bool take_screenshot = policy.consume_screenshot_request(now);
+                        auto screenshot_target = policy.consume_screenshot_request(now);
                         policy.listening = true;
                         bool physical_mode = policy.physical;
                         deque<keyboard_packet_t> pending;
@@ -490,7 +490,7 @@ class screen_helper_server::implementation
                         response.requested_physical = requested_physical.value_or(false) ? 1u : 0u;
                         response.body_reset = body_reset ? 1u : 0u;
                         response.open_desktop = open_desktop ? 1u : 0u;
-                        response.take_screenshot = take_screenshot ? 1u : 0u;
+                        response.screenshot_target = screenshot_target;
                         response.reset_decoder = reset_decoder ? 1u : 0u;
                         response.reset_key_state = exchange(key_reset_pending, false) ? 1u : 0u;
                         response.shortcut_only = 0u;

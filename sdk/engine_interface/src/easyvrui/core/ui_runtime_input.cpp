@@ -244,13 +244,13 @@ namespace easyvrui
             return result;
         }
 
-        if((item.get_scalable() && (left >= (right - min(body.width, render_style::WINDOW_RESIZE_HIT_SIZE)))) && (top >= (bottom - min(body.height, render_style::WINDOW_RESIZE_HIT_SIZE))))
+        if(item.is_corner_handle_at(true, left, top))
         {
             result.target = interaction_target_t::scale;
             return result;
         }
 
-        if((((item.get_curvature_adjustable() && (left < (body.left + min(body.width, render_style::WINDOW_RESIZE_HIT_SIZE)))) && (top >= (bottom - min(body.height, render_style::WINDOW_RESIZE_HIT_SIZE)))) && (item.get_rect().width != 0u)) && (item.get_rect().height != 0u))
+        if(item.is_corner_handle_at(false, left, top))
         {
             result.target = interaction_target_t::curvature_adjust;
             return result;

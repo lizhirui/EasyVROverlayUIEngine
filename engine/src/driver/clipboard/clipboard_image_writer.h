@@ -30,5 +30,5 @@ class clipboard_image_writer
         void submit_image(const screenshot_image_t &image, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         bool get_pending() const;
         void cancel_image();
-        void update(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+        bool update(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
 };

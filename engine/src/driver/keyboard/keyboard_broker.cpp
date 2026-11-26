@@ -290,7 +290,7 @@ class keyboard_broker::implementation
                 return nullopt;
             }
 
-            if(((response.magic != screen_helper_request_t::MAGIC) || (response.version != screen_helper_request_t::VERSION)) || ((response.packet_count > screen_helper_keyboard_sync_response_t::MAXIMUM_PACKET_COUNT) || ((response.shortcut_only != 0u) && (response.packet_count != 0u))))
+            if((((response.magic != screen_helper_request_t::MAGIC) || (response.version != screen_helper_request_t::VERSION)) || (response.screenshot_target > screenshot_target_t::window)) || ((response.packet_count > screen_helper_keyboard_sync_response_t::MAXIMUM_PACKET_COUNT) || ((response.shortcut_only != 0u) && (response.packet_count != 0u))))
             {
                 close_remote_pipe();
                 return nullopt;
@@ -339,7 +339,7 @@ class keyboard_broker::implementation
             close_remote_pipe();
         }
 
-        void update_remote(service_runtime &runtime, const function<void()> &desktop_callback, const function<void()> &language_callback, const function<void()> &screenshot_callback)
+        void update_remote(service_runtime &runtime, const function<void()> &desktop_callback, const function<void()> &language_callback, const function<void(screenshot_target_t)> &screenshot_callback)
         {
             optional<remote_result_t> result;
             bool disconnected = false;
@@ -379,7 +379,7 @@ class keyboard_broker::implementation
             }
         }
 
-        void apply_remote_result(service_runtime &runtime, const remote_result_t &result, const function<void()> &desktop_callback, const function<void()> &language_callback, const function<void()> &screenshot_callback)
+        void apply_remote_result(service_runtime &runtime, const remote_result_t &result, const function<void()> &desktop_callback, const function<void()> &language_callback, const function<void(screenshot_target_t)> &screenshot_callback)
         {
             const auto &response = result.response;
 
@@ -471,9 +471,9 @@ class keyboard_broker::implementation
                 }
             }
 
-            if((response.take_screenshot != 0u) && screenshot_callback)
+            if(((response.screenshot_target != screenshot_target_t::none) && screenshot_callback) && (runtime.get_current_window_id() == response.window_id))
             {
-                screenshot_callback();
+                screenshot_callback(response.screenshot_target);
             }
 
             if((response.open_desktop != 0u) && desktop_callback)
@@ -743,7 +743,7 @@ class keyboard_broker::implementation
             release_hook();
         }
 
-        void update(service_runtime &runtime, const function<void()> &desktop_callback, const function<void()> &language_callback, const function<void()> &screenshot_callback)
+        void update(service_runtime &runtime, const function<void()> &desktop_callback, const function<void()> &language_callback, const function<void(screenshot_target_t)> &screenshot_callback)
         {
             if(remote_mode)
             {
@@ -761,7 +761,7 @@ class keyboard_broker::implementation
             bool context_changed = false;
             bool reset_key_state = false;
             bool open_desktop = false;
-            bool take_screenshot = false;
+            auto screenshot_target = screenshot_target_t::none;
             uint64_t now = GetTickCount64();
             {
                 lock_guard lock(state_mutex);
@@ -799,7 +799,7 @@ class keyboard_broker::implementation
 
                 focus = keyboard_lease_t{window_id, epoch, now + FOCUS_LEASE_MILLISECOND};
                 policy.focus = focus;
-                take_screenshot = policy.consume_screenshot_request(now);
+                screenshot_target = policy.consume_screenshot_request(now);
                 policy.listening = true;
                 physical_mode = policy.physical;
                 pending.swap(packet_queue);
@@ -890,9 +890,9 @@ class keyboard_broker::implementation
                 }
             }
 
-            if(take_screenshot && screenshot_callback)
+            if(((screenshot_target != screenshot_target_t::none) && screenshot_callback) && (runtime.get_current_window_id() == focus.window_id))
             {
-                screenshot_callback();
+                screenshot_callback(screenshot_target);
             }
 
             if(open_desktop && desktop_callback)

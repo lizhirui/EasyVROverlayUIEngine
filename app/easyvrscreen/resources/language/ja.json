@@ -1,0 +1,17 @@
+{
+    "title": "スクリーンビューアー",
+    "pointer": "ポインター",
+    "keyboard": "キーボード",
+    "virtual_keyboard": "仮想キーボード",
+    "ime": "IME",
+    "capture_fps": "キャプチャ FPS",
+    "render_fps": "描画 FPS",
+    "restore_default": "既定値に戻す",
+    "pin_toolbar": "固定",
+    "unpin_toolbar": "固定解除",
+    "close": "閉じる",
+    "exit": "終了",
+    "screen_prefix": "画面 ",
+    "error_title": "スクリーンビューアーのエラー",
+    "error_message": "画面を表示できませんでした。"
+}

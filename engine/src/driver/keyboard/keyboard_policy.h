@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/screenshot_target.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -87,7 +88,7 @@ class keyboard_policy
         bool desktop_requested = false;
         bool pause_control_down = false;
         bool pause_control_released = false;
-        bool screenshot_requested = false;
+        screenshot_target_t screenshot_target = screenshot_target_t::none;
         keyboard_lease_t screenshot_owner;
 
         static bool is_ime_shortcut_key(uint32_t key);
@@ -108,7 +109,7 @@ class keyboard_policy
         bool is_active(uint64_t now) const;
         bool consume_body_reset_request();
         bool consume_desktop_request();
-        bool consume_screenshot_request(uint64_t now);
+        screenshot_target_t consume_screenshot_request(uint64_t now);
         void reset_delivered_key();
         void reset_transient_key_state();
         bool is_key_captured(uint32_t key) const;

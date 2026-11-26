@@ -1,0 +1,17 @@
+{
+    "title": "Screen Viewer",
+    "pointer": "Pointer",
+    "keyboard": "Keyboard",
+    "virtual_keyboard": "Virtual Keyboard",
+    "ime": "IME",
+    "capture_fps": "Capture FPS",
+    "render_fps": "Render FPS",
+    "restore_default": "Restore Defaults",
+    "pin_toolbar": "Pin",
+    "unpin_toolbar": "Unpin",
+    "close": "Close",
+    "exit": "Exit",
+    "screen_prefix": "Screen ",
+    "error_title": "Screen Viewer Error",
+    "error_message": "Could not display the screen."
+}

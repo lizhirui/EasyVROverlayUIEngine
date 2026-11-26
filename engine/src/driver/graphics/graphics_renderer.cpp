@@ -77,8 +77,11 @@ class graphics_renderer::implementation
 
         struct render_target_t
         {
-            shared_ptr<void> texture;
+            ComPtr<ID3D11Texture2D> drawing_texture;
             ComPtr<ID2D1Bitmap1> bitmap;
+            shared_ptr<void> submission_texture;
+            ComPtr<ID3D11ShaderResourceView> mip_view;
+            size_t byte_count = 0u;
         };
 
         struct screen_bitmap_t
@@ -125,6 +128,8 @@ class graphics_renderer::implementation
         static constexpr char ALLOCATE_WINDOW_TEXTURE_OPERATION[] = "ID3D11Device::CreateTexture2D(window)";
         static constexpr char QUERY_WINDOW_SURFACE_OPERATION[] = "ID3D11Texture2D::QueryInterface(IDXGISurface)";
         static constexpr char CREATE_WINDOW_TARGET_OPERATION[] = "ID2D1DeviceContext::CreateBitmapFromDxgiSurface";
+        static constexpr char ALLOCATE_WINDOW_MIP_TEXTURE_OPERATION[] = "ID3D11Device::CreateTexture2D(window mip chain)";
+        static constexpr char CREATE_WINDOW_MIP_VIEW_OPERATION[] = "ID3D11Device::CreateShaderResourceView(window mip chain)";
         static constexpr char DRAW_WINDOW_OPERATION[] = "ID2D1DeviceContext::EndDraw";
         static constexpr char LAYOUT_TEXT_OPERATION[] = "IDWriteFactory::CreateTextLayout(render)";
         static constexpr char CREATE_TEXTURE_OPERATION[] = "ID3D11Device::CreateTexture2D(overlay)";
@@ -170,7 +175,7 @@ class graphics_renderer::implementation
         array<map<layout_key_t, ComPtr<IDWriteTextLayout>, less<>>, 2u> layout_cache;
         map<rich_layout_key_t, shared_ptr<const rich_layout_t>, less<>> rich_layout_cache;
         unordered_map<uint64_t, gpu_surface_t> surface_map;
-        unordered_map<uint64_t, ComPtr<ID2D1Bitmap1>> target_map;
+        unordered_map<uint64_t, render_target_t> target_map;
         unordered_map<uint64_t, render_target_t> staging_target_map;
         size_t allocated = 0u;
         unordered_map<uint64_t, unordered_map<uint64_t, unique_ptr<node_renderer>>> window_node_cache;
@@ -632,12 +637,6 @@ class graphics_renderer::implementation
             return texture && ((static_cast<size_t>(description.Width) == width) && (static_cast<size_t>(description.Height) == height));
         }
 
-        static size_t get_texture_byte_count(const shared_ptr<void> &texture)
-        {
-            auto description = get_texture_description(texture);
-            return get_texture_byte_count(static_cast<size_t>(description.Width), static_cast<size_t>(description.Height));
-        }
-
         ComPtr<IDWriteTextFormat> get_text_format(const font_t &face)
         {
             auto found = format_cache.find(face);
@@ -663,10 +662,8 @@ class graphics_renderer::implementation
 
         render_target_t create_target(size_t width, size_t height)
         {
-            get_texture_byte_count(width, height);
             render_target_t replacement;
-            ComPtr<ID3D11Texture2D> native_texture;
-            ComPtr<ID2D1Bitmap1> target;
+            replacement.byte_count = get_texture_byte_count(width, height);
             D3D11_TEXTURE2D_DESC description{};
             description.Width = static_cast<uint32_t>(width);
             description.Height = static_cast<uint32_t>(height);
@@ -676,13 +673,28 @@ class graphics_renderer::implementation
             description.SampleDesc.Count = TEXTURE_SAMPLE_COUNT;
             description.Usage = D3D11_USAGE_DEFAULT;
             description.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-            CHECK_HRESULT(gpu->CreateTexture2D(&description, nullptr, (&native_texture)), ALLOCATE_WINDOW_TEXTURE_OPERATION);
+            CHECK_HRESULT(gpu->CreateTexture2D(&description, nullptr, (&replacement.drawing_texture)), ALLOCATE_WINDOW_TEXTURE_OPERATION);
             ComPtr<IDXGISurface> dxgi;
-            CHECK_HRESULT(native_texture.As(&dxgi), QUERY_WINDOW_SURFACE_OPERATION);
+            CHECK_HRESULT(replacement.drawing_texture.As(&dxgi), QUERY_WINDOW_SURFACE_OPERATION);
             D2D1_BITMAP_PROPERTIES1 bitmap_property = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1::PixelFormat(description.Format, D2D1_ALPHA_MODE_PREMULTIPLIED));
-            CHECK_HRESULT(drawing->CreateBitmapFromDxgiSurface(dxgi.Get(), &bitmap_property, (&target)), CREATE_WINDOW_TARGET_OPERATION);
-            replacement.texture = share_texture(move(native_texture));
-            replacement.bitmap = move(target);
+            CHECK_HRESULT(drawing->CreateBitmapFromDxgiSurface(dxgi.Get(), &bitmap_property, (&replacement.bitmap)), CREATE_WINDOW_TARGET_OPERATION);
+            description.MipLevels = 0u;
+            description.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+            ComPtr<ID3D11Texture2D> submission_texture;
+            CHECK_HRESULT(gpu->CreateTexture2D(&description, nullptr, (&submission_texture)), ALLOCATE_WINDOW_MIP_TEXTURE_OPERATION);
+            CHECK_HRESULT(gpu->CreateShaderResourceView(submission_texture.Get(), nullptr, (&replacement.mip_view)), CREATE_WINDOW_MIP_VIEW_OPERATION);
+            submission_texture->GetDesc(&description);
+
+            for(uint32_t level = 0u;level < description.MipLevels;level++)
+            {
+                size_t byte_count = get_texture_byte_count(width, height);
+                REQUIRE(byte_count <= (numeric_limits<size_t>::max() - replacement.byte_count), error_key_t::texture_address_range);
+                replacement.byte_count += byte_count;
+                width = max(size_t{1u}, width / size_t{2u});
+                height = max(size_t{1u}, height / size_t{2u});
+            }
+
+            replacement.submission_texture = share_texture(move(submission_texture));
             return replacement;
         }
 
@@ -1150,14 +1162,16 @@ class graphics_renderer::implementation
 
             auto rectangle = convert_to_d2d_rectangle(command.RECTANGLE);
             auto desktop = D2D1::RectF(0.0f, 0.0f, static_cast<float>(dimensions.width), static_cast<float>(dimensions.height));
+            bool same_size = ((rectangle.right - rectangle.left) == static_cast<float>(surface.width)) && ((rectangle.bottom - rectangle.top) == static_cast<float>(surface.height));
+            auto interpolation = same_size ? D2D1_INTERPOLATION_MODE_LINEAR : D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC;
             D2D1::Matrix3x2F original;
             drawing->GetTransform(&original);
             drawing->SetTransform(get_screen_transform(surface, rectangle) * original);
-            drawing->DrawBitmap(bitmap, &desktop, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR, nullptr, nullptr);
+            drawing->DrawBitmap(bitmap, &desktop, 1.0f, interpolation, nullptr, nullptr);
 
             if(pointer_bitmap != nullptr)
             {
-                drawing->DrawBitmap(pointer_bitmap, &pointer_destination, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR, &pointer_source, nullptr);
+                drawing->DrawBitmap(pointer_bitmap, &pointer_destination, 1.0f, interpolation, &pointer_source, nullptr);
             }
 
             drawing->SetTransform(original);
@@ -1640,11 +1654,12 @@ class graphics_renderer::implementation
             {
                 auto &target = target_map[item.id];
                 auto &back = staging_target_map[item.id];
+                // A queued screenshot retains the rendered generation until its GPU copy is scheduled.
 
-                if(!is_texture_size(back.texture, width, height))
+                if((back.submission_texture.use_count() > 1L) || !is_texture_size(back.submission_texture, width, height))
                 {
                     auto replacement = create_target(width, height);
-                    allocated = (allocated - get_texture_byte_count(back.texture)) + get_texture_byte_count(replacement.texture);
+                    allocated = (allocated - back.byte_count) + replacement.byte_count;
                     back = move(replacement);
                 }
 
@@ -1667,10 +1682,20 @@ class graphics_renderer::implementation
                 HRESULT result = drawing->EndDraw();
                 drawing->SetTarget(nullptr);
                 CHECK_HRESULT(result, DRAW_WINDOW_OPERATION);
+                auto submission_texture = static_cast<ID3D11Texture2D *>(back.submission_texture.get());
+                gpu_context->CopySubresourceRegion(submission_texture, 0u, 0u, 0u, 0u, back.drawing_texture.Get(), 0u, nullptr);
+                gpu_context->GenerateMips(back.mip_view.Get());
                 gpu_context->Flush();
                 check_device();
-                swap(surface.texture, back.texture);
-                swap(target, back.bitmap);
+                swap(target, back);
+                surface.texture = target.submission_texture;
+
+                if(changed && back.submission_texture)
+                {
+                    allocated -= back.byte_count;
+                    back = {};
+                }
+
                 surface.revision = item.revision;
                 surface_generation++;
                 surface.generation = surface_generation;
@@ -1689,25 +1714,31 @@ class graphics_renderer::implementation
             return surface;
         }
 
-        void discard(uint64_t window)
+        shared_ptr<void> get_rendered_texture(uint64_t window) const
         {
             auto found = surface_map.find(window);
+            return (found == surface_map.end()) ? shared_ptr<void>{} : found->second.texture;
+        }
 
-            if(found != surface_map.end())
+        void discard(uint64_t window)
+        {
+            surface_map.erase(window);
+            auto target = target_map.find(window);
+
+            if(target != target_map.end())
             {
-                allocated -= get_texture_byte_count(found->second.texture);
-                surface_map.erase(found);
+                allocated -= target->second.byte_count;
+                target_map.erase(target);
             }
 
             auto back = staging_target_map.find(window);
 
             if(back != staging_target_map.end())
             {
-                allocated -= get_texture_byte_count(back->second.texture);
+                allocated -= back->second.byte_count;
                 staging_target_map.erase(back);
             }
 
-            target_map.erase(window);
             window_node_cache.erase(window);
             window_screen_map.erase(window);
             window_laser_map.erase(window);
@@ -1847,12 +1878,14 @@ class graphics_renderer::implementation
             REQUIRE(static_cast<bool>(surface.texture), error_key_t::invalid_texture_size);
             auto description = get_texture_description(surface.texture);
             auto native_texture = static_cast<ID3D11Texture2D *>(surface.texture.get());
+            description.MipLevels = TEXTURE_MIP_LEVEL_COUNT;
             description.Usage = D3D11_USAGE_STAGING;
             description.BindFlags = 0u;
             description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            description.MiscFlags = 0u;
             ComPtr<ID3D11Texture2D> copy;
             CHECK_HRESULT(gpu->CreateTexture2D(&description, nullptr, (&copy)), CREATE_READBACK_TEXTURE_OPERATION);
-            gpu_context->CopyResource(copy.Get(), native_texture);
+            gpu_context->CopySubresourceRegion(copy.Get(), 0u, 0u, 0u, 0u, native_texture, 0u, nullptr);
             size_t width = description.Width;
             size_t height = description.Height;
             vector<uint8_t> result(get_texture_byte_count(width, height));
@@ -1936,6 +1969,11 @@ void graphics_renderer::flush_command_list()
 gpu_surface_t &graphics_renderer::get_surface(const window_surface_t &item)
 {
     return state->get_surface(item);
+}
+
+shared_ptr<void> graphics_renderer::get_rendered_texture(uint64_t window) const
+{
+    return state->get_rendered_texture(window);
 }
 
 void graphics_renderer::record_window_submission(uint64_t window)

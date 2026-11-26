@@ -245,8 +245,15 @@ namespace easyvrui
             return;
         }
 
-        rotation.angle = remainder(rotation.angle + remainder((*phase) - (*rotation.phase), numbers::pi * 2.0), numbers::pi * 2.0);
+        double delta = remainder((*phase) - (*rotation.phase), numbers::pi * 2.0);
+
+        if(abs(delta) <= numeric_limits<double>::epsilon())
+        {
+            return;
+        }
+
         rotation.phase = phase;
+        rotation.angle = remainder(rotation.angle + delta, numbers::pi * 2.0);
         double half_angle = rotation.angle * 0.5;
         vec3_t vector = rotation.axis * sin(half_angle);
         auto orientation = (rotation.orientation * quat_t{vector.x, vector.y, vector.z, cos(half_angle)}).get_normalized();

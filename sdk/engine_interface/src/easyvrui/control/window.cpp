@@ -1273,11 +1273,37 @@ namespace easyvrui
         return (static_cast<double>(get_surface_rectangle().height) / render_style::LOGICAL_PIXELS_PER_METER) * physical_scale;
     }
 
+    render_rectangle_t window::get_corner_handle_rectangle(bool right) const
+    {
+        if(right ? !get_scalable() : !get_curvature_adjustable())
+        {
+            return {};
+        }
+
+        auto client = get_client_rectangle();
+        double available_width = (get_scalable() && get_curvature_adjustable()) ? (client.width * 0.5) : client.width;
+        double width = min(available_width, render_style::WINDOW_RESIZE_HIT_SIZE);
+        double height = min(client.height, render_style::WINDOW_RESIZE_HIT_SIZE);
+        return {right ? ((client.left + client.width) - width) : client.left, (client.top + client.height) - height, width, height};
+    }
+
+    bool window::is_corner_handle_at(bool right, double left, double top) const
+    {
+        auto rectangle = get_corner_handle_rectangle(right);
+        return ((left >= rectangle.left) && (left < (rectangle.left + rectangle.width))) && ((top >= rectangle.top) && (top < (rectangle.top + rectangle.height)));
+    }
+
     void window::render_corner_handle(render_context &context, bool right) const
     {
-        auto body = get_body_rectangle();
-        double bottom = body.top + body.height;
-        double edge = right ? (body.left + body.width) : body.left;
+        auto rectangle = get_corner_handle_rectangle(right);
+
+        if((rectangle.width <= 0.0) || (rectangle.height <= 0.0))
+        {
+            return;
+        }
+
+        double bottom = rectangle.top + rectangle.height;
+        double edge = right ? (rectangle.left + rectangle.width) : rectangle.left;
         double direction = right ? -1.0 : 1.0;
         auto target = right ? interaction_target_t::scale : interaction_target_t::curvature_adjust;
         bool hovered = false;
@@ -1291,16 +1317,15 @@ namespace easyvrui
 
         if(selected || hovered)
         {
-            double width = min(body.width, render_style::WINDOW_RESIZE_HIT_SIZE);
-            double height = min(body.height, render_style::WINDOW_RESIZE_HIT_SIZE);
-            context.fill(render_rectangle_t{right ? (edge - width) : edge, bottom - height, width, height}, selected ? render_style::SELECTED_ITEM_BACKGROUND_COLOR : render_style::HOVERED_ITEM_BACKGROUND_COLOR);
+            context.fill(rectangle, selected ? render_style::SELECTED_ITEM_BACKGROUND_COLOR : render_style::HOVERED_ITEM_BACKGROUND_COLOR);
         }
 
         uint32_t foreground = selected ? render_style::FOCUSED_OUTLINE_COLOR : (hovered ? render_style::HOVERED_OUTLINE_COLOR : get_title_foreground_color());
-        double thickness = (hovered && !selected) ? render_style::WINDOW_CLOSE_ICON_THICKNESS : render_style::FOCUSED_OUTLINE_THICKNESS;
-        double outer = render_style::WINDOW_RESIZE_OUTER_OFFSET;
-        double long_inner = render_style::WINDOW_RESIZE_LONG_INNER_OFFSET;
-        double short_inner = render_style::WINDOW_RESIZE_SHORT_INNER_OFFSET;
+        double scale = min(rectangle.width, rectangle.height) / render_style::WINDOW_RESIZE_HIT_SIZE;
+        double thickness = ((hovered && !selected) ? render_style::WINDOW_CLOSE_ICON_THICKNESS : render_style::FOCUSED_OUTLINE_THICKNESS) * scale;
+        double outer = render_style::WINDOW_RESIZE_OUTER_OFFSET * scale;
+        double long_inner = render_style::WINDOW_RESIZE_LONG_INNER_OFFSET * scale;
+        double short_inner = render_style::WINDOW_RESIZE_SHORT_INNER_OFFSET * scale;
         context.draw_line(edge + (direction * long_inner), bottom - outer, edge + (direction * outer), bottom - long_inner, foreground, thickness);
         context.draw_line(edge + (direction * short_inner), bottom - outer, edge + (direction * outer), bottom - short_inner, foreground, thickness);
     }
@@ -1395,16 +1420,8 @@ namespace easyvrui
         context.render_control_list(*this);
         context.render_overlay_list(*this);
         context.pop_clip();
-
-        if(get_scalable())
-        {
-            render_corner_handle(context, true);
-        }
-
-        if(get_curvature_adjustable())
-        {
-            render_corner_handle(context, false);
-        }
+        render_corner_handle(context, true);
+        render_corner_handle(context, false);
 
         if(get_show_border())
         {

@@ -81,7 +81,7 @@ void keyboard_policy::set_physical_mode(bool enabled)
     focus.epoch++;
     ime_shortcut_language.reset();
     ime_shortcut_blocked = true;
-    screenshot_requested = false;
+    screenshot_target = screenshot_target_t::none;
     screenshot_owner = {};
 }
 
@@ -127,10 +127,10 @@ bool keyboard_policy::consume_desktop_request()
     return exchange(desktop_requested, false);
 }
 
-bool keyboard_policy::consume_screenshot_request(uint64_t now)
+screenshot_target_t keyboard_policy::consume_screenshot_request(uint64_t now)
 {
-    bool requested = exchange(screenshot_requested, false);
-    return (requested && (screenshot_owner.deadline > now)) && (is_active(now) && screenshot_owner.is_same_input_context(focus));
+    auto target = exchange(screenshot_target, screenshot_target_t::none);
+    return ((screenshot_owner.deadline > now) && (is_active(now) && screenshot_owner.is_same_input_context(focus))) ? target : screenshot_target_t::none;
 }
 
 bool keyboard_policy::process_screenshot_shortcut(const keyboard_packet_t &packet, bool was_held, uint64_t now)
@@ -155,7 +155,7 @@ bool keyboard_policy::process_screenshot_shortcut(const keyboard_packet_t &packe
         return false;
     }
 
-    screenshot_requested = true;
+    screenshot_target = packet.alt ? screenshot_target_t::window : screenshot_target_t::global;
     screenshot_owner = focus;
     shortcut_down[packet.key] = true;
     return true;
@@ -211,7 +211,7 @@ void keyboard_policy::reset_transient_key_state()
     pause_control_released = false;
     desktop_requested = false;
     body_reset_requested = false;
-    screenshot_requested = false;
+    screenshot_target = screenshot_target_t::none;
     screenshot_owner = {};
 }
 

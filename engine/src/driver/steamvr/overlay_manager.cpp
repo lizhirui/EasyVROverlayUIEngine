@@ -812,7 +812,7 @@ class overlay_manager::implementation
                     window.back = {};
                 }
 
-                size_t count = get_curve_segment_count(width, curvature, MAXIMUM_BACK_SAG_ERROR_METERS, static_cast<size_t>(vr::k_unMaxOverlayCount - RESERVED_FRONT_AND_LASER_OVERLAY_COUNT));
+                size_t count = get_curve_segment_count(width, curvature, MAXIMUM_BACK_SAG_ERROR_METERS, static_cast<size_t>(vr::k_unMaxOverlayCount - RESERVED_OVERLAY_COUNT));
 
                 for(size_t index = count;index < window.back_segment_list.size();index++)
                 {

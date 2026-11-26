@@ -1,0 +1,17 @@
+{
+    "title": "屏幕查看器",
+    "pointer": "指针",
+    "keyboard": "键盘",
+    "virtual_keyboard": "虚拟键盘",
+    "ime": "输入法",
+    "capture_fps": "采集帧率",
+    "render_fps": "渲染帧率",
+    "restore_default": "恢复默认",
+    "pin_toolbar": "固定",
+    "unpin_toolbar": "取消固定",
+    "close": "关闭",
+    "exit": "退出",
+    "screen_prefix": "屏幕 ",
+    "error_title": "屏幕查看器错误",
+    "error_message": "无法显示屏幕。"
+}

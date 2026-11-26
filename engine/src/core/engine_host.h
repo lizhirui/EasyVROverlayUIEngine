@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/screenshot_target.h"
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -16,6 +17,7 @@ using std::mutex;
 using std::unique_ptr;
 class graphics_renderer;
 class vr_screenshot;
+class screenshot_toast;
 class clipboard_image_writer;
 class desktop_application;
 class desktop_pointer_input;
@@ -48,6 +50,9 @@ class engine_host
         static constexpr std::chrono::milliseconds IDLE_UPDATE_INTERVAL{50};
         static constexpr std::chrono::milliseconds PROVIDER_UPDATE_INTERVAL{250};
         static constexpr std::chrono::milliseconds PROVIDER_SHUTDOWN_TIMEOUT{2000};
+        static constexpr uint32_t SCREENSHOT_HIDE_FRAME_COUNT = 2u;
+        static constexpr std::chrono::milliseconds SCREENSHOT_TOAST_RETRY_INTERVAL{100};
+        static constexpr std::chrono::seconds SCREENSHOT_TOAST_RETRY_DURATION{1};
         mutex runtime_mutex;
         std::condition_variable present_ready;
         uint64_t input_revision = 0u;
@@ -73,8 +78,15 @@ class engine_host
         std::filesystem::path action_manifest;
         std::chrono::steady_clock::time_point next_steamvr_attempt;
         unique_ptr<vr_screenshot> screenshot;
+        unique_ptr<screenshot_toast> screenshot_toast_instance;
         unique_ptr<clipboard_image_writer> screenshot_clipboard;
-        bool screenshot_requested = false;
+        screenshot_target_t screenshot_requested = screenshot_target_t::none;
+        screenshot_target_t clipboard_screenshot_target = screenshot_target_t::none;
+        screenshot_target_t copied_screenshot_target = screenshot_target_t::none;
+        uint64_t screenshot_window_id = 0u;
+        uint32_t screenshot_wait_frame_count = 0u;
+        std::chrono::steady_clock::time_point screenshot_toast_next_attempt;
+        std::chrono::steady_clock::time_point screenshot_toast_retry_deadline;
         std::unordered_map<uint32_t, unique_ptr<process_watch>> provider_process_map;
         std::vector<unique_ptr<process_watch>> provider_shutdown_list;
         std::chrono::steady_clock::time_point next_provider_update;
@@ -107,7 +119,8 @@ class engine_host
         void discard_missing_window_list();
         void handle_rendering(const service_frame_t &frame);
         void publish_screen_state();
-        void handle_screenshot();
+        void request_screenshot_capture(bool frame_ready);
+        void handle_screenshot(bool frame_ready);
         bool handle_frame();
         void shutdown();
         bool initialize(bool persist_configuration);

@@ -37,7 +37,7 @@ class vr_screenshot::implementation
         uint32_t width = 0u;
         uint32_t height = 0u;
         bool rgba_order = false;
-        bool pending = false;
+        screenshot_target_t pending = screenshot_target_t::none;
 
         static void require_success(HRESULT result)
         {
@@ -76,12 +76,10 @@ class vr_screenshot::implementation
         }
 
     public:
-        implementation(shared_ptr<void> device, uint64_t generation, const acquire_t &acquire, release_t release) : device_owner(move(device)), device(static_cast<ID3D11Device *>(device_owner.get())), release(move(release)), generation(generation)
+        implementation(shared_ptr<void> device, uint64_t generation, release_t release) : device_owner(move(device)), device(static_cast<ID3D11Device *>(device_owner.get())), release(move(release)), generation(generation)
         {
             REQUIRE(this->device != nullptr, error_key_t::screenshot_capture_failed);
             this->device->GetImmediateContext(&context);
-            mirror = static_cast<ID3D11ShaderResourceView *>(acquire(this->device));
-            REQUIRE(mirror != nullptr, error_key_t::screenshot_capture_failed);
         }
 
         ~implementation()
@@ -101,36 +99,55 @@ class vr_screenshot::implementation
             return generation;
         }
 
-        bool get_pending() const
+        screenshot_target_t get_pending() const
         {
             return pending;
         }
 
         void cancel_capture()
         {
-            pending = false;
+            pending = screenshot_target_t::none;
             completed.Reset();
             resolved.Reset();
             staging.Reset();
         }
 
-        void begin_capture(chrono::steady_clock::time_point now)
+        void begin_capture(chrono::steady_clock::time_point now, const acquire_t &acquire, const shared_ptr<void> &texture)
         {
-            D3D11_SHADER_RESOURCE_VIEW_DESC view{};
-            mirror->GetDesc(&view);
-            REQUIRE((view.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D) || (view.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2DMS), error_key_t::screenshot_capture_failed);
-            DXGI_FORMAT format = view.Format;
+            Microsoft::WRL::ComPtr<ID3D11Texture2D> source;
+            D3D11_TEXTURE2D_DESC descriptor{};
+            DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
+            uint32_t mip = 0u;
+
+            if(texture)
+            {
+                source = static_cast<ID3D11Texture2D *>(texture.get());
+                source->GetDesc(&descriptor);
+                format = descriptor.Format;
+            }
+            else
+            {
+                if(mirror == nullptr)
+                {
+                    mirror = static_cast<ID3D11ShaderResourceView *>(acquire(device));
+                    REQUIRE(mirror != nullptr, error_key_t::screenshot_capture_failed);
+                }
+
+                D3D11_SHADER_RESOURCE_VIEW_DESC view{};
+                mirror->GetDesc(&view);
+                REQUIRE((view.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D) || (view.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2DMS), error_key_t::screenshot_capture_failed);
+                format = view.Format;
+                mip = (view.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D) ? view.Texture2D.MostDetailedMip : 0u;
+                Microsoft::WRL::ComPtr<ID3D11Resource> resource;
+                mirror->GetResource(&resource);
+                require_success(resource.As(&source));
+                source->GetDesc(&descriptor);
+            }
+
             bool bgra = (format == DXGI_FORMAT_B8G8R8A8_UNORM) || (format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB);
             bool bgrx = (format == DXGI_FORMAT_B8G8R8X8_UNORM) || (format == DXGI_FORMAT_B8G8R8X8_UNORM_SRGB);
             rgba_order = (format == DXGI_FORMAT_R8G8B8A8_UNORM) || (format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
             REQUIRE((bgra || bgrx) || rgba_order, error_key_t::screenshot_capture_failed, to_string(static_cast<uint32_t>(format)));
-            Microsoft::WRL::ComPtr<ID3D11Resource> resource;
-            mirror->GetResource(&resource);
-            Microsoft::WRL::ComPtr<ID3D11Texture2D> source;
-            require_success(resource.As(&source));
-            D3D11_TEXTURE2D_DESC descriptor{};
-            source->GetDesc(&descriptor);
-            uint32_t mip = (view.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D) ? view.Texture2D.MostDetailedMip : 0u;
             REQUIRE((mip < descriptor.MipLevels) && (mip < static_cast<uint32_t>(numeric_limits<uint32_t>::digits)), error_key_t::screenshot_capture_failed);
             descriptor.Width = max(1u, descriptor.Width >> mip);
             descriptor.Height = max(1u, descriptor.Height >> mip);
@@ -153,12 +170,12 @@ class vr_screenshot::implementation
             context->End(completed.Get());
             context->Flush();
             started = now;
-            pending = true;
+            pending = texture ? screenshot_target_t::window : screenshot_target_t::global;
         }
 
         optional<screenshot_image_t> poll_image(chrono::steady_clock::time_point now)
         {
-            if(!pending)
+            if(pending == screenshot_target_t::none)
             {
                 return {};
             }
@@ -173,7 +190,7 @@ class vr_screenshot::implementation
             }
 
             size_t stride = static_cast<size_t>(width) * PIXEL_BYTE_COUNT;
-            screenshot_image_t result{width, height, vector<uint8_t>(stride * static_cast<size_t>(height))};
+            screenshot_image_t result{width, height, vector<uint8_t>(stride * static_cast<size_t>(height)), pending};
             D3D11_MAPPED_SUBRESOURCE mapped{};
             HRESULT status = context->Map(staging.Get(), 0u, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped);
 
@@ -249,12 +266,29 @@ vr_screenshot::~vr_screenshot() = default;
 
 void vr_screenshot::request_capture()
 {
-    requested = true;
+    requested = screenshot_target_t::global;
+    requested_texture.reset();
+}
+
+void vr_screenshot::request_window_capture(shared_ptr<void> texture)
+{
+    if(texture)
+    {
+        requested = screenshot_target_t::window;
+        requested_texture = move(texture);
+        requested_device_generation = renderer.get_device_generation();
+    }
+}
+
+bool vr_screenshot::get_global_capture_pending() const
+{
+    return (requested == screenshot_target_t::global) || (state && (state->get_pending() == screenshot_target_t::global));
 }
 
 void vr_screenshot::cancel_capture()
 {
-    requested = false;
+    requested = screenshot_target_t::none;
+    requested_texture.reset();
 
     if(state)
     {
@@ -264,9 +298,19 @@ void vr_screenshot::cancel_capture()
 
 void vr_screenshot::discard_outdated_device(uint64_t generation)
 {
+    if((requested == screenshot_target_t::window) && (requested_device_generation != generation))
+    {
+        requested = screenshot_target_t::none;
+        requested_texture.reset();
+    }
+
     if(state && (state->get_generation() != generation))
     {
-        requested = requested || state->get_pending();
+        if((requested == screenshot_target_t::none) && (state->get_pending() == screenshot_target_t::global))
+        {
+            requested = screenshot_target_t::global;
+        }
+
         state.reset();
     }
 }
@@ -275,9 +319,9 @@ optional<screenshot_image_t> vr_screenshot::update(chrono::steady_clock::time_po
 {
     discard_outdated_device(renderer.get_device_generation());
 
-    if(!state && requested)
+    if(!state && (requested != screenshot_target_t::none))
     {
-        state = make_unique<implementation>(renderer.get_capture_device(), renderer.get_device_generation(), acquire, release);
+        state = make_unique<implementation>(renderer.get_capture_device(), renderer.get_device_generation(), release);
     }
 
     if(!state)
@@ -285,10 +329,10 @@ optional<screenshot_image_t> vr_screenshot::update(chrono::steady_clock::time_po
         return {};
     }
 
-    if(requested && !state->get_pending())
+    if((requested != screenshot_target_t::none) && (state->get_pending() == screenshot_target_t::none))
     {
-        requested = false;
-        state->begin_capture(now);
+        requested = screenshot_target_t::none;
+        state->begin_capture(now, acquire, exchange(requested_texture, {}));
     }
 
     return state->poll_image(now);

@@ -36,7 +36,7 @@ if errorlevel 1 goto invalid_destination
 
 set "INSTALL_CONFIGURATION="
 
-for %%I in (sdk\engine_interface sdk\api\python engine app\desktop app\form_designer app\file_manager app\task_manager app\demo\cpp app\layout\standard_104 app\ime\cn\easyvrui_pinyin app\ime\en\easyvrui_english app\ime\jp\easyvrui_japanese) do (
+for %%I in (sdk\engine_interface sdk\api\python engine app\desktop app\form_designer app\file_manager app\task_manager app\easyvrscreen app\demo\cpp app\layout\standard_104 app\ime\cn\easyvrui_pinyin app\ime\en\easyvrui_english app\ime\jp\easyvrui_japanese) do (
     call :check_build "%%I"
     if errorlevel 1 exit /b 1
 )
@@ -116,6 +116,10 @@ if errorlevel 1 exit /b 1
 call :copy_application "file_manager" "easyvrui_file_manager" "file_manager"
 if errorlevel 1 exit /b 1
 call :copy_application "task_manager" "easyvrui_task_manager" "task_manager"
+if errorlevel 1 exit /b 1
+call :copy_application "easyvrscreen" "easyvrui_screen"
+if errorlevel 1 exit /b 1
+call :copy_file "app\easyvrscreen\build\bin\easyvrscreen.easyvrui" "app\easyvrscreen\easyvrscreen.easyvrui"
 if errorlevel 1 exit /b 1
 call :copy_application "demo\cpp" "easyvrui_demo_cpp" "demo"
 if errorlevel 1 exit /b 1
@@ -255,6 +259,7 @@ exit /b 0
     echo     [
     echo         "%~2demo/cpp/easyvrui_demo_cpp.easyvrui",
     echo         "%~2demo/python/easyvrui_demo_python.easyvrui",
+    echo         "%~2easyvrscreen/easyvrscreen.easyvrui",
     echo         "%~2file_manager/easyvrui_file_manager.easyvrui",
     echo         "%~2form_designer/easyvrui_form_designer.easyvrui",
     echo         "%~2task_manager/easyvrui_task_manager.easyvrui"

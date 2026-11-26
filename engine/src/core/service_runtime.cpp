@@ -1778,40 +1778,50 @@ void service_runtime::update_pointer(const u32string &hand, vec3_t origin, vec3_
         if(sampled && transform)
         {
             auto sample = pointer.filter.update_pointer(surface->id, {hit->left, hit->top}, down && !pointer.needs_release, controller.trigger_value, *sampled);
-            hit->left = sample.position.left;
-            hit->top = sample.position.top;
-            vec3_t local = get_surface_local_point(*surface, get_physical_width(*surface), hit->left, hit->top);
-            vec3_t point = transform->transform_point(local);
-            vec3_t beam = point - origin;
-            double beam_distance = beam.get_length();
+            bool anchored_capture = pointer.capture && (pointer.capture->anchor_x || pointer.capture->anchor_y);
 
-            if((sample.pinned && down) && ((beam_distance > 0.0) && isfinite(beam_distance)))
+            if(anchored_capture)
             {
-                pointer.direction = beam * (1.0 / beam_distance);
-                pointer.hover = hit;
-                pointer.hover->distance = beam_distance;
+                // The frame snapshot projects the locked handle. The SDK measures the raw controller motion.
+                pointer.pinned = false;
             }
-
-            if(sample.pinned)
+            else
             {
-                if(!pointer.pinned || changed_target)
+                hit->left = sample.position.left;
+                hit->top = sample.position.top;
+                vec3_t local = get_surface_local_point(*surface, get_physical_width(*surface), hit->left, hit->top);
+                vec3_t point = transform->transform_point(local);
+                vec3_t beam = point - origin;
+                double beam_distance = beam.get_length();
+
+                if((sample.pinned && down) && ((beam_distance > 0.0) && isfinite(beam_distance)))
                 {
-                    pointer.pinned_origin = origin;
-                    pointer.pinned_rotation = rotation;
+                    pointer.direction = beam * (1.0 / beam_distance);
+                    pointer.hover = hit;
+                    pointer.hover->distance = beam_distance;
                 }
 
-                origin = pointer.pinned_origin;
-                rotation = pointer.pinned_rotation;
-            }
+                if(sample.pinned)
+                {
+                    if(!pointer.pinned || changed_target)
+                    {
+                        pointer.pinned_origin = origin;
+                        pointer.pinned_rotation = rotation;
+                    }
 
-            pointer.pinned = sample.pinned && down;
-            vec3_t ray = point - origin;
-            double distance = ray.get_length();
+                    origin = pointer.pinned_origin;
+                    rotation = pointer.pinned_rotation;
+                }
 
-            if((distance > 0.0) && isfinite(distance))
-            {
-                direction = ray * (1.0 / distance);
-                hit->distance = distance;
+                pointer.pinned = sample.pinned && down;
+                vec3_t ray = point - origin;
+                double distance = ray.get_length();
+
+                if((distance > 0.0) && isfinite(distance))
+                {
+                    direction = ray * (1.0 / distance);
+                    hit->distance = distance;
+                }
             }
 
             uint64_t wheel_target = ((down || grip_down) || pointer.capture) ? uint64_t{} : surface->id;

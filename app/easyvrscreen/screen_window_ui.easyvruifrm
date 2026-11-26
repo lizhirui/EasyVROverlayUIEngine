@@ -1,0 +1,94 @@
+{
+    "format": "easyvruifrm",
+    "next_key": 3,
+    "root":
+    {
+        "child_list":
+        [
+            {
+                "child_list": [],
+                "collection_name": "control_list",
+                "key": 2,
+                "name": "screen_display",
+                "property_map":
+                {
+                    "rect":
+                    {
+                        "type": "rect",
+                        "value":
+                        {
+                            "height": 720,
+                            "left": 0,
+                            "top": 0,
+                            "width": 1280
+                        }
+                    }
+                },
+                "type": "screen"
+            }
+        ],
+        "collection_name": "",
+        "key": 1,
+        "name": "screen_window_ui",
+        "property_map":
+        {
+            "curvature_adjustable":
+            {
+                "type": "bool",
+                "value": true
+            },
+            "movable":
+            {
+                "type": "bool",
+                "value": true
+            },
+            "rect":
+            {
+                "type": "rect",
+                "value":
+                {
+                    "height": 720,
+                    "left": 0,
+                    "top": 0,
+                    "width": 1280
+                }
+            },
+            "resizable":
+            {
+                "type": "bool",
+                "value": true
+            },
+            "rotatable":
+            {
+                "type": "bool",
+                "value": true
+            },
+            "scalable":
+            {
+                "type": "bool",
+                "value": true
+            },
+            "show_border":
+            {
+                "type": "bool",
+                "value": true
+            },
+            "show_title_bar":
+            {
+                "type": "bool",
+                "value": false
+            },
+            "startup_position":
+            {
+                "type": "startup_position",
+                "value": "none"
+            },
+            "title":
+            {
+                "type": "string",
+                "value": "EasyVRScreen"
+            }
+        },
+        "type": "window"
+    }
+}

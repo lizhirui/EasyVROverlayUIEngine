@@ -2,11 +2,11 @@
 
 #include "core/service_runtime.h"
 #include "openvr_runtime.h"
+#include "overlay_sort_order.h"
 #include "steamvr_input.h"
 #include "driver/graphics/graphics_renderer.h"
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <string>
 #include <memory>
 
@@ -36,8 +36,8 @@ class overlay_manager
         static constexpr double POINTER_FORWARD_OFFSET = 0.050;
         static constexpr double POINTER_SIDE_OFFSET = 0.030;
         static constexpr double POINTER_VERTICAL_OFFSET = -0.065;
-        static constexpr uint32_t WINDOW_SORT_ORDER = 0u;
-        static constexpr uint32_t LASER_SORT_ORDER = std::numeric_limits<uint32_t>::max();
+        static constexpr uint32_t WINDOW_SORT_ORDER = static_cast<uint32_t>(overlay_sort_order_t::window);
+        static constexpr uint32_t LASER_SORT_ORDER = static_cast<uint32_t>(overlay_sort_order_t::laser);
         static constexpr double BEAM_TARGET_OFFSET = 0.002;
         static constexpr size_t DOT_TEXTURE_EDGE = 64u;
         static constexpr double DOT_SURFACE_OFFSET = 0.0015;
@@ -51,7 +51,7 @@ class overlay_manager
         static constexpr double MAXIMUM_BEAM_ASPECT = 100.0;
         static constexpr double BEAM_NORMAL_AXIS_THRESHOLD = 0.9;
         static constexpr double MAXIMUM_BACK_SAG_ERROR_METERS = 0.001;
-        static constexpr uint32_t RESERVED_FRONT_AND_LASER_OVERLAY_COUNT = 5u;
+        static constexpr uint32_t RESERVED_OVERLAY_COUNT = 6u;
         inline static const u32string LEFT_HAND = U"left";
         inline static const u32string RIGHT_HAND = U"right";
         inline static const u32string HEAD_FRAME = U"head";

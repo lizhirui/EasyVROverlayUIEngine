@@ -93,6 +93,8 @@ namespace easyvrui
             std::set<reference_object_t> get_available_tracking_mode_set() const;
             void close_tracking_popup();
             void render_tracking_popup(render_context &context) const;
+            render_rectangle_t get_corner_handle_rectangle(bool right) const;
+            bool is_corner_handle_at(bool right, double left, double top) const;
             void render_corner_handle(render_context &context, bool right) const;
 
         protected:

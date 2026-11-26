@@ -62,6 +62,7 @@ class graphics_renderer
         void flush_command_list();
         uint64_t get_device_generation() const;
         gpu_surface_t &get_surface(const window_surface_t &item);
+        shared_ptr<void> get_rendered_texture(uint64_t window) const;
         void record_window_submission(uint64_t window);
         void discard(uint64_t window);
         size_t get_byte_count() const;

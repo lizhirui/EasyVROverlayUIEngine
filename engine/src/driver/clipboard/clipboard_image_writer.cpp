@@ -78,11 +78,11 @@ void clipboard_image_writer::cancel_image()
     attempt_count = 0u;
 }
 
-void clipboard_image_writer::update(chrono::steady_clock::time_point now)
+bool clipboard_image_writer::update(chrono::steady_clock::time_point now)
 {
     if(pending_data.empty() || (now < next_attempt))
     {
-        return;
+        return false;
     }
 
     if((now >= deadline) || (attempt_count >= MAXIMUM_ATTEMPT_COUNT))
@@ -107,8 +107,9 @@ void clipboard_image_writer::update(chrono::steady_clock::time_point now)
     if(written)
     {
         cancel_image();
-        return;
+        return true;
     }
 
     next_attempt = now + RETRY_INTERVAL;
+    return false;
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/screenshot_target.h"
 #include "driver/keyboard/desktop_keyboard_input.h"
 #include <array>
 #include <cstdint>
@@ -116,7 +117,7 @@ struct screen_helper_keyboard_sync_response_t
     uint32_t requested_physical = 0u;
     uint32_t body_reset = 0u;
     uint32_t open_desktop = 0u;
-    uint32_t take_screenshot = 0u;
+    screenshot_target_t screenshot_target = screenshot_target_t::none;
     uint32_t reset_decoder = 0u;
     uint32_t reset_key_state = 0u;
     uint32_t shortcut_only = 0u;

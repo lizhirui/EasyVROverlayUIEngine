@@ -210,11 +210,14 @@ python -B app\demo\python\main.py
 |`Alt+Shift`|切换语言，恢复该语言上次使用的IME|
 |`Ctrl+Shift`|切换当前语言内的IME|
 |`Ctrl+Pause`|显示或隐藏Desktop|
-|`Ctrl+Alt+Pause`|重置Body跟踪中心和World偏移|
+|`Ctrl+Alt+Pause`|重置Body跟踪中心和World偏移，在新的World原点显示红色十字|
 |`Tab`、`Shift+Tab`|向后、向前切换控件焦点|
 |`PrintScreen`|实体模式且有当前窗口时，将当前VR视角复制到剪贴板|
+|`Alt+PrintScreen`|实体模式且有当前窗口时，将当前窗口复制到剪贴板|
 
 截图以PNG和Windows位图格式写入剪贴板。首次读取SteamVR镜像时，遇到全黑帧会短暂重试，等待合成器填充图像。
+
+World重置成功后，红色十字在新的坐标原点显示15秒，再次重置会刷新显示时间。对比同一个应用的启动位置时，可观察红十字与窗口的相对位置。`startup_position = none`用指定的World相对位姿启动。`center`按来源窗口或头显摆放。
 
 Pause切换实体键盘模式。Ctrl+Pause和Ctrl+Alt+Pause在实体、虚拟模式及没有窗口时均有效。Alt+Shift和Ctrl+Shift要求实体模式及有效当前窗口。退出实体模式时清除尚未派发的输入法切换请求。
 

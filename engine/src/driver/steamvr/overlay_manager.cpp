@@ -34,6 +34,9 @@ class overlay_manager::implementation
         friend class overlay_manager;
         friend class overlay_recovery_probe;
         friend class graphics_audit_beam_probe;
+        static constexpr size_t WORLD_MARKER_EDGE = 65u;
+        static constexpr size_t WORLD_MARKER_HALF_STROKE = 2u;
+        static constexpr double WORLD_MARKER_WIDTH = 0.14;
 
         struct beam_geometry_t
         {
@@ -172,6 +175,39 @@ class overlay_manager::implementation
             return pixel_list;
         }
 
+        static vector<uint8_t> create_world_marker_pixel_list()
+        {
+            vector<uint8_t> pixel_list((WORLD_MARKER_EDGE * WORLD_MARKER_EDGE) * TEXTURE_PIXEL_BYTE_COUNT);
+            constexpr size_t CENTER = WORLD_MARKER_EDGE / size_t{2u};
+            constexpr size_t FIRST_STROKE_PIXEL = CENTER - WORLD_MARKER_HALF_STROKE;
+            constexpr size_t LAST_STROKE_PIXEL = CENTER + WORLD_MARKER_HALF_STROKE;
+
+            for(size_t row = 0u;row < WORLD_MARKER_EDGE;row++)
+            {
+                for(size_t column = 0u;column < WORLD_MARKER_EDGE;column++)
+                {
+                    if(((row >= FIRST_STROKE_PIXEL) && (row <= LAST_STROKE_PIXEL)) || ((column >= FIRST_STROKE_PIXEL) && (column <= LAST_STROKE_PIXEL)))
+                    {
+                        size_t offset = ((row * WORLD_MARKER_EDGE) + column) * TEXTURE_PIXEL_BYTE_COUNT;
+                        pixel_list[offset + RED_CHANNEL_OFFSET] = COLOR_CHANNEL_MAXIMUM;
+                        pixel_list[offset + ALPHA_CHANNEL_OFFSET] = COLOR_CHANNEL_MAXIMUM;
+                    }
+                }
+            }
+
+            return pixel_list;
+        }
+
+        static optional<pose_t> get_world_marker_pose(const service_frame_t &frame)
+        {
+            if(!frame.world_origin_marker || !frame.head)
+            {
+                return {};
+            }
+
+            return pose_t{frame.world_origin_marker->position, frame.head->rotation};
+        }
+
         static optional<beam_geometry_t> get_beam_geometry(const optional<pose_t> &head, const surface_pointer_t &pointer)
         {
             if(!head || ((!pointer.hover && !pointer.capture) && !pointer.beam_target))
@@ -248,6 +284,8 @@ class overlay_manager::implementation
         unordered_map<uint64_t, window_surface_t> panel_map;
         unordered_map<u32string, overlay_surface_t> beam_map;
         unordered_map<u32string, overlay_surface_t> dot_map;
+        overlay_surface_t world_marker;
+        shared_ptr<void> world_marker_texture;
         const quat_t POINTER_PITCH_ROTATION = quat_t::create_from_euler(vec3_t{POINTER_PITCH_DEGREE, 0.0, 0.0});
         unordered_map<u32string, pointer_pose_state_t> pointer_pose_map;
         array<bool, 2u> interaction_state{};
@@ -615,6 +653,9 @@ class overlay_manager::implementation
             {
                 invalidate_surface(dot);
             }
+
+            invalidate_surface(world_marker);
+            world_marker_texture.reset();
         }
 
         vr::EVROverlayError set_width(overlay_surface_t &surface, double width)
@@ -1015,6 +1056,8 @@ overlay_manager::~overlay_manager()
         {
             destroy(dot.handle);
         }
+
+        destroy(state->world_marker.handle);
     }
 }
 
@@ -1337,6 +1380,34 @@ void overlay_manager::render_dot(const u32string &hand, const service_frame_t &f
     CHECK_VR(state->set_visible(dot, true), SHOW_LASER_OPERATION);
 }
 
+void overlay_manager::render_world_origin_marker(const service_frame_t &frame)
+{
+    auto &marker = state->world_marker;
+    auto pose = implementation::get_world_marker_pose(frame);
+
+    if(!pose)
+    {
+        if(marker.handle != vr::k_ulOverlayHandleInvalid)
+        {
+            CHECK_VR(state->set_visible(marker, false), "IVROverlay::HideOverlay(World origin)");
+        }
+
+        return;
+    }
+
+    if(!state->world_marker_texture)
+    {
+        state->world_marker_texture = graphics.create_texture(implementation::WORLD_MARKER_EDGE, implementation::WORLD_MARKER_EDGE, implementation::create_world_marker_pixel_list());
+    }
+
+    state->initialize_surface(marker, prefix + ".world_origin", "EasyVRUI World origin", true);
+    CHECK_VR(state->set_sort_order(marker, true), "IVROverlay::SetOverlaySortOrder(World origin)");
+    state->submit_surface(marker, state->world_marker_texture.get(), graphics.get_device_generation());
+    CHECK_VR(state->set_width(marker, implementation::WORLD_MARKER_WIDTH), "IVROverlay::SetOverlayWidthInMeters(World origin)");
+    CHECK_VR(state->set_transform(marker, openvr_runtime::get_matrix(*pose)), "IVROverlay::SetOverlayTransformAbsolute(World origin)");
+    CHECK_VR(state->set_visible(marker, true), "IVROverlay::ShowOverlay(World origin)");
+}
+
 bool overlay_manager::process_quit_event()
 {
     auto system = vr.get_system();
@@ -1384,6 +1455,7 @@ void overlay_manager::render(service_runtime &runtime, const service_frame_t &fr
 
             render_window_list(runtime, frame);
             render_beam_list(frame);
+            render_world_origin_marker(frame);
         }
     }
     catch(const graphics_error &error)

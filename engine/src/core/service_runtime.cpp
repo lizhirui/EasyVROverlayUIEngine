@@ -1440,6 +1440,7 @@ bool service_runtime::reset_world_origin()
 
     world_origin = next;
     calibrated = true;
+    world_marker_deadline = chrono::steady_clock::now() + WORLD_MARKER_DURATION;
     return true;
 }
 
@@ -1587,7 +1588,7 @@ void service_runtime::shutdown()
     }
 }
 
-service_frame_t service_runtime::get_frame_snapshot() const
+service_frame_t service_runtime::get_frame_snapshot(chrono::steady_clock::time_point now) const
 {
     if(tracking_suspended)
     {
@@ -1599,6 +1600,11 @@ service_frame_t service_runtime::get_frame_snapshot() const
     pose_cache.reserve(surface_map.size());
     result.pointer_map = pointer_map;
     result.head = frame_map.at(HEAD_REFERENCE);
+
+    if(calibrated && (now < world_marker_deadline))
+    {
+        result.world_origin_marker = world_origin;
+    }
 
     for(auto id : window_list)
     {

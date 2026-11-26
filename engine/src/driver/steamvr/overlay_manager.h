@@ -51,7 +51,7 @@ class overlay_manager
         static constexpr double MAXIMUM_BEAM_ASPECT = 100.0;
         static constexpr double BEAM_NORMAL_AXIS_THRESHOLD = 0.9;
         static constexpr double MAXIMUM_BACK_SAG_ERROR_METERS = 0.001;
-        static constexpr uint32_t RESERVED_OVERLAY_COUNT = 6u;
+        static constexpr uint32_t RESERVED_OVERLAY_COUNT = 7u;
         inline static const u32string LEFT_HAND = U"left";
         inline static const u32string RIGHT_HAND = U"right";
         inline static const u32string HEAD_FRAME = U"head";
@@ -101,6 +101,7 @@ class overlay_manager
         void render_beam(const u32string &hand, const service_frame_t &frame);
         void render_dot(const u32string &hand, const service_frame_t &frame);
         void render_beam_list(const service_frame_t &frame);
+        void render_world_origin_marker(const service_frame_t &frame);
 
     public:
         overlay_manager(openvr_runtime &vr, steamvr_input &input, graphics_renderer &graphics);

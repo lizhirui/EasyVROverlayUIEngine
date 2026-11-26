@@ -98,6 +98,7 @@ struct service_frame_t
     std::vector<surface_frame_t> window_list;
     std::unordered_map<std::u32string, surface_pointer_t> pointer_map;
     std::optional<pose_t> head;
+    std::optional<pose_t> world_origin_marker;
 };
 
 class input_router;
@@ -123,8 +124,10 @@ class service_runtime
         std::unordered_map<uint64_t, std::chrono::steady_clock::time_point> hidden_tracking_next_map;
         static constexpr auto HIDDEN_TRACKING_INTERVAL = std::chrono::milliseconds(100);
         static constexpr auto KEYBOARD_RELEASE_INTERVAL = std::chrono::milliseconds(100);
+        static constexpr std::chrono::seconds WORLD_MARKER_DURATION{15};
         std::optional<quat_t> body_reference_rotation;
         std::optional<pose_t> world_head_reference;
+        std::chrono::steady_clock::time_point world_marker_deadline{};
         bool tracking_suspended = false;
         uint64_t keyboard_window = 0u;
         uint64_t keyboard_screen = 0u;
@@ -195,7 +198,7 @@ class service_runtime
         void execute(uint64_t session, const json &request, std::function<void(const json &)> respond, process_identity_t process = {});
         void disconnect(uint64_t session);
         void shutdown();
-        service_frame_t get_frame_snapshot() const;
+        service_frame_t get_frame_snapshot(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
         void publish_tracking(uint64_t force_session = 0u);
         void subscribe_tracking(uint64_t session);
         void update_global_pointer(const std::u32string &hand, const controller_input_t &controller, std::chrono::system_clock::time_point now = std::chrono::system_clock::now());

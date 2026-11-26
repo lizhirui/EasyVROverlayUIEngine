@@ -24,6 +24,7 @@ class vr_screenshot::implementation
     private:
         static constexpr chrono::seconds READBACK_TIMEOUT{2};
         static constexpr size_t PIXEL_BYTE_COUNT = 4u;
+        static constexpr uint32_t INITIAL_MIRROR_RETRY_COUNT = 5u;
         shared_ptr<void> device_owner;
         ID3D11Device *device;
         Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
@@ -37,6 +38,7 @@ class vr_screenshot::implementation
         uint32_t width = 0u;
         uint32_t height = 0u;
         bool rgba_order = false;
+        uint32_t mirror_retry_count = INITIAL_MIRROR_RETRY_COUNT;
         screenshot_target_t pending = screenshot_target_t::none;
 
         static void require_success(HRESULT result)
@@ -102,6 +104,28 @@ class vr_screenshot::implementation
         screenshot_target_t get_pending() const
         {
             return pending;
+        }
+
+        bool should_retry_mirror(const screenshot_image_t &image)
+        {
+            if((image.target != screenshot_target_t::global) || (mirror_retry_count == 0u))
+            {
+                return false;
+            }
+
+            // A newly opened shared texture can have dimensions before the compositor fills its pixels.
+
+            for(size_t offset = 0u;offset < image.bgra_data.size();offset += PIXEL_BYTE_COUNT)
+            {
+                if(((image.bgra_data[offset] != 0u) || (image.bgra_data[offset + size_t{1u}] != 0u)) || (image.bgra_data[offset + size_t{2u}] != 0u))
+                {
+                    mirror_retry_count = 0u;
+                    return false;
+                }
+            }
+
+            mirror_retry_count--;
+            return true;
         }
 
         void cancel_capture()
@@ -268,6 +292,7 @@ void vr_screenshot::request_capture()
 {
     requested = screenshot_target_t::global;
     requested_texture.reset();
+    next_global_capture = {};
 }
 
 void vr_screenshot::request_window_capture(shared_ptr<void> texture)
@@ -289,6 +314,7 @@ void vr_screenshot::cancel_capture()
 {
     requested = screenshot_target_t::none;
     requested_texture.reset();
+    next_global_capture = {};
 
     if(state)
     {
@@ -312,6 +338,7 @@ void vr_screenshot::discard_outdated_device(uint64_t generation)
         }
 
         state.reset();
+        next_global_capture = {};
     }
 }
 
@@ -335,11 +362,25 @@ optional<screenshot_image_t> vr_screenshot::update(chrono::steady_clock::time_po
         return {};
     }
 
-    if((requested != screenshot_target_t::none) && (state->get_pending() == screenshot_target_t::none))
+    if(((requested != screenshot_target_t::none) && (state->get_pending() == screenshot_target_t::none)) && ((requested != screenshot_target_t::global) || (now >= next_global_capture)))
     {
         requested = screenshot_target_t::none;
         state->begin_capture(now, acquire, exchange(requested_texture, {}));
     }
 
-    return state->poll_image(now);
+    auto image = state->poll_image(now);
+
+    if(image && state->should_retry_mirror(*image))
+    {
+        if(requested == screenshot_target_t::none)
+        {
+            static constexpr chrono::milliseconds MIRROR_RETRY_INTERVAL{20};
+            requested = screenshot_target_t::global;
+            next_global_capture = now + MIRROR_RETRY_INTERVAL;
+        }
+
+        return {};
+    }
+
+    return image;
 }

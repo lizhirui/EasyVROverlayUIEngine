@@ -6,10 +6,12 @@
 #include <cstddef>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <cstdint>
 #include <span>
+#include <type_traits>
 
 using namespace std;
 
@@ -23,6 +25,40 @@ class clipboard_access
         void *memory_data = nullptr;
         bool opened = false;
         bool owns_memory = false;
+        using image_memory = unique_ptr<remove_pointer_t<HGLOBAL>, decltype(&GlobalFree)>;
+
+        static image_memory allocate_image(span<const uint8_t> data)
+        {
+            image_memory allocation(data.empty() ? nullptr : GlobalAlloc(GMEM_MOVEABLE, data.size()), &GlobalFree);
+
+            if(allocation)
+            {
+                auto destination = GlobalLock(allocation.get());
+
+                if(destination == nullptr)
+                {
+                    allocation.reset();
+                }
+                else
+                {
+                    memcpy(destination, data.data(), data.size());
+                    GlobalUnlock(allocation.get());
+                }
+            }
+
+            return allocation;
+        }
+
+        static bool publish_image(uint32_t format, image_memory &allocation)
+        {
+            if((format == 0u) || (!allocation || (SetClipboardData(format, allocation.get()) == nullptr)))
+            {
+                return false;
+            }
+
+            allocation.release();
+            return true;
+        }
 
         void unlock_memory() noexcept
         {
@@ -108,8 +144,10 @@ class clipboard_access
             }
         }
 
-        bool write_image(span<const uint8_t> dib_data)
+        bool write_image(const clipboard_image_data_t &image)
         {
+            const auto &dib_data = image.dib_v5;
+
             if(dib_data.size() < sizeof(BITMAPV5HEADER))
             {
                 return false;
@@ -145,37 +183,24 @@ class clipboard_access
                 return false;
             }
 
-            memory = GlobalAlloc(GMEM_MOVEABLE, dib_data.size());
+            auto dib_v5 = allocate_image(dib_data);
+            auto dib = allocate_image(image.dib);
+            auto png = allocate_image(image.png);
 
-            if(memory == nullptr)
+            if(!dib_v5 || (!image.dib.empty() && !dib))
             {
                 return false;
             }
-
-            owns_memory = true;
-            memory_data = GlobalLock(memory);
-
-            if(memory_data == nullptr)
-            {
-                return false;
-            }
-
-            memcpy(memory_data, dib_data.data(), dib_data.size());
-            unlock_memory();
 
             if(EmptyClipboard() == FALSE)
             {
                 return false;
             }
 
-            if(SetClipboardData(CF_DIBV5, memory) == nullptr)
-            {
-                return false;
-            }
-
-            owns_memory = false;
-            memory = nullptr;
-            return true;
+            bool written_png = png && publish_image(RegisterClipboardFormatW(L"PNG"), png);
+            bool written_v5 = publish_image(CF_DIBV5, dib_v5);
+            bool written_dib = publish_image(CF_DIB, dib);
+            return (written_png || written_v5) || written_dib;
         }
 
         bool write_text(const u32string &text)
@@ -252,8 +277,8 @@ bool write_clipboard(const u32string &text)
     return access.write_text(text);
 }
 
-bool write_clipboard_image(span<const uint8_t> dib_data)
+bool write_clipboard_image(const clipboard_image_data_t &image)
 {
     clipboard_access access;
-    return access.write_image(dib_data);
+    return access.write_image(image);
 }

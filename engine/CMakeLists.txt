@@ -68,7 +68,7 @@ target_compile_options(easyvrui_input PRIVATE /W4 /permissive- /utf-8 /EHsc)
 
 add_library(easyvrui_clipboard STATIC src/driver/clipboard/clipboard.cpp src/driver/clipboard/clipboard_image_writer.cpp)
 target_include_directories(easyvrui_clipboard PUBLIC src)
-target_link_libraries(easyvrui_clipboard PUBLIC easyvrui_core user32)
+target_link_libraries(easyvrui_clipboard PUBLIC easyvrui_core user32 windowscodecs ole32)
 target_compile_options(easyvrui_clipboard PRIVATE /W4 /permissive- /utf-8 /EHsc)
 
 add_executable(easyvrui_engine engine.manifest src/main.cpp src/core/engine_configuration.cpp src/core/ime_configuration.cpp src/core/engine_host.cpp src/core/desktop_application.cpp src/core/application_registry.cpp)

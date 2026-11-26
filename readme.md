@@ -214,6 +214,8 @@ python -B app\demo\python\main.py
 |`Tab`、`Shift+Tab`|向后、向前切换控件焦点|
 |`PrintScreen`|实体模式且有当前窗口时，将当前VR视角复制到剪贴板|
 
+截图以PNG和Windows位图格式写入剪贴板。首次读取SteamVR镜像时，遇到全黑帧会短暂重试，等待合成器填充图像。
+
 Pause切换实体键盘模式。Ctrl+Pause和Ctrl+Alt+Pause在实体、虚拟模式及没有窗口时均有效。Alt+Shift和Ctrl+Shift要求实体模式及有效当前窗口。退出实体模式时清除尚未派发的输入法切换请求。
 
 按住`Alt`时菜单显示助记符下划线，单独按下再松开`Alt`可进入或退出菜单键盘导航。`Alt+Shift`切换输入语言时保持编辑控件焦点。

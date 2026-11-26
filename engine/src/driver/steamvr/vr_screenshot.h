@@ -33,6 +33,7 @@ class vr_screenshot
         screenshot_target_t requested = screenshot_target_t::none;
         std::shared_ptr<void> requested_texture;
         uint64_t requested_device_generation = 0u;
+        std::chrono::steady_clock::time_point next_global_capture{};
 
         static void *acquire_mirror_texture(void *device);
         static void release_mirror_texture(void *texture);

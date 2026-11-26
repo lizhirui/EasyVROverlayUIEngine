@@ -1104,6 +1104,19 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |`uint32_t get_popup_background_color() const`|读取下拉列表的实际背景色。|
 |`void render_overlay(render_context &context) const override`|绘制控件浮层，例如组合框弹出菜单。|
 
+### `easyvrui/control/datetime_selector.h`
+
+`datetime_selector`继承`control`。日期时间的精度为秒，使用公历的本地钟面时间，年份范围为1至9999。默认值为`std::nullopt`。 `datetime_t::is_valid()`检查日期和时间范围，`format_datetime(value)`将值格式化为`YYYY-MM-DD HH:MM:SS`。
+
+```cpp
+auto date_input = std::make_shared<easyvrui::datetime_selector>(U"datetime_selector_start");
+date_input->set_datetime(easyvrui::datetime_t{2024, 2u, 29u, 9u, 30u, 0u});
+std::optional<easyvrui::datetime_t> start = date_input->get_datetime();
+date_input->set_datetime(std::nullopt);
+```
+
+值改变时触发`on_datetime_changed`和`on_property_changed`，属性名为`datetime`。激光点击输入区即可打开日历。年月箭头切换浏览月份，选中日期后立即更新值。时、分、秒分别循环增减，可用按钮、滚轮或摇杆。Now填入当前本地时间，Clear清空。OK、Escape和点击面板外部均可收起面板。
+
 ### `easyvrui/control/listbox.h`
 
 可滚动的单选列表。

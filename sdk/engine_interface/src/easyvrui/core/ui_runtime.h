@@ -33,6 +33,7 @@ namespace easyvrui
     class control;
     class container_control;
     class combobox;
+    class datetime_selector;
     class item_control;
     class window;
     class menubar;
@@ -124,6 +125,7 @@ namespace easyvrui
             friend class control_base;
             friend class window;
             friend class menubar;
+            friend class datetime_selector;
 
             struct object_record_t
             {
@@ -187,6 +189,7 @@ namespace easyvrui
 
             static uint64_t get_coordinate_sum(uint64_t first, uint64_t second);
             static bool is_point_in_rectangle(const rectangle_t &rectangle, double left, double top);
+            rectangle_t get_datetime_popup_rectangle(const datetime_selector &item) const;
             rectangle_t get_input_area_rectangle(const control &item) const;
             static bool can_open_input_ui(const control *item);
             static input_capability_t get_input_capability(const control *item);

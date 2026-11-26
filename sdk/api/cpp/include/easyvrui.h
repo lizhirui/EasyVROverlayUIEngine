@@ -15,6 +15,7 @@
 #include "easyvrui/control/button.h"
 #include "easyvrui/control/checkbox.h"
 #include "easyvrui/control/combobox.h"
+#include "easyvrui/control/datetime_selector.h"
 #include "easyvrui/control/container_control.h"
 #include "easyvrui/control/control.h"
 #include "easyvrui/control/control_base.h"

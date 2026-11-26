@@ -118,6 +118,7 @@ class propertygrid : public easyvrui::container_control
         void open_image_picker(std::size_t row);
         void open_color_picker(std::size_t row);
         void open_font_picker(std::size_t row);
+        void open_datetime_picker(std::size_t row);
         uint64_t get_scrollbar_width(uint64_t height) const;
         void update_column_width(std::optional<uint64_t> changed_column = {});
         void update_editor_rectangle();

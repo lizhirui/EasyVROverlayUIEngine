@@ -428,9 +428,14 @@ grid_value_t propertygrid::read_cell_value(uint64_t row, uint64_t column) const
 
     auto value = get_raw_value(item);
 
-    if(!read_only_source && (get_is_action_row(static_cast<size_t>(row)) && !get_is_color_row(static_cast<size_t>(row))))
+    if(!read_only_source && ((get_is_action_row(static_cast<size_t>(row)) && !get_is_color_row(static_cast<size_t>(row))) && (item.editor != designer_editor_type_t::datetime)))
     {
         return u32string(U"...");
+    }
+
+    if((item.editor == designer_editor_type_t::datetime) && value.is_null())
+    {
+        return language.get_text(U"datetime_empty");
     }
 
     if(read_only_source && (item.editor == designer_editor_type_t::font))
@@ -1488,6 +1493,12 @@ bool propertygrid::get_is_color_row(size_t row) const
 bool propertygrid::get_is_action_row(size_t row) const
 {
     auto editor = row_list.at(row).editor;
+
+    if(editor == designer_editor_type_t::datetime)
+    {
+        return true;
+    }
+
     return (((editor == designer_editor_type_t::color) || (editor == designer_editor_type_t::font)) || ((editor == designer_editor_type_t::image) || (editor == designer_editor_type_t::icon))) || (editor == designer_editor_type_t::collection);
 }
 
@@ -1541,6 +1552,13 @@ void propertygrid::apply_action_value(const u32string &name, design_property_val
             rebuild_editor_list();
         }
     }
+    else if(holds_alternative<optional<datetime_t>>(value))
+    {
+        if(auto owner = get_owner_window())
+        {
+            show_messagebox(error.empty() ? language.get_text(U"designer_datetime_value") : error, language.get_text(U"error"), messagebox_icon_t::error, *owner);
+        }
+    }
     else
     {
         edit_error = move(error);
@@ -1575,6 +1593,65 @@ void propertygrid::open_image_picker(size_t row)
     if((dialog->show_dialog(*owner) == easyvrui::dialog_result_t::ok) && (source_revision == revision))
     {
         apply_action_value(item.name, dialog->get_encoded_data(), item.field, revision, callback);
+    }
+}
+
+void propertygrid::open_datetime_picker(size_t row)
+{
+    auto owner = get_owning_window();
+
+    if(!owner || !writer)
+    {
+        return;
+    }
+
+    auto retained = get_retained_owner();
+    auto item = row_list.at(row);
+    auto callback = writer;
+    uint64_t revision = source_revision;
+
+    try
+    {
+        auto dialog = make_shared<window>(U"datetime_property_dialog");
+        dialog->set_title(language.get_text(U"property_datetime"));
+        dialog->set_size(380u, 510u);
+        auto selector = make_shared<datetime_selector>(U"datetime_property_input");
+        selector->set_rect({20u, 16u, 340u, 40u});
+        selector->set_datetime(item.mixed ? nullopt : get<optional<datetime_t>>(item.value));
+        dialog->get_control_list().add(selector);
+
+        auto add_button = [&](const u32string &name, const rectangle_t &rectangle, dialog_result_t result)
+        {
+            auto action = make_shared<button>(name);
+            action->set_rect(rectangle);
+            action->set_text(language.get_text(name));
+
+            action->on_click.add([target = weak_ptr<window>(dialog), result](control_base &, event_args_t &)
+            {
+                if(auto current = target.lock())
+                {
+                    current->set_dialog_result(result);
+                }
+            });
+
+            dialog->get_control_list().add(action);
+        };
+
+        add_button(U"confirm", {152u, 448u, 100u, 42u}, dialog_result_t::ok);
+        add_button(U"cancel", {260u, 448u, 100u, 42u}, dialog_result_t::cancel);
+        auto result = dialog->show_dialog(*owner);
+
+        if((result == dialog_result_t::ok) && (!get_disposed() && !owner->get_closed()))
+        {
+            apply_action_value(item.name, selector->get_datetime(), item.field, revision, callback);
+        }
+    }
+    catch(const exception &error)
+    {
+        if(!get_disposed() && (!owner->get_closed() && !owner->get_disposed()))
+        {
+            show_messagebox(language.get_error_text(error), language.get_text(U"error"), messagebox_icon_t::error, *owner);
+        }
     }
 }
 
@@ -1717,6 +1794,12 @@ void propertygrid::activate_editor(size_t row)
     if(item.editor == designer_editor_type_t::font)
     {
         open_font_picker(row);
+        return;
+    }
+
+    if(item.editor == designer_editor_type_t::datetime)
+    {
+        open_datetime_picker(row);
         return;
     }
 

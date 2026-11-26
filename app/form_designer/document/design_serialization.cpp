@@ -15,13 +15,14 @@
 #include <stdexcept>
 #include <type_traits>
 #include <variant>
+#include <charconv>
 
 using namespace std;
 using namespace easyvrui;
 
 nlohmann::json design_serialization::encode_property(const design_property_value_t &value)
 {
-    static constexpr array<const char *, 25u> TYPE_LIST{"null", "string", "uint32", "uint64", "int32", "int64", "double", "bool", "vector_uint32", "vector_uint64", "vector_int32", "vector_int64", "vector_double", "vector_string", "list_uint32", "list_string", "font", "rect", "vec3", "reference", "tab_position", "reference_set", "grid_selection_mode", "startup_position", "rich_text_list"};
+    static constexpr array<const char *, 26u> TYPE_LIST{"null", "string", "uint32", "uint64", "int32", "int64", "double", "bool", "vector_uint32", "vector_uint64", "vector_int32", "vector_int64", "vector_double", "vector_string", "list_uint32", "list_string", "font", "rect", "vec3", "reference", "tab_position", "reference_set", "grid_selection_mode", "startup_position", "rich_text_list", "datetime"};
     static_assert(variant_size_v<design_property_value_t> == TYPE_LIST.size());
     auto raw = visit([](const auto &item) -> nlohmann::json
     {
@@ -34,6 +35,20 @@ nlohmann::json design_serialization::encode_property(const design_property_value
         else if constexpr(is_same_v<value_type, u32string>)
         {
             return form_designer_support::convert_u32str_to_str(item);
+        }
+        else if constexpr(is_same_v<value_type, optional<datetime_t>>)
+        {
+            if(!item)
+            {
+                return nullptr;
+            }
+
+            if(!item->is_valid())
+            {
+                throw designer_error(U"designer_datetime_value", "datetime.is_valid()");
+            }
+
+            return form_designer_support::convert_u32str_to_str(format_datetime(*item));
         }
         else if constexpr(is_same_v<value_type, double>)
         {
@@ -533,6 +548,43 @@ design_property_value_t design_serialization::decode_property(const nlohmann::js
         }
 
         result = (position == "none") ? startup_position_t::none : startup_position_t::center;
+    }
+    else if(type == "datetime")
+    {
+        optional<datetime_t> date;
+
+        if(!raw.is_null())
+        {
+            if(!raw.is_string() || (raw.get_ref<const string &>().size() != 19u))
+            {
+                throw designer_error(U"designer_datetime_value", "datetime uses YYYY-MM-DD HH:MM:SS");
+            }
+
+            const auto &text = raw.get_ref<const string &>();
+
+            auto read_field = [&text](size_t offset, size_t length)
+            {
+                int32_t field = 0;
+                auto end = text.data() + (offset + length);
+                auto parsed = from_chars(text.data() + offset, end, field);
+
+                if(((parsed.ec != errc{}) || (parsed.ptr != end)) || (field < 0))
+                {
+                    throw designer_error(U"designer_datetime_value", "datetime field contains decimal digits");
+                }
+
+                return field;
+            };
+
+            date = datetime_t{read_field(0u, 4u), static_cast<uint8_t>(read_field(5u, 2u)), static_cast<uint8_t>(read_field(8u, 2u)), static_cast<uint8_t>(read_field(11u, 2u)), static_cast<uint8_t>(read_field(14u, 2u)), static_cast<uint8_t>(read_field(17u, 2u))};
+
+            if(!date->is_valid() || (format_datetime(*date) != form_designer_support::convert_str_to_u32str(text)))
+            {
+                throw designer_error(U"designer_datetime_value", "datetime is valid and uses YYYY-MM-DD HH:MM:SS");
+            }
+        }
+
+        result = date;
     }
     else if(type == "reference_set")
     {

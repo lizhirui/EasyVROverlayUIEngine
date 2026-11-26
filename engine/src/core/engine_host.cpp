@@ -420,9 +420,21 @@ void engine_host::handle_input_provider()
     });
 }
 
-bool engine_host::can_connect_steamvr(const process_identity_t &candidate) const
+bool engine_host::can_connect_steamvr(const steamvr_process_t &process, bool (*is_ipc_ready)(uint32_t)) const
 {
-    return !quitting_steamvr_server || (!quitting_steamvr_server->is_alive() && (candidate != process_identity_t{quitting_steamvr_server->get_pid(), quitting_steamvr_server->get_creation_time()}));
+    if((!process.server || !process.monitor) || (quitting_steamvr_server && quitting_steamvr_server->is_alive()))
+    {
+        return false;
+    }
+
+    const process_identity_t CANDIDATE{process.server->get_pid(), process.server->get_creation_time()};
+
+    if(quitting_steamvr_server && (CANDIDATE == process_identity_t{quitting_steamvr_server->get_pid(), quitting_steamvr_server->get_creation_time()}))
+    {
+        return false;
+    }
+
+    return (process.server->is_alive() && process.monitor->is_alive()) && is_ipc_ready(CANDIDATE.id);
 }
 
 void engine_host::connect_steamvr()
@@ -438,9 +450,9 @@ void engine_host::connect_steamvr()
 
     try
     {
-        auto process = openvr_runtime::find_running_server();
+        auto process = openvr_runtime::find_running_process_pair();
 
-        if((!process || !can_connect_steamvr(process_identity_t{process->get_pid(), process->get_creation_time()})) || !process->is_alive())
+        if(!can_connect_steamvr(process, openvr_runtime::is_ipc_ready) || (!process.server->is_alive() || !process.monitor->is_alive()))
         {
             return;
         }
@@ -461,7 +473,7 @@ void engine_host::connect_steamvr()
         auto next_screenshot = make_unique<vr_screenshot>(renderer);
         auto next_toast = make_unique<screenshot_toast>(*next_vr->get_system(), *next_vr->get_overlay(), renderer, get_preferred_language());
 
-        if(!process->is_alive())
+        if(!process.server->is_alive() || !process.monitor->is_alive())
         {
             next_overlay->abandon_handles();
             return;
@@ -473,7 +485,7 @@ void engine_host::connect_steamvr()
             graphics_adapter = adapter;
         }
 
-        steamvr_server = move(process);
+        steamvr_server = move(process.server);
         vr = move(next_vr);
         input = move(next_input);
         overlay_manager_instance = move(next_overlay);
@@ -531,7 +543,7 @@ bool engine_host::handle_steamvr_frame()
 {
     if(!steamvr_server->is_alive())
     {
-        disconnect_steamvr();
+        handle_steamvr_quit();
         return true;
     }
 
@@ -549,7 +561,7 @@ bool engine_host::handle_steamvr_frame()
 
         if(!steamvr_server->is_alive())
         {
-            disconnect_steamvr();
+            handle_steamvr_quit();
             return true;
         }
 
@@ -586,7 +598,12 @@ bool engine_host::handle_steamvr_frame()
     }
     catch(const engine_error &error)
     {
-        if((waiting || is_steamvr_connection_error(error)) || (steamvr_server && !steamvr_server->is_alive()))
+        if(steamvr_server && !steamvr_server->is_alive())
+        {
+            report_server_diagnostic(current_exception());
+            handle_steamvr_quit();
+        }
+        else if(waiting || is_steamvr_connection_error(error))
         {
             report_server_diagnostic(current_exception());
             disconnect_steamvr();

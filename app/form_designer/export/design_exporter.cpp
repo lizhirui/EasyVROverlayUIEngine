@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <format>
 #include <iomanip>
 #include <limits>
 #include <map>
@@ -236,6 +237,22 @@ class design_exporter::implementation
             if(type == "null")
             {
                 return cpp ? "std::nullopt" : "None";
+            }
+
+            if(type == "datetime")
+            {
+                if(raw.is_null())
+                {
+                    return cpp ? "std::nullopt" : "None";
+                }
+
+                if(!cpp)
+                {
+                    return ("_datetime.fromisoformat(" + quote_utf8(raw.get<string>(), false)) + ")";
+                }
+
+                auto date = get<optional<easyvrui::datetime_t>>(design_serialization::decode_property(encoded));
+                return format("easyvrui::datetime_t{{{}, {}u, {}u, {}u, {}u, {}u}}", date->year, date->month, date->day, date->hour, date->minute, date->second);
             }
 
             if(type == "string")
@@ -1354,7 +1371,18 @@ class design_exporter::implementation
             }
 
             string root_type = form_designer_support::convert_u32str_to_str(document.get_root().type);
-            string code = (("from pathlib import Path\nimport easyvrui\n\nclass " + base_name) + "(easyvrui.") + root_type;
+            string code;
+
+            if(ranges::any_of(node_list, [](const auto &item)
+            {
+                return item.node->type == U"datetime_selector";
+
+            }))
+            {
+                code += "from datetime import datetime as _datetime\n";
+            }
+
+            code += (("from pathlib import Path\nimport easyvrui\n\nclass " + base_name) + "(easyvrui.") + root_type;
             code += ("):\n    def __init__(self, name = " + quote(document.get_root().name, false)) + "):\n        super().__init__(name)\n";
 
             for(const auto &item : node_list)

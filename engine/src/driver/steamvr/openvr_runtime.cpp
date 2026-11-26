@@ -43,7 +43,8 @@ class openvr_runtime::implementation
 openvr_runtime::openvr_runtime() : state(make_unique<implementation>())
 {
     vr::EVRInitError error = vr::VRInitError_None;
-    system_api = vr::VR_Init(&error, vr::VRApplication_Overlay);
+    // SteamVR can exit between the readiness check and VR_Init. Background clients never request startup.
+    system_api = vr::VR_Init(&error, vr::VRApplication_Background);
     REQUIRE(error == vr::VRInitError_None, error_key_t::openvr_initialization_failed, to_string(static_cast<int32_t>(error)));
     state->mark_initialized();
     REQUIRE(system_api != nullptr, error_key_t::steamvr_system_unavailable);
@@ -55,12 +56,13 @@ openvr_runtime::openvr_runtime() : state(make_unique<implementation>())
 
 openvr_runtime::~openvr_runtime() = default;
 
-unique_ptr<process_watch> openvr_runtime::find_running_server()
+steamvr_process_t openvr_runtime::find_running_process_pair()
 {
     static constexpr wchar_t SERVER_NAME[] = L"vrserver.exe";
+    static constexpr wchar_t MONITOR_NAME[] = L"vrmonitor.exe";
     DWORD local_session = 0u;
 
-    if(!ProcessIdToSessionId(GetCurrentProcessId(), &local_session))
+    if(!vr::VR_IsRuntimeInstalled() || !ProcessIdToSessionId(GetCurrentProcessId(), &local_session))
     {
         return {};
     }
@@ -75,13 +77,16 @@ unique_ptr<process_watch> openvr_runtime::find_running_server()
     unique_ptr<void, decltype(&CloseHandle)> snapshot_owner(snapshot, &CloseHandle);
     PROCESSENTRY32W entry{};
     entry.dwSize = static_cast<DWORD>(sizeof(entry));
-    unique_ptr<process_watch> result;
+    steamvr_process_t result;
+    filesystem::path server_directory;
+    filesystem::path monitor_directory;
 
     for(BOOL found = Process32FirstW(snapshot, &entry);found;found = Process32NextW(snapshot, &entry))
     {
+        bool is_server = CompareStringOrdinal(entry.szExeFile, -1, SERVER_NAME, -1, TRUE) == CSTR_EQUAL;
         DWORD session = 0u;
 
-        if(((CompareStringOrdinal(entry.szExeFile, -1, SERVER_NAME, -1, TRUE) != CSTR_EQUAL) || !ProcessIdToSessionId(entry.th32ProcessID, &session)) || (session != local_session))
+        if((!is_server && (CompareStringOrdinal(entry.szExeFile, -1, MONITOR_NAME, -1, TRUE) != CSTR_EQUAL)) || (!ProcessIdToSessionId(entry.th32ProcessID, &session) || (session != local_session)))
         {
             continue;
         }
@@ -89,11 +94,14 @@ unique_ptr<process_watch> openvr_runtime::find_running_server()
         try
         {
             auto candidate = make_unique<process_watch>(static_cast<uint32_t>(entry.th32ProcessID));
-            auto image = candidate->get_executable_path().filename();
+            auto image = candidate->get_executable_path();
+            auto &process = is_server ? result.server : result.monitor;
+            const wchar_t *name = is_server ? SERVER_NAME : MONITOR_NAME;
 
-            if((candidate->is_alive() && (CompareStringOrdinal(image.c_str(), -1, SERVER_NAME, -1, TRUE) == CSTR_EQUAL)) && (!result || (candidate->get_creation_time() > result->get_creation_time())))
+            if((candidate->is_alive() && (CompareStringOrdinal(image.filename().c_str(), -1, name, -1, TRUE) == CSTR_EQUAL)) && (!process || (candidate->get_creation_time() > process->get_creation_time())))
             {
-                result = move(candidate);
+                (is_server ? server_directory : monitor_directory) = image.parent_path();
+                process = move(candidate);
             }
         }
         catch(const engine_error &)
@@ -101,7 +109,22 @@ unique_ptr<process_watch> openvr_runtime::find_running_server()
         }
     }
 
+    if((result.server && result.monitor) && (CompareStringOrdinal(server_directory.c_str(), -1, monitor_directory.c_str(), -1, TRUE) != CSTR_EQUAL))
+    {
+        return {};
+    }
+
     return result;
+}
+
+bool openvr_runtime::is_ipc_ready(uint32_t server_id)
+{
+    static constexpr wchar_t NAMESPACE_PIPE[] = LR"(\\.\pipe\SteamVR_Namespace)";
+    static constexpr wchar_t SERVER_PIPE_PREFIX[] = LR"(\\.\pipe\VR_ServerPipe_)";
+    static constexpr wchar_t COMPOSITOR_PIPE_PREFIX[] = LR"(\\.\pipe\VR_CompositorPipe_)";
+    wstring suffix = to_wstring(server_id);
+    // The server and compositor pipe suffix is the vrserver PID published by SteamVR_Namespace.
+    return (WaitNamedPipeW(NAMESPACE_PIPE, NMPWAIT_NOWAIT) && WaitNamedPipeW((SERVER_PIPE_PREFIX + suffix).c_str(), NMPWAIT_NOWAIT)) && WaitNamedPipeW((COMPOSITOR_PIPE_PREFIX + suffix).c_str(), NMPWAIT_NOWAIT);
 }
 
 vr::IVRSystem *openvr_runtime::get_system() const

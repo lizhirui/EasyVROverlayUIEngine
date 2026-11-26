@@ -411,6 +411,13 @@ class designer_control_registry::definition_builder
             return result;
         }
 
+        static vector<designer_property_definition_t> get_datetime_selector_list()
+        {
+            auto result = get_control_list();
+            result.push_back(make_property<datetime_selector>(U"datetime", designer_value_type_t::datetime, designer_editor_type_t::datetime, &datetime_selector::get_datetime, &datetime_selector::set_datetime));
+            return result;
+        }
+
         static vector<designer_property_definition_t> get_combobox_list()
         {
             auto result = get_item_control_list();
@@ -983,6 +990,19 @@ designer_control_registry::designer_control_registry()
     designer_content_type_t::none,
     false, {}});
 
+    register_control(U"datetime_selector", [](const u32string &name)
+    {
+        return make_shared<datetime_selector>(name);
+    },
+
+    definition_builder::get_datetime_selector_list(), designer_control_registration_t{true, {}, [](render_context &context, const render_rectangle_t &rectangle)
+    {
+        designer_toolbox_icon::render_control(context, designer_toolbox_icon::symbol_t::datetime_selector, rectangle);
+    },
+    designer_node_type_t::control,
+    designer_content_type_t::none,
+    false, {}});
+
     register_control(U"combobox", [](const u32string &name)
     {
         return make_shared<combobox>(name);
@@ -1507,6 +1527,11 @@ u32string designer_control_registry::get_property_validation_error(const control
         if(auto face = get_if<font_t>(&property); face && ((face->family.empty() || (face->family.find(U'\0') != u32string::npos)) || (face->size == 0u)))
         {
             return U"designer_font_value";
+        }
+
+        if(auto date = get_if<optional<datetime_t>>(&property); (date && *date) && !(*date)->is_valid())
+        {
+            return U"designer_datetime_value";
         }
 
         if(auto run_list = get_if<vector<rich_text_t>>(&property))

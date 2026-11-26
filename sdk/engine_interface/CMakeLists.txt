@@ -23,6 +23,7 @@ set(ENGINE_INTERFACE_HEADER_LIST
     easyvrui/control/combobox.h
     easyvrui/control/container_control.h
     easyvrui/control/control.h
+    easyvrui/control/datetime_selector.h
     easyvrui/control/control_base.h
     easyvrui/control/control_collection.h
     easyvrui/control/file_address_bar.h

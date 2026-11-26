@@ -73,6 +73,7 @@ class designer_toolbox_icon
         static constexpr std::array<primitive_t, 2u> SLIDER_PRIMITIVE_LIST{primitive_t{primitive_operation_t::line, {2.0, 12.0, 30.0, 12.0}, INK}, primitive_t{primitive_operation_t::fill_rectangle, {18.0, 5.0, 5.0, 14.0}, ACCENT}};
         static constexpr std::array<primitive_t, 2u> BUTTON_PRIMITIVE_LIST{primitive_t{primitive_operation_t::line, {3.0, 5.0, 29.0, 5.0}, INK}, primitive_t{primitive_operation_t::line, {8.0, 12.0, 24.0, 12.0}, INK}};
         static constexpr std::array<primitive_t, 2u> TEXTBOX_PRIMITIVE_LIST{primitive_t{primitive_operation_t::line, {5.0, 9.0, 5.0, 16.0}, INK}, primitive_t{primitive_operation_t::line, {8.0, 13.0, 17.0, 13.0}, INK}};
+        static constexpr std::array<primitive_t, 5u> CALENDAR_PRIMITIVE_LIST{primitive_t{primitive_operation_t::outline_rectangle, {7.0, 5.0, 18.0, 15.0}, INK}, primitive_t{primitive_operation_t::line, {7.0, 10.0, 25.0, 10.0}, INK}, primitive_t{primitive_operation_t::line, {12.0, 3.0, 12.0, 7.0}, INK}, primitive_t{primitive_operation_t::line, {20.0, 3.0, 20.0, 7.0}, INK}, primitive_t{primitive_operation_t::fill_rectangle, {14.0, 13.0, 4.0, 4.0}, ACCENT}};
         static constexpr std::array<primitive_t, 3u> COMBOBOX_ARROW_PRIMITIVE_LIST{primitive_t{primitive_operation_t::line, {22.0, 4.0, 22.0, 20.0}, INK}, primitive_t{primitive_operation_t::line, {25.0, 12.0, 27.0, 15.0}, INK}, primitive_t{primitive_operation_t::line, {27.0, 15.0, 29.0, 12.0}, INK}};
         static constexpr std::array<primitive_t, 2u> NUMERICUPDOWN_ARROW_PRIMITIVE_LIST{primitive_t{primitive_operation_t::line, {25.0, 9.0, 27.0, 6.0}, INK}, primitive_t{primitive_operation_t::line, {27.0, 6.0, 29.0, 9.0}, INK}};
         static constexpr std::array<primitive_t, 1u> PROGRESSBAR_PRIMITIVE_LIST{primitive_t{primitive_operation_t::fill_rectangle, {3.0, 5.0, 18.0, 14.0}, ACCENT}};
@@ -108,6 +109,7 @@ class designer_toolbox_icon
             label,
             textbox,
             combobox,
+            datetime_selector,
             button,
             checkbox,
             radiobutton,

@@ -2,6 +2,7 @@
 #include "control/menu_container.h"
 #include "control/menubar.h"
 #include "ui_runtime_state.h"
+#include "control/datetime_selector.h"
 #include "control/grid.h"
 #include "control/item_collection.h"
 #include "control/item_control.h"
@@ -283,6 +284,11 @@ namespace easyvrui
             return nullptr;
         }
 
+        if(auto selector = dynamic_pointer_cast<datetime_selector>(target); selector && selector->get_time_column(pointer.hover->left, pointer.hover->top))
+        {
+            return target;
+        }
+
         if(auto list = dynamic_pointer_cast<listbox>(target))
         {
             uint64_t count = static_cast<uint64_t>(list->get_item_list().get_size());
@@ -466,6 +472,10 @@ namespace easyvrui
             else if(auto bar = dynamic_pointer_cast<menubar>(target))
             {
                 row_height = static_cast<double>(bar->get_row_height());
+            }
+            else if(dynamic_pointer_cast<datetime_selector>(target))
+            {
+                row_height = static_cast<double>(render_style::DEFAULT_ROW_HEIGHT);
             }
 
             if(row_height <= 0.0)

@@ -7,7 +7,7 @@ EasyVROverlayUIEngine是一套用于SteamVR的公共VR界面引擎。应用通�
 ## 功能
 
 - 多窗口、多实例、模态窗口，以及窗口和控件事件。
-- `label`、`button`、`textbox`、`combobox`、`listbox`、`grid`、`listview`、`treeview`、`checkbox`、`radiobutton`、`numericupdown`、`slider`、`progressbar`、`panel`、`scrollpanel`、`splitter`、`image`、`screen`、`tabcontrol`、`tabpage`、菜单、工具栏、提示和自定义绘图。
+- `label`、`button`、`textbox`、`combobox`、`datetime_selector`、`listbox`、`grid`、`listview`、`treeview`、`checkbox`、`radiobutton`、`numericupdown`、`slider`、`progressbar`、`panel`、`scrollpanel`、`splitter`、`image`、`screen`、`tabcontrol`、`tabpage`、菜单、工具栏、提示和自定义绘图。
 - 独立窗体设计器，使用`.easyvruifrm`设计文件，支持Python与C++代码导出。
 - World、Head、Body、Left、Right五种参考对象，输入辅助界面由引擎自动定位。
 - 双手激光、窗口正反面交互、侧握键六自由度移动和控制环旋转。
@@ -237,6 +237,8 @@ World采用SteamVR空间坐标。游戏通过手柄实现的角色移动由游�
 ## 窗体设计器
 
 启动`easyvrui_form_designer.exe`后，使用新建或打开进入设计工作区。启动参数中的`.easyvruifrm`文件由设计器直接打开。左侧工具箱可拖入控件，中间显示设计区，右侧编辑属性。设计文件保存控件树、属性、集合配置及图片数据。控件栏按注册顺序排列，属性栏按名称排列，属性定义沿控件继承关系递归组合。
+
+从工具箱拖入日期时间选择器`datetime_selector`后，点击属性面板的`datetime`值打开原生日期时间选择器。使用日历和时间按钮调整，或用Clear清空。点击编辑窗口底部的确定应用到画布。设计文件的`datetime`类型使用`YYYY-MM-DD HH:MM:SS`字符串或`null`，导出C++和Python窗体时保留该初始值。
 
 运行预览后，属性栏只读显示大纲中主选控件的运行时属性。每个文档各自保有运行窗口和锁定快照。点击属性栏顶部的锁按钮冻结属性，解锁后立即恢复实时显示。带差异的属性行可用右侧应用按钮写回设计文档，可撤销或重做。结构体可按整行或按单个字段应用。停止预览后，属性栏恢复设计期编辑。
 

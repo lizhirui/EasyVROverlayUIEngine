@@ -217,6 +217,10 @@ void designer_toolbox_icon::render_control(render_context &context, symbol_t typ
         {
             render_primitive_list(context, rectangle, BUTTON_PRIMITIVE_LIST);
         }
+        else if(type == symbol_t::datetime_selector)
+        {
+            render_primitive_list(context, rectangle, CALENDAR_PRIMITIVE_LIST);
+        }
         else if(((type == symbol_t::textbox) || (type == symbol_t::combobox)) || (type == symbol_t::numericupdown))
         {
             render_primitive_list(context, rectangle, TEXTBOX_PRIMITIVE_LIST);

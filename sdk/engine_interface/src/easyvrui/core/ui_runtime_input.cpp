@@ -23,6 +23,7 @@
 #include "control/text_editor.h"
 #include "control/textbox.h"
 #include "control/combobox.h"
+#include "control/datetime_selector.h"
 #include "control/file_address_bar.h"
 #include "render/render_style.h"
 #include "render/render_context.h"
@@ -180,6 +181,31 @@ namespace easyvrui
         return (index <= static_cast<uint64_t>(numeric_limits<int64_t>::max())) ? static_cast<int64_t>(index) : NO_ITEM_INDEX;
     }
 
+    rectangle_t ui_runtime::get_datetime_popup_rectangle(const datetime_selector &item) const
+    {
+        auto owner = get_owning_window(item);
+
+        if(!owner)
+        {
+            return {0u, 0u, 0u, 0u};
+        }
+
+        auto anchor = get_absolute_rect(item);
+        auto client = owner->get_client_rectangle();
+        uint64_t client_left = static_cast<uint64_t>(client.left);
+        uint64_t client_top = static_cast<uint64_t>(client.top);
+        uint64_t client_bottom = client_top + static_cast<uint64_t>(client.height);
+        uint64_t width = min(datetime_selector::POPUP_WIDTH, static_cast<uint64_t>(client.width));
+        uint64_t anchor_top = clamp(anchor.top, client_top, client_bottom);
+        uint64_t anchor_bottom = anchor_top + min(anchor.height, client_bottom - anchor_top);
+        uint64_t above = anchor_top - client_top;
+        uint64_t below = client_bottom - anchor_bottom;
+        bool open_below = (below >= datetime_selector::POPUP_HEIGHT) || (below >= above);
+        uint64_t height = min(datetime_selector::POPUP_HEIGHT, open_below ? below : above);
+        uint64_t left = clamp(anchor.left, client_left, client_left + (static_cast<uint64_t>(client.width) - width));
+        return {left, open_below ? anchor_bottom : (anchor_top - height), width, height};
+    }
+
     ray_hit_t ui_runtime::get_target_at(const window &item, double left, double top) const
     {
         ray_hit_t result{get_id(item), 0u, 0.0, left, top, interaction_target_t::surface, !is_interactable(item)};
@@ -260,6 +286,13 @@ namespace easyvrui
 
         for(auto it = child_list.rbegin();it != child_list.rend();it++)
         {
+            if(auto selector = dynamic_cast<datetime_selector *>(*it); (selector && selector->popup_open) && (is_interactable(*selector) && is_point_in_rectangle(get_datetime_popup_rectangle(*selector), left, top)))
+            {
+                result.control = get_id(*selector);
+                result.target = interaction_target_t::control;
+                return result;
+            }
+
             auto combo = dynamic_cast<combobox *>(*it);
 
             if(((combo && is_expanded(*combo)) && combo->get_visible()) && (get_item_at(*combo, left, top) > NO_ITEM_INDEX))
@@ -735,6 +768,10 @@ namespace easyvrui
         {
             page_control->set_selected_index(*selected_index);
         }
+        else if(auto selector = dynamic_pointer_cast<datetime_selector>(c))
+        {
+            selector->select_at(left, top);
+        }
         else if(auto combo = dynamic_pointer_cast<combobox>(c))
         {
             int64_t index = get_item_at(*combo, left, top);
@@ -903,6 +940,11 @@ namespace easyvrui
 
     void ui_runtime::cancel_control(uint64_t id, uint64_t former_window)
     {
+        if(auto selector = dynamic_pointer_cast<datetime_selector>(get_widget(id)))
+        {
+            selector->set_popup_open(false);
+        }
+
         if(auto view = dynamic_pointer_cast<screen>(get_widget(id)))
         {
             view->release_keyboard();
@@ -1087,6 +1129,11 @@ namespace easyvrui
 
             for(auto child : get_descendant_list(*w))
             {
+                if(auto date_input = dynamic_cast<datetime_selector *>(child))
+                {
+                    date_input->set_popup_open(false);
+                }
+
                 if(auto combo = dynamic_cast<combobox *>(child); combo && is_expanded(*combo))
                 {
                     combo->expanded = false;
@@ -1328,6 +1375,14 @@ namespace easyvrui
 
         if((down && !was_down) && !grip_down)
         {
+            for(const auto &[id, object] : object_map)
+            {
+                if(auto selector = dynamic_pointer_cast<datetime_selector>(object); selector && (!hit || (hit->control != id)))
+                {
+                    selector->set_popup_open(false);
+                }
+            }
+
             if(auto owner = get_window_by_id(active); (owner && owner->get_menu()) && owner->get_menu()->get_is_open())
             {
                 if((!hit || (hit->window != owner->get_id())) || (owner->get_menu()->get_item_at(hit->left, hit->top) == nullptr))

@@ -42,6 +42,7 @@
 #include "easyvrui/control/button.h"
 #include "easyvrui/control/checkbox.h"
 #include "easyvrui/control/combobox.h"
+#include "easyvrui/control/datetime_selector.h"
 #include "easyvrui/control/container_control.h"
 #include "easyvrui/control/control.h"
 #include "easyvrui/control/control_base.h"
@@ -70,6 +71,7 @@
 #include "easyvrui/control/window.h"
 #include "easyvrui/event/event_container.h"
 #include <Python.h>
+#include <datetime.h>
 #include <pybind11/functional.h>
 #include <pybind11/stl.h>
 #include <cstddef>
@@ -403,6 +405,57 @@ void python_control_registration::bind_textbox(pybind11::module_ &module)
     type.def("redo", &native_type::redo);
     type.def_property_readonly("can_undo", &native_type::get_can_undo);
     type.def_property_readonly("can_redo", &native_type::get_can_redo);
+}
+
+void python_control_registration::bind_datetime_selector(pybind11::module_ &module)
+{
+    using native_type = easyvrui::datetime_selector;
+    using alias_type = python_control_trampoline<native_type>;
+    PyDateTime_IMPORT;
+
+    if(!PyDateTimeAPI)
+    {
+        throw pybind11::error_already_set();
+    }
+
+    pybind11::class_<native_type, easyvrui::control, alias_type, pybind11::smart_holder> type(module, "datetime_selector", pybind11::dynamic_attr());
+    type.def(pybind11::init_alias<const u32string &>(), pybind11::arg("name"));
+    python_control_binding::bind_render<native_type>(type);
+    python_control_binding::bind_control_protected<native_type, alias_type>(type);
+    python_control_binding::bind_event<native_type>(type, "on_datetime_changed", &native_type::on_datetime_changed);
+    type.def_property("datetime", [](const native_type &self) -> pybind11::object
+    {
+        auto value = self.get_datetime();
+
+        if(!value)
+        {
+            return pybind11::none();
+        }
+
+        auto result = PyDateTime_FromDateAndTime(value->year, value->month, value->day, value->hour, value->minute, value->second, 0);
+
+        if(!result)
+        {
+            throw pybind11::error_already_set();
+        }
+
+        return pybind11::reinterpret_steal<pybind11::object>(result);
+    },
+
+    [](native_type &self, pybind11::handle value)
+    {
+        auto retained = pybind11::cast(&self, pybind11::return_value_policy::reference).cast<std::shared_ptr<native_type>>();
+
+        if(value.is_none())
+        {
+            retained->set_datetime(std::nullopt);
+            return;
+        }
+
+        auto *input = value.ptr();
+        PYTHON_REQUIRE(PyDateTime_Check(input) != 0, easyvrui::error_key_t::property_type_mismatch, "datetime");
+        retained->set_datetime(easyvrui::datetime_t{PyDateTime_GET_YEAR(input), static_cast<uint8_t>(PyDateTime_GET_MONTH(input)), static_cast<uint8_t>(PyDateTime_GET_DAY(input)), static_cast<uint8_t>(PyDateTime_DATE_GET_HOUR(input)), static_cast<uint8_t>(PyDateTime_DATE_GET_MINUTE(input)), static_cast<uint8_t>(PyDateTime_DATE_GET_SECOND(input))});
+    });
 }
 
 void python_control_registration::bind_combobox(pybind11::module_ &module)
@@ -860,6 +913,7 @@ void python_control_registration::bind_type_list(pybind11::module_ &module)
     bind_textbox(module);
     bind_file_address_bar(module);
     bind_combobox(module);
+    bind_datetime_selector(module);
     bind_listbox(module);
     bind_tabcontrol(module);
     bind_window(module);

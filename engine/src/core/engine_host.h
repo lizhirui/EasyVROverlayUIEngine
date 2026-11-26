@@ -37,6 +37,7 @@ class service_runtime;
 class ime_configuration;
 class process_watch;
 struct process_identity_t;
+struct steamvr_process_t;
 struct input_provider_configuration_t;
 struct service_frame_t;
 
@@ -122,7 +123,7 @@ class engine_host
         void throw_server_failure();
         void initialize_input_provider(const std::vector<input_provider_configuration_t> &configuration_list);
         void handle_input_provider();
-        bool can_connect_steamvr(const process_identity_t &candidate) const;
+        bool can_connect_steamvr(const steamvr_process_t &process, bool (*is_ipc_ready)(uint32_t)) const;
         void connect_steamvr();
         void disconnect_steamvr();
         void handle_steamvr_quit();

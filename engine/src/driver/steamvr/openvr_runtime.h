@@ -1,5 +1,6 @@
 #pragma once
 
+#include "driver/process/process_watch.h"
 #include "geometry/pose.h"
 #include "geometry/vec3.h"
 #include <openvr.h>
@@ -9,7 +10,12 @@
 
 using std::optional;
 using std::unique_ptr;
-class process_watch;
+
+struct steamvr_process_t
+{
+    unique_ptr<process_watch> server;
+    unique_ptr<process_watch> monitor;
+};
 
 class openvr_runtime
 {
@@ -29,7 +35,8 @@ class openvr_runtime
         vr::IVROverlay *get_overlay() const;
         vr::IVRInput *get_input() const;
         bool wait_frame_sync(uint32_t timeout_millisecond);
-        static unique_ptr<process_watch> find_running_server();
+        static steamvr_process_t find_running_process_pair();
+        static bool is_ipc_ready(uint32_t server_id);
         static optional<pose_t> create_from_tracking(const vr::TrackedDevicePose_t &tracking);
         static optional<pose_t> create_from_matrix(const vr::HmdMatrix34_t &transform);
         static vr::HmdMatrix34_t get_matrix(const vec3_t &position, const vec3_t &x, const vec3_t &y, const vec3_t &z);

@@ -574,6 +574,21 @@ label_status.rich_text_list = [rich_text("状态 "), rich_text("就绪", foregro
 
 `dropdown_list`时，非空`text`必须匹配已有项目；设为空字符串可清除选择。`dropdown`时，新文本可以使`selected_index`变为`-1`。选中项目始终通过`selected_index/selected_item`读取。下拉列表由单击展开；仅激光当前指向项显示悬停高亮。
 
+### 4.4.1.datetime_selector
+
+`datetime_selector(name)`继承`control`。`datetime`属性接受标准库`datetime.datetime`或`None`，默认值为`None`。读取返回精确到秒的naive `datetime.datetime`或`None`。赋值保留输入的年月日和时分秒字段。
+
+```python
+from datetime import datetime
+import easyvrui
+
+date_input = easyvrui.datetime_selector("datetime_selector_start")
+date_input.datetime = datetime(2024, 2, 29, 9, 30)
+date_input.datetime = None
+```
+
+值改变时触发`on_datetime_changed`和`on_property_changed`，属性名为`datetime`。点击输入区打开日历，通过日期格、时间按钮、滚轮或摇杆调整值。Now填入当前本地时间，Clear清空。OK、Escape和点击面板外部均可收起面板。
+
 ### 4.5.listbox
 
 继承`item_control`。构造：`listbox(name: str)`。本层将默认`row_height`改为`30`，其余公开属性、方法和事件使用继承接口。

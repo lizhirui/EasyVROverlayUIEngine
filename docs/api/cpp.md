@@ -82,6 +82,7 @@ int main()
 control_base
 └── control
     ├── blank
+    ├── datetime_selector
     ├── text_control
     │   ├── button
     │   │   └── toolbar_button（工具栏按钮）
@@ -103,6 +104,7 @@ control_base
     │   │   ├── menubar
     │   │   └── menuitem
     │   ├── panel
+    │   │   ├── file_address_bar
     │   │   └── tabpage
     │   ├── scrollpanel
     │   ├── splitter
@@ -152,19 +154,20 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 
 |模块|头文件|
 |---|---|
-|富文本标签|`easyvrui/control/rich_label.h`|
+|基础控件与容器|`easyvrui/control/control_base.h`、`easyvrui/control/control.h`、`easyvrui/control/control_collection.h`、`easyvrui/control/container_control.h`、`easyvrui/control/blank.h`、`easyvrui/control/panel.h`、`easyvrui/control/scrollpanel.h`、`easyvrui/control/splitter.h`、`easyvrui/control/window.h`、`easyvrui/control/reference_object.h`|
+|文本与输入控件|`easyvrui/control/text_control.h`、`easyvrui/control/label.h`、`easyvrui/control/rich_label.h`、`easyvrui/control/button.h`、`easyvrui/control/checkbox.h`、`easyvrui/control/radiobutton.h`、`easyvrui/control/textbox.h`、`easyvrui/control/numericupdown.h`、`easyvrui/control/datetime_selector.h`、`easyvrui/control/file_address_bar.h`|
+|选择、列表、表格与树|`easyvrui/control/selection_control.h`、`easyvrui/control/item_control.h`、`easyvrui/control/item_collection.h`、`easyvrui/control/combobox.h`、`easyvrui/control/listbox.h`、`easyvrui/control/grid.h`、`easyvrui/control/listview.h`、`easyvrui/control/listview_column.h`、`easyvrui/control/listview_column_collection.h`、`easyvrui/control/listview_item.h`、`easyvrui/control/listview_item_collection.h`、`easyvrui/control/listview_cell_collection.h`、`easyvrui/control/treeview.h`、`easyvrui/control/tree_node.h`、`easyvrui/control/tree_node_collection.h`|
+|图形、进度与页签|`easyvrui/control/image.h`、`easyvrui/control/screen.h`、`easyvrui/control/progressbar.h`、`easyvrui/control/slider.h`、`easyvrui/control/tabcontrol.h`、`easyvrui/control/tabpage.h`、`easyvrui/control/tabpage_collection.h`|
+|菜单与工具栏|`easyvrui/control/menu_container.h`、`easyvrui/control/menubar.h`、`easyvrui/control/menuitem.h`、`easyvrui/control/toolbar.h`、`easyvrui/control/toolbar_button.h`、`easyvrui/control/toolbar_button_collection.h`|
 |绘图|`drawing_image.h`、`drawing_path.h`、`easyvrui/render/render_context.h`、`easyvrui/render/render_style.h`|
 |应用入口|`easyvrui/application.h`、`easyvrui/application_management.h`|
-|模态窗口结果|`easyvrui/dialog/dialog_result.h`|
+|模态窗口结果与标准对话框|`easyvrui/dialog/dialog_result.h`、`easyvrui/dialog/color_dialog.h`、`easyvrui/dialog/file_open_dialog.h`、`easyvrui/dialog/file_save_dialog.h`、`easyvrui/dialog/font_dialog.h`、`easyvrui/dialog/inputbox.h`、`easyvrui/dialog/messagebox.h`|
 |基础值与文字工具|`easyvrui/common/color.h`、`easyvrui/common/error.h`、`easyvrui/common/error_diagnostic.h`、`easyvrui/common/keyboard_key.h`、`easyvrui/common/u32string_hash.h`、`easyvrui/common/value.h`|
-|标准对话框|`easyvrui/dialog/color_dialog.h`、`easyvrui/dialog/file_open_dialog.h`、`easyvrui/dialog/file_save_dialog.h`、`easyvrui/dialog/font_dialog.h`、`easyvrui/dialog/inputbox.h`、`easyvrui/dialog/messagebox.h`|
-|活行列与树节点|`easyvrui/control/listview_column.h`、`easyvrui/control/listview_column_collection.h`、`easyvrui/control/listview_item.h`、`easyvrui/control/listview_item_collection.h`、`easyvrui/control/listview_cell_collection.h`、`easyvrui/control/tree_node.h`、`easyvrui/control/tree_node_collection.h`|
 |事件|`easyvrui/event/event_args.h`、`easyvrui/event/event_container.h`、`easyvrui/event/event_signal.h`|
 |空间几何|`easyvrui/geometry/pose.h`、`easyvrui/geometry/quat.h`、`easyvrui/geometry/vec3.h`|
 |输入组件|`easyvrui/input/input_provider.h`|
 |错误与语言|`easyvrui/localization/error.h`、`easyvrui/localization/language_pack.h`、`easyvrui/localization/request_error.h`|
-|聚合入口|`easyvrui.h`|
-|导出配置|`engine_interface_api.h`|
+|聚合入口与导出配置|`easyvrui.h`、`engine_interface_api.h`|
 
 普通应用使用控件public接口，派生控件使用本文件各节列出的protected扩展点。
 
@@ -174,7 +177,7 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 
 常用控件、应用、事件和绘图接口的聚合入口。普通窗口应用通常从此头文件开始。
 
-公开包含目录共有77个头文件，含聚合入口`easyvrui.h`。各接口的声明位置见下文。
+公开包含目录共有79个头文件，含聚合入口`easyvrui.h`及其直接包含的78份配套头文件。各接口的声明位置见下文。
 
 ### `easyvrui/application.h`
 
@@ -204,16 +207,16 @@ Tab导航针对当前窗口内可聚焦、可见、启用并处于活动页面�
 |声明|用途与返回值|
 |---|---|
 |`application_entry_t read_application_entry(const std::filesystem::path &manifest_path, const std::u32string &language = {})`|读取`.easyvrui`清单并解析为启动描述，清单缺失或字段非法时抛出异常。|
-|`uint32_t launch_application(const std::filesystem::path &manifest_path, const std::vector<std::u32string> &extra_argument_list = {}, bool run_as_administrator = false)`|在调用进程所在机器按清单启动应用并返回PID。管理员要求来自最后一个参数或清单。参数追加到清单参数之后，Python脚本通过PATH中的python.exe运行。|
-|`bool get_is_administrator()`|返回当前进程是否以High Integrity运行。普通权限进程请求管理员启动时，SDK抛出错误键为`administrator_privilege_required`的`engine_error`。管理员进程启动普通目标时使用普通令牌。|
-|`void open_system_path(const std::filesystem::path &path, bool run_as_administrator = false)`|用Windows Shell打开路径。显式管理员参数和文件声明的权限均参与预检。|
+|`uint32_t launch_application(const std::filesystem::path &manifest_path, const std::vector<std::u32string> &extra_argument_list = {}, bool run_as_administrator = false)`|在调用进程所在机器按清单启动应用并返回PID，工作目录为清单所在目录。管理员要求取参数与清单字段的逻辑或：普通权限进程请求管理员启动时抛出错误键为`administrator_privilege_required`的`engine_error`，管理员进程启动普通目标时使用普通令牌。额外参数追加到清单参数之后；清单与额外参数均未指定远程选项时自动继承启动者的远程连接参数。Python脚本通过PATH中的`python.exe`运行；启动失败按阶段抛出`operation_failed`或`process_launch_failed`。|
+|`bool get_is_administrator()`|检查当前进程令牌完整性级别是否至少为High（管理员权限）。|
+|`void open_system_path(const std::filesystem::path &path, bool run_as_administrator = false)`|用Windows Shell打开路径。显式管理员参数与目标文件声明的权限取逻辑或：普通权限进程请求管理员目标时抛出`administrator_privilege_required`，管理员进程打开普通目标时使用普通Shell令牌。|
 |`bool get_system_path_requires_administrator(const std::filesystem::path &path)`|读取清单权限、PE内嵌`requireAdministrator`或快捷方式的管理员标志及目标属性。|
-|`std::shared_ptr<drawing_image> get_file_icon(const std::filesystem::path &path, uint32_t size = 48u, bool include_administrator_badge = true)`|返回指定大小的正方形图标。清单图标等比居中，普通文件使用Shell图标。`size`范围为1至256，读取不到清单图标时返回空指针，管理员盾牌可独立开关。|
-|`std::shared_ptr<drawing_image> get_default_file_icon(bool directory, bool drive, uint32_t size, bool administrator_badge = false)`|按文件、文件夹或驱动器类型返回Windows默认图标，可在回退图标上叠加盾牌。|
+|`std::shared_ptr<drawing_image> get_file_icon(const std::filesystem::path &path, uint32_t size = 48u, bool include_administrator_badge = true)`|返回指定大小的正方形图标。清单图标等比居中，`.ico`按图像解码，普通文件使用Shell图标。`size`范围为1至256（越界抛`invalid_drawing_image`），清单或Shell图标加载失败时返回空指针，管理员盾牌用于识别出的需提权独立本地图标或清单图标并可独立开关。|
+|`std::shared_ptr<drawing_image> get_default_file_icon(bool directory, bool drive, uint32_t size, bool administrator_badge = false)`|按文件、文件夹或驱动器类型返回Windows默认图标（加载失败返回空指针），`size`范围为1至256（越界抛`invalid_drawing_image`），可在回退图标上叠加盾牌。|
 |`bool get_file_icon_badge(const std::filesystem::path &path)`|返回该路径的图标是否应叠加管理员盾牌，供启动器绘制回退图标时使用。|
 |`bool get_has_individual_file_icon(const std::filesystem::path &path)`|按扩展名判断文件是否使用独立图标解析。|
-|`std::shared_ptr<drawing_image> get_system_file_icon(int32_t index, uint32_t size, bool administrator_badge = false)`|按Shell图像列表索引读取共享图标。索引可包含Shell叠加标志。|
-|`system_file_info_t get_system_file_info(const std::filesystem::path &path, bool directory, uint32_t size)`|按文件类型和目录标志获取共享图标及本地化类型名。|
+|`std::shared_ptr<drawing_image> get_system_file_icon(int32_t index, uint32_t size, bool administrator_badge = false)`|按Shell图像列表索引读取共享图标（加载失败返回空指针），`size`范围为1至256（越界抛`invalid_drawing_image`）。索引可包含Shell叠加标志。|
+|`system_file_info_t get_system_file_info(const std::filesystem::path &path, bool directory, uint32_t size)`|按文件类型和目录标志获取`system_file_info_t`（含`std::wstring type_name`及可为空的`std::shared_ptr<drawing_image> icon`），`size`范围为1至256。|
 |`void refresh_system_icon_cache()`|刷新进程内的共享系统图标，供界面的手动刷新操作调用。|
 |`std::vector<application_snapshot_t> get_application_snapshot_list()`|查询引擎返回的本机已验证应用快照列表，含会话名称与窗口列表。|
 |`bool terminate_application(uint64_t session_id)`|结束目标会话对应的进程，返回引擎给出的操作结果。|
@@ -268,6 +271,7 @@ native使用本机可执行文件，python使用Python主脚本。
 |`application_runtime_t runtime = application_runtime_t::native`|启动运行时，默认native。|
 |`std::filesystem::path script`|Python主脚本路径。|
 |`std::vector<std::u32string> argument_list`|追加给目标程序的参数列表。|
+|`bool run_as_administrator = false`|清单声明的是否要求管理员权限启动，默认`false`。|
 |`application_type_t type = application_type_t::application`|应用类别，默认application。|
 
 #### `application_window_t`
@@ -484,11 +488,12 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 
 |声明|用途与调用语义|
 |---|---|
-|`uint64_t add(std::function<void(source_type &, argument_type_list &...)> callback)`|注册非空回调并返回uint64_t token，供后续remove或operator-=使用。|
+|`uint64_t add(std::function<void(source_type &, argument_type_list &...)> callback, bool copy_on_dispatch = false)`|注册非空回调并返回uint64_t token，供后续remove或operator-=使用；空回调抛出`event_handler_null`。默认保留回调对象状态，`copy_on_dispatch=true`时在派发快照中复制可调用对象。|
 |`event_signal &operator+=(std::function<void(source_type &, argument_type_list &...)> callback)`|注册callback并返回事件链引用，适合C#式追加语法；需要撤销时优先调用add保留token。|
 |`bool remove(uint64_t token)`|删除token指定的处理函数；找到返回true，否则false。|
 |`event_signal &operator-=(uint64_t token)`|移除token对应处理函数，并返回事件链引用。|
 |`void clear()`|移除全部处理函数。|
+|`std::size_t get_size() const`|返回当前已注册的处理函数数量。|
 |`bool is_empty() const`|查询事件链是否有零个订阅。|
 |`void call(source_type &source, argument_type_list &...argument_list) const`|按注册顺序，以source和引用参数调用当前事件链；回调返回void。|
 
@@ -504,7 +509,7 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 
 ### `easyvrui/event/event_args.h`
 
-`event_args_t`是以下18种带字段事件参数的公开基类。事件回调接收来源对象和具体参数类型的可变引用。
+`event_args_t`是以下19种带字段事件参数的公开基类。事件回调接收来源对象和具体参数类型的可变引用。
 
 |参数类型|字段|用途|
 |---|---|---|
@@ -526,7 +531,7 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |`tree_node_event_args_t`|`tree_node *node = nullptr`|操作的树节点。取消选择时`node`为空。|
 |`render_error_event_args_t`|`std::string message`|渲染异常的消息。|
 |`controller_event_args_t`|`std::u32string hand`、`bool trigger = false`、`bool grip = false`、`uint8_t joystick_x = 128u`、`uint8_t joystick_y = 128u`、`bool joystick_pressed = false`、`bool primary = false`、`bool secondary = false`|手柄按键和摇杆状态。摇杆轴范围为0至255，`primary`为左手X或右手A，`secondary`为左手Y或右手B。|
-|`global_pointer_event_args_t`|`std::u32string hand`、`std::u32string button`、`uint64_t timestamp_ms = 0u`|全局手柄按键边沿。`hand`为`left`或`right`，按键为`trigger`、`grip`、`joystick`、`primary`或`secondary`，时间为Unix毫秒。|
+|`global_pointer_event_args_t`|`std::u32string hand`、`std::u32string button`、`uint64_t timestamp_ms = 0u`|全局手柄按键边沿。`hand`为`left`或`right`；`button`为`trigger`、`grip`、`joystick`（摇杆按键按压）、`primary`（左手X或右手A）或`secondary`（左手Y或右手B）；`timestamp_ms`为Unix毫秒时间戳。|
 |`control_input_event_args_t`|`control_input_type_t type = control_input_type_t::none`、`std::u32string hand`、`std::u32string key`、`std::u32string text`、`double left = 0.0`、`double top = 0.0`、`double x = 0.0`、`double y = 0.0`、`int64_t steps = 0`、`bool horizontal = false`、`bool shift = false`、`bool ctrl = false`、`bool alt = false`、`bool meta = false`、`bool captured = false`、`bool cancelled = false`、`bool handled = false`、`bool has_position = false`、`bool has_local_position = false`|派生控件的输入分派参数。通过`type`区分输入，按类型读取字段，设置`handled`可标记已消费。|
 
 `control_input_type_t`的取值为`none`、`click`、`focus_in`、`focus_out`、`pointer_enter`、`pointer_leave`、`pointer_move`、`pointer_down`、`pointer_up`、`scroll`、`key_down`、`key_up`、`text_input`、`controller_input`。
@@ -566,8 +571,10 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 
 |声明|用途与调用语义|
 |---|---|
+|`event_container<controller_event_args_t> on_controller_input`|受保护的手柄状态事件，初始状态或按键/摇杆状态变化时派发给可交互的指针捕获目标或激光命中控件/窗口。|
 |`virtual std::shared_ptr<control_base> get_retained_owner()`|返回操作期间保留对象生命期所需的共享引用。|
 |`virtual bool notify_property_changed(std::u32string_view name, bool changed, event_container<event_args_t> *specific = nullptr, bool redraw = true)`|属性发生变化时触发通知并返回true。redraw控制是否请求重绘。|
+|`template<typename value_type> bool notify_property_changed(std::u32string_view name, const value_type &old_value, const value_type &next_value, event_container<event_args_t> *specific = nullptr, bool redraw = true)`|按`old_value != next_value`比较新旧值并在变化时触发属性通知，返回是否发生变化。|
 |`control_base(const u32string &name, const u32string &type)`|构造对象；参数、默认状态和约束见本类型说明。|
 |`virtual void process_input(control_input_event_args_t &event)`|处理控件输入事件的虚函数；可派生扩展，通过event.type区分输入类型。|
 
@@ -753,6 +760,8 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |声明|用途与调用语义|
 |---|---|
 |`explicit control_collection(container_control &owner)`|构造本类型实例；参数含义见本类型说明及签名。|
+|`control_collection(const control_collection &) = delete`|禁止复制构造；集合绑定到所属容器。|
+|`control_collection &operator=(const control_collection &) = delete`|禁止复制赋值。|
 |`virtual ~control_collection()`|析构对象，结束其资源或引用的生命周期。|
 |`size_t get_size() const`|返回集合项数。|
 |`bool is_empty() const`|查询控件集合是否为空。|
@@ -1053,10 +1062,12 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |声明|用途与调用语义|
 |---|---|
 |`explicit item_collection(item_control &owner)`|构造本类型实例；参数含义见本类型说明及签名。|
-|`void add(const u32string &item)`|追加项目；对象引用方式由调用方保证存活，shared_ptr方式由容器保留共享所有权。|
-|`void insert(size_t index, const u32string &item)`|在index位置插入；index不小于当前数量时追加。具体元素类型、所有权和重名约束见所属容器说明。|
-|`u32string remove(size_t index)`|按参数指定的位置、对象或名称移除项目；返回被移除对象或是否成功，具体返回类型见签名。|
-|`u32string remove(const u32string &item)`|按参数指定的位置、对象或名称移除项目；返回被移除对象或是否成功，具体返回类型见签名。|
+|`item_collection(const item_collection &) = delete`|禁止复制构造；集合绑定到所属项目控件。|
+|`item_collection &operator=(const item_collection &) = delete`|禁止复制赋值。|
+|`void add(const u32string &item)`|按UTF-32字符串值追加项目，允许重复文字。|
+|`void insert(size_t index, const u32string &item)`|在index位置插入UTF-32字符串值；index不小于当前数量时追加，允许重复文字。|
+|`u32string remove(size_t index)`|按0起始索引移除项目并返回被移除的`u32string`值；越界时抛出异常。|
+|`u32string remove(const u32string &item)`|移除首次匹配的`item`并返回被移除的`u32string`值；不存在时抛出异常。|
 |`void clear()`|从集合移除全部文字项目。|
 |`void assign(const vector<u32string> &item_list)`|用item_list整体替换文本项目列表，并更新选择与显示状态。|
 |`size_t get_size() const`|返回集合项数。|
@@ -1084,6 +1095,7 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 |`event_container<event_args_t> on_dropdown_style_changed`|下拉样式变化时触发。|
 |`event_container<event_args_t> on_text_changed`|文本变化时触发。|
 |`explicit combobox(const u32string &name)`|按不可变Unicode名称name创建实例；其他属性使用各自setter配置。|
+|`~combobox() override`|析构组合框。|
 |`virtual const u32string &get_text() const`|读取文本内容。|
 |`virtual void set_text(const u32string &value)`|设置文本内容。|
 |`virtual combobox_dropdown_style_t get_dropdown_style() const`|读取下拉样式，默认dropdown_list。|
@@ -1106,7 +1118,52 @@ RRGGBBAA颜色值及分量、十六进制和透明度操作。
 
 ### `easyvrui/control/datetime_selector.h`
 
-`datetime_selector`继承`control`。日期时间的精度为秒，使用公历的本地钟面时间，年份范围为1至9999。默认值为`std::nullopt`。 `datetime_t::is_valid()`检查日期和时间范围，`format_datetime(value)`将值格式化为`YYYY-MM-DD HH:MM:SS`。
+#### `datetime_t`
+
+声明：`struct datetime_t`。
+
+公历本地钟面时间值记录，精度为秒，默认值为`1970-01-01 00:00:00`。支持默认相等比较`operator==`。
+
+|声明|用途与调用语义|
+|---|---|
+|`static constexpr int32_t MINIMUM_YEAR = 1`|合法最小年份。|
+|`static constexpr int32_t MAXIMUM_YEAR = 9999`|合法最大年份。|
+|`int32_t year = 1970`|公历年份（1至9999）。|
+|`uint8_t month = 1u`|月份（1至12）。|
+|`uint8_t day = 1u`|日期（1至当月天数）。|
+|`uint8_t hour = 0u`|小时（0至23）。|
+|`uint8_t minute = 0u`|分钟（0至59）。|
+|`uint8_t second = 0u`|秒（0至59）。|
+|`bool operator==(const datetime_t &other) const = default`|逐字段比较两个日期时间是否相等。|
+|`bool is_valid() const`|检查年月日时分秒是否处于合法公历与时间范围。|
+|`uint8_t get_month_day_count() const`|返回当前`year/month`的天数（按公历闰年规则）；非法年月返回`0`。|
+
+自由函数：`u32string format_datetime(const datetime_t &value)`将日期时间格式化为`YYYY-MM-DD HH:MM:SS`。
+
+#### `datetime_selector`
+
+声明：`class datetime_selector : public control`。
+
+日期时间选择控件，以`std::optional<datetime_t>`保存状态，默认值为`std::nullopt`。传入非法日期时间时抛出错误键为`property_type_mismatch`（属性名`datetime`）的`engine_error`。有效值变化时先触发`on_property_changed`（`property_name = U"datetime"`），再以`event_args_t`触发`on_datetime_changed`。
+
+激光点击输入区或聚焦时按`Enter`/`Space`可展开或收起弹出面板，失焦、点击面板外部、按`Escape`或点击OK时收起。面板上部为公历日历（年月箭头切月，点选日期立即更新值），下部为时、分、秒三列微调（按钮循环增减，滚轮或摇杆指向对应时间列时滚动增减），底部提供Now（填入当前本地时间）、Clear（清空为`std::nullopt`）和OK按钮。
+
+|声明|用途与调用语义|
+|---|---|
+|`event_container<event_args_t> on_datetime_changed`|日期时间值变化时触发。|
+|`explicit datetime_selector(const u32string &name)`|按不可变Unicode名称构造实例。|
+|`~datetime_selector() override`|析构日期时间选择器。|
+|`bool is_focusable() const override`|返回该控件支持键盘焦点。|
+|`virtual std::optional<datetime_t> get_datetime() const`|读取当前日期时间值；未选择时为`std::nullopt`。|
+|`virtual void set_datetime(const std::optional<datetime_t> &value)`|设置或清空日期时间值；非空值须满足`value->is_valid()`。|
+
+##### 派生扩展成员（protected）
+
+|声明|用途与调用语义|
+|---|---|
+|`void process_input(control_input_event_args_t &event) override`|处理点击、滚动、键盘与失焦输入。|
+|`void render(render_context &context) const override`|绘制收起状态的输入区正文。|
+|`void render_overlay(render_context &context) const override`|绘制展开状态的日历与时间选择浮层。|
 
 ```cpp
 auto date_input = std::make_shared<easyvrui::datetime_selector>(U"datetime_selector_start");
@@ -1115,7 +1172,25 @@ std::optional<easyvrui::datetime_t> start = date_input->get_datetime();
 date_input->set_datetime(std::nullopt);
 ```
 
-值改变时触发`on_datetime_changed`和`on_property_changed`，属性名为`datetime`。激光点击输入区即可打开日历。年月箭头切换浏览月份，选中日期后立即更新值。时、分、秒分别循环增减，可用按钮、滚轮或摇杆。Now填入当前本地时间，Clear清空。OK、Escape和点击面板外部均可收起面板。
+### `easyvrui/control/file_address_bar.h`
+
+#### `file_address_bar`
+
+声明：`class file_address_bar : public panel`。
+
+层级面包屑与路径文本编辑互切的地址栏控件。构造时绑定配套的`std::shared_ptr<textbox> editor`（为空时抛出`operation_failed`）。调用方应将`file_address_bar`与`editor`放入同一父容器；调用`set_rect()`时自动同步`editor`的矩形尺寸。
+
+|声明|用途与调用语义|
+|---|---|
+|`file_address_bar(const std::u32string &name, std::shared_ptr<textbox> editor)`|构造地址栏并绑定配套路径编辑框。|
+|`~file_address_bar() override`|析构地址栏并注销编辑器事件订阅。|
+|`void configure_navigation(std::function<bool(const std::u32string &)> handler, const std::u32string &root_text = {}, std::function<std::vector<std::filesystem::path>()> root_reader = {})`|配置路径导航回调、空路径时显示的根文字（如“计算机”）以及根目录枚举回调。|
+|`void set_directory(const std::filesystem::path &value)`|更新当前目录、同步编辑框文本并切换到面包屑层级显示。|
+|`void set_rect(const rectangle_t &value) override`|更新地址栏矩形并同步配套编辑框的矩形。|
+|`void start_editing()`|切换到编辑框显示，聚焦编辑框并全选当前路径文本。|
+|`bool submit_address()`|将编辑框文本提交给导航回调；回调返回`true`时退出编辑并切回层级显示，返回`false`时保持编辑状态。|
+
+点击地址栏空白区域、按`Alt+D`或`Ctrl+L`可进入编辑；编辑框按`Enter`调用`submit_address()`，按`Escape`或失焦时放弃编辑并恢复层级显示。点击`>`展开子目录菜单，点击`<<`展开折叠的上级目录。
 
 ### `easyvrui/control/listbox.h`
 
@@ -1373,6 +1448,8 @@ date_input->set_datetime(std::nullopt);
 |`virtual void set_enable_virtual_keyboard(bool value)`|设置虚拟键盘开关。|
 |`virtual bool get_enable_ime() const`|读取IME开关，默认`false`。|
 |`virtual void set_enable_ime(bool value)`|设置IME开关。|
+|`void set_visible(bool value) override`|设置可见状态；隐藏时先释放当前桌面指针和按键。|
+|`void set_enabled(bool value) override`|设置启用状态；禁用时先释放当前桌面指针和按键。|
 
 ##### 派生扩展成员（protected）
 
@@ -1616,23 +1693,26 @@ grid_value_t为variant<u32string, int64_t, double, bool>。value_provider_t读�
 |成员|用途|
 |---|---|
 |`explicit listview(const std::u32string &name)`|创建列表视图。|
-|`get_column_list()`|返回活的`listview_column_collection`引用，提供const重载。|
-|`get_item_list()`|返回活的`listview_item_collection`引用，提供const重载。|
-|`get_selected_index() / set_selected_index(value)`|读取或设置主选中项的位置，`-1`表示空选区。|
-|`get_selected_item() / set_selected_item(item)`|读取或选择集合中的行对象，`nullptr`表示空选区。|
-|`select_item(index, extend = false, toggle = false)`|按行下标选择。在多选模式下可扩展到锚点或切换当前行。|
-|`get_selected_item_list()`|读取当前选区的行对象。|
-|`get_multi_select() / set_multi_select(value)`|切换单选或多选。|
-|`get_row_height() / set_row_height(value)`|设置正的行高，默认30逻辑像素。|
-|`get_header_height() / set_header_height(value)`|设置表头高度，默认32，0隐藏表头。|
-|`get_visible_row_count()`|读取一屏可容纳的逻辑行数。|
-|`get_vertical_scrollbar_visible() / get_horizontal_scrollbar_visible()`|读取滚动条的显示状态。|
-|`on_item_list_changed`、`on_column_list_changed`|项目或列集合变化时触发。|
-|`on_column_width_changed`、`on_column_click`|列宽变化或点击表头时触发。参数为`listview_column_event_args_t`，提供列对象`column`及其索引`index`。|
-|`on_selection_changed`、`on_row_double_click`|选区变化或激活一行时触发。行双击参数为`listview_item_event_args_t`，提供行对象`item`及其索引`index`。|
-|`on_row_height_changed`、`on_header_height_changed`|行高或表头高度变化时触发。|
+|`bool is_focusable() const override`|返回列表视图支持键盘焦点。|
+|`listview_column_collection &get_column_list()`及const重载|返回活的`listview_column_collection`引用。|
+|`listview_item_collection &get_item_list()`及const重载|返回活的`listview_item_collection`引用。|
+|`int64_t get_selected_index() const` / `void set_selected_index(int64_t value)`|读取或设置主选中项的位置，`-1`表示空选区。|
+|`std::shared_ptr<listview_item> get_selected_item() const` / `void set_selected_item(const std::shared_ptr<listview_item> &item)`|读取或选择集合中的行对象，`nullptr`表示空选区。|
+|`void select_item(int64_t index, bool extend = false, bool toggle = false)`|按行下标选择。在多选模式下可扩展到锚点或切换当前行。|
+|`void clear_selection()`|清空当前选区。|
+|`bool is_blank_at(double left, double top) const`|判断给定控件局部坐标是否落在空白区域。|
+|`const std::vector<std::shared_ptr<listview_item>> &get_selected_item_list() const`|返回当前选区的只读共享指针列表引用。|
+|`bool get_multi_select() const` / `void set_multi_select(bool value)`|切换单选或多选。|
+|`uint64_t get_row_height() const` / `void set_row_height(uint64_t value)`|设置正的行高，默认30逻辑像素。|
+|`uint64_t get_header_height() const` / `void set_header_height(uint64_t value)`|设置表头高度，默认32，0隐藏表头。|
+|`size_t get_visible_row_count() const`|读取一屏可容纳的逻辑行数。|
+|`bool get_vertical_scrollbar_visible() const` / `bool get_horizontal_scrollbar_visible() const`|读取滚动条的显示状态。|
+|`event_container<listview_item_event_args_t> on_item_list_changed`、`event_container<listview_column_event_args_t> on_column_list_changed`|项目或列集合变化时触发。|
+|`event_container<listview_column_event_args_t> on_column_width_changed`、`event_container<listview_column_event_args_t> on_column_click`|列宽变化或点击表头时触发，提供列对象`column`及其索引`index`。|
+|`event_container<event_args_t> on_selection_changed`、`event_container<listview_item_event_args_t> on_row_double_click`|选区变化或激活一行时触发。行双击提供行对象`item`及其索引`index`。|
+|`event_container<event_args_t> on_row_height_changed`、`event_container<event_args_t> on_header_height_changed`|行高或表头高度变化时触发。|
 
-排序可将原有行对象以新顺序传入`get_item_list().assign(...)`。集合按对象身份维护选择。
+派生类可覆盖受保护的`refresh_layout()`、`render(render_context &)`与`process_input(control_input_event_args_t &)`扩展布局与绘制。排序可将原有行对象以新顺序传入`get_item_list().assign(...)`，集合按对象身份维护选择。
 
 ### `easyvrui/control/listview_column.h`
 
@@ -1644,11 +1724,11 @@ grid_value_t为variant<u32string, int64_t, double, bool>。value_provider_t读�
 
 ### `easyvrui/control/listview_column_collection.h`
 
-`listview_column_collection`由列表视图持有。使用`get_size()`读取数量，`contains(item)`和`get_index(item)`按列对象查询，`operator[]`返回共享引用。`add/insert`插入列，`remove`按对象或位置移出并返回共享指针，`assign`替换全部内容，`clear`清空集合。插入前校验所有权和宽度。
+`listview_column_collection`由列表视图持有，不可复制，析构时释放集合关联。使用`get_size()`读取数量，`contains(item)`和`get_index(item)`按列对象查询，`operator[]`返回`std::shared_ptr<listview_column>`值。`add/insert`插入列，`remove(size_t)`或`remove(const std::shared_ptr<listview_column> &)`移出并返回共享指针，`assign`替换全部内容，`clear`清空集合。插入前校验所有权和宽度。
 
 ### `easyvrui/control/listview_item_collection.h`
 
-`listview_item_collection`使用与列集合相同的成员名，元素为`std::shared_ptr<listview_item>`。每个行对象同时归属一个列表，移出后可以加入另一列表。
+`listview_item_collection`由列表视图持有，不可复制，提供与列集合一致的成员名，元素类型为`std::shared_ptr<listview_item>`，`remove`支持按索引或共享指针移除。每个行对象同时归属一个列表，移出后可以加入另一列表。
 
 ### `easyvrui/control/listview_cell_collection.h`
 
@@ -1656,7 +1736,7 @@ grid_value_t为variant<u32string, int64_t, double, bool>。value_provider_t读�
 
 ### `easyvrui/control/treeview.h`
 
-`treeview`继承`selection_control`。通过`get_node_list()`访问根节点集合，提供const重载。`get_selected_node()/set_selected_node(tree_node *)`按对象访问选择，`nullptr`清除选择。`get_row_height()`和`get_vertical_scrollbar_visible()`读取布局状态。
+`treeview`继承`selection_control`，重写`is_focusable()`支持键盘焦点，并提供`is_blank_at(double left, double top)`和`clear_selection()`。通过`get_node_list()`访问根节点集合（提供const重载）。`get_selected_node()/set_selected_node(tree_node *)`按对象访问选择，`nullptr`清除选择。`get_row_height()`和`get_vertical_scrollbar_visible()`读取布局状态。派生类可覆盖受保护的`refresh_layout()`、`render(render_context &)`与`process_input(control_input_event_args_t &)`。
 
 `on_node_list_changed`在增删节点时触发，`on_selection_changed`在选区变化时触发，`on_node_expanded/on_node_collapsed`对应展开和折叠，`on_node_activated`对应双击或Enter。`tree_node_event_args_t::node`指向事件涉及的节点。
 
@@ -1666,7 +1746,7 @@ grid_value_t为variant<u32string, int64_t, double, bool>。value_provider_t读�
 
 ### `easyvrui/control/tree_node_collection.h`
 
-根节点与子节点集合使用`get_size/contains/get_index`查询，通过`operator[]`取得共享引用。`add/insert/assign`配置对象，`remove`按对象或位置移出，`clear`清空。节点按对象身份区分，每个节点同时归属一个集合。移动节点时先从原集合移出，再加入目标集合。
+根节点与子节点集合不可复制，使用`get_size/contains/get_index`查询，通过`operator[]`返回`std::shared_ptr<tree_node>`值。`add/insert/assign`配置对象，`remove(size_t)`或`remove(const std::shared_ptr<tree_node> &)`移出并返回共享指针，`clear`清空。节点按对象身份区分，每个节点同时归属一个集合。移动节点时先从原集合移出，再加入目标集合。
 
 ### `easyvrui/control/menu_container.h`
 
@@ -1796,6 +1876,8 @@ window_main->set_menu(menubar_main);
 |`event_container<event_args_t> on_tool_size_changed`|工具格边长变化时触发。|
 |`toolbar_button_collection &get_button_list()`及const重载|访问按钮及分隔线集合。|
 |`explicit toolbar(const u32string &name)`|构造实例；参数和约束见本类型说明。|
+|`~toolbar() override`|析构工具栏。|
+|`bool is_focusable() const override`|覆盖焦点能力查询。|
 |`void dispose() override`|清空button_list并释放该工具栏。|
 |`virtual size_t get_tool_size() const`|读取工具按钮的正整数格边长。|
 |`virtual void set_tool_size(size_t value)`|设置工具按钮的正整数格边长。|
@@ -1837,6 +1919,8 @@ window_main->get_control_list().add(toolbar_main);
 |`event_container<event_args_t> on_click`|执行工具栏按钮操作时触发。|
 |`event_container<event_args_t> on_icon_changed`|图标变化时触发。|
 |`explicit toolbar_button(const std::u32string &name)`|构造实例；参数和约束见本类型说明。|
+|`~toolbar_button() override`|析构工具栏按钮。|
+|`bool is_focusable() const override`|覆盖焦点能力查询。|
 |`control_base *get_parent() const override`|返回所属toolbar；未加入任何工具栏时返回nullptr。|
 |`void dispose() override`|从所属按钮集合移除并释放该按钮。|
 |`virtual const std::shared_ptr<const drawing_image> &get_icon() const`|读取可选图像资源的共享引用，nullptr表示清除。|
@@ -1914,7 +1998,7 @@ window_main->get_control_list().add(toolbar_main);
 
 声明：`class tabpage_collection : public control_collection`。
 
-页面集合的索引、名称唯一性和生命周期规则与`control_collection`一致。`get_page()`和`operator[]`返回页面引用。`insert()`越过末尾时追加，移除页面时自动调整当前选择。
+页面集合的索引、名称唯一性、不可复制（继承自`control_collection`）与生命周期规则与`control_collection`一致。`get_page()`和`operator[]`返回页面引用。`insert()`越过末尾时追加，移除页面时自动调整当前选择。
 
 |声明|用途与调用语义|
 |---|---|
@@ -1924,7 +2008,7 @@ window_main->get_control_list().add(toolbar_main);
 |`tabpage &get_page(const u32string &name) const`|按index或name返回页面引用；不存在时抛出异常。|
 |`void insert(size_t index, control &page) override`|在index位置插入；index不小于当前数量时追加。具体元素类型、所有权和重名约束见所属容器说明。|
 |`void insert(size_t index, std::shared_ptr<control> page) override`|在index位置插入；index不小于当前数量时追加。具体元素类型、所有权和重名约束见所属容器说明。|
-|`using control_collection::add`|追加项目；对象引用方式由调用方保证存活，shared_ptr方式由容器保留共享所有权。|
+|`add(...)`（继承自`control_collection`）|追加页面；对象引用方式由调用方保证存活，shared_ptr方式由容器保留共享所有权。|
 |`using control_collection::remove`|移除页面并返回shared_ptr<control>，可直接加入其它合适的集合。|
 |`std::shared_ptr<control> remove(size_t index) override`|移除页面并返回shared_ptr<control>，可直接加入其它合适的集合。|
 |`void clear() override`|移除全部页面。|
@@ -1997,6 +2081,7 @@ window_main->get_control_list().add(tabcontrol_main);
 |`bool is_focusable() const override`|查询该控件是否具有焦点能力；实际焦点还受visible、enabled和模态关系限制。|
 |`virtual int64_t get_selected_index() const`|读取当前选中索引，-1表示未选择。|
 |`virtual void set_selected_index(int64_t value)`|设置当前选中索引，-1表示未选择。|
+|`std::optional<int64_t> get_header_index_at(double left, double top) const`|按控件本地坐标查询命中的页签索引；未命中或命中关闭按钮、导航区时返回`std::nullopt`。|
 |`virtual tabpage *get_selected_page() const`|读取当前tabpage指针；未选择时为nullptr。|
 |`virtual tab_position_t get_tab_position() const`|读取页签位于top、bottom、left或right。|
 |`virtual void set_tab_position(tab_position_t value)`|设置页签位于top、bottom、left或right。|
@@ -2087,8 +2172,8 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`event_container<event_args_t> on_scalable_changed`|物理缩放开关变化时触发。|
 |`event_container<event_args_t> on_load`|窗口首次显示加载时触发一次。|
 |`event_container<event_args_t> on_shown`|窗口显示时触发。|
-|`event_container<global_pointer_event_args_t> on_global_pointer_down`|任一手柄的按键按下时触发，隐藏及失焦窗口也接收。|
-|`event_container<global_pointer_event_args_t> on_global_pointer_up`|任一手柄的按键释放时触发，隐藏及失焦窗口也接收。|
+|`event_container<global_pointer_event_args_t> on_global_pointer_down`|任一手柄按键按下时触发，分发给运行时已登记且未关闭、未释放的全部窗口，与可见性、焦点和激光命中无关。|
+|`event_container<global_pointer_event_args_t> on_global_pointer_up`|任一手柄按键释放时触发，分发给运行时已登记且未关闭、未释放的全部窗口，与可见性、焦点和激光命中无关。|
 |`event_container<event_args_t> on_hidden`|窗口隐藏时触发。|
 |`event_container<cancel_event_args_t> on_closing`|普通关闭前触发。`event.cancel = true`可中止此次关闭。|
 |`event_container<event_args_t> on_closed`|窗口关闭完成时触发。|
@@ -2154,7 +2239,7 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`virtual double get_physical_height() const`|返回完整表面的高度，单位米。|
 |`~window() override`|析构对象，结束其资源或引用的生命周期。|
 |`virtual void show()`|显示窗口；首次显示触发load，显示状态变化触发shown。|
-|`void show_hidden()`|加载窗口并提交初始隐藏状态，首次加载触发load。随后调用`show()`即可显示。|
+|`void show_hidden()`|首次加载窗口并提交初始隐藏状态，触发`on_load`。已加载窗口调用直接返回；已关闭或正在关闭时抛出`window_closing`。随后调用`show()`即可显示，显示中的窗口使用`hide()`隐藏。|
 |`virtual void hide()`|隐藏窗口并释放相关捕获、焦点和输入界面；保留控件对象供再次显示。|
 |`virtual bool close(bool force = false)`|请求关闭。成功时返回true。force=true时跳过关闭取消回调。|
 |`virtual void activate()`|激活本对象所属窗口；窗口重载激活自身。|
@@ -2268,6 +2353,7 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`virtual void outline_rounded_rectangle(const render_rectangle_t &rectangle, double radius_x, double radius_y, uint32_t color, double thickness = render_style::NORMAL_OUTLINE_THICKNESS) = 0`|绘制圆角矩形轮廓。|
 |`virtual void draw_image(const drawing_image &image, const render_rectangle_t &rectangle, double opacity = 1.0) = 0`|将RGBA图像缩放绘制到目标矩形，opacity范围为0至1。|
 |`virtual void draw_screen(uint64_t screen_id, const render_rectangle_t &rectangle) = 0`|绘制screen_id指定的实时显示器画面。|
+|`virtual void draw_screen(uint64_t screen_id, const render_rectangle_t &rectangle, bool accept_pointer)`|带指针交互开关的虚重载；基类默认回落至两参数版本，SDK实现按`accept_pointer`决定是否同步绘制屏幕激光光标。|
 |`virtual void fill_path(const drawing_path &path, uint32_t color) = 0`|按路径的填充规则填充路径。|
 |`virtual void outline_path(const drawing_path &path, uint32_t color, double thickness = render_style::NORMAL_OUTLINE_THICKNESS) = 0`|按thickness绘制路径轮廓。|
 |`virtual void render_control(const control &item)`|调用指定控件的受保护正文绘制入口，供自定义组合绘制使用。|
@@ -2295,6 +2381,7 @@ VR顶层容器、空间参考、显示、模态及窗口交互。
 |`static std::shared_ptr<drawing_image> load_file(const std::filesystem::path &path)`|加载系统支持的图像文件，ICO选取最大图像帧。|
 |`static std::shared_ptr<drawing_image> load_memory(std::span<const uint8_t> data)`|从完整编码图像字节加载。|
 |`static std::shared_ptr<drawing_image> load_ico(std::span<const uint8_t> data)`|检查ICO文件头并从内存加载图标。|
+|`static std::shared_ptr<const drawing_image> get_administrator_shield()`|获取系统管理员盾牌图标；系统图标资源缺失时返回空共享指针。|
 |`std::vector<uint8_t> encode_ico() const`|无损编码PNG并封入单图ICO，保留RGBA像素；宽高各为1～256像素。|
 |`uint64_t get_width() const`|读取图像像素宽度。|
 |`uint64_t get_height() const`|读取图像像素高度。|
@@ -2494,9 +2581,9 @@ value_list的实际使用位置由operation确定；move/line使用前2项，qua
 
 |声明|用途与调用语义|
 |---|---|
-|`bool active = false`|组件是否被当前选择，或输入区是否处于活动状态。|
+|`bool active = false`|组件当前输入路径是否处于活动状态（区别于`provider_info_t.active`的组件被选中状态）。|
 |`bool physical = false`|当前是否为实体键盘模式。|
-|`std::optional<render_rectangle_t> rectangle`|输入区在窗口中的逻辑矩形；没有关联输入区时为nullopt。|
+|`std::optional<render_rectangle_t> rectangle`|供辅助表面定位的输入区矩形；无关联输入区时为`std::nullopt`。|
 
 #### `input_event_type_t`
 
@@ -2723,6 +2810,7 @@ on_input的回调签名为void(input_provider &source, input_event_t &event)。p
 |`grid_value_type_required`|单元格值必须为文本、64位有符号整数、有限浮点数或布尔值。|
 |`grid_write_result_invalid`|单元格写入回调必须返回bool、None、错误文本或(bool, 错误文本)。|
 |`process_launch_failed`|启动应用失败，诊断信息包含Windows错误码。|
+|`administrator_privilege_required`|普通权限进程通过`launch_application()`或`open_system_path()`请求管理员权限目标时抛出。|
 
 #### `engine_error`
 
@@ -2938,7 +3026,7 @@ on_input的回调签名为void(input_provider &source, input_event_t &event)。p
 
 ## 标准对话框
 
-以下函数在调用完成时返回结果，等待期间持续处理界面活动。owner指定直接父窗口；模态期间禁用该父窗口，其它窗口继续交互。对话框采用World与center定位，并继承父窗口的physical_scale。
+以下函数在调用完成时返回结果，等待期间持续处理界面活动。`owner`指定直接父窗口；模态期间禁用该父窗口，其它窗口继续交互。省略`owner`时，SDK按当前分发窗口、加载中窗口、活动窗口及最近可交互普通窗口的顺序解析默认父窗口（若目标正被模态对话框阻挡，则自动转到其最内层阻挡对话框）；无候选时以无父窗口方式显示。传入无效或辅助表面`owner`抛出`invalid_dialog_owner`，在layout/IME组件会话中调用同步标准对话框抛出`invalid_input_provider_role`，在绘制或窗口提交阶段等待模态对话框抛出`operation_failed`（`dialog_wait_during_render`）。对话框采用World与center定位，并继承父窗口的`physical_scale`。
 
 ### 颜色与字体
 
@@ -2958,9 +3046,9 @@ dialog_result_t messagebox(const std::u32string &message, const std::u32string &
 std::u32string messagebox(const std::u32string &message, const std::u32string &title, const std::vector<messagebox_button_t> &button_list, messagebox_icon_t icon = messagebox_icon_t::none, const std::u32string &default_button_name = U"", window *owner = nullptr);
 ```
 
-`messagebox_button_t`保存name与text。标准重载返回`dialog_result_t`；自定义按钮重载返回所选按钮的name。
+`messagebox_button_t`保存`name`与`text`。标准重载返回`dialog_result_t`；自定义按钮重载要求`button_list`非空、各按钮`name`和`text`非空且`name`唯一、`default_button_name`为空或匹配列表内某项（否则抛出`property_type_mismatch`），为空时聚焦首个按钮，点击返回所选按钮的`name`，直接关闭返回空字符串。
 
-`show_messagebox(message, title, icon, owner)`显示仅带确定按钮的模态消息框，调用立即返回。当owner暂时隐藏时，消息框在该窗口显示时打开。
+`void show_messagebox(message, title, icon, owner)`为无阻塞异步通知入口（返回`void`），`owner`必填；消息为空或`owner`已关闭/释放时直接返回，若该`owner`已有同类通知框则更新内容。当`owner`暂时隐藏时，消息框在该窗口显示时打开。
 
 |枚举|成员及数值|
 |---|---|
@@ -2985,11 +3073,11 @@ std::vector<std::filesystem::path> file_open_dialog(const std::u32string &title 
 std::optional<std::filesystem::path> file_save_dialog(const std::u32string &title = U"", const std::filesystem::path &initial_directory = {}, const std::u32string &initial_filename = U"", const std::vector<file_filter_t> &filter_list = {}, std::size_t filter_index = 0u, const std::u32string &default_extension = U"", bool confirm_overwrite = true, const std::u32string &confirm_text = U"", window *owner = nullptr, std::function<void(const std::filesystem::path &)> directory_changed = {}, std::function<void(std::size_t)> filter_changed = {});
 ```
 
-`initial_directory`为空时使用进程内记忆目录。成功打开或保存文件后记住所选文件的父目录；无有效记忆目录时使用进程当前工作目录。`initial_filename`用于预填文件名。打开后焦点位于文件名输入框，预填文件名的主名处于选中状态。筛选列表为空时采用默认筛选，`filter_index`从0开始。`file_filter_t`的`pattern_list`支持`*`和`?`。`confirm_text`为空时使用本地化确认按钮。目录和筛选回调在UI线程收到初始值及后续变化。
+`file_filter_t`包含`std::u32string name`与`std::vector<std::u32string> pattern_list`。每项的`name`与`pattern_list`均须非空，模式为文件名通配符（支持`*`和`?`，不允许包含`/`、`\`或`:`，否则抛出`candidate_string_sequence`）。筛选列表为空时采用默认筛选，`filter_index`从0开始且须在实际筛选表范围内（越界抛出`selected_item_index_out_of_range`）。`initial_directory`为空时使用进程内由打开/保存共享的记忆目录，无有效记忆时使用进程当前工作目录；提供不可用目录时显示提示并保留当前目录。成功打开或保存后更新进程内记忆目录。`initial_filename`用于预填文件名，打开后焦点位于文件名输入框且主名处于选中状态。`confirm_text`为空时使用本地化确认按钮。`directory_changed`和`filter_changed`在显示前同步收到初始值，后续在UI线程收到变更。
 
 地址栏默认显示可点击的目录层级。点击`>`打开子目录菜单，点击`<<`查看折叠的上级目录。点击地址栏空白处、按`Alt+D`或`Ctrl+L`可编辑完整路径，编辑开始时全选路径。按`Enter`导航，按`Esc`或移开焦点可返回当前目录的层级显示。
 
-打开返回所选路径列表，取消返回空列表。启用`multi_select`可以选择多个文件。保存返回目标路径，取消返回`std::nullopt`。`default_extension`为空时按当前筛选推导，`confirm_overwrite`控制覆盖确认。
+打开返回所选路径列表，取消返回空列表。启用`multi_select`可以选择多个文件。保存返回目标路径（文件由调用方写入），取消返回`std::nullopt`。输入文件名已带扩展名时沿用原扩展名，否则按显式`default_extension`（可带前导`.`，非法扩展名抛出`candidate_string_sequence`）或当前筛选中第一项具体`*.ext`推导；`confirm_overwrite=true`时仅对已存在的常规文件弹出覆盖确认。
 
 ## 常见调用组合
 

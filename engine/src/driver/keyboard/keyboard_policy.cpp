@@ -313,6 +313,21 @@ bool keyboard_policy::is_ime_shortcut_key(uint32_t key)
     return (((key == KEYBOARD_KEY_CONTROL) || ((key == KEYBOARD_KEY_LEFT_CONTROL) || (key == KEYBOARD_KEY_RIGHT_CONTROL))) || ((key == KEYBOARD_KEY_SHIFT) || ((key == KEYBOARD_KEY_LEFT_SHIFT) || (key == KEYBOARD_KEY_RIGHT_SHIFT)))) || ((key == KEYBOARD_KEY_ALT) || ((key == KEYBOARD_KEY_LEFT_ALT) || (key == KEYBOARD_KEY_RIGHT_ALT)));
 }
 
+bool keyboard_policy::has_active_non_ime_held_key() const
+{
+    for(size_t key = 0u;key < held.size();key++)
+    {
+        uint32_t code = static_cast<uint32_t>(key);
+
+        if((held[key] && !is_ime_shortcut_key(code)) && (passed[key] || captured[key].is_same_input_context(focus)))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool keyboard_policy::process_global_shortcut(const keyboard_packet_t &packet, bool was_held)
 {
     if(packet.key != KEYBOARD_KEY_PHYSICAL_MODE_SHORTCUT)
@@ -381,18 +396,7 @@ bool keyboard_policy::process_ime_shortcut(keyboard_packet_t &packet, uint64_t n
     {
         ime_shortcut_owner = focus;
         ime_shortcut_language.reset();
-        ime_shortcut_blocked = ((!eligible || !modifier) || (!packet.down || packet.repeat)) || (packet.alt_gr || packet.win);
-
-        for(size_t key = 0u;key < held.size();key++)
-        {
-            uint32_t code = static_cast<uint32_t>(key);
-
-            if(held[key] && !is_ime_shortcut_key(code))
-            {
-                ime_shortcut_blocked = true;
-                break;
-            }
-        }
+        ime_shortcut_blocked = (((!eligible || !modifier) || (!packet.down || packet.repeat)) || (packet.alt_gr || packet.win)) || has_active_non_ime_held_key();
     }
 
     bool invalid_modifier = (packet.win || packet.alt_gr) || ((ime_ctrl_down && ime_alt_down) && ime_shift_down);
@@ -461,10 +465,7 @@ bool keyboard_policy::filter(keyboard_packet_t packet, uint64_t now, bool (*offe
 
     if((packet.down && alt_key) && !ime_alt_down)
     {
-        alt_tap_candidate = ((!packet.repeat && !packet.shift) && (!packet.ctrl && !packet.win)) && ranges::none_of(held, [](bool down)
-        {
-            return down;
-        });
+        alt_tap_candidate = ((!packet.repeat && !packet.shift) && (!packet.ctrl && !packet.win)) && !has_active_non_ime_held_key();
     }
     else if((packet.down && ime_alt_down) && (!alt_key || !was_held))
     {

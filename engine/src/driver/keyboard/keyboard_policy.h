@@ -93,6 +93,7 @@ class keyboard_policy
 
         static bool is_ime_shortcut_key(uint32_t key);
         static std::optional<modifier_group_t> get_modifier_group(uint32_t key);
+        bool has_active_non_ime_held_key() const;
         bool process_global_shortcut(const keyboard_packet_t &packet, bool was_held);
         bool process_screenshot_shortcut(const keyboard_packet_t &packet, bool was_held, uint64_t now);
         bool process_ime_shortcut(keyboard_packet_t &packet, uint64_t now);

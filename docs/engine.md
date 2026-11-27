@@ -4,7 +4,7 @@ Engine的可执行文件为`easyvrui_engine.exe`。Engine负责VR跟踪、激光
 
 ## Windows服务托管
 
-`bin/easyvrui_service.exe`作为`EasyVROverlayUIEngine`在Session 0运行。服务根据活动控制台会话和登录标识启动普通用户权限的Engine，Engine在该用户的默认桌面连接SteamVR。服务同时在该会话中以SYSTEM身份运行`easyvrui_screen_helper.exe`，用于抓屏和桌面输入。会话切换时服务停止两个受管进程，再为目标用户启动新实例。启动时清理同一安装目录、同一控制台会话内的旧实例。
+`bin/easyvrui_service.exe`作为`EasyVROverlayUIEngine`在Session 0运行。服务根据活动控制台会话和登录标识在当前用户的默认桌面启动Engine（登录用户具备管理员权限时使用关联的管理员令牌）以连接SteamVR，同时在该会话中以SYSTEM身份运行`easyvrui_screen_helper.exe`，用于抓屏和桌面输入。会话切换时服务停止两个受管进程，再为目标用户启动新实例。启动时清理同一安装目录、同一控制台会话内的旧实例。
 
 停止或关闭服务时，Engine和抓屏代理通过登录会话限定的事件收到退出通知。服务等待正常退出，超时由同一个Job Object回收两个进程。Job Object同时负责服务异常终止后的进程清理，两个受管进程通过监督互斥锁检测父服务退出。托管模式从安装目录读取配置。管理员可在`bin/config.json`中配置固定远程凭据，缺省时Engine为本次运行生成凭据。
 
@@ -33,7 +33,7 @@ install.bat "%ProgramFiles%\EasyVRUI"
 
 `easyvrui_service.exe --uninstall`移除服务注册，并保留安装文件及`EASYVROVERLAYUIENGINE_HOME`。永久移除该安装目录时，可在Windows的系统环境变量设置中删除该变量。
 
-`install.bat "D:\Tools\EasyVRUI" --no-service`在自定义目录生成可独立运行的便携安装，保留系统环境变量的现有配置，并使用Engine本进程Desktop Duplication。`easyvrui_service.exe --check-install-root "D:\Tools\EasyVRUI"`校验目录路径是否合法。服务安装模式下，Helper随当前输入桌面切换，处理画面捕获和已鉴权的键鼠请求。
+`install.bat "D:\Tools\EasyVRUI" --no-service`在自定义目录生成可独立运行的便携安装（同时复制服务工具、Helper及File Manager卷查询程序），保留系统环境变量的现有配置，并使用Engine本进程Desktop Duplication；安装完成后可在CMD中直接运行`start "" "D:\Tools\EasyVRUI\bin\easyvrui_engine.exe"`手动启动。`easyvrui_service.exe --check-install-root "D:\Tools\EasyVRUI"`校验目录路径是否合法。服务安装模式下，Helper随当前输入桌面切换，处理画面捕获和已鉴权的键鼠请求。
 
 SDK在调用进程所在机器读取[应用清单](application_manifest.md)并启动程序，入口为`launch_application()`。应用清单可声明`run_as_administrator`。普通权限的SDK启动器会对管理员请求返回权限不足错误，管理员启动器按请求继承管理员权限或使用普通令牌。Engine提供`application_list`查询会话和窗口，并通过`application_terminate`结束应用或请求关闭指定窗口。应用在握手中提供非空`name`。单实例由应用自身实现。
 
@@ -93,7 +93,7 @@ python my_vr_app.py --easyvrui-host=::1 --easyvrui-access-credential="demo crede
 
 ### TLS
 
-TLS使用自签名ECC P-256证书，通过固定公钥指纹建立服务器信任。公钥指纹为证书SubjectPublicKeyInfo的DER编码经SHA-256计算得到的64个十六进制字符，由本机管道提供；远程SDK预先取得该值用于验证服务器。证书与持久私钥保存在当前Windows用户的证书和密钥存储中，启动时校验算法、证书有效性及密钥配对，合格资源继续复用。生成证书的有效期至9999年12月31日23:59:59；重新生成私钥后，远程SDK使用新的公钥指纹。
+TLS使用自签名ECC P-256证书，通过固定公钥指纹建立服务器信任。公钥指纹为证书SubjectPublicKeyInfo的DER编码经SHA-256计算得到的64个十六进制字符，由本机管道提供；远程SDK预先取得该值用于验证服务器。证书与持久私钥保存在当前Windows用户的证书和密钥存储中，启动时先比对私钥算法，对样本摘要签名并用证书导出的公钥验签以确认配对，同时校验有效期；合格资源继续复用，校验失败时重新生成配对密钥与证书。生成证书的有效期至9999年12月31日23:59:59；重新生成私钥后，远程SDK须取得并使用新的公钥指纹。
 
 Schannel按系统配置协商TLS版本，Engine要求TLS 1.2或以上版本。TLS握手超时为5秒。完成TLS后进行应用层鉴权，下面的长度头与JSON均在TLS加密通道内传输。
 
@@ -431,7 +431,7 @@ Engine → 客户端：
 |`width`、`height`|uint64|首次创建必填，均大于零|
 |`physical_scale`|有限数值|首次创建必填，大于零，表示逻辑像素物理尺寸的缩放倍数；1倍时每逻辑像素为0.001米|
 |`curvature`|有限数值|默认为`0.0`，大于或等于零，单位为米的倒数；曲率与有效物理宽度之积小于`2π`|
-|`position`、`rotation`|长度为3的有限数值数组|均默认为`[0.0,0.0,0.0]`，单位分别为米和度|
+|`position`、`rotation`|长度为3的有限数值数组|默认均为三个`0.0`，单位分别为米和度|
 |`visible`、`enabled`|布尔值|均默认为`true`|
 |`auxiliary`|布尔值|默认为`false`|
 |`title`|字符串|默认为`""`，保存SDK窗口标题，与`name`一样作为Engine窗体状态的固定属性，支持增量更新|
@@ -489,7 +489,7 @@ Engine → 客户端：
 
 `node_list`是本次更新的绘图节点列表，省略等同`[]`；每项包含uint64类型的`node`和绘图命令对象数组`command_list`。每条命令通过字符串`type`标明用途，其余字段描述绘制参数。同一次提交中的窗口ID、同一窗口内的节点ID分别保持唯一。
 
-`order`是窗口保留的全部绘图节点ID及其绘制顺序，每个ID须对应已缓存或本次提交的节点，数组元素保持唯一。Engine按数组从前到后的顺序绘制，后绘制的内容叠在前面。例如背景节点为10、按钮为20、文本框为30时，`order`为`[10,20,30]`。`node_list`负责更新节点内容，`order`负责排列和保留节点。
+`order`是窗口保留的全部绘图节点ID及其绘制顺序，每个ID须对应已缓存或本次提交的节点，数组元素保持唯一。Engine按数组从前到后的顺序绘制，后绘制的内容叠在前面。例如背景节点为10、按钮为20、文本框为30时，`order`依次包含`10`、`20`、`30`。`node_list`负责更新节点内容，`order`负责排列和保留节点。
 
 #### 增量、节点删除与空内容
 
@@ -734,7 +734,9 @@ SDK的本地窗口激活与控件焦点维护应用状态。Engine通过激光�
 
 服务托管时，Helper通过独立的已认证管道向Engine同步键盘状态。切换输入桌面时清空瞬态键态，释放旧路由中仍按下的键。安全桌面上的Helper只登记Pause热键，向Engine发送模式切换请求。普通按键留在Windows活动桌面。
 
-Ctrl+Alt+Pause执行全局Body中心和World偏移重置，在两种键盘模式及窗口已选中或未选中时均生效，并保留当前键盘模式。Windows将该组合报告为Ctrl+Alt+Break时采用相同处理。头显暂时失去跟踪时，请求保留到有效姿态恢复后执行。
+Ctrl+Alt+Pause执行全局Body中心和World偏移重置，在两种键盘模式及窗口已选中或未选中时均生效，并保留当前键盘模式。Windows将该组合报告为Ctrl+Alt+Break时采用相同处理。头显暂时失去跟踪时，请求保留到有效姿态恢复后执行。重置成功且头显姿态有效时，Engine在新的World原点显示朝向头显的红色十字提示15秒，再次重置刷新15秒计时。
+
+实体键盘模式且存在有效当前窗口时，按下`PrintScreen`复制当前VR视角（捕获前收起已有截图提示并等待隐藏帧），按下`Alt+PrintScreen`复制当前选中普通窗口的D3D平面纹理图像；两种截图均以PNG与Windows位图格式写入剪贴板，并在写入成功后在视野中央显示约2秒的头显相对、输入穿透提示浮窗。
 
 Ctrl+Pause切换配置中Desktop应用窗口的显示与隐藏。首次调用启动程序，后续调用复用仍在运行的进程和窗口；每次显示时在当前头显正前方定位一次，采用world参考对象，然后提升并选中窗口。显示期间窗口保持该世界姿态。Desktop通过普通SDK会话创建窗口，配置和生命周期见“Desktop应用”。
 
@@ -1536,6 +1538,7 @@ Engine仅接受当前等待确认的那条组件连接提交此操作。组件�
 |`ime_submit`|IME提交最终文本|
 |`focus_in`、`focus_out`|窗口获焦与失焦|
 |`window_visibility`|要求SDK设置指定窗口的可见性|
+|`window_close`|要求SDK按正常关闭流程关闭指定窗口|
 |`render_error`|异步绘图错误|
 |`screen_state`|屏幕捕获可用性、尺寸及帧率|
 |`global_pointer_down`|手柄按键按下边沿，广播给已鉴权会话|
@@ -1549,7 +1552,7 @@ Engine仅接受当前等待确认的那条组件连接提交此操作。组件�
 
 命中检测使用窗面的完整逻辑矩形，透明像素也参与命中。未捕获时，Engine在可见且姿态有效的窗面中选择最近的交点，距离相同时选择后创建的窗口。激光止于该交点，最近窗面启用且符合手别限制时才接收指针交互。捕获后按捕获规则继续投递。可交互窗口的边缘外扩64逻辑像素只用于延续激光显示，实际窗面交点优先。
 
-示例窗口左上角的世界位置为`[0,1.6,-1]`，每逻辑单位对应0.001米。`left=120`、`top=80`的世界交点为`[0.12,1.52,-1]`，与示例射线相交。
+示例窗口左上角的世界坐标为`(0, 1.6, -1)`，每逻辑单位对应0.001米。`left=120`、`top=80`的世界交点为`(0.12, 1.52, -1)`，与示例射线相交。
 
 `hand`取`left`或`right`，`window`为接收会话的窗口局部ID。有效更新包含`left/top`、`trigger/grip`、`joystick`、`primary/secondary`、三维`origin/direction`及四元数`rotation`；`origin`使用米，`direction`为方向向量。`world_position/world_rotation`成对提供。
 
@@ -1559,7 +1562,7 @@ Engine分别跟踪两只手的激光命中和捕获。指向窗口、且未按�
 
 窗口收到的逻辑坐标使用速度自适应滤波。支持模拟扳机的手柄在轻触阈值处记录稳定落点，按下时将合适的落点用于点击。按下后移动未超过12逻辑像素时保持按下点。悬停时，3D光束使用SteamVR的`/pose/tip`实时射线；姿态不可用时，光束过渡到带位置和旋转校准的手柄跟踪射线。按下冻结和锁定捕获期间，光束指向锁定点。
 
-SteamVR按命中或捕获状态为每只手单独提交交互动作集优先级。交互手使用Overlay全局高优先级，退出交互后回到普通优先级。姿态动作集保持普通优先级。
+SteamVR按命中或捕获状态为左右手分别提交交互动作集优先级，两手互相独立：处于有效命中或捕获的手使用Overlay全局高优先级，退出交互后回到普通优先级；姿态动作集保持普通优先级。命中或捕获到有效目标交点时，Engine在交点处沿曲面切平面显示随头显距离自适应限幅的命中圆点；边缘外扩仅用于维持光束预提示。
 
 命中或捕获更新：
 
@@ -2099,7 +2102,7 @@ Engine向目标窗口所属SDK发送该事件。`window`是目标会话内的局
 
 #### 全局手柄按键：`global_pointer_down`与`global_pointer_up`
 
-Engine分别跟踪左右手的按键边沿。事件随按键变化广播到所有已鉴权会话，窗口可见性、焦点及激光落点均可独立变化。SDK将事件送到会话内仍可用的窗口对象。
+Engine分别跟踪左右手的按键边沿。事件随按键变化广播到所有已鉴权会话，并由连接写入各自的`session_id`与`session_token`，窗口可见性、焦点及激光落点均可独立变化。SDK将其转换为`global_pointer_event_args_t`，并触发会话内所有未关闭、未释放窗口（包含隐藏窗口）的`on_global_pointer_down`或`on_global_pointer_up`事件。
 
 `hand`为`left`或`right`，`button`为`trigger`、`grip`、`joystick`、`primary`或`secondary`。`joystick`表示摇杆按压，`timestamp_ms`是采样时的Unix毫秒时间戳。
 
@@ -2107,6 +2110,8 @@ Engine分别跟踪左右手的按键边沿。事件随按键变化广播到所�
 {
     "message_type": "event",
     "event_type": "global_pointer_down",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
     "hand": "left",
     "button": "trigger",
     "timestamp_ms": 1795564800123
@@ -2117,6 +2122,8 @@ Engine分别跟踪左右手的按键边沿。事件随按键变化广播到所�
 {
     "message_type": "event",
     "event_type": "global_pointer_up",
+    "session_id": 1,
+    "session_token": "<会话令牌>",
     "hand": "left",
     "button": "trigger",
     "timestamp_ms": 1795564800250
@@ -2125,7 +2132,7 @@ Engine分别跟踪左右手的按键边沿。事件随按键变化广播到所�
 
 #### 屏幕内容状态：`screen_state`
 
-窗口开始引用显示器、订阅节点变化、像素尺寸变化或可用性状态变化时，Engine向窗口所属会话发送此事件。`window`是接收会话内的局部窗口ID，`screen_id`是`screen`控件申报的显示器序号。`width`和`height`是捕获纹理的像素尺寸。`available=true`表示当前捕获内容可用。显示器断开、捕获访问丢失或图形设备故障时，`available`为`false`。SDK据此更新窗口内绑定相同`screen_id`的控件状态并计算等比显示区域。屏幕像素由Engine本地捕获和绘制。
+窗口开始引用显示器、订阅节点变化、像素尺寸变化或可用性状态变化时，Engine向窗口所属会话发送此事件。`window`是接收会话内的局部窗口ID，`screen_id`是`screen`控件申报的显示器序号。`width`和`height`是捕获纹理的像素尺寸。`available=true`表示当前捕获内容可用。显示器断开、捕获访问丢失或图形设备故障时，`available`为`false`。SDK据此更新窗口内绑定相同`screen_id`的控件状态并计算等比显示区域。便携模式下屏幕像素由Engine本进程捕获，服务托管模式下由Helper捕获并经共享纹理交给Engine绘制，均由Engine发送本事件（EasyVRScreen工具栏展示的双FPS即取自这两个字段）。
 
 `capture_frame_rate`和`render_frame_rate`是以FPS为单位的浮点数。前者统计该显示器在最近1秒内产生新捕获画面的次数，后者统计该窗口在最近1秒内成功提交可见SteamVR纹理的帧数。同一窗口的一帧即使提交了多个面也只计一次。Engine每0.5秒采样一次，任一帧率较上次推送变化至少0.1 FPS时发送事件。静止画面的捕获帧率随采样窗口归零。窗口持续没有新提交时，渲染帧率随采样窗口归零。窗口退出渲染范围或捕获不可用时，两项均归零。
 
@@ -2155,7 +2162,7 @@ Engine分别跟踪左右手的按键边沿。事件随按键变化广播到所�
 
 `metadata.rotation`和`laser_rotation_offset`是`[x,y,z]`三轴欧拉角，单位度；当前转换组合为`qz × qy × qx`，作用于向量时先X再Y再Z。SDK用它提供可编辑角度属性。
 
-跟踪消息中pose的`rotation`、激光`rotation`和`world_rotation`使用`[x,y,z,w]`四元数，单位四元数`[0,0,0,1]`表示无旋转。`direction`是三维射线方向向量。各字段按所属消息规定的编码解释。
+跟踪消息中pose的`rotation`、激光`rotation`和`world_rotation`使用包含`x`、`y`、`z`、`w`四个分量的四元数数组，单位四元数`(0, 0, 0, 1)`表示无旋转。`direction`是三维射线方向向量。各字段按所属消息规定的编码解释。
 
 `physical_scale`是缩放倍数。固定基准为1000逻辑像素对应1米，实际宽度为`width × physical_scale / 1000`，实际高度为`height × physical_scale / 1000`。相同倍率下，相同逻辑尺寸的控件具有相同物理尺寸。SDK将客户区和周围的控制框、标题栏、菜单栏合成为一个完整表面，再将其逻辑宽高写入`width`和`height`。绘图命令、输入区和激光命中坐标均以完整表面的左上角为原点。Engine的Overlay变换以几何中心定位，窗口metadata以表面左上角定位，转换时需计入半宽、半高偏移。
 
@@ -2179,15 +2186,15 @@ World采用SteamVR站立参考系，游戏中的角色移动由游戏自身维�
 
 输入条、IME和layout使用`auxiliary=true`的辅助表面。Engine根据当前窗口、输入矩形和组件角色计算参考姿态，并通过`tracking.reference_map`反馈给SDK。辅助表面可省略`reference`，其定位由Engine维护。
 
-layout和IME会话创建的表面自动采用辅助定位。普通应用的辅助表面在其为当前应用、输入区开启且关联窗口有效时定位；输入组件表面要求组件实际参与当前输入路径，layout还要求虚拟键盘模式。`visible`决定是否显示，`enabled=true`时参与激光交互。输入路径收起、关联窗口失效或当前应用切换后，定位失效并释放捕获。
+layout和IME会话创建的表面自动采用辅助定位。普通应用的辅助表面（输入条）在其为当前应用、输入区开启、启用IME且关联窗口有效时定位；输入组件表面要求组件实际参与当前输入路径，layout还要求虚拟键盘模式。`visible`决定是否显示，`enabled=true`时参与激光交互。输入路径收起、关联窗口失效或当前应用切换后，定位失效并释放捕获。
 
 输入区的米制换算比例为`s = 关联窗口.physical_scale / 1000`。辅助表面的有效物理宽度为`W = 表面.width × s`，物理高度为`H = 表面.height × s`。其创建请求仍须提供大于零的`physical_scale`，有效显示比例跟随关联窗口。
 
-辅助参考原点相对关联窗口左上角的偏移为`[(rectangle.left + (rectangle.width × 0.5)) × s - (W × 0.5), -((rectangle.top + rectangle.height) × s + ΣH), depth]`，再通过关联窗口姿态转换到世界空间。
+虚拟键盘模式下，参与堆叠的可见辅助表面均相对输入区横向居中，顺序为当前应用的输入条、活动IME表面、活动layout表面（同一组按Engine窗口ID递增）。其辅助参考原点相对关联窗口左上角的偏移为`((rectangle.left + rectangle.width × 0.5) × s - W × 0.5, -((rectangle.top + rectangle.height) × s + ΣH), depth)`，再通过关联窗口姿态转换到世界空间；`ΣH`为排在当前表面之前的可见表面高度之和。
 
-参与堆叠的表面须为可见、活动的辅助表面。先排列当前应用的输入条，再排列活动IME表面，最后排列虚拟模式下的layout表面；同一组按Engine窗口ID递增。`ΣH`为排在当前表面之前的有效表面高度之和。当前面某个界面隐藏时，其高度为零，后续界面紧贴前一个可见表面。
+实体键盘模式下，当前应用的输入条以关联窗口右下角为锚点，右上角贴合该锚点（整宽向左展开、深度偏移为0）；活动IME表面仍以输入区下方为锚点独立堆叠并横向居中、保留`depth`偏移。曲面窗口下，两类辅助表面均沿各自锚点的切平面定向。
 
-每个辅助表面相对输入区横向居中。输入区矩形、关联窗口倍率、辅助表面宽高或前序表面状态变化时，Engine实时重算位置与有效物理尺寸。`position`和`rotation`作为自动参考姿态上的附加偏移；零值采用默认贴合位置。
+输入区矩形、关联窗口倍率、辅助表面宽高或前序表面状态变化时，Engine实时重算位置与有效物理尺寸。`position`和`rotation`作为自动参考姿态上的附加偏移；零值采用默认贴合位置。
 
 `depth`为朝用户侧的2mm偏移。Engine将头显位置变换到关联窗口局部空间，局部Z小于0时取`-0.002`米，其余情况取`0.002`米；头显姿态不可用时取`0.002`米。辅助表面沿用关联窗口的激光手别限制。
 
@@ -2343,7 +2350,7 @@ SDK在本地批量记录绘图指令，提交时将每个节点的指令放入`c
 
 DXGI提供独立光标时，Helper单独传输可见性、虚拟桌面热点位置及形状信息。Engine按形状修订号缓存RGBA数据并在绘制时合成光标。启用`accept_pointer`时，激光命中屏幕画面或在该画面上开始拖拽后，Engine使用当前渲染帧的激光落点对齐光标热点。其他情况下，独立光标按系统位置和可见性绘制。`accept_pointer`省略时为`false`。驱动把光标写入桌面帧时，Engine显示驱动提供的画面。
 
-显示矩形决定窗口内的显示大小。要按原始像素显示1920×1080的画面，可使用同样逻辑宽高的矩形，并保持窗口的`physical_scale`。显示器内容变化由Engine更新，窗口继续使用已提交的绘图节点。采集可用性通过`screen_state`反馈。
+显示矩形决定窗口内的显示大小：等尺寸绘制采用线性采样，缩放绘制采用高质量三次插值（`D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC`）。普通窗口重绘完成后，Engine将内容复制到带完整Mipmap链的提交纹理并生成Mipmap，再提交给SteamVR Overlay以提升远距离清晰度。要按原始像素显示1920×1080的画面，可使用同样逻辑宽高的矩形，并保持窗口的`physical_scale`。显示器内容变化由Engine更新，窗口继续使用已提交的绘图节点。采集可用性通过`screen_state`反馈。
 
 ```json
 {
@@ -2446,11 +2453,13 @@ Engine → 本机SDK：
 
 ## 生命周期与审计边界
 
-### SteamVR断开与恢复
+### SteamVR连接、断开与恢复
+
+Engine启动后立即初始化IPC并可先于SteamVR接受应用连接。探测SteamVR时，Engine要求当前Windows会话内同一安装目录的`vrserver.exe`与`vrmonitor.exe`均处于运行状态，且命名空间及对应服务端、合成器IPC管道均可连接，然后以`VRApplication_Background`后台类型初始化OpenVR（不会主动拉起SteamVR）。
 
 Engine以`vrserver.exe`的进程标识和创建时间识别SteamVR实例。进程退出、帧同步调用失败或OpenVR连接失效时，Engine释放旧Overlay、手柄输入和OpenVR连接，暂停VR跟踪，并继续提供IPC服务和维护现有应用、Desktop、layout及IME会话。断开期间提交的窗口状态仍由Engine保存。
 
-收到`VREvent_Quit`时，Engine先确认退出，再释放旧OpenVR连接。Engine等候该实例退出和新实例启动后才重新初始化OpenVR。恢复时重新加载动作清单，按需切换图形适配器，从当前窗口状态重建可见Overlay并恢复纹理、可见性、位姿、曲率以及激光追踪。关闭SteamVR后可重新启动SteamVR以恢复显示。
+收到`VREvent_Quit`或检测到服务端退出时，Engine先确认退出并释放旧OpenVR连接，记录旧实例身份以避免重连退出中的进程，待新的SteamVR实例就绪后重新初始化OpenVR。恢复时重新加载动作清单，按需切换图形适配器，从当前窗口状态重建可见Overlay并恢复纹理、可见性、位姿、曲率以及激光追踪。关闭SteamVR后可重新启动SteamVR以恢复显示。
 
 ### 会话与进程归属
 

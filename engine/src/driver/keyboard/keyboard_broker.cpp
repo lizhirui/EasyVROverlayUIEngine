@@ -63,6 +63,7 @@ class keyboard_broker::implementation
         static constexpr uint32_t KEYBOARD_KEY_RIGHT_META = static_cast<uint32_t>(VK_RWIN);
         static constexpr uint32_t KEYBOARD_KEY_CAPS_LOCK = static_cast<uint32_t>(VK_CAPITAL);
         static constexpr uint32_t KEYBOARD_KEY_NUM_LOCK = static_cast<uint32_t>(VK_NUMLOCK);
+        static constexpr uint32_t KEYBOARD_KEY_SCROLL_LOCK = static_cast<uint32_t>(VK_SCROLL);
         static constexpr uint32_t KEYBOARD_KEY_PAUSE = static_cast<uint32_t>(VK_PAUSE);
         static constexpr uint32_t KEYBOARD_KEY_BREAK = static_cast<uint32_t>(VK_CANCEL);
         static constexpr uint32_t KEYBOARD_KEY_PRINT_SCREEN = static_cast<uint32_t>(VK_SNAPSHOT);
@@ -99,6 +100,9 @@ class keyboard_broker::implementation
         wstring local_desktop_name;
         bool local_desktop_available = false;
         bool local_reset_pending = false;
+        bool caps_lock_passthrough = false;
+        bool num_lock_passthrough = false;
+        bool scroll_lock_passthrough = false;
         exception_ptr worker_error;
         jthread worker;
         inline static atomic<implementation *> current = nullptr;
@@ -168,6 +172,9 @@ class keyboard_broker::implementation
             key_state[KEYBOARD_KEY_CAPS_LOCK] = static_cast<uint8_t>(static_cast<uint16_t>(GetKeyState(VK_CAPITAL)) & static_cast<uint16_t>(KEY_TOGGLE_MASK));
             key_state[KEYBOARD_KEY_NUM_LOCK] = static_cast<uint8_t>(static_cast<uint16_t>(GetKeyState(VK_NUMLOCK)) & static_cast<uint16_t>(KEY_TOGGLE_MASK));
             policy.reset_transient_key_state();
+            caps_lock_passthrough = false;
+            num_lock_passthrough = false;
+            scroll_lock_passthrough = false;
             packet_queue.clear();
             local_reset_pending = true;
         }
@@ -614,6 +621,40 @@ class keyboard_broker::implementation
             return result;
         }
 
+        bool consume_lock_indicator_passthrough(const keyboard_packet_t &packet)
+        {
+            bool *passthrough_flag = nullptr;
+
+            if(packet.key == KEYBOARD_KEY_CAPS_LOCK)
+            {
+                passthrough_flag = &caps_lock_passthrough;
+            }
+            else if(packet.key == KEYBOARD_KEY_NUM_LOCK)
+            {
+                passthrough_flag = &num_lock_passthrough;
+            }
+            else if(packet.key == KEYBOARD_KEY_SCROLL_LOCK)
+            {
+                passthrough_flag = &scroll_lock_passthrough;
+            }
+            else
+            {
+                return false;
+            }
+
+            if(packet.down)
+            {
+                if(!packet.repeat)
+                {
+                    *passthrough_flag = (!packet.shift && !packet.ctrl) && (!packet.alt && !packet.win);
+                }
+
+                return *passthrough_flag;
+            }
+
+            return exchange(*passthrough_flag, false);
+        }
+
         static LRESULT CALLBACK handle_keyboard_hook(int32_t code, WPARAM message, LPARAM data)
         {
             auto self = current.load(memory_order_acquire);
@@ -632,8 +673,9 @@ class keyboard_broker::implementation
                     lock_guard lock(self->state_mutex);
                     auto packet = self->make_packet(get_physical_key(event), event.scanCode, (message == WM_KEYDOWN) || (message == WM_SYSKEYDOWN));
                     bool suppressed = self->policy.filter(packet, GetTickCount64(), enqueue, self);
+                    bool passthrough = self->consume_lock_indicator_passthrough(packet);
 
-                    if(suppressed)
+                    if(suppressed && !passthrough)
                     {
                         return SUPPRESSED_HOOK_RESULT;
                     }

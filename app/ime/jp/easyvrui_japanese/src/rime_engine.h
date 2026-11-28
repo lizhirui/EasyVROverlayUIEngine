@@ -1,33 +1,12 @@
 #pragma once
 
+#include "kana_decoder.h"
 #include <easyvrui.h>
 #include <cstddef>
 #include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
-
-struct input_candidate_t
-{
-    std::u32string text;
-    std::u32string comment;
-    size_t input_start = 0u;
-    size_t input_end = 0u;
-};
-
-struct input_context_t
-{
-    std::u32string preedit;
-    size_t cursor = 0u;
-    size_t active_start = 0u;
-    size_t active_length = 0u;
-    bool underline_active = false;
-    size_t selected_candidate = 0u;
-    bool highlight_candidate = false;
-    std::vector<input_candidate_t> candidate_list;
-    size_t page = 0u;
-    bool is_last_page = true;
-};
 
 class rime_engine
 {

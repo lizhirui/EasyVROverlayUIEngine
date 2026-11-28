@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rime_engine.h"
+#include "kana_decoder.h"
 #include <easyvrui.h>
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +14,7 @@ class preedit_label : public easyvrui::label
         static constexpr double UNDERLINE_GAP = 1.0;
         static constexpr double DASH_LENGTH = 3.0;
         static constexpr double DASH_GAP = 2.0;
+        std::vector<std::pair<size_t, size_t>> confirmed_range_list;
         size_t cursor = 0u;
         size_t active_start = 0u;
         size_t active_length = 0u;

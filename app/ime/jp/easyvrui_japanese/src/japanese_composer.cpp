@@ -481,6 +481,16 @@ class japanese_composer::implementation
             return result;
         }
 
+        size_t get_determined_length() const
+        {
+            return pending.empty() ? completed.size() : cursor;
+        }
+
+        u32string get_reading() const
+        {
+            return normalize_reading(completed.substr(0u, get_determined_length()));
+        }
+
         size_t get_cursor() const
         {
             return cursor + pending.size();
@@ -712,6 +722,16 @@ japanese_composer::~japanese_composer() = default;
 u32string japanese_composer::get_display() const
 {
     return state->get_display();
+}
+
+size_t japanese_composer::get_determined_length() const
+{
+    return state->get_determined_length();
+}
+
+u32string japanese_composer::get_reading() const
+{
+    return state->get_reading();
 }
 
 size_t japanese_composer::get_cursor() const

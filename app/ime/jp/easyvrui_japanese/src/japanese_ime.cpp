@@ -26,6 +26,7 @@ void japanese_ime::select_candidate(size_t index)
 {
     if((get_state().active && !get_draining()) && engine.select_candidate(index))
     {
+        submit_commit();
         refresh_context();
     }
 }

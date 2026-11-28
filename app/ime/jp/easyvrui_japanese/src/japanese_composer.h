@@ -41,6 +41,8 @@ class japanese_composer
         japanese_composer(const japanese_composer &) = delete;
         japanese_composer &operator=(const japanese_composer &) = delete;
         std::u32string get_display() const;
+        size_t get_determined_length() const;
+        std::u32string get_reading() const;
         size_t get_cursor() const;
         bool has_text() const;
         void insert_text(const std::u32string &text);

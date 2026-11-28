@@ -1,7 +1,7 @@
 #pragma once
 
 #include "japanese_composer.h"
-#include "rime_engine.h"
+#include "kana_decoder.h"
 #include <easyvrui.h>
 #include <cstddef>
 #include <cstdint>
@@ -21,17 +21,21 @@ class japanese_input_engine
             bool consumed = false;
         };
 
-        static constexpr char SCHEMA_ID[] = "easyvrui_japanese";
+        static constexpr size_t PAGE_SIZE = 9u;
+        static constexpr size_t CANDIDATE_LIMIT = 45u;
         static constexpr char32_t DELETE_CHARACTER = U'\x7f';
         static constexpr char32_t FIRST_UPPERCASE = U'A';
         static constexpr char32_t LAST_UPPERCASE = U'Z';
         static constexpr char32_t CASE_OFFSET = U'a' - U'A';
-        rime_engine converter;
+        kana_decoder converter;
         japanese_composer composer;
-        std::u32string prepared_text;
+        std::vector<conversion_segment_t> segment_list;
+        size_t focus = 0u;
+        size_t selected = 0u;
+        std::vector<std::u32string> option_list;
+        std::u32string prediction_reading;
+        std::u32string confirmed_prefix;
         std::u32string commit_buffer;
-        std::optional<japanese_query_t> conversion_query;
-        input_context_t candidate_context;
         std::unordered_map<std::u32string, key_state_t> key_state_map;
         bool ascii_mode = false;
         bool shift_armed = false;
@@ -41,11 +45,13 @@ class japanese_input_engine
         static bool is_plain_text(const easyvrui::input_event_t &event);
         static std::optional<japanese_character_form_t> get_conversion_form(const easyvrui::input_event_t &event, easyvrui::keyboard_key_t key);
         bool has_composition() const;
-        size_t get_consumed_length() const;
+        void refresh_prediction();
+        void refresh_focus();
+        void move_focus(bool backward, bool resize);
+        void set_selection(size_t index);
         std::u32string get_active_display() const;
         void cancel_conversion();
         void clear_composition();
-        void learn_candidate(const input_candidate_t &candidate, const std::u32string &input);
         bool begin_conversion();
         bool cycle_candidate(int32_t direction);
         bool process_mode_shortcut(const easyvrui::input_event_t &event, easyvrui::keyboard_key_t key);
@@ -59,7 +65,7 @@ class japanese_input_engine
         void set_ascii_mode(bool enabled);
         bool get_ascii_mode() const;
         bool process_key(const easyvrui::input_event_t &event);
-        input_context_t get_context() const;
+        input_context_t get_context();
         std::u32string get_commit();
         std::vector<easyvrui::input_event_t> release_key_state();
         void clear();

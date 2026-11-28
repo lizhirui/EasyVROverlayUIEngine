@@ -115,159 +115,190 @@ optional<japanese_character_form_t> japanese_input_engine::get_conversion_form(c
 
 bool japanese_input_engine::has_composition() const
 {
-    return !prepared_text.empty() || composer.has_text();
-}
-
-size_t japanese_input_engine::get_consumed_length() const
-{
-    if(!conversion_query || (candidate_context.selected_candidate >= candidate_context.candidate_list.size()))
-    {
-        return 0u;
-    }
-
-    const auto &candidate = candidate_context.candidate_list[candidate_context.selected_candidate];
-
-    if(candidate.input_start != 0u)
-    {
-        return 0u;
-    }
-
-    size_t result = 0u;
-
-    for(const auto &part : conversion_query->part_list)
-    {
-        if(part.input_end > candidate.input_end)
-        {
-            break;
-        }
-
-        result = part.text_end;
-    }
-
-    return min(result, composer.get_display().size());
+    return composer.has_text() || !confirmed_prefix.empty();
 }
 
 u32string japanese_input_engine::get_active_display() const
 {
-    auto text = composer.get_display();
-    size_t consumed = get_consumed_length();
-
-    if(consumed != 0u)
+    if(segment_list.empty())
     {
-        return candidate_context.candidate_list[candidate_context.selected_candidate].text + text.substr(consumed);
+        return composer.get_display();
     }
 
-    return text;
+    u32string result;
+
+    for(const auto &segment : segment_list)
+    {
+        result += segment.text;
+    }
+
+    return result;
 }
 
 void japanese_input_engine::cancel_conversion()
 {
-    converter.clear_composition();
-    converter.get_commit();
-    conversion_query.reset();
-    candidate_context = {};
+    segment_list.clear();
+    prediction_reading.clear();
+    option_list.clear();
+    selected = 0u;
+    focus = 0u;
 }
 
 void japanese_input_engine::clear_composition()
 {
     cancel_conversion();
-    prepared_text.clear();
     composer.clear();
+    confirmed_prefix.clear();
 }
 
-void japanese_input_engine::learn_candidate(const input_candidate_t &candidate, const u32string &input)
+void japanese_input_engine::refresh_prediction()
 {
-    converter.clear_composition();
-    converter.set_input(input);
-
-    while(true)
+    if(!segment_list.empty())
     {
-        auto context = converter.get_context();
+        return;
+    }
 
-        for(size_t index = 0u;index < context.candidate_list.size();index++)
+    auto reading = composer.get_reading();
+
+    if(reading == prediction_reading)
+    {
+        return;
+    }
+
+    prediction_reading = reading;
+    option_list.clear();
+    selected = 0u;
+
+    if(reading.empty())
+    {
+        return;
+    }
+
+    auto path = converter.decode_reading(reading, PAGE_SIZE, option_list);
+    u32string best;
+
+    for(const auto &segment : path)
+    {
+        best += segment.text;
+    }
+
+    erase(option_list, best);
+    option_list.insert(option_list.begin(), best);
+    converter.append_prediction(reading, option_list);
+    converter.rank_candidate(reading, option_list);
+}
+
+void japanese_input_engine::refresh_focus()
+{
+    auto &segment = segment_list[focus];
+    option_list.clear();
+    uint16_t left = (focus == 0u) ? uint16_t{0u} : segment_list[focus - 1u].right;
+    uint16_t right = ((focus + 1u) == segment_list.size()) ? uint16_t{0u} : segment_list[focus + 1u].left;
+    converter.decode_reading(segment.reading, CANDIDATE_LIMIT, option_list, left, right);
+    converter.append_homophone(segment.reading, left, right, option_list);
+    erase(option_list, segment.text);
+    option_list.insert(option_list.begin(), segment.text);
+    auto katakana = segment.reading;
+
+    for(auto &c : katakana)
+    {
+        if((c >= U'ぁ') && (c <= U'ゖ'))
         {
-            const auto &option = context.candidate_list[index];
-
-            if((option.text == candidate.text) && (option.input_end >= input.size()))
-            {
-                if(converter.select_candidate(index))
-                {
-                    converter.commit_composition();
-                }
-
-                converter.get_commit();
-                converter.clear_composition();
-                return;
-            }
-        }
-
-        if(context.is_last_page || !converter.change_page(false))
-        {
-            break;
+            c += U'ァ' - U'ぁ';
         }
     }
 
-    converter.clear_composition();
-    converter.get_commit();
+    for(const auto &fallback : {segment.reading, katakana})
+    {
+        if(find(option_list.begin(), option_list.end(), fallback) == option_list.end())
+        {
+            option_list.push_back(fallback);
+        }
+    }
+
+    if(!segment.confirmed && !segment.edited)
+    {
+        converter.rank_candidate(segment.reading, option_list);
+    }
+
+    set_selection(0u);
 }
 
 bool japanese_input_engine::begin_conversion()
 {
     composer.finish_pending(true);
-    auto query = composer.get_query();
+    vector<u32string> unused;
+    segment_list = converter.decode_reading(composer.get_reading(), 0u, unused);
+    focus = 0u;
 
-    if(!query || query->text.empty())
+    if(segment_list.empty())
     {
         return false;
     }
 
-    converter.clear_composition();
-    converter.set_input(query->text);
-    auto context = converter.get_context();
-
-    if(context.candidate_list.empty())
-    {
-        converter.clear_composition();
-        return false;
-    }
-
-    conversion_query = move(query);
-    candidate_context = move(context);
-    candidate_context.selected_candidate = 0u;
+    refresh_focus();
     return true;
+}
+
+void japanese_input_engine::move_focus(bool backward, bool resize)
+{
+    if(!resize)
+    {
+        focus = backward ? (focus - min(focus, size_t{1u})) : min(focus + 1u, segment_list.size() - 1u);
+        refresh_focus();
+        return;
+    }
+
+    u32string remainder;
+
+    for(size_t index = focus;index < segment_list.size();index++)
+    {
+        remainder += segment_list[index].reading;
+    }
+
+    size_t length = segment_list[focus].reading.size();
+
+    if((backward && (length == 1u)) || (!backward && (length == remainder.size())))
+    {
+        return;
+    }
+
+    length = backward ? (length - 1u) : (length + 1u);
+    segment_list.resize(focus);
+    uint16_t left = segment_list.empty() ? uint16_t{0u} : segment_list.back().right;
+    vector<u32string> unused;
+    auto part = converter.decode_reading(remainder.substr(0u, length), 0u, unused, left);
+    conversion_segment_t segment{remainder.substr(0u, length), {}, part.front().left, part.back().right, false};
+
+    for(const auto &piece : part)
+    {
+        segment.text += piece.text;
+    }
+
+    auto suffix = converter.decode_reading(remainder.substr(length), 0u, unused, segment.right);
+    segment_list.push_back(move(segment));
+    segment_list.insert(segment_list.end(), suffix.begin(), suffix.end());
+    refresh_focus();
+}
+
+void japanese_input_engine::set_selection(size_t index)
+{
+    selected = index;
+
+    if(!segment_list.empty())
+    {
+        segment_list[focus].text = option_list[selected];
+    }
 }
 
 bool japanese_input_engine::cycle_candidate(int32_t direction)
 {
-    if(!conversion_query)
+    if(segment_list.empty())
     {
         return begin_conversion();
     }
 
-    if(direction < 0)
-    {
-        if(candidate_context.selected_candidate > 0u)
-        {
-            candidate_context.selected_candidate--;
-        }
-        else if(change_page(true))
-        {
-            candidate_context.selected_candidate = candidate_context.candidate_list.size() - size_t{1u};
-        }
-    }
-    else if((candidate_context.selected_candidate + size_t{1u}) < candidate_context.candidate_list.size())
-    {
-        candidate_context.selected_candidate++;
-    }
-    else if(!change_page(false))
-    {
-        auto input = conversion_query->text;
-        converter.clear_composition();
-        converter.set_input(input);
-        candidate_context = converter.get_context();
-        candidate_context.selected_candidate = 0u;
-    }
-
+    set_selection((direction < 0) ? (((selected + option_list.size()) - 1u) % option_list.size()) : ((selected + 1u) % option_list.size()));
     return true;
 }
 
@@ -386,9 +417,9 @@ bool japanese_input_engine::process_pressed_key(const easyvrui::input_event_t &e
         return commit_visible();
     }
 
-    if(key == easyvrui::keyboard_key_t::backspace)
+    if((key == easyvrui::keyboard_key_t::backspace) || (key == easyvrui::keyboard_key_t::escape))
     {
-        if(conversion_query)
+        if(!segment_list.empty())
         {
             cancel_conversion();
             return true;
@@ -399,9 +430,9 @@ bool japanese_input_engine::process_pressed_key(const easyvrui::input_event_t &e
             return true;
         }
 
-        if(!prepared_text.empty())
+        if(!confirmed_prefix.empty())
         {
-            prepared_text.pop_back();
+            confirmed_prefix.pop_back();
             return true;
         }
 
@@ -415,34 +446,17 @@ bool japanese_input_engine::process_pressed_key(const easyvrui::input_event_t &e
         return composer.erase_next_character() || composing;
     }
 
-    if(key == easyvrui::keyboard_key_t::escape)
-    {
-        if(conversion_query)
-        {
-            cancel_conversion();
-            return true;
-        }
-
-        if(composer.has_text())
-        {
-            composer.clear();
-            return true;
-        }
-
-        if(!prepared_text.empty())
-        {
-            prepared_text.clear();
-            return true;
-        }
-
-        return false;
-    }
-
     if((((key == easyvrui::keyboard_key_t::left) || (key == easyvrui::keyboard_key_t::right)) || (key == easyvrui::keyboard_key_t::home)) || (key == easyvrui::keyboard_key_t::end))
     {
         if(!has_composition())
         {
             return false;
+        }
+
+        if(!segment_list.empty() && ((key == easyvrui::keyboard_key_t::left) || (key == easyvrui::keyboard_key_t::right)))
+        {
+            move_focus(key == easyvrui::keyboard_key_t::left, event.shift);
+            return true;
         }
 
         cancel_conversion();
@@ -477,7 +491,7 @@ bool japanese_input_engine::process_pressed_key(const easyvrui::input_event_t &e
     {
         if(!ascii_mode && composer.has_text())
         {
-            if(cycle_candidate(1))
+            if(cycle_candidate(event.shift ? -1 : 1))
             {
                 return true;
             }
@@ -493,13 +507,13 @@ bool japanese_input_engine::process_pressed_key(const easyvrui::input_event_t &e
         return true;
     }
 
-    if((conversion_query && (event.text.size() == 1u)) && ((event.text.front() >= U'1') && (event.text.front() <= U'9')))
+    if((has_composition() && (event.text.size() == 1u)) && ((event.text.front() >= U'1') && (event.text.front() <= U'9')))
     {
         size_t index = static_cast<size_t>(event.text.front() - U'1');
 
-        if(index < candidate_context.candidate_list.size())
+        if(select_candidate(index))
         {
-            return select_candidate(index);
+            return true;
         }
     }
 
@@ -508,9 +522,9 @@ bool japanese_input_engine::process_pressed_key(const easyvrui::input_event_t &e
         return false;
     }
 
-    if(conversion_query)
+    if(!segment_list.empty())
     {
-        select_candidate(candidate_context.selected_candidate);
+        commit_visible();
     }
 
     if(ascii_mode)
@@ -525,50 +539,72 @@ bool japanese_input_engine::process_pressed_key(const easyvrui::input_event_t &e
     return true;
 }
 
-japanese_input_engine::japanese_input_engine(const filesystem::path &resource_directory, const filesystem::path &user_directory) : converter(resource_directory, user_directory, SCHEMA_ID), composer(resource_directory)
+japanese_input_engine::japanese_input_engine(const filesystem::path &resource_directory, const filesystem::path &user_directory) : converter(resource_directory, user_directory), composer(resource_directory)
 {
 }
 
 bool japanese_input_engine::select_candidate(size_t index)
 {
-    if(!conversion_query || (index >= candidate_context.candidate_list.size()))
+    refresh_prediction();
+    size_t absolute = ((selected / PAGE_SIZE) * PAGE_SIZE) + index;
+
+    if((index >= PAGE_SIZE) || (absolute >= option_list.size()))
     {
         return false;
     }
 
-    candidate_context.selected_candidate = index;
-    size_t consumed = get_consumed_length();
+    set_selection(absolute);
 
-    if(consumed == 0u)
+    if(segment_list.empty())
     {
-        return false;
+        converter.learn_candidate(prediction_reading, option_list[selected]);
+        confirmed_prefix += option_list[selected];
+        composer.remove_prefix(composer.get_determined_length());
+        cancel_conversion();
+
+        if(!composer.has_text())
+        {
+            commit_visible();
+        }
+
+        return true;
     }
 
-    auto candidate = candidate_context.candidate_list[index];
-    auto input = conversion_query->text.substr(0u, candidate.input_end);
+    auto &segment = segment_list[focus];
+    segment.confirmed = true;
 
-    while(!input.empty() && (input.back() == U' '))
+    for(size_t offset = 1u;offset < segment_list.size();offset++)
     {
-        input.pop_back();
+        size_t next = (focus + offset) % segment_list.size();
+
+        if(!segment_list[next].confirmed)
+        {
+            focus = next;
+            refresh_focus();
+            return true;
+        }
     }
 
-    learn_candidate(candidate, input);
-    prepared_text += candidate.text;
-    composer.remove_prefix(consumed);
-    cancel_conversion();
-    return true;
+    return commit_visible();
 }
 
 bool japanese_input_engine::change_page(bool backward)
 {
-    if(!conversion_query || !converter.change_page(backward))
+    refresh_prediction();
+    size_t start = (selected / PAGE_SIZE) * PAGE_SIZE;
+
+    if((backward && (start == 0u)) || (!backward && ((start + PAGE_SIZE) >= option_list.size())))
     {
         return false;
     }
 
-    candidate_context = converter.get_context();
-    candidate_context.selected_candidate = 0u;
-    return !candidate_context.candidate_list.empty();
+    if(!segment_list.empty())
+    {
+        segment_list[focus].edited = true;
+    }
+
+    set_selection(backward ? (start - PAGE_SIZE) : (start + PAGE_SIZE));
+    return true;
 }
 
 bool japanese_input_engine::commit_visible()
@@ -578,12 +614,16 @@ bool japanese_input_engine::commit_visible()
         return false;
     }
 
-    if(conversion_query)
+    commit_buffer += confirmed_prefix + get_active_display();
+
+    for(const auto &segment : segment_list)
     {
-        select_candidate(candidate_context.selected_candidate);
+        if(segment.confirmed || segment.edited)
+        {
+            converter.learn_candidate(segment.reading, segment.text);
+        }
     }
 
-    commit_buffer += prepared_text + composer.get_display();
     clear_composition();
     return true;
 }
@@ -679,23 +719,57 @@ bool japanese_input_engine::process_key(const easyvrui::input_event_t &event)
     return consumed;
 }
 
-input_context_t japanese_input_engine::get_context() const
+input_context_t japanese_input_engine::get_context()
 {
-    input_context_t result = candidate_context;
-    auto active = get_active_display();
-    result.preedit = prepared_text + active;
-    result.cursor = prepared_text.size() + composer.get_cursor();
+    refresh_prediction();
+    input_context_t result;
+    result.preedit = confirmed_prefix + get_active_display();
+    result.active_start = confirmed_prefix.size();
+    result.cursor = result.active_start + composer.get_cursor();
+    result.active_length = result.preedit.size() - result.active_start;
 
-    if(conversion_query && (get_consumed_length() != 0u))
+    if(!confirmed_prefix.empty())
     {
-        result.cursor = prepared_text.size() + candidate_context.candidate_list[candidate_context.selected_candidate].text.size();
+        result.confirmed_range_list.emplace_back(0u, confirmed_prefix.size());
     }
 
-    result.cursor = min(result.cursor, result.preedit.size());
-    result.active_start = prepared_text.size();
-    result.active_length = active.size();
-    result.underline_active = !active.empty();
-    result.highlight_candidate = conversion_query.has_value();
+    result.underline_active = !result.preedit.empty();
+    result.highlight_candidate = !segment_list.empty();
+
+    if(!segment_list.empty())
+    {
+        size_t offset = confirmed_prefix.size();
+
+        for(const auto &segment : segment_list)
+        {
+            if(segment.confirmed)
+            {
+                result.confirmed_range_list.emplace_back(offset, segment.text.size());
+            }
+
+            offset += segment.text.size();
+        }
+
+        for(size_t index = 0u;index < focus;index++)
+        {
+            result.active_start += segment_list[index].text.size();
+        }
+
+        result.active_length = segment_list[focus].text.size();
+        result.cursor = result.active_start + result.active_length;
+    }
+
+    result.page = selected / PAGE_SIZE;
+    result.selected_candidate = selected % PAGE_SIZE;
+    size_t start = result.page * PAGE_SIZE;
+    size_t end = min(start + PAGE_SIZE, option_list.size());
+    result.is_last_page = end == option_list.size();
+
+    for(size_t index = start;index < end;index++)
+    {
+        result.candidate_list.push_back({option_list[index], {}});
+    }
+
     return result;
 }
 

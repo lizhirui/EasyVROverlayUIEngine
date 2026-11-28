@@ -14,6 +14,7 @@ preedit_label::preedit_label(const u32string &name) : label(name)
 void preedit_label::set_context(const input_context_t &context, const u32string &empty_text)
 {
     auto retained_owner = get_retained_owner();
+    confirmed_range_list = context.confirmed_range_list;
     cursor = min(context.cursor, context.preedit.size());
     active_start = min(context.active_start, context.preedit.size());
     active_length = min(context.active_length, context.preedit.size() - active_start);
@@ -104,6 +105,14 @@ void preedit_label::render(easyvrui::render_context &context) const
     text_rectangle.width = max(INSIDE.width, TEXT_WIDTH + CARET_THICKNESS);
     context.push_clip(INSIDE);
     context.draw_text(display_text, preedit_font, text_rectangle, FOREGROUND);
+
+    for(const auto &[start, length] : confirmed_range_list)
+    {
+        double left = text_rectangle.left + context.measure(display_text.substr(0u, start), preedit_font);
+        double right = left + context.measure(display_text.substr(start, length), preedit_font);
+        context.draw_line(left, TEXT_BOTTOM, right, TEXT_BOTTOM, FOREGROUND, UNDERLINE_THICKNESS);
+    }
+
     draw_active_underline(context, INSIDE, text_rectangle.left, TEXT_BOTTOM, FOREGROUND);
 
     if(show_caret)

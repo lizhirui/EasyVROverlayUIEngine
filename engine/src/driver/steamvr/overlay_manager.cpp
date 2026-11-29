@@ -205,7 +205,7 @@ class overlay_manager::implementation
                 return {};
             }
 
-            return pose_t{frame.world_origin_marker->position, frame.head->rotation};
+            return pose_t{frame.world_origin_marker->position, frame.world_origin_marker->rotation.get_normalized()};
         }
 
         static optional<beam_geometry_t> get_beam_geometry(const optional<pose_t> &head, const surface_pointer_t &pointer)

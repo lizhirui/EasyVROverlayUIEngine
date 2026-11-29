@@ -2,6 +2,8 @@
     "screenshot_capture_failed": "无法截取VR合成画面",
     "screenshot_global_copied": "全局截图已复制到剪贴板",
     "screenshot_window_copied": "窗口截图已复制到剪贴板",
+    "keyboard_mode_physical": "当前已切换到实体键盘模式",
+    "keyboard_mode_virtual": "当前已切换到虚拟键盘模式",
     "screenshot_capture_timeout": "VR截图回读超时",
     "clipboard_image_failed": "无法将截图写入剪贴板",
     "unknown": "未知错误",

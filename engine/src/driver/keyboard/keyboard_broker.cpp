@@ -346,7 +346,7 @@ class keyboard_broker::implementation
             close_remote_pipe();
         }
 
-        void update_remote(service_runtime &runtime, const function<void()> &desktop_callback, const function<void()> &language_callback, const function<void(screenshot_target_t)> &screenshot_callback)
+        void update_remote(service_runtime &runtime, const function<void()> &desktop_callback, const function<void()> &language_callback, const function<void(bool)> &physical_mode_callback, const function<void(screenshot_target_t)> &screenshot_callback)
         {
             optional<remote_result_t> result;
             bool disconnected = false;
@@ -370,7 +370,7 @@ class keyboard_broker::implementation
 
             if(result)
             {
-                apply_remote_result(runtime, *result, desktop_callback, language_callback, screenshot_callback);
+                apply_remote_result(runtime, *result, desktop_callback, language_callback, physical_mode_callback, screenshot_callback);
             }
 
             lock_guard lock(state_mutex);
@@ -386,7 +386,7 @@ class keyboard_broker::implementation
             }
         }
 
-        void apply_remote_result(service_runtime &runtime, const remote_result_t &result, const function<void()> &desktop_callback, const function<void()> &language_callback, const function<void(screenshot_target_t)> &screenshot_callback)
+        void apply_remote_result(service_runtime &runtime, const remote_result_t &result, const function<void()> &desktop_callback, const function<void()> &language_callback, const function<void(bool)> &physical_mode_callback, const function<void(screenshot_target_t)> &screenshot_callback)
         {
             const auto &response = result.response;
 
@@ -413,7 +413,13 @@ class keyboard_broker::implementation
 
             if(response.has_requested_physical != 0u)
             {
-                runtime.set_physical_mode(response.requested_physical != 0u);
+                bool enabled = response.requested_physical != 0u;
+                runtime.set_physical_mode(enabled);
+
+                if(physical_mode_callback)
+                {
+                    physical_mode_callback(enabled);
+                }
             }
 
             bool current_window = runtime.get_current_window_id() == response.window_id;
@@ -802,11 +808,11 @@ class keyboard_broker::implementation
             release_hook();
         }
 
-        void update(service_runtime &runtime, const function<void()> &desktop_callback, const function<void()> &language_callback, const function<void(screenshot_target_t)> &screenshot_callback)
+        void update(service_runtime &runtime, const function<void()> &desktop_callback, const function<void()> &language_callback, const function<void(bool)> &physical_mode_callback, const function<void(screenshot_target_t)> &screenshot_callback)
         {
             if(remote_mode)
             {
-                update_remote(runtime, desktop_callback, language_callback, screenshot_callback);
+                update_remote(runtime, desktop_callback, language_callback, physical_mode_callback, screenshot_callback);
                 return;
             }
 
@@ -883,6 +889,11 @@ class keyboard_broker::implementation
             if(requested_physical)
             {
                 runtime.set_physical_mode(*requested_physical);
+
+                if(physical_mode_callback)
+                {
+                    physical_mode_callback(*requested_physical);
+                }
             }
 
             for(const auto &packet : pending)
@@ -1015,5 +1026,5 @@ keyboard_broker::~keyboard_broker() = default;
 
 void keyboard_broker::update(service_runtime &runtime)
 {
-    state->update(runtime, on_desktop_requested, on_language_requested, on_screenshot_requested);
+    state->update(runtime, on_desktop_requested, on_language_requested, on_physical_mode_changed, on_screenshot_requested);
 }

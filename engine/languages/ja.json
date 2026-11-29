@@ -2,6 +2,8 @@
     "screenshot_capture_failed": "VR合成画像をキャプチャできません",
     "screenshot_global_copied": "全体スクリーンショットをコピーしました",
     "screenshot_window_copied": "ウィンドウスクリーンショットをコピーしました",
+    "keyboard_mode_physical": "物理キーボードモードに切り替えました",
+    "keyboard_mode_virtual": "仮想キーボードモードに切り替えました",
     "screenshot_capture_timeout": "VR画像の読み戻しがタイムアウトしました",
     "clipboard_image_failed": "スクリーンショットをクリップボードに書き込めません",
     "unknown": "不明なエラーです",

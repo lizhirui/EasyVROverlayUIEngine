@@ -47,20 +47,22 @@ class screenshot_toast
         vr::VROverlayHandle_t handle = vr::k_ulOverlayHandleInvalid;
         uint64_t submitted_generation = 0u;
         uint64_t device_generation = 0u;
-        screenshot_target_t displayed_target = screenshot_target_t::none;
+        std::u32string displayed_key;
         std::optional<std::chrono::steady_clock::time_point> deadline;
 
         static stereo_layout_t get_stereo_layout(const std::array<vr::HmdMatrix34_t, 2u> &eye_list);
+        static window_surface_t get_message_surface(const stereo_layout_t &layout, const language_pack &language, const std::u32string &key, uint64_t revision);
         static window_surface_t get_message_surface(const stereo_layout_t &layout, const language_pack &language, screenshot_target_t target, uint64_t revision);
         void create_overlay();
         void check_overlay(vr::EVROverlayError result, const char *operation);
-        void set_message(screenshot_target_t target);
+        void set_message(const std::u32string &key);
 
     public:
         screenshot_toast(vr::IVRSystem &system, vr::IVROverlay &overlay, graphics_renderer &graphics, const std::u32string &language);
         ~screenshot_toast();
         screenshot_toast(const screenshot_toast &) = delete;
         screenshot_toast &operator=(const screenshot_toast &) = delete;
+        void show_message(const std::u32string &key, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         void show_toast(screenshot_target_t target, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
         bool hide_toast();
         bool get_visible() const;

@@ -513,6 +513,8 @@ void engine_host::disconnect_steamvr()
         screenshot_toast_instance.reset();
     }
 
+    keyboard_mode_toast_requested.reset();
+
     if(screenshot_clipboard)
     {
         screenshot_clipboard->cancel_image();
@@ -789,6 +791,11 @@ void engine_host::handle_screenshot(bool frame_ready)
                 copied_screenshot_target = screenshot_target_t::none;
             }
         }
+        else if((keyboard_mode_toast_requested && (screenshot_requested != screenshot_target_t::global)) && !screenshot->get_global_capture_pending())
+        {
+            screenshot_toast_instance->show_message((*keyboard_mode_toast_requested) ? U"keyboard_mode_physical" : U"keyboard_mode_virtual", chrono::steady_clock::now());
+            keyboard_mode_toast_requested.reset();
+        }
 
         if(screenshot_toast_instance->update())
         {
@@ -938,6 +945,11 @@ bool engine_host::initialize(bool persist_configuration)
         physical_keyboard->on_language_requested = [this]()
         {
             runtime->switch_language();
+        };
+
+        physical_keyboard->on_physical_mode_changed = [this](bool enabled)
+        {
+            keyboard_mode_toast_requested = enabled;
         };
 
         physical_keyboard->on_screenshot_requested = [this](screenshot_target_t target)

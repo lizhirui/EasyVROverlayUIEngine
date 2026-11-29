@@ -98,7 +98,7 @@ screenshot_toast::stereo_layout_t screenshot_toast::get_stereo_layout(const arra
     return result;
 }
 
-window_surface_t screenshot_toast::get_message_surface(const stereo_layout_t &layout, const language_pack &language, screenshot_target_t target, uint64_t revision)
+window_surface_t screenshot_toast::get_message_surface(const stereo_layout_t &layout, const language_pack &language, const u32string &key, uint64_t revision)
 {
     window_surface_t result;
     result.id = SURFACE_ID;
@@ -106,7 +106,7 @@ window_surface_t screenshot_toast::get_message_surface(const stereo_layout_t &la
     result.width = layout.eye_width * static_cast<uint64_t>(layout.panel_list.size());
     result.height = layout.height;
     result.order.push_back(NODE_ID);
-    const auto &text = language.get_text((target == screenshot_target_t::window) ? U"screenshot_window_copied" : U"screenshot_global_copied");
+    const auto &text = language.get_text(key);
     auto command_list = make_shared<drawing_command_list>();
 
     for(const auto &panel : layout.panel_list)
@@ -123,6 +123,11 @@ window_surface_t screenshot_toast::get_message_surface(const stereo_layout_t &la
     return result;
 }
 
+window_surface_t screenshot_toast::get_message_surface(const stereo_layout_t &layout, const language_pack &language, screenshot_target_t target, uint64_t revision)
+{
+    return get_message_surface(layout, language, (target == screenshot_target_t::window) ? U"screenshot_window_copied" : U"screenshot_global_copied", revision);
+}
+
 void screenshot_toast::check_overlay(vr::EVROverlayError result, const char *operation)
 {
     if((result == vr::VROverlayError_InvalidHandle) || (result == vr::VROverlayError_UnknownOverlay))
@@ -133,13 +138,13 @@ void screenshot_toast::check_overlay(vr::EVROverlayError result, const char *ope
     CHECK_VR(result, operation);
 }
 
-void screenshot_toast::set_message(screenshot_target_t target)
+void screenshot_toast::set_message(const u32string &key)
 {
-    surface = get_message_surface(layout, language, target, surface.revision + 1u);
-    displayed_target = target;
+    surface = get_message_surface(layout, language, key, surface.revision + 1u);
+    displayed_key = key;
 }
 
-void screenshot_toast::show_toast(screenshot_target_t target, chrono::steady_clock::time_point now)
+void screenshot_toast::show_message(const u32string &key, chrono::steady_clock::time_point now)
 {
     auto next = get_stereo_layout({system.GetEyeToHeadTransform(vr::Eye_Left), system.GetEyeToHeadTransform(vr::Eye_Right)});
 
@@ -158,9 +163,9 @@ void screenshot_toast::show_toast(screenshot_target_t target, chrono::steady_clo
         layout = next;
     }
 
-    if(layout_changed || (displayed_target != target))
+    if(layout_changed || (displayed_key != key))
     {
-        set_message(target);
+        set_message(key);
     }
 
     const auto &rendered = graphics.get_surface(surface);
@@ -186,6 +191,11 @@ void screenshot_toast::show_toast(screenshot_target_t target, chrono::steady_clo
     }
 
     deadline = now + VISIBLE_DURATION;
+}
+
+void screenshot_toast::show_toast(screenshot_target_t target, chrono::steady_clock::time_point now)
+{
+    show_message((target == screenshot_target_t::window) ? U"screenshot_window_copied" : U"screenshot_global_copied", now);
 }
 
 bool screenshot_toast::hide_toast()

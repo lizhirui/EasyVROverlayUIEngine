@@ -98,6 +98,7 @@ class engine_host
         screenshot_target_t screenshot_requested = screenshot_target_t::none;
         screenshot_target_t clipboard_screenshot_target = screenshot_target_t::none;
         screenshot_target_t copied_screenshot_target = screenshot_target_t::none;
+        std::optional<bool> keyboard_mode_toast_requested;
         uint64_t screenshot_window_id = 0u;
         uint32_t screenshot_wait_frame_count = 0u;
         std::chrono::steady_clock::time_point screenshot_toast_next_attempt;
